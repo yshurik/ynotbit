@@ -115,6 +115,18 @@ ntb_connection_connect_proxy(const struct ntb_netaddress *proxy,
                              const struct ntb_netaddress *address,
                              struct ntb_error **error);
 
+/* Through the proxy to a host it looks up by name. The remote address stays
+ * unknown (zero); the address string is name:port. */
+struct ntb_connection *
+ntb_connection_connect_proxy_name(const struct ntb_netaddress *proxy,
+                                  const char *name,
+                                  uint16_t port,
+                                  struct ntb_error **error);
+
+/* Whether what is sent now goes through an established TLS session. */
+bool
+ntb_connection_is_tls(struct ntb_connection *conn);
+
 struct ntb_connection *
 ntb_connection_accept(int server_sock,
                       struct ntb_error **error);

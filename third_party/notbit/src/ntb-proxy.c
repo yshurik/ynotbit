@@ -23,6 +23,7 @@
 
 #include "config.h"
 
+#include <assert.h>
 #include <string.h>
 
 #include "ntb-proxy.h"
@@ -40,6 +41,9 @@ enum ntb_proxy_state {
 struct ntb_proxy {
         enum ntb_proxy_state state;
         struct ntb_netaddress dst_addr;
+        /* Not empty when the proxy resolves the destination itself; the
+         * port is dst_addr's then */
+        char name[256];
         struct ntb_buffer *in_buf;
         struct ntb_buffer *out_buf;
 };
@@ -54,6 +58,7 @@ ntb_proxy_new(const struct ntb_netaddress *dst_addr,
         struct ntb_proxy *proxy = ntb_slice_alloc(&ntb_proxy_allocator);
 
         proxy->dst_addr = *dst_addr;
+        proxy->name[0] = '\0';
         proxy->in_buf = in_buf;
         proxy->out_buf = out_buf;
         proxy->state = NTB_PROXY_STATE_AWAITING_METHOD;
@@ -64,6 +69,27 @@ ntb_proxy_new(const struct ntb_netaddress *dst_addr,
                           "\x1" /* one authentication method */
                           "\x0", /* no authentication required */
                           3);
+
+        return proxy;
+}
+
+struct ntb_proxy *
+ntb_proxy_new_for_name(const char *name,
+                       uint16_t port,
+                       struct ntb_buffer *in_buf,
+                       struct ntb_buffer *out_buf)
+{
+        struct ntb_netaddress destination;
+        struct ntb_proxy *proxy;
+        size_t length = strlen(name);
+
+        assert(length > 0 && length < sizeof proxy->name);
+
+        memset(&destination, 0, sizeof destination);
+        destination.port = port;
+
+        proxy = ntb_proxy_new(&destination, in_buf, out_buf);
+        memcpy(proxy->name, name, length + 1);
 
         return proxy;
 }
@@ -115,7 +141,13 @@ handle_method(struct ntb_proxy *proxy,
                           "\x0", /* reserved */
                           3);
 
-        if (ntb_netaddress_is_ipv6(&proxy->dst_addr)) {
+        if (proxy->name[0]) {
+                ntb_buffer_append_c(proxy->out_buf, 3 /* domain name */);
+                ntb_buffer_append_c(proxy->out_buf, (char) strlen(proxy->name));
+                ntb_buffer_append(proxy->out_buf,
+                                  proxy->name,
+                                  strlen(proxy->name));
+        } else if (ntb_netaddress_is_ipv6(&proxy->dst_addr)) {
                 ntb_buffer_append_c(proxy->out_buf, 4 /* ipv6 address */);
                 ntb_buffer_append(proxy->out_buf,
                                   proxy->dst_addr.host,
@@ -148,7 +180,13 @@ handle_reply(struct ntb_proxy *proxy,
         case 1:
                 addr_len = 4;
                 break;
-        case 2:
+        case 3:
+                /* A name: its length, then as many bytes */
+                if (in_length < 5)
+                        return 0;
+                addr_len = 1 + in_buf[4];
+                break;
+        case 4:
                 addr_len = 16;
                 break;
         default:

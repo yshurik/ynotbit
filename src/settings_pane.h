@@ -4,9 +4,11 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+class QTableWidget;
 namespace bm {
 class Appearance;
 class Session;
@@ -33,6 +35,10 @@ class SettingsPane : public QWidget {
     QStackedWidget *pages_;
     QCheckBox *networkEnabled_, *updateNotices_, *listen_, *upnp_, *soundEnabled_, *badgeEnabled_;
     QLabel *proxyNote_, *incoming_, *upnpStatus_;
+    QCheckBox *detectTor_;
+    QLabel *torStatus_, *peersSummary_;
+    QLineEdit *proxyEdit_;
+    QTableWidget *peers_;
     QComboBox *density_;
     QLabel *usage_;
     QPushButton *changePassword_, *addSoundTheme_;
@@ -47,6 +53,8 @@ class SettingsPane : public QWidget {
     QWidget *securityPage();
     void refreshSoundThemes(); // rebuild the theme list from disk
     void addSoundTheme();      // pick a ZIP, unpack it, select it
+    void refreshPeers();       // the node's connected peers, as it lists them
+    static QString duration(qint64 seconds); // "45 s", "12 min", "2 h 5 min"
     void refresh();
 };
 } // namespace bm

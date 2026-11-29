@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -34,6 +35,12 @@ static bool parentGone() {
 #else
     return getppid() != pid_t(parent);
 #endif
+}
+static void addPeer(const ntb_network_peer_info *peer, void *list) {
+    static_cast<QJsonArray *>(list)->append(QJsonObject{
+        {"address", peer->address}, {"agent", peer->user_agent},
+        {"objects", qint64(peer->objects)}, {"outgoing", peer->outgoing},
+        {"seconds", qint64(peer->connected_seconds)}, {"tls", peer->tls}});
 }
 extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory) {
     static qint64 last = 0;
@@ -68,6 +75,9 @@ extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory
                       {"rejections", qint64(stats.rejections)},
                       {"listen_port", ntb_network_listen_port(nw)}})
                       .toJson());
+        QJsonArray peerList;
+        ntb_network_for_each_peer(nw, addPeer, &peerList);
+        writeFile(root + "/peers.json", QJsonDocument(peerList).toJson(QJsonDocument::Compact));
         int count = 0;
         for (const auto &entry :
              QDir(root + "/publish").entryInfoList({"*.object"}, QDir::Files, QDir::Name)) {

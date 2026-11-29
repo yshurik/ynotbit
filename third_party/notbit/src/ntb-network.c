@@ -221,6 +221,10 @@ struct ntb_network_peer {
         uint64_t setup_started_us;
         bool neutral_close;
         enum ntb_network_direction direction;
+        char user_agent[64]; /* from its version, printable */
+        uint64_t objects_received;
+        /* Reached by name through the proxy: its address is not known */
+        bool by_name;
 };
 
 struct ntb_network_listen_socket {
@@ -284,6 +288,9 @@ struct ntb_network {
         struct ntb_dns_bootstrap_job *bootstrap_job;
         uint64_t next_bootstrap_us;
         unsigned bootstrap_backoff;
+        /* Behind a proxy: a bootstrap host is reached through it by name */
+        bool proxy_bootstrap_enabled;
+        unsigned proxy_bootstrap_count;
 };
 
 enum ntb_network_inv_state {
@@ -569,6 +576,9 @@ add_peer(struct ntb_network *nw,
         peer->services = 0;
         peer->setup_started_us = ntb_main_context_get_monotonic_clock(NULL);
         peer->neutral_close = false;
+        peer->user_agent[0] = '\0';
+        peer->objects_received = 0;
+        peer->by_name = false;
 
         command_signal = ntb_connection_get_event_signal(conn);
         ntb_signal_add(command_signal, &peer->event_listener);
@@ -632,6 +642,81 @@ connect_to_addr(struct ntb_network *nw,
                 send_version_to_peer(nw, peer);
 
         return true;
+}
+
+static bool
+has_peer_by_name(struct ntb_network *nw)
+{
+        struct ntb_network_peer *peer;
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                if (peer->by_name)
+                        return true;
+        }
+
+        return false;
+}
+
+/* Behind a proxy our own resolver is not asked (it would learn whom we look
+ * for): the proxy is given a bootstrap host's name, one of them at a time and
+ * each in turn. */
+static void
+bootstrap_through_proxy(struct ntb_network *nw)
+{
+        const struct ntb_bootstrap_host *host =
+                &ntb_bootstrap_hosts[nw->proxy_bootstrap_count++ %
+                                     NTB_N_BOOTSTRAP_HOSTS];
+        struct ntb_connection *connection;
+        struct ntb_network_peer *peer;
+        struct ntb_error *error = NULL;
+
+        nw->attempts++;
+        connection = ntb_connection_connect_proxy_name(&nw->proxy_address,
+                                                       host->name,
+                                                       host->port,
+                                                       &error);
+        if (connection == NULL) {
+                ntb_log("%s", error->message);
+                ntb_error_clear(&error);
+                return;
+        }
+
+        peer = add_peer(nw, connection);
+        peer->by_name = true;
+        peer->direction = NTB_NETWORK_OUTGOING;
+        nw->n_outgoing_peers++;
+}
+
+static void
+schedule_next_bootstrap(struct ntb_network *nw, uint64_t now)
+{
+        nw->next_bootstrap_us = now + (nw->bootstrap_backoff + (unsigned) rand() % 16) * UINT64_C(1000000);
+        nw->bootstrap_backoff = MIN(nw->bootstrap_backoff * 2, 900);
+}
+
+void
+ntb_network_for_each_peer(struct ntb_network *nw,
+                          void (*callback)(const struct ntb_network_peer_info *,
+                                           void *),
+                          void *user_data)
+{
+        uint64_t now = ntb_main_context_get_monotonic_clock(NULL);
+        struct ntb_network_peer *peer;
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                struct ntb_network_peer_info info;
+
+                if (peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
+                        continue;
+
+                info.address = ntb_connection_get_remote_address_string(peer->connection);
+                info.user_agent = peer->user_agent;
+                info.outgoing = peer->direction == NTB_NETWORK_OUTGOING;
+                info.tls = ntb_connection_is_tls(peer->connection);
+                info.connected_seconds = (now - peer->connected_us) / 1000000;
+                info.objects = peer->objects_received;
+                callback(&info, user_data);
+        }
 }
 
 void
@@ -707,8 +792,12 @@ ntb_network_tick(struct ntb_network *nw)
         if (nw->bootstrap_enabled && !nw->bootstrap_job && stats.established_outgoing < 5 &&
             now >= nw->next_bootstrap_us) {
                 nw->bootstrap_job = ntb_dns_bootstrap_start();
-                nw->next_bootstrap_us = now + (nw->bootstrap_backoff + (unsigned) rand() % 16) * UINT64_C(1000000);
-                nw->bootstrap_backoff = MIN(nw->bootstrap_backoff * 2, 900);
+                schedule_next_bootstrap(nw, now);
+        }
+        if (nw->proxy_bootstrap_enabled && stats.established_outgoing < 5 &&
+            now >= nw->next_bootstrap_us && !has_peer_by_name(nw)) {
+                bootstrap_through_proxy(nw);
+                schedule_next_bootstrap(nw, now);
         }
         ntb_list_for_each_safe(peer, tmp, &nw->peers, link) {
                 if (pump && peer->received_version) {
@@ -986,6 +1075,7 @@ handle_version(struct ntb_network *nw,
                         user_agent_buf[i] = event->user_agent.data[i];
         }
         user_agent_buf[i] = '\0';
+        memcpy(peer->user_agent, user_agent_buf, i + 1);
         peer->drops_early_getdata = strncmp(user_agent_buf, "/PyBitmessage:",
                                             strlen("/PyBitmessage:")) == 0;
 
@@ -1016,11 +1106,12 @@ handle_version(struct ntb_network *nw,
 
         remote_address = *ntb_connection_get_remote_address(peer->connection);
         remote_address.port = event->addr_from.port;
-        addr = add_addr(nw,
-                        event->timestamp,
-                        stream,
-                        event->services,
-                        &remote_address);
+        /* A host reached by name has no address of ours to remember */
+        addr = peer->by_name ? NULL : add_addr(nw,
+                                               event->timestamp,
+                                               stream,
+                                               event->services,
+                                               &remote_address);
 
         if (addr && peer->addr == NULL && !addr->connected) {
                 peer->addr = addr;
@@ -1493,6 +1584,7 @@ handle_object(struct ntb_network *nw,
               struct ntb_connection_object_event *event)
 {
         peer->progress_us = ntb_main_context_get_monotonic_clock(NULL);
+        peer->objects_received++;
 
         add_object(nw,
                    event->object_data,
@@ -1762,11 +1854,13 @@ dns_bootstrap_cb(const struct ntb_netaddress *net_address,
 }
 
 void
-ntb_network_load_store(struct ntb_network *nw, bool bootstrap)
+ntb_network_load_store(struct ntb_network *nw, bool bootstrap, bool dns)
 {
         ntb_store_for_each_blob(NULL, store_for_each_blob_cb, nw);
         ntb_store_for_each_addr(NULL, store_for_each_addr_cb, nw);
-        nw->bootstrap_enabled = bootstrap && !nw->use_proxy && !nw->only_use_explicit_addresses;
+        bootstrap = bootstrap && !nw->only_use_explicit_addresses;
+        nw->bootstrap_enabled = bootstrap && dns && !nw->use_proxy;
+        nw->proxy_bootstrap_enabled = bootstrap && nw->use_proxy;
         nw->bootstrap_backoff = 60;
 }
 

@@ -212,6 +212,10 @@ with tempfile.TemporaryDirectory() as temporary:
         assert status["peers"]==1
         assert sorted(status)==STATUS_KEYS and all(type(value) is int for value in status.values()),status
         assert status["established_outgoing"]==1 and status["established_incoming"]==0 and status["attempts"]>=1,status
+        # The list of peers beside it: who, which client, and what came from it.
+        listed=read_json(root/"peers.json")
+        assert len(listed)==1 and listed[0].pop("seconds")>=0,listed
+        assert listed==[{"address":f"127.0.0.1:{port}","agent":"/relay-test:/","objects":1,"outgoing":True,"tls":False}],listed
         assert not list(root.rglob("keys.dat"))
         assert not list(root.rglob("maildir"))
         print("PASS: real loopback handshake, proof-of-work validation, keyless object storage, publication, peer fetch, rejected malformed job, refused spool names and symlinks, pending-download status, active getaddr")

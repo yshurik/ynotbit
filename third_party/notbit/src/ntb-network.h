@@ -53,6 +53,10 @@ enum ntb_network_object_location {
 struct ntb_network;
 void ntb_network_tick(struct ntb_network *);
 void ntb_network_get_peer_stats(struct ntb_network *, struct ntb_network_peer_stats *);
+/* Calls back once for every connected peer. */
+void ntb_network_for_each_peer(struct ntb_network *,
+                               void (*)(const struct ntb_network_peer_info *, void *),
+                               void *);
 
 struct ntb_network *
 ntb_network_new(void);
@@ -70,8 +74,11 @@ ntb_network_add_blob(struct ntb_network *nw,
                      enum ntb_network_add_object_flags flags,
                      const char *source_note);
 
+/* bootstrap: may look for first peers at all (off for a private network);
+ * dns: may ask our own resolver. Behind a proxy the resolver is never asked:
+ * the proxy is given the bootstrap host's name instead. */
 void
-ntb_network_load_store(struct ntb_network *nw, bool bootstrap);
+ntb_network_load_store(struct ntb_network *nw, bool bootstrap, bool dns);
 
 bool
 ntb_network_add_listen_address(struct ntb_network *nw,

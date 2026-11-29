@@ -11,6 +11,36 @@ int counter(const json::Value &document, std::string_view key) {
 }
 } // namespace
 
+std::optional<std::vector<NodePeer>> parsePeers(std::string_view text) {
+    const auto document = json::parse(text);
+    if (!document || !document->isArray())
+        return std::nullopt;
+    std::vector<NodePeer> peers;
+    for (const auto &entry : document->items()) {
+        NodePeer peer;
+        peer.address = entry.at("address").toString();
+        if (peer.address.empty())
+            continue;
+        peer.agent = entry.at("agent").toString();
+        peer.outgoing = entry.at("outgoing").toBool();
+        peer.tls = entry.at("tls").toBool();
+        peer.seconds = entry.at("seconds").toInteger();
+        peer.objects = entry.at("objects").toInteger();
+        peers.push_back(std::move(peer));
+    }
+    return peers;
+}
+
+std::vector<NodePeer> readPeers(const std::filesystem::path &file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return {};
+    std::string text(1 << 20, '\0');
+    in.read(text.data(), std::streamsize(text.size()));
+    text.resize(size_t(in.gcount()));
+    return parsePeers(text).value_or(std::vector<NodePeer>());
+}
+
 std::optional<NodeStatus> NodeStatus::parse(std::string_view text) {
     const auto document = json::parse(text);
     if (!document || !document->isObject() || document->at("objects").isUndefined())

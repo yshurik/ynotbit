@@ -85,20 +85,26 @@ lookup_address(const char *node,
         freeaddrinfo(addrinfo);
 }
 
+const struct ntb_bootstrap_host
+ntb_bootstrap_hosts[NTB_N_BOOTSTRAP_HOSTS] = {
+        { "bootstrap8080.bitmessage.org", 8080 },
+        { "bootstrap8444.bitmessage.org", 8444 },
+};
+
 void
 ntb_dns_bootstrap(ntb_dns_bootstrap_func callback,
                   void *user_data)
 {
+        int i;
+
         ntb_log("Doing DNS bootstrap");
 
-        lookup_address("bootstrap8080.bitmessage.org",
-                       8080,
-                       callback,
-                       user_data);
-        lookup_address("bootstrap8444.bitmessage.org",
-                       8444,
-                       callback,
-                       user_data);
+        for (i = 0; i < NTB_N_BOOTSTRAP_HOSTS; i++) {
+                lookup_address(ntb_bootstrap_hosts[i].name,
+                               ntb_bootstrap_hosts[i].port,
+                               callback,
+                               user_data);
+        }
 }
 
 #include <pthread.h>

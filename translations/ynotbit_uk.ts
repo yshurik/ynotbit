@@ -2485,6 +2485,78 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Nickbots</source>
         <translation>Нікбот</translation>
     </message>
+    <message>
+        <source>Detect Tor</source>
+        <translation>Визначати Tor</translation>
+    </message>
+    <message>
+        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
+        <translation>Використовувати Tor, поки він працює на цьому комп&apos;ютері, і під&apos;єднуватися напряму, поки не працює</translation>
+    </message>
+    <message>
+        <source>Connected peers</source>
+        <translation>Під&apos;єднані піри</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation>Клієнт</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Напрямок</translation>
+    </message>
+    <message>
+        <source>TLS</source>
+        <translation>TLS</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Тривалість</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Об&apos;єкти</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 с</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 хв</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 год %2 хв</translation>
+    </message>
+    <message>
+        <source>Outgoing</source>
+        <translation>Вихідне</translation>
+    </message>
+    <message>
+        <source>Incoming</source>
+        <translation>Вхідне</translation>
+    </message>
+    <message>
+        <source>Tor found on %1: connections go through it</source>
+        <translation>Tor знайдено на %1: з&apos;єднання йдуть через нього</translation>
+    </message>
+    <message>
+        <source>Tor is not running on %1: connecting directly</source>
+        <translation>Tor не запущено на %1: під&apos;єднання напряму</translation>
+    </message>
+    <message>
+        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
+        <translation>Вимкнено, доки використовується Tor: прослуховування розкрило б вашу справжню IP-адресу.</translation>
+    </message>
+    <message>
+        <source>Outgoing: %1 · incoming: %2</source>
+        <translation>Вихідних: %1 · вхідних: %2</translation>
+    </message>
 </context>
 <context>
     <name>bm::FindPeopleDialog</name>

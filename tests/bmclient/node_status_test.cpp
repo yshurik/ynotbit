@@ -69,3 +69,45 @@ TEST(the_file_is_read_whole_and_a_missing_one_is_nothing) {
     bmc::test::writeFile(file.string(), bmc::view(std::string("garbage")));
     CHECK(!bmc::NodeStatus::fromFile(file).has_value());
 }
+
+TEST(the_peers_are_read) {
+    const auto peers = bmc::parsePeers(
+        R"([{"address":"127.0.0.1:8444","agent":"/x:1/","objects":3,"outgoing":true,)"
+        R"("seconds":61,"tls":false},{"address":"bootstrap8444.bitmessage.org:8444",)"
+        R"("agent":"","objects":0,"outgoing":false,"seconds":0,"tls":true}])");
+    CHECK(peers.has_value());
+    CHECK_EQ(peers->size(), size_t(2));
+    const auto &first = peers->at(0), &second = peers->at(1);
+    CHECK_EQ(first.address, std::string("127.0.0.1:8444"));
+    CHECK_EQ(first.agent, std::string("/x:1/"));
+    CHECK_EQ(first.objects, int64_t(3));
+    CHECK_EQ(first.seconds, int64_t(61));
+    CHECK(first.outgoing && !first.tls);
+    CHECK_EQ(second.address, std::string("bootstrap8444.bitmessage.org:8444"));
+    CHECK(!second.outgoing && second.tls);
+}
+
+TEST(peers_that_are_no_list_are_nothing) {
+    for (const char *text : {"", "{}", "[", "not json", R"("peers")"})
+        CHECK(!bmc::parsePeers(text).has_value());
+    CHECK(bmc::parsePeers("[]")->empty());
+    // An entry that is no object, or names no address, is no peer.
+    CHECK(bmc::parsePeers(R"([1,"two",{},{"agent":"/x/"}])")->empty());
+}
+
+TEST(a_peers_file_longer_than_a_status_is_read_whole) {
+    const auto dir = std::filesystem::path(bmc::test::tempDir());
+    const auto file = dir / "peers.json";
+    CHECK(bmc::readPeers(file).empty());
+    std::string text = "[";
+    for (int i = 0; i < 100; ++i)
+        text += std::string(i ? "," : "") + R"({"address":"192.0.2.1:)" + std::to_string(i + 1) +
+                R"(","agent":"/PyBitmessage:0.6.3.2/","objects":1,"outgoing":true,)" +
+                R"("seconds":5,"tls":true})";
+    text += "]";
+    CHECK(text.size() > size_t(4096));
+    bmc::test::writeFile(file.string(), bmc::view(text));
+    CHECK_EQ(bmc::readPeers(file).size(), size_t(100));
+    bmc::test::writeFile(file.string(), bmc::view(std::string("garbage")));
+    CHECK(bmc::readPeers(file).empty());
+}

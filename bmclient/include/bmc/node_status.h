@@ -5,9 +5,25 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace bmc {
+// One connected peer of the node's, as peers.json lists them.
+struct NodePeer {
+    std::string address; // IP:port, or name:port of a bootstrap host reached by name
+    std::string agent;   // the client it says it is
+    bool outgoing = false, tls = false;
+    int64_t seconds = 0; // how long it has been connected
+    int64_t objects = 0; // objects it has sent
+};
+// Nothing when the text is no list. An entry that is no object or names no address is skipped;
+// a member of another type reads as empty or zero.
+std::optional<std::vector<NodePeer>> parsePeers(std::string_view text);
+// peers.json, read whole (up to a megabyte); empty when it cannot be read.
+std::vector<NodePeer> readPeers(const std::filesystem::path &file);
+
 struct NodeStatus {
     int64_t time = 0; // the "time" the node wrote it, seconds since the epoch
     int peers = 0;
