@@ -171,6 +171,28 @@ TEST(a_restart_forgets_what_the_last_one_said) {
     CHECK(!node.running());
 }
 
+// Settings changed in the app reach the node at its next start: the arguments are the new config's.
+TEST(a_new_config_is_what_the_next_start_runs) {
+    const auto ran = bmc::test::tempDir() + "/arguments";
+    Child child("echo \"$@\" >> '" + ran + "'; exec sleep 30");
+    bmc::NodeSupervisor node(child.config);
+    const auto ranWith = [&](const std::string &text) {
+        return until([&] {
+            return std::filesystem::exists(ran) && fileText(ran).find(text) != std::string::npos;
+        });
+    };
+    CHECK(node.start());
+    CHECK(ranWith("--node"));
+    auto changed = child.config;
+    changed.proxy = "127.0.0.1:9050";
+    node.setConfig(changed);
+    CHECK_EQ(node.config().proxy, std::string("127.0.0.1:9050"));
+    CHECK(node.restart());
+    CHECK(ranWith("-r 127.0.0.1:9050 -B"));
+    node.stop();
+    CHECK(!node.running());
+}
+
 // A node that has a lot to say on the way out is still allowed to say it: while stop() waits for
 // it, the pipe it writes into is read, as QProcess::waitForFinished() read its channels. A node
 // blocked on a full pipe would never exit and would be killed instead of shut down. The child says

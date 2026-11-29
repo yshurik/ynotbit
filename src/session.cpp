@@ -1582,6 +1582,7 @@ void Session::pollNode() {
     emit changed();
 }
 void Session::startNode() {
+    node_->setConfig(nodeConfig()); // what the settings say now
     updatePortMapping();
     if (offline_)
         return;
