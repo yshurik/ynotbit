@@ -35,6 +35,8 @@ extern "C" {
 #include <QMediaDevices>
 #include <QSignalSpy>
 #include <QSoundEffect>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QtWidgets>
 #include "bmclient/pybm_fixtures.h"
@@ -42,9 +44,12 @@ extern "C" {
 #include <bmc/chat_format.h>
 #include <bmc/wire.h>
 #include <bmc/clock.h>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
+#include <thread>
 #ifdef Q_OS_MACOS
 #include <mach/mach.h>
 #endif
@@ -5111,7 +5116,137 @@ static void testNewIdentityRegisters(const QTemporaryDir &temp) {
                 "with no nickbot listed the dialog offers nothing");
     }
 }
+// The node a session under test starts is this program, run with --node: it notes the arguments of
+// each start in node-args.txt of its data folder and waits to be stopped (or ten minutes, so that
+// none is ever left behind).
+static int fakeNode(int argc, char **argv) {
+    std::string root, line;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "-D") && i + 1 < argc)
+            root = argv[i + 1];
+        line += ' ';
+        line += argv[i];
+    }
+    std::ofstream(root + "/node-args.txt", std::ios::app) << line << " \n";
+    std::this_thread::sleep_for(std::chrono::minutes(10));
+    return 0;
+}
+// Settings > Network: "Detect Tor" and the list of peers. A fake SOCKS server on loopback stands in
+// for Tor, and the network is on, so the session starts its node (fakeNode) and restarts it.
+static void testTorAndPeers(QTemporaryDir &temp) {
+    QTcpServer tor;
+    require(tor.listen(QHostAddress::LocalHost), "the fake Tor listens");
+    QObject::connect(&tor, &QTcpServer::newConnection, &tor, [&tor] {
+        auto socket = tor.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket,
+                         [socket] { socket->write("\x05\x00", 2); });
+    });
+    const auto port = tor.serverPort();
+    const auto torAddress = QString("127.0.0.1:%1").arg(port);
+    const auto viaTor = QString(" -r %1 -B ").arg(torAddress);
+    const auto root = temp.filePath("tor-node");
+    QDir().mkpath(root);
+    {
+        QSettings config(root + "/desktop.ini", QSettings::IniFormat);
+        config.setValue("torPort", port);
+        config.setValue("torCheckMs", 100);
+        config.setValue("detectTor", true);
+        config.setValue("proxy", "192.0.2.7:1080");
+        config.setValue("upnp", false); // no router is talked to
+    }
+    const auto starts = [&root] {
+        QFile file(root + "/node-args.txt");
+        return file.open(QIODevice::ReadOnly)
+                   ? QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts)
+                   : QStringList();
+    };
+    const auto lastStart = [&] { return starts().isEmpty() ? QString() : starts().last(); };
+    bm::Session s(root); // the network is on
+    bm::DesktopWindow window(s, temp.filePath("sounds-tor"));
+    auto bar = window.findChild<QLabel *>("statusBar");
+    require(QTest::qWaitFor([&] { return !starts().isEmpty(); }, 5000), "the node starts");
+    require(starts().first().contains(viaTor) && starts().first().contains(" -i ") &&
+                !starts().first().contains("192.0.2.7"),
+            "the first start already goes through Tor, not the saved proxy, and does not listen");
+    require(s.torFound() && s.torInUse(), "Tor is in use");
+    require(QTest::qWaitFor([&] { return bar->text().startsWith("Tor · "); }, 3000),
+            "the status bar says Tor is in use");
+    window.findChild<QAction *>("settingsAction")->trigger();
+    auto settings = window.findChild<QWidget *>("settingsPane");
+    auto detect = settings->findChild<QCheckBox *>("detectTorCheck");
+    auto proxy = settings->findChild<QLineEdit *>("proxyEdit");
+    auto torStatus = settings->findChild<QLabel *>("torStatus");
+    require(detect && torStatus && detect->isChecked() &&
+                detect->parentWidget()->layout()->indexOf(detect) <
+                    detect->parentWidget()->layout()->indexOf(proxy),
+            "Detect Tor is checked, above the proxy field");
+    require(!proxy->isEnabled() && proxy->text() == "192.0.2.7:1080",
+            "while it is on the proxy field is greyed, and keeps its value");
+    require(torStatus->text() == QString("Tor found on %1: connections go through it").arg(torAddress),
+            "the page says Tor is found");
+    require(!settings->findChild<QCheckBox *>("listenCheck")->isEnabled() &&
+                settings->findChild<QLabel *>("proxyNote")->text().contains("Tor"),
+            "no incoming connections through Tor, and the page says why");
+
+    // Tor goes away: the node starts again, direct.
+    tor.close();
+    require(QTest::qWaitFor([&] { return !lastStart().contains(" -r "); }, 8000),
+            "without Tor the node connects directly");
+    require(!lastStart().contains(" -i ") && !s.torInUse(), "and listens again");
+    require(QTest::qWaitFor([&] { return !bar->text().startsWith("Tor"); }, 3000),
+            "the status bar no longer says Tor");
+    require(torStatus->text() ==
+                QString("Tor is not running on %1: connecting directly").arg(torAddress),
+            "the page says the connection is direct");
+    require(settings->findChild<QCheckBox *>("listenCheck")->isEnabled() && !proxy->isEnabled(),
+            "listening is back, the proxy field stays greyed while detection is on");
+
+    require(tor.listen(QHostAddress::LocalHost, port), "Tor comes back");
+    require(QTest::qWaitFor([&] { return lastStart().contains(viaTor); }, 8000),
+            "the node goes through it again");
+
+    // The peers, as the node lists them.
+    {
+        QFile peers(root + "/peers.json");
+        require(peers.open(QIODevice::WriteOnly), "write the node's peer list");
+        peers.write(R"([{"address":"203.0.113.9:8444","agent":"/PyBitmessage:0.6.3.2/",)"
+                    R"("objects":340,"outgoing":true,"seconds":725,"tls":true},)"
+                    R"({"address":"198.51.100.4:8444","agent":"/notbit:0.6/","objects":0,)"
+                    R"("outgoing":false,"seconds":7500,"tls":false}])");
+    }
+    auto table = settings->findChild<QTableWidget *>("peersTable");
+    auto summary = settings->findChild<QLabel *>("peersSummary");
+    require(table && summary && QTest::qWaitFor([&] { return table->rowCount() == 2; }, 3000),
+            "the peers are listed");
+    const auto row = [table](int r) {
+        QStringList cells;
+        for (int c = 0; c < table->columnCount(); ++c)
+            cells << table->item(r, c)->text();
+        return cells.join('|');
+    };
+    require(row(0) == "203.0.113.9:8444|/PyBitmessage:0.6.3.2/|Outgoing|✓|12 min|340",
+            "an outgoing peer: address, client, direction, TLS, time and objects");
+    require(row(1) == "198.51.100.4:8444|/notbit:0.6/|Incoming||2 h 5 min|0", "an incoming peer");
+    require(summary->text() == "Outgoing: 1 · incoming: 1", "the peers are counted");
+
+    // Switched off, the saved proxy is used again; and a changed peer reaches the node.
+    detect->click();
+    require(!s.detectTor() && proxy->isEnabled() && !s.torFound() && torStatus->isHidden(),
+            "switched off, the proxy field is the user's again");
+    require(QTest::qWaitFor([&] { return lastStart().contains(" -r 192.0.2.7:1080 "); }, 8000),
+            "the node is started with the saved proxy");
+    require(table->rowCount() == 0, "a node starting again has no peers yet");
+    require(s.setPeer("192.0.2.9:8444"), "an additional peer is saved");
+    require(QTest::qWaitFor([&] { return lastStart().contains(" -P 192.0.2.9:8444 "); }, 8000),
+            "a changed setting reaches the node when it starts again");
+    detect->click();
+    require(s.detectTor() &&
+                QTest::qWaitFor([&] { return lastStart().contains(viaTor); }, 8000),
+            "switched on, the node goes through Tor at once");
+}
 int main(int argc, char **argv) {
+    if (argc > 1 && !std::strcmp(argv[1], "--node"))
+        return fakeNode(argc, argv);
     // Unbuffered: a run that hangs and is killed by ctest still shows how far it got.
     std::cout << std::unitbuf;
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
@@ -5157,6 +5292,8 @@ int main(int argc, char **argv) {
         testEllipsisLabel();
         testChatHeaderOffers();
         testReaderHeader(temp);
+        testTorAndPeers(temp);
+        std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
             for (int size : {16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024}) {
                 require(icon.availableSizes().contains(QSize(size, size)),

@@ -26,6 +26,18 @@
 
 #include "ntb-netaddress.h"
 
+/* The hosts a node that knows no peer asks for one: by DNS, or, behind a
+ * proxy, by name through it. */
+#define NTB_N_BOOTSTRAP_HOSTS 2
+
+struct ntb_bootstrap_host {
+        const char *name;
+        uint16_t port;
+};
+
+extern const struct ntb_bootstrap_host
+ntb_bootstrap_hosts[NTB_N_BOOTSTRAP_HOSTS];
+
 typedef void
 (* ntb_dns_bootstrap_func)(const struct ntb_netaddress *address,
                            void *user_data);

@@ -167,6 +167,10 @@ Session::Session(QString root, bool offline, QObject *parent)
     recentMailboxPaths_ = recent.value("recentMailboxes").toStringList();
     retentionMB_ = std::clamp(recent.value("retentionMB", 2048).toInt(), 64, 32768);
     retentionDays_ = std::clamp(recent.value("retentionDays", 90).toInt(), 1, 3650);
+    // Not in the settings page: where a test's stand-in for Tor listens, and how often to look.
+    tor_ = new TorDetector(quint16(recent.value("torPort", TorDetector::kPort).toUInt()),
+                           recent.value("torCheckMs", 15000).toInt(), 2000, this);
+    connect(tor_, &TorDetector::changed, this, &Session::torChanged);
     listenPort_ = configuredPort();
     restartSoon_.setSingleShot(true);
     restartSoon_.setInterval(1000);
@@ -175,6 +179,8 @@ Session::Session(QString root, bool offline, QObject *parent)
     portMapper_ = std::make_unique<PortMapper>(miniupnpcBackend());
     connect(portMapper_.get(), &PortMapper::changed, this, &Session::changed);
     node_ = std::make_unique<bmc::NodeSupervisor>(nodeConfig());
+    if (detectTor())
+        tor_->start(); // its first look starts the node, so none of it goes round Tor
     startNode();
     connect(&timer_, &QTimer::timeout, this, &Session::tick);
     timer_.start(750);
@@ -182,6 +188,7 @@ Session::Session(QString root, bool offline, QObject *parent)
 }
 Session::~Session() {
     timer_.stop();
+    tor_->stop();
     lock();
     // Idempotent, and a no-op when nothing runs; the node also stops on its own when the app is
     // gone (the relay bridge checks the parent). Even so, a killed node would not flush its store.
@@ -191,6 +198,8 @@ Session::~Session() {
 QString Session::status() const {
     if (offline_)
         return tr("Offline · outgoing objects stay queued");
+    if (!node_->running() && detectTor() && !tor_->known())
+        return tr("Node starting · connecting to peers");
     if (!node_->running())
         return nodeError_.isEmpty()
                    ? tr("Node stopped · outgoing objects stay queued")
@@ -230,7 +239,7 @@ bmc::NodeConfig Session::nodeConfig() const {
     node.root = bridge::toStd(root_);
     node.maildir = bridge::toStd(root_ + "/unused-maildir");
     node.bin = QCoreApplication::applicationFilePath().toStdString();
-    node.listen = listenEnabled() && proxy().isEmpty();
+    node.listen = listenEnabled() && activeProxy().isEmpty();
     node.retentionMB = retentionMB_;
     node.retentionDays = retentionDays_;
     node.maxOutgoing = config.value("maxOutgoing").toInt();
@@ -239,7 +248,7 @@ bmc::NodeConfig Session::nodeConfig() const {
     node.peer = bridge::toStd(config.value("peer").toString());
     // Not in the settings page: the smoke test of a build links its node to its peer alone.
     node.linkOnly = config.value("linkOnly").toBool();
-    node.proxy = bridge::toStd(proxy());
+    node.proxy = bridge::toStd(activeProxy());
     return node;
 }
 // Lower layers throw English (see src/i18n/error_catalog.cpp); messages this
@@ -1582,11 +1591,14 @@ void Session::pollNode() {
     emit changed();
 }
 void Session::startNode() {
+    node_->setConfig(nodeConfig()); // what the settings, and Tor, say now
     updatePortMapping();
-    if (offline_)
+    // Until the first look for Tor ends, nothing may go out directly; torChanged() starts the node.
+    if (offline_ || (detectTor() && !tor_->known()))
         return;
     nodeWatch_.restarted(bmc::now());
     QFile::remove(root_ + "/status.json");
+    QFile::remove(root_ + "/peers.json");
     lastNodeStatus_.reset();
     lastStderrLine_.clear();
     nodeError_.clear();
@@ -1694,9 +1706,55 @@ void Session::setUpnpEnabled(bool on) {
     emit changed();
 }
 void Session::updatePortMapping() {
-    if (wantsPortMapping(!offline_, listenEnabled(), upnpEnabled(), proxy()))
+    // Not while Tor is still being looked for: it may be in the way.
+    if (!(detectTor() && !tor_->known()) &&
+        wantsPortMapping(!offline_, listenEnabled(), upnpEnabled(), activeProxy()))
         portMapper_->start(listenPort_);
     else
         portMapper_->stop();
+}
+bool Session::detectTor() const {
+    return QSettings(root_ + "/desktop.ini", QSettings::IniFormat)
+        .value("detectTor", false)
+        .toBool();
+}
+void Session::setDetectTor(bool on) {
+    if (on == detectTor())
+        return;
+    QSettings(root_ + "/desktop.ini", QSettings::IniFormat).setValue("detectTor", on);
+    if (on) {
+        tor_->start(); // its first look starts the node again
+    } else {
+        tor_->stop();
+        scheduleRestart();
+    }
+    updatePortMapping();
+    emit changed();
+}
+bool Session::torKnown() const {
+    return detectTor() && tor_->known();
+}
+bool Session::torFound() const {
+    return detectTor() && tor_->found();
+}
+QString Session::torAddress() const {
+    return tor_->address();
+}
+QString Session::activeProxy() const {
+    if (!detectTor())
+        return proxy();
+    return tor_->found() ? tor_->address() : QString();
+}
+// Tor came or went (or the first look ended): the node is started again at once, whatever else is
+// going on, so that it never goes on directly while the window says Tor.
+void Session::torChanged() {
+    node_->stop();
+    startNode();
+    emit changed();
+}
+std::vector<bmc::NodePeer> Session::peers() const {
+    if (offline_ || !node_->running())
+        return {};
+    return bmc::readPeers(bmc::path(bridge::toStd(root_ + "/peers.json")));
 }
 } // namespace bm

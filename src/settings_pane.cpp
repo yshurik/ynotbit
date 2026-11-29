@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -26,6 +27,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTableWidget>
 #include <QThreadPool>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -117,8 +119,7 @@ QWidget *SettingsPane::networkPage() {
     upnp_ = new QCheckBox(tr("Open the port on the router (UPnP)"));
     upnp_->setObjectName("upnpCheck");
     connect(upnp_, &QCheckBox::toggled, &session_, &Session::setUpnpEnabled);
-    proxyNote_ = note(tr("Off while a proxy is set: listening would reveal your real IP address."),
-                      "proxyNote");
+    proxyNote_ = note({}, "proxyNote");
     incoming_ = note({}, "incomingStatus");
     column->addWidget(listen_);
     column->addWidget(upnp_);
@@ -147,11 +148,22 @@ QWidget *SettingsPane::networkPage() {
         });
         column->addWidget(edit);
         column->addWidget(error);
+        return edit;
     };
-    endpointField("proxy", tr("SOCKS5 proxy"),
-                  tr("Empty for a direct connection; Tor is usually 127.0.0.1:9050"),
-                  session_.proxy(), tr("Enter an IP address and port, e.g. 127.0.0.1:9050"),
-                  &Session::setProxy);
+    // Before the proxy it takes the place of.
+    detectTor_ = new QCheckBox(tr("Detect Tor"));
+    detectTor_->setObjectName("detectTorCheck");
+    detectTor_->setToolTip(tr("Use Tor while it runs on this computer, and connect directly "
+                              "while it does not"));
+    connect(detectTor_, &QCheckBox::toggled, &session_, &Session::setDetectTor);
+    column->addWidget(detectTor_);
+    torStatus_ = note({}, "torStatus");
+    column->addWidget(torStatus_);
+    proxyEdit_ = endpointField("proxy", tr("SOCKS5 proxy"),
+                               tr("Empty for a direct connection; Tor is usually 127.0.0.1:9050"),
+                               session_.proxy(),
+                               tr("Enter an IP address and port, e.g. 127.0.0.1:9050"),
+                               &Session::setProxy);
     endpointField("peer", tr("Additional peer"), tr("Empty for automatic discovery"),
                   session_.peer(),
                   tr("Enter an IP address and port, e.g. 192.0.2.1:8444 or [::1]:8444"),
@@ -160,7 +172,55 @@ QWidget *SettingsPane::networkPage() {
     restart->setObjectName("restartNodeButton");
     connect(restart, &QPushButton::clicked, &session_, &Session::restartNode);
     column->addWidget(restart, 0, Qt::AlignLeft);
+    column->addWidget(heading(tr("Connected peers")));
+    peersSummary_ = note({}, "peersSummary");
+    column->addWidget(peersSummary_);
+    peers_ = new QTableWidget(0, 6);
+    peers_->setObjectName("peersTable");
+    peers_->setHorizontalHeaderLabels(
+        {tr("Address"), tr("Client"), tr("Direction"), tr("TLS"), tr("Connected"), tr("Objects")});
+    peers_->verticalHeader()->hide();
+    peers_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    peers_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    peers_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    peers_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    peers_->setMinimumHeight(240);
+    column->addWidget(peers_);
     return page;
+}
+QString SettingsPane::duration(qint64 seconds) {
+    if (seconds < 60)
+        return tr("%1 s").arg(seconds);
+    if (seconds < 3600)
+        return tr("%1 min").arg(seconds / 60);
+    return tr("%1 h %2 min").arg(seconds / 3600).arg(seconds / 60 % 60);
+}
+void SettingsPane::refreshPeers() {
+    const auto peers = session_.peers();
+    int outgoing = 0;
+    peers_->setRowCount(int(peers.size()));
+    for (int row = 0; row < int(peers.size()); ++row) {
+        const auto &peer = peers[size_t(row)];
+        outgoing += peer.outgoing;
+        const QStringList cells{QString::fromStdString(peer.address),
+                                QString::fromStdString(peer.agent),
+                                peer.outgoing ? tr("Outgoing") : tr("Incoming"),
+                                peer.tls ? QString::fromUtf8("✓") : QString(),
+                                duration(peer.seconds),
+                                QString::number(peer.objects)};
+        for (int column = 0; column < cells.size(); ++column) {
+            auto item = peers_->item(row, column);
+            if (!item) {
+                item = new QTableWidgetItem;
+                if (column == 0)
+                    item->setFont(addressFont());
+                peers_->setItem(row, column, item);
+            }
+            item->setText(cells[column]);
+        }
+    }
+    peersSummary_->setText(
+        tr("Outgoing: %1 · incoming: %2").arg(outgoing).arg(int(peers.size()) - outgoing));
 }
 QWidget *SettingsPane::storagePage() {
     auto page = new QWidget;
@@ -384,7 +444,18 @@ void SettingsPane::refresh() {
     }
     updateNotices_->setEnabled(session_.mailboxOpen() && !updates::publisherAddress().isEmpty());
     changePassword_->setEnabled(session_.unlocked());
-    const bool proxied = !session_.proxy().isEmpty();
+    const bool detecting = session_.detectTor();
+    {
+        QSignalBlocker block(detectTor_);
+        detectTor_->setChecked(detecting);
+    }
+    proxyEdit_->setEnabled(!detecting);
+    torStatus_->setVisible(session_.torKnown());
+    torStatus_->setText(
+        (session_.torFound() ? tr("Tor found on %1: connections go through it")
+                             : tr("Tor is not running on %1: connecting directly"))
+            .arg(session_.torAddress()));
+    const bool proxied = !session_.activeProxy().isEmpty();
     {
         QSignalBlocker a(listen_), b(upnp_);
         listen_->setChecked(session_.listenEnabled());
@@ -392,7 +463,12 @@ void SettingsPane::refresh() {
     }
     listen_->setEnabled(!proxied);
     upnp_->setEnabled(!proxied && session_.listenEnabled());
+    proxyNote_->setText(
+        session_.torFound()
+            ? tr("Off while Tor is in use: listening would reveal your real IP address.")
+            : tr("Off while a proxy is set: listening would reveal your real IP address."));
     proxyNote_->setVisible(proxied);
+    refreshPeers();
     const int incoming = session_.incomingConnections();
     incoming_->setText(proxied || !session_.listenEnabled() ? QString()
                        : incoming > 0

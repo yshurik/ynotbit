@@ -2,6 +2,7 @@
 #include "message_model.h"
 #include "port_mapper.h"
 #include "storage.h"
+#include "tor_detector.h"
 #include <QLockFile>
 #include <QObject>
 #include <QTimer>
@@ -76,6 +77,8 @@ class Session : public QObject {
     qint64 objectCount_ = 0, objectBytes_ = 0;
     int incoming_ = 0; // established_incoming from the node's status.json
     std::unique_ptr<PortMapper> portMapper_;
+    TorDetector *tor_ = nullptr; // a child of this object; looks only while detectTor()
+    void torChanged();
     void updatePortMapping();
     // Arrival notifications: the counts the mailbox was last watched at, and
     // whether the first look (which is not an arrival) has happened.
@@ -141,6 +144,23 @@ class Session : public QObject {
     // false, and nothing saved, when the value is not an IP:port.
     bool setPeer(QString value);
     bool setProxy(QString value);
+    // "Detect Tor" (default off): the node goes through Tor on this computer while it answers, and
+    // directly while it does not; the SOCKS5 proxy above is kept but not used.
+    bool detectTor() const;
+    void setDetectTor(bool on);
+    // Detecting, and whether the first look has ended and found Tor.
+    bool torKnown() const;
+    bool torFound() const;
+    // Found, with the network on.
+    bool torInUse() const {
+        return torFound() && !offline_;
+    }
+    QString torAddress() const;
+    // The proxy the node is started with: Tor's address while detecting finds it, none while it does
+    // not, else the saved proxy.
+    QString activeProxy() const;
+    // The node's connected peers, as it last listed them; none while it is not running.
+    std::vector<bmc::NodePeer> peers() const;
     int retentionMB() const {
         return retentionMB_;
     }

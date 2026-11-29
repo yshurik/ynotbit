@@ -1130,6 +1130,45 @@ ntb_connection_connect_proxy(const struct ntb_netaddress *proxy,
 }
 
 struct ntb_connection *
+ntb_connection_connect_proxy_name(const struct ntb_netaddress *proxy,
+                                  const char *name,
+                                  uint16_t port,
+                                  struct ntb_error **error)
+{
+        struct ntb_netaddress unknown;
+        struct ntb_connection *conn;
+        char port_string[8];
+        int sock = connect_socket(proxy, error);
+
+        if (sock == -1)
+                return NULL;
+
+        /* Its address is the proxy's business: only the name shows */
+        memset(&unknown, 0, sizeof unknown);
+        unknown.port = port;
+        conn = ntb_connection_new_for_socket(sock, &unknown);
+        snprintf(port_string, sizeof port_string, "%u", (unsigned) port);
+        ntb_free(conn->remote_address_string);
+        conn->remote_address_string =
+                ntb_strconcat(name, ":", port_string, NULL);
+
+        conn->proxy = ntb_proxy_new_for_name(name,
+                                             port,
+                                             &conn->in_buf,
+                                             &conn->out_buf);
+
+        update_poll_flags(conn);
+
+        return conn;
+}
+
+bool
+ntb_connection_is_tls(struct ntb_connection *conn)
+{
+        return conn->tls && ntb_tls_handshake_done(conn->tls);
+}
+
+struct ntb_connection *
 ntb_connection_accept(int server_sock,
                       struct ntb_error **error)
 {

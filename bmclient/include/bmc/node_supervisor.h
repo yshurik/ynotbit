@@ -33,6 +33,8 @@ class NodeSupervisor {
     void stop();
     // stop() then start(), as Session::restartNode did.
     bool restart();
+    // What the next start() runs: a node already running keeps what it was started with.
+    void setConfig(NodeConfig config);
 
     bool running() const;
     int64_t pid() const; // 0 when it is not running

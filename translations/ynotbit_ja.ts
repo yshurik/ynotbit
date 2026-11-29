@@ -2485,6 +2485,78 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Nickbots</source>
         <translation>ニックボット</translation>
     </message>
+    <message>
+        <source>Detect Tor</source>
+        <translation>Tor を検出</translation>
+    </message>
+    <message>
+        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
+        <translation>このコンピューターで Tor が動作している間は Tor を使い、動作していない間は直接接続します</translation>
+    </message>
+    <message>
+        <source>Connected peers</source>
+        <translation>接続中のピア</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>アドレス</translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation>クライアント</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <source>TLS</source>
+        <translation>TLS</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>接続時間</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>オブジェクト</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 秒</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1分</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 時間 %2 分</translation>
+    </message>
+    <message>
+        <source>Outgoing</source>
+        <translation>発信</translation>
+    </message>
+    <message>
+        <source>Incoming</source>
+        <translation>着信</translation>
+    </message>
+    <message>
+        <source>Tor found on %1: connections go through it</source>
+        <translation>%1 で Tor が見つかりました。接続は Tor を経由します</translation>
+    </message>
+    <message>
+        <source>Tor is not running on %1: connecting directly</source>
+        <translation>%1 で Tor が動作していません。直接接続します</translation>
+    </message>
+    <message>
+        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
+        <translation>Tor の使用中はオフです。待ち受けると本当の IP アドレスが知られてしまいます。</translation>
+    </message>
+    <message>
+        <source>Outgoing: %1 · incoming: %2</source>
+        <translation>発信: %1 · 着信: %2</translation>
+    </message>
 </context>
 <context>
     <name>bm::FindPeopleDialog</name>

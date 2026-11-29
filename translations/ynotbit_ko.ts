@@ -2485,6 +2485,78 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Nickbots</source>
         <translation>닉봇</translation>
     </message>
+    <message>
+        <source>Detect Tor</source>
+        <translation>Tor 감지</translation>
+    </message>
+    <message>
+        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
+        <translation>이 컴퓨터에서 Tor가 실행 중이면 Tor를 사용하고, 실행 중이 아니면 직접 연결합니다</translation>
+    </message>
+    <message>
+        <source>Connected peers</source>
+        <translation>연결된 피어</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>주소</translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation>클라이언트</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>방향</translation>
+    </message>
+    <message>
+        <source>TLS</source>
+        <translation>TLS</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>연결 시간</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>객체</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1초</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1분</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1시간 %2분</translation>
+    </message>
+    <message>
+        <source>Outgoing</source>
+        <translation>나가는 연결</translation>
+    </message>
+    <message>
+        <source>Incoming</source>
+        <translation>들어오는 연결</translation>
+    </message>
+    <message>
+        <source>Tor found on %1: connections go through it</source>
+        <translation>%1에서 Tor를 찾았습니다. 연결이 Tor를 거칩니다</translation>
+    </message>
+    <message>
+        <source>Tor is not running on %1: connecting directly</source>
+        <translation>%1에서 Tor가 실행 중이 아닙니다. 직접 연결합니다</translation>
+    </message>
+    <message>
+        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
+        <translation>Tor를 사용하는 동안에는 꺼집니다. 연결을 받으면 실제 IP 주소가 드러납니다.</translation>
+    </message>
+    <message>
+        <source>Outgoing: %1 · incoming: %2</source>
+        <translation>나가는 연결: %1 · 들어오는 연결: %2</translation>
+    </message>
 </context>
 <context>
     <name>bm::FindPeopleDialog</name>

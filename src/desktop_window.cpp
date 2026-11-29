@@ -3206,6 +3206,8 @@ void DesktopWindow::updateTheme() {
             "QWidget#sidebar{background:%2;} QWidget#header{background:%3;} "
             "QWidget#statusBar{background:%3;font-size:11px;} "
             "QPushButton,QLineEdit,QComboBox{padding:9px;border:1px solid %4;border-radius:6px;} "
+            // A setting that another one has taken over (the proxy, while Tor is detected).
+            "QWidget#settingsPane QLineEdit:disabled{background:%2;color:palette(placeholder-text);} "
             "QPushButton:hover{background:%2;} QListView,QTextEdit{border:0;} "
             "QListWidget::item{padding:10px;} QListWidget::item:selected{background:%5;color:%6;} "
             // A transparent ground on every item: only a drawn item (the selected one) gets its
@@ -3490,20 +3492,22 @@ void DesktopWindow::updateState() {
     contacts_->setVisible(contactsPage);
     if (settings_)
         settings_->setVisible(settingsPage);
+    // "Tor" first, in whatever state the window is: the node goes through it.
     status_->setText(
-        !session_.unlocked()
-            ? tr("Vault locked") +
-                  (targetVaultPath_.isEmpty()
-                       ? QString()
-                       : " · " + QFileInfo(targetVaultPath_).fileName()) +
-                  " · " + tr("keys not loaded")
-        : !mailboxState
-            ? tr("Vault unlocked · no mailbox loaded")
-            : session_.status() + " · " +
-                  tr("cached objects: %1 · %2 MB")
-                      .arg(session_.objectCount())
-                      .arg(session_.cacheBytes() / 1048576.0, 0, 'f', 1) +
-                  "\n" + session_.activity());
+        (session_.torInUse() ? QStringLiteral("Tor · ") : QString()) +
+        (!session_.unlocked()
+             ? tr("Vault locked") +
+                   (targetVaultPath_.isEmpty()
+                        ? QString()
+                        : " · " + QFileInfo(targetVaultPath_).fileName()) +
+                   " · " + tr("keys not loaded")
+         : !mailboxState
+             ? tr("Vault unlocked · no mailbox loaded")
+             : session_.status() + " · " +
+                   tr("cached objects: %1 · %2 MB")
+                       .arg(session_.objectCount())
+                       .arg(session_.cacheBytes() / 1048576.0, 0, 'f', 1) +
+                   "\n" + session_.activity()));
 }
 void DesktopWindow::updateChatOffers() {
     const auto peer = Session::chatPeer(activeChatKey_);

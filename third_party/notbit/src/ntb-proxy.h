@@ -52,6 +52,15 @@ ntb_proxy_new(const struct ntb_netaddress *dst_addr,
               struct ntb_buffer *in_buf,
               struct ntb_buffer *out_buf);
 
+/* A connection to a host the proxy looks up itself (SOCKS5 "domain name"):
+ * the way through Tor to a name without asking our own resolver. The name
+ * is at most 255 bytes. */
+struct ntb_proxy *
+ntb_proxy_new_for_name(const char *name,
+                       uint16_t port,
+                       struct ntb_buffer *in_buf,
+                       struct ntb_buffer *out_buf);
+
 bool
 ntb_proxy_process_commands(struct ntb_proxy *proxy,
                            struct ntb_error **error);

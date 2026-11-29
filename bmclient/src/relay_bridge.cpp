@@ -101,6 +101,26 @@ std::string statusJson(int peers, int pending, int64_t now, int64_t objects, int
                        {"time", number(now)}});
 }
 
+// peers.json: the connected peers, as the Qt bridge writes them -- compact, keys in sorted order.
+std::string peersJson(struct ntb_network *nw) {
+    std::string text = "[";
+    ntb_network_for_each_peer(
+        nw,
+        [](const ntb_network_peer_info *peer, void *data) {
+            auto &list = *static_cast<std::string *>(data);
+            if (list.size() > 1)
+                list += ',';
+            list += "{\"address\":" + bmc::json::quote(peer->address) +
+                    ",\"agent\":" + bmc::json::quote(peer->user_agent) +
+                    ",\"objects\":" + std::to_string(peer->objects) +
+                    ",\"outgoing\":" + (peer->outgoing ? "true" : "false") +
+                    ",\"seconds\":" + std::to_string(peer->connected_seconds) +
+                    ",\"tls\":" + (peer->tls ? "true" : "false") + "}";
+        },
+        &text);
+    return text + "]";
+}
+
 std::string receiptJson(const char *state, const std::string &hash, int64_t now) {
     return jsonObject({{"hash", bmc::json::quote(hash)},
                        {"state", bmc::json::quote(state)},
@@ -143,6 +163,7 @@ extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory
         ntb_store_object_stats(nullptr, &objectCount, &objectBytes);
         writeFile(root / "status.json", statusJson(peers, pending, now, objectCount, objectBytes,
                                                    stats, ntb_network_listen_port(nw)));
+        writeFile(root / "peers.json", peersJson(nw));
         // QDir::Name order, which for these names is byte order, and the same eight at most.
         std::vector<fs::path> spooled;
         for (const auto &entry : fs::directory_iterator(root / "publish", ignored))

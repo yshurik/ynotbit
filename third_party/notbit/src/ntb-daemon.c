@@ -190,7 +190,9 @@ usage(void)
                "                       network. Note that this requires all\n"
                "                       nodes to be trustworthy\n"
                " -B                    Don't bootstrap with DNS. Useful if\n"
-               "                       running under Tor.\n"
+               "                       running under Tor. Behind a proxy\n"
+               "                       (-r) the proxy looks the bootstrap\n"
+               "                       hosts up instead, unless -b.\n"
                " -i                    Don't listen for incoming connections.\n"
                " -R <MiB>              Keep at most this much of the object\n"
                "                       store (default 2048).\n"
@@ -571,7 +573,7 @@ run_main_loop(struct ntb_network *nw,
         /* Desktop relay never constructs or receives an identity keyring. */
         ntb_log_start();
 
-        ntb_network_load_store(nw, option_bootstrap && option_bootstrap_dns);
+        ntb_network_load_store(nw, option_bootstrap, option_bootstrap_dns);
 
 
         ntb_store_start(store);

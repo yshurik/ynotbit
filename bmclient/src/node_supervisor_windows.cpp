@@ -275,5 +275,8 @@ const std::string &NodeSupervisor::standardErrorChunk() const {
 const NodeConfig &NodeSupervisor::config() const {
     return impl_->config;
 }
+void NodeSupervisor::setConfig(NodeConfig config) {
+    impl_->config = std::move(config);
+}
 } // namespace bmc
 #endif // _WIN32

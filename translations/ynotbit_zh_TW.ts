@@ -2485,6 +2485,78 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Nickbots</source>
         <translation>暱稱機器人</translation>
     </message>
+    <message>
+        <source>Detect Tor</source>
+        <translation>偵測 Tor</translation>
+    </message>
+    <message>
+        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
+        <translation>Tor 在本機執行時使用 Tor，未執行時直接連線</translation>
+    </message>
+    <message>
+        <source>Connected peers</source>
+        <translation>已連線的對等節點</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation>用戶端</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <source>TLS</source>
+        <translation>TLS</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>連線時間</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>物件</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 秒</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 分鐘</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 小時 %2 分鐘</translation>
+    </message>
+    <message>
+        <source>Outgoing</source>
+        <translation>傳出</translation>
+    </message>
+    <message>
+        <source>Incoming</source>
+        <translation>傳入</translation>
+    </message>
+    <message>
+        <source>Tor found on %1: connections go through it</source>
+        <translation>在 %1 發現 Tor：連線經由它</translation>
+    </message>
+    <message>
+        <source>Tor is not running on %1: connecting directly</source>
+        <translation>%1 上沒有執行 Tor：直接連線</translation>
+    </message>
+    <message>
+        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
+        <translation>使用 Tor 時關閉：監聽會暴露你的真實 IP 位址。</translation>
+    </message>
+    <message>
+        <source>Outgoing: %1 · incoming: %2</source>
+        <translation>傳出：%1 · 傳入：%2</translation>
+    </message>
 </context>
 <context>
     <name>bm::FindPeopleDialog</name>

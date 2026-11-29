@@ -8,6 +8,8 @@ extern "C" {
 struct ntb_network;
 void ntb_network_tick(struct ntb_network *);
 void ntb_network_get_peer_stats(struct ntb_network *, struct ntb_network_peer_stats *);
+void ntb_network_for_each_peer(struct ntb_network *,
+                               void (*)(const struct ntb_network_peer_info *, void *), void *);
 int ntb_network_connected_peers(struct ntb_network *);
 int ntb_network_pending_objects(struct ntb_network *);
 int ntb_network_listen_port(struct ntb_network *);
