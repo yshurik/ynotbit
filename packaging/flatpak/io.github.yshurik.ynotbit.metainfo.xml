@@ -52,7 +52,32 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
-    <release version="0.8.4" date="2026-11-29"/>
+    <release version="0.8.4" date="2026-11-29">
+      <url type="details">https://github.com/yshurik/ynotbit/releases/tag/v0.8.4</url>
+      <description>
+        <p>New:</p>
+        <ul>
+          <li>Detect Tor. Settings → Network has a new "Detect Tor" box, off by default. While it is on and Tor runs on this computer (port 9050), ynotbit connects through it, shows "Tor" in the status bar and accepts no incoming connections. While Tor is not there it connects directly. The SOCKS5 proxy field is not used while the box is on.</li>
+          <li>Connected peers. The bottom of Settings → Network lists the connected peers: address, client, direction, TLS, time connected and objects received.</li>
+          <li>Long chats. The 8192-byte limit on a chat is gone: a chat can be as long as the text of a letter. ynotbit 0.8.3 and older drop a chat over 8192 bytes without showing it, so a long chat reaches only newer versions.</li>
+          <li>Tables in chats. A chat is read as GitHub Markdown, so a table is shown as a table.</li>
+          <li>Bot answers. A bot's reply can end in a line id: {json} for programs. ynotbit hides that line and puts a { } button on the bubble, which copies the JSON with indents.</li>
+        </ul>
+        <p>Changed and faster:</p>
+        <ul>
+          <li>New mailbox next to the vault. The Create mailbox dialog opens in the vault's folder, with a name made from the vault's name. New vault starts in the folder of the current vault.</li>
+          <li>Errors stand out. The error line under the header has an amber background in both themes.</li>
+          <li>Short messages go first. Proof of work is done first for the queued message that needs the least of it, so a short one no longer waits behind a long one.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Network settings apply at once. Since 0.8.0 a changed SOCKS5 proxy, additional peer, incoming connections box or storage limit reached the node only when ynotbit was started again.</li>
+          <li>A new installation behind a proxy finds peers. With a SOCKS5 proxy the node asked no bootstrap host, so a new installation behind Tor stayed without peers. The proxy now looks the bootstrap hosts up.</li>
+          <li>Drives without file locking. On a network share or a VM's shared folder, creating a mailbox said "database is locked". It now says that the location does not support the file locking a mailbox needs, and to choose a folder on a local drive. Opening an existing mailbox there still shows the raw error.</li>
+          <li>A new vault without a Documents folder. In a sandbox that has no Documents folder, the New vault dialog suggested a path in it, and creating the vault said "Cannot write". The suggested folder is now one that exists, and the missing folders of a new vault are made. Unlocking a vault makes no folders.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-11-09"/>
     <release version="0.8.2" date="2026-11-03"/>
     <release version="0.8.1" date="2026-10-29"/>
