@@ -308,8 +308,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The app builds only. The sdk-image job leaves a Docker build record among the run's artifacts, and
+      # this action cannot unpack it.
       - uses: actions/download-artifact@v4
         with:
+          pattern: ynotbit-*
           path: dist
           merge-multiple: true
 
