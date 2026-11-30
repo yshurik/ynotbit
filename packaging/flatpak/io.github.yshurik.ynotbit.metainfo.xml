@@ -21,6 +21,10 @@
   <launchable type="desktop-id">io.github.yshurik.ynotbit.desktop</launchable>
   <url type="homepage">https://github.com/yshurik/ynotbit</url>
   <url type="bugtracker">https://github.com/yshurik/ynotbit/issues</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#8fbce8</color>
+    <color type="primary" scheme_preference="dark">#1f4a78</color>
+  </branding>
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/yshurik/ynotbit/v0.8.2/docs/images/desktop.png</image>
