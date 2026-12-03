@@ -1338,9 +1338,18 @@ QVariantList Session::broadcastSources() const {
     if (!mailboxOpen())
         return {};
     const auto names = this->names();
+    const auto nicks = nicks_->nicknames();
+    // What the other pages call an address, in one line: the name the vault, the address book or a
+    // subscription gives it (names() has the order of those) and the nickname it goes by. A
+    // subscription is not named as it was when it was made: the identity it follows may have been
+    // renamed, or given a nickname, since.
+    const auto called = [&](const QString &address) {
+        const auto shown = shownName(address, names.value(address, address), nicks.value(address));
+        return shown.empty() ? address : shown.plain();
+    };
     for (const auto &address : mailbox_.channelAddresses("Broadcasts"))
         sources[address] = {{"address", address},
-                            {"label", names.value(address, address)},
+                            {"label", called(address)},
                             {"subscribed", false},
                             {"updates", false}};
     if (updateNotices())
@@ -1350,11 +1359,10 @@ QVariantList Session::broadcastSources() const {
                                                 {"updates", true}};
     for (const auto &s : mailbox_.subscriptions())
         sources[s.address] = {{"address", s.address},
-                              // A subscription a post made plain has no name of its own: the
-                              // address book's, or else the address.
-                              {"label", s.label.trimmed().isEmpty()
-                                            ? names.value(s.address, s.address)
-                                            : s.label.trimmed()},
+                              // The subscription's own name is the last of the names: one a post
+                              // made plain has none, and takes the address book's, or else the
+                              // address.
+                              {"label", called(s.address)},
                               {"subscribed", true},
                               {"updates", s.address == updates::publisherAddress()}};
     // The newest poster first; those with no post (a subscription that has not posted yet) after
