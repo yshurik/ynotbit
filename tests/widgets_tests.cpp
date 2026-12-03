@@ -3643,6 +3643,116 @@ static void testSubscriptionNames(const QTemporaryDir &temp) {
         qPrintable("a subscription to a contact is named by the address book; the page shows \"" +
                    sourceName(stranger) + "\""));
 }
+// A card is as tall as its post. A feed with room to spare (one short post in a tall window) has
+// the room below its cards, not inside the first of them.
+static void testFeedCardHeight(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("cardheight.bmvault"),
+               boxFile = temp.filePath("cardheight.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto once = person("card height one post"), some = person("card height some posts"),
+               longPost = person("card height a long post");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        for (const auto &who : {once, some, longPost})
+            box.subscribe(who, "Source");
+        // What ynotbit's composer leaves of a letter written with nothing in it: the signature.
+        box.store("one", once, once, "", bm::kSignature, 1800, "Broadcasts");
+        box.store("some-1", some, some, "Weekly issue 1", "News", 1801, "Broadcasts");
+        box.store("some-2", some, some, "", bm::kSignature, 1802, "Broadcasts");
+        box.store("some-3", some, some, "A longer one",
+                  "First line\nSecond line\nThird line\nFourth line\nFifth line", 1803,
+                  "Broadcasts");
+        QString lines;
+        for (int i = 0; i < 60; ++i)
+            lines += "Line " + QString::number(i) + " of a long post\n";
+        box.store("long", longPost, longPost, "A long post", lines, 1804, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("cardheight-node"));
+    {
+        QSettings config(temp.filePath("cardheight-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("cardheight-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-cardheight"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto feedScroll = window.findChild<QScrollArea *>("feedScroll");
+    const auto cardsOf = [&](const QString &source, int count) {
+        for (int waited = 0; waited < 5000; waited += 20) {
+            for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+                if (chip->property("address").toString() == source && !chip->isChecked()) {
+                    chip->click();
+                    break;
+                }
+            QTest::qWait(20);
+            if (feedScroll->findChildren<QFrame *>("feedCard").size() == count)
+                break;
+        }
+        QTest::qWait(100); // laid out
+        return feedScroll->findChildren<QFrame *>("feedCard");
+    };
+    // What a card has under its post: nothing but its own bottom margin.
+    const auto leftUnder = [](QWidget *card) {
+        auto body = card->findChild<QWidget *>("feedBody");
+        auto actions = card->findChild<QWidget *>("feedActions");
+        const int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
+                                    actions->mapTo(card, QPoint(0, actions->height())).y());
+        return card->height() - bottom - card->layout()->contentsMargins().bottom();
+    };
+    const auto describe = [&](const QList<QFrame *> &cards) {
+        QStringList heights;
+        for (auto card : cards)
+            heights << QString("%1 high, %2 left under the post")
+                           .arg(card->height())
+                           .arg(leftUnder(card));
+        return heights.join("; ");
+    };
+
+    const auto alone = cardsOf(once, 1);
+    require(alone.size() == 1, "test sanity: the source's post is in the feed");
+    require(feedScroll->viewport()->height() > alone.first()->height() + 100,
+            "test sanity: the feed has room to spare");
+    require(qAbs(leftUnder(alone.first())) <= 2,
+            qPrintable("a short post's card is no taller than its post, though the feed has room "
+                       "to spare: " +
+                       describe(alone)));
+    const auto several = cardsOf(some, 3);
+    require(several.size() == 3, "test sanity: the source's three posts are in the feed");
+    bool fit = true;
+    for (auto card : several)
+        fit = fit && qAbs(leftUnder(card)) <= 2;
+    require(fit,
+            qPrintable("the room to spare is not shared among the cards: " + describe(several)));
+    // A post taller than the window still shows all of its text.
+    const auto tall = cardsOf(longPost, 1);
+    require(tall.size() == 1 && tall.first()->height() > feedScroll->viewport()->height() &&
+                qAbs(leftUnder(tall.first())) <= 2,
+            qPrintable("a long post's card holds all of it: " + describe(tall)));
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -5436,6 +5546,7 @@ int main(int argc, char **argv) {
         testChatHeaderOffers();
         testReaderHeader(temp);
         testSubscriptionNames(temp);
+        testFeedCardHeight(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
