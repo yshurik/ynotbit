@@ -3066,15 +3066,17 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     identity->addAction(tr("Import keys.dat…"), &session_, &Session::importIdentities);
     identity->addAction(tr("Subscribe to broadcasts…"), &session_, &Session::subscribe);
     identity->addAction(tr("Manage subscriptions…"), this, [this] {
+        // Each by the name the Subscriptions page gives it, not by the one it was made under.
+        QHash<QString, QString> shownAs;
+        for (const auto &source : session_.broadcastSources())
+            shownAs[source.toMap()["address"].toString()] = source.toMap()["label"].toString();
         QStringList labels, addresses;
         for (auto v : session_.subscriptions()) {
-            auto m = v.toMap();
-            // A subscription made plain by a post may have no name of its own.
-            const auto name = m["label"].toString().trimmed().isEmpty()
-                                  ? session_.nameFor(m["address"].toString())
-                                  : m["label"].toString();
-            labels << (name.isEmpty() ? QString() : name + " · ") + m["address"].toString();
-            addresses << m["address"].toString();
+            const auto address = v.toMap()["address"].toString();
+            // The page shows the address itself for one that has no name.
+            const auto name = shownAs.value(address);
+            labels << (name.isEmpty() || name == address ? QString() : name + " · ") + address;
+            addresses << address;
         }
         bool ok;
         QInputDialog dialog(this);

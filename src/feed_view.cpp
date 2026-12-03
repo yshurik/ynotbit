@@ -469,11 +469,10 @@ QWidget *FeedView::makeCard(const QVariantMap &letter) {
             arrange(columns);
         }
     };
-    auto actionsColumn = new QVBoxLayout;
-    actionsColumn->setContentsMargins(0, 0, 0, 0);
-    actionsColumn->addWidget(actionsWidget);
-    actionsColumn->addStretch();
-    bodyRow->addLayout(actionsColumn);
+    // At the top, as tall as its buttons. A stretch under them would make the whole card stretch
+    // (a layout with a spacer wants all the room there is, and its widget wants it too): a feed
+    // with room to spare, one short post in a tall window, gave the card half of it as empty space.
+    bodyRow->addWidget(actionsWidget, 0, Qt::AlignTop);
     column->addLayout(bodyRow);
     return card;
 }
