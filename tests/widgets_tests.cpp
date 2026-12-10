@@ -5232,6 +5232,75 @@ static void testPeopleWhoWriteJoinTheBook(const QTemporaryDir &temp) {
             "a letter that comes in makes its writer a contact with no one asking");
 }
 
+// What the mailbox is given and does not keep is not lost without a word: the window says who
+// wrote and why it was not kept. (A nickname request once vanished in the mailbox of a bot this
+// way, for a clock that ran five minutes fast, and nobody could tell.)
+static void testRefusedChatsAreSaid(const QTemporaryDir &temp) {
+    const auto vaultFile = temp.filePath("refused.bmvault"),
+               boxFile = temp.filePath("refused.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("refused-node"));
+    {
+        QSettings config(temp.filePath("refused-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    const auto addressOf = [](const std::string &who) {
+        return QString::fromStdString(bmc::Protocol::identity(who).address);
+    };
+    bm::Session s(temp.filePath("refused-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    QString mine;
+    for (const auto &v : s.identities())
+        if (!v.toMap()["chan"].toBool())
+            mine = v.toMap()["address"].toString();
+    require(!mine.isEmpty(), "test sanity: an identity");
+    const auto stranger = addressOf("a stranger whose chat is refused"),
+               ann = addressOf("a contact whose chat is refused"),
+               late = addressOf("a stranger whose chat is refused while the app runs");
+    const auto refuse = [&](const QString &from, const char *id, int number) {
+        // No text: not a chat the mailbox can keep.
+        s.coreMailbox().storeChat(id, from.toStdString(), mine.toStdString(), number, "   ",
+                                  bmc::now() + 3600);
+    };
+    require(s.reportRefusedChats() == 0, "nothing was refused yet");
+
+    refuse(stranger, "r-1", 1);
+    require(s.reportRefusedChats() == 1, "a chat the mailbox did not keep is reported");
+    require(s.activity().contains(stranger) && s.activity().contains("has no text"),
+            "the activity line names the sender and says why");
+    require(s.reportRefusedChats() == 0, "each refusal is reported once");
+    // The look of the timer rewrites the activity line every 750 ms: the refusal stays over it.
+    QTest::qWait(1600);
+    require(s.activity().contains("has no text"), "the timer does not paint over it at once");
+
+    // A contact is named as the user named them, and more than one is counted.
+    require(s.addContact(ann, "Ann"), "test sanity: the user names a contact");
+    refuse(ann, "r-2", 1);
+    refuse(stranger, "r-3", 2);
+    require(s.reportRefusedChats() == 2, "every refusal is counted");
+    require(s.activity().contains("Ann") && s.activity().contains("2 in all"),
+            "a contact is named as the user named them, and the count is said");
+
+    // The session does it with nobody asking, and a chat from a clock that runs ahead is kept.
+    s.coreMailbox().storeChat("r-ahead", stranger.toStdString(), mine.toStdString(), 3, "hello",
+                              bmc::now() + 86400 + 900);
+    require(s.reportRefusedChats() == 0, "a chat from a clock that runs ahead is no refusal");
+    refuse(late, "r-4", 1);
+    require(QTest::qWaitFor([&] { return s.activity().contains(late); }, 8000),
+            "a refusal is said with nobody asking");
+}
+
 static void testNewIdentityRegisters(const QTemporaryDir &temp) {
     const auto vaultFile = temp.filePath("newid.bmvault"), boxFile = temp.filePath("newid.bmmail");
     {
@@ -10661,6 +10730,7 @@ int main(int argc, char **argv) {
         testFindPeople(temp);
         testPendingSubscriptions(temp);
         testPeopleWhoWriteJoinTheBook(temp);
+        testRefusedChatsAreSaid(temp);
         testChatHeaderInWindow(temp);
         testReaderAsksForNicknames(temp);
         testNewIdentityRegisters(temp);

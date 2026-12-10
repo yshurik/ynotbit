@@ -62,6 +62,13 @@ class Mailbox {
     std::set<std::string> arrivalSenders_;
     static constexpr size_t kMaxArrivalSenders = 4096;
     void noteArrival(const std::string &sender);
+    // The chats that were given and not kept, until takeChatRefusals(). Past kMaxChatRefusals the
+    // rest is only counted.
+    std::vector<ChatRefusal> chatRefusals_;
+    int64_t chatRefusalsOmitted_ = 0;
+    static constexpr size_t kMaxChatRefusals = 256;
+    void refuseChat(const std::string &id, const std::string &sender, const std::string &recipient,
+                    const char *reason, std::string detail);
     void connect(const std::string &path, const Secret &key, bool create);
     void sql(const char *q);
     void migrate();
@@ -131,6 +138,10 @@ class Mailbox {
     letterFingerprints(const std::vector<std::string> &folders) const;
     void storeChat(const std::string &id, const std::string &sender, const std::string &recipient,
                    int64_t seqno, const std::string &body, int64_t expires, bool outgoing = false);
+    // The chats storeChat() and storeRouted() were given and did not keep, since the last call or
+    // the last open, each with its reason; handed out and forgotten. A service that never takes
+    // them (a bot) stops at a bound: the rest is counted in `omitted`, not lost without a trace.
+    ChatRefusals takeChatRefusals();
     // A thread, oldest first. With a limit, only its newest messages (a window of it), and
     // in *more whether older ones are left.
     std::vector<ChatMessage> chatMessages(const std::string &local, const std::string &peer,

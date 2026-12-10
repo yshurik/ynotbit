@@ -818,6 +818,7 @@ QVariantMap Session::message(QString id) const {
 void Session::checkArrivals() {
     if (!mailboxOpen()) {
         arrivalsPrimed_ = false;
+        refusedLine_.clear(); // another mailbox has its own refusals
         return;
     }
     // Also before the first look: what came in while the app was closed is read when the mailbox
@@ -900,6 +901,7 @@ void Session::tick() {
                 activity_ =
                     tr("Retention cleanup removed older objects · Some older letters may no "
                        "longer be recoverable");
+            reportRefusedChats(); // last: it is on screen for a minute, over the lines above
             nicks_->tick();
         }
     } catch (const std::exception &e) {
@@ -1323,6 +1325,32 @@ int Session::addArrivedPeople() {
     if (added)
         messageModel()->reload(); // list rows carry correspondents' names
     return added;
+}
+int Session::reportRefusedChats() {
+    if (!mailboxOpen())
+        return 0;
+    qint64 count = 0;
+    try {
+        const auto refused = mailboxCore_->takeChatRefusals();
+        count = qint64(refused.list.size()) + refused.omitted;
+        if (count > 0) {
+            // The first is named; the core's reason is in English, as its other messages are.
+            const auto &first = refused.list.front();
+            const auto from = bridge::fromStd(first.sender);
+            refusedLine_ = tr("A chat from %1 was not kept: %2")
+                               .arg(names().value(from, from), bridge::fromStd(first.detail));
+            if (count > 1)
+                refusedLine_ = tr("%1 · %2 in all").arg(refusedLine_).arg(count);
+            refusedUntil_ = bmc::now() + 60;
+        }
+    } catch (const std::exception &) {
+        return 0; // a mailbox that cannot be read is said by the look that reads it
+    }
+    // The look of the timer writes its own line every time, so the refusal is put back on top
+    // until it has been there long enough to be read.
+    if (!refusedLine_.isEmpty() && bmc::now() < refusedUntil_)
+        activity_ = refusedLine_;
+    return int(count);
 }
 bool Session::askNickname(QString address) {
     attempt([&] {

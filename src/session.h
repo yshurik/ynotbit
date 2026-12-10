@@ -66,6 +66,11 @@ class Session : public QObject {
     quint16 listenPort_ = 8444; // the node's actual listen port, from status.json
     mutable std::optional<bmc::NodeStatus> lastNodeStatus_; // last status.json read, see status()
     QString lastStderrLine_; // the last line of the node's stderr shown, see pollNode()
+    // The last chat the mailbox refused, as the activity line says it, and until when (seconds):
+    // the timer rewrites the line every look, so a refusal said once would be gone before it could
+    // be read. See reportRefusedChats().
+    QString refusedLine_;
+    qint64 refusedUntil_ = 0;
     int retentionMB_ = 2048, retentionDays_ = 90;
     QTimer restartSoon_; // see scheduleRestart()
     int nodeRestarts_ = 0;
@@ -376,6 +381,11 @@ class Session : public QObject {
     // Not those in the book already, the vault's own, what is no address, or whom the user took
     // out of the book (removeContact; adding them again by hand lifts that). How many were added.
     int addArrivedPeople();
+    // A chat the mailbox was given and did not keep (no text, a number taken by another text, its
+    // object already expired) is not lost without a word: the activity line names the sender and
+    // says why, for a minute, and says how many when there are more than one. How many were
+    // refused since the last look; the session does it at every look.
+    int reportRefusedChats();
     // Asks the default nickbot for the nickname of an address (the "?" beside it); the answer comes
     // minutes later and is kept with the contact. False, with error() saying why, when nothing can
     // be asked: no mailbox, nickbots off, none listed.

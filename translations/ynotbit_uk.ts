@@ -2266,6 +2266,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Asked the nickbot for a nickname. The answer takes a few minutes.</source>
         <translation>Запитали в нікбота псевдонім. Відповідь надійде через кілька хвилин.</translation>
     </message>
+    <message>
+        <source>A chat from %1 was not kept: %2</source>
+        <translation>Чат від %1 не збережено: %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 in all</source>
+        <translation>%1 · усього %2</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>

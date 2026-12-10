@@ -72,8 +72,8 @@ TEST(chats_that_break_the_rules_are_refused_or_dropped) {
                              bmc::now() + bmc::kChatTtlSeconds + 1));
     CHECK_EQ(m.chatMessages("BM-local", "BM-peer").size(), size_t(0));
 
-    // storeChat drops the same cases silently, and stores what passes. What it is given arrived in
-    // an object, which is the only bound of its size.
+    // storeChat does not keep the same cases (and reports each, see the tests below), and stores
+    // what passes. What it is given arrived in an object, which is the only bound of its size.
     m.storeChat("chat-a", "BM-peer", "BM-local", 1, "   ", soon());
     m.storeChat("chat-c", "BM-peer", "BM-local", 0, "hi", soon()); // seqno 0
     m.storeChat("chat-d", "BM-peer", "BM-local", 1, "hi", bmc::now() - 1);
@@ -88,6 +88,126 @@ TEST(chats_that_break_the_rules_are_refused_or_dropped) {
     CHECK_EQ(m.chatMessages("BM-local", "BM-peer").back().body.size(), size_t(250000));
     // The longest a chat may be sent is queued.
     CHECK(!m.queueChat("BM-local", "BM-peer", std::string(most, 'x'), soon()).empty());
+    m.close();
+}
+
+// A sender whose clock runs ahead writes an expiry that is, by ours, more than a day away. The
+// message is as good as any other, and the person who sent it cannot know: it is kept. (This was
+// the chat of someone whose nickname request the nickbot never answered: their clock ran five
+// minutes and seven seconds fast, and the mailbox dropped what it was given without a word.)
+TEST(a_chat_from_a_clock_that_runs_ahead_is_kept) {
+    const auto path = bmc::test::tempDir() + "/chat-skew.bmmail";
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    bmc::setClockForTesting(testClock);
+    fakeClock = 1'000'000;
+    m.storeChat("ahead-1", "BM-peer", "BM-local", 1, "/register @example", fakeClock + 86400 + 307);
+    // The same by the way a scan files it, a day and a month ahead.
+    m.storeRouted("ahead-2", "BM-peer", "BM-local", {}, bmc::chatMessageBody(2, "a day ahead"), 3,
+                  "Inbox", fakeClock + 2 * 86400);
+    m.storeRouted("ahead-3", "BM-peer", "BM-local", {}, bmc::chatMessageBody(3, "a month ahead"), 4,
+                  "Inbox", fakeClock + 28 * 86400);
+    const auto thread = m.chatMessages("BM-local", "BM-peer");
+    CHECK_EQ(thread.size(), size_t(3));
+    CHECK_EQ(thread[0].body, std::string("/register @example"));
+    CHECK_EQ(m.unreadChats(10).size(), size_t(3)); // a service is handed all three
+    CHECK(m.takeChatRefusals().list.empty());      // and nothing was refused
+    m.close();
+    bmc::setClockForTesting(nullptr);
+}
+
+TEST(every_chat_the_mailbox_does_not_keep_is_reported_with_its_reason) {
+    const auto path = bmc::test::tempDir() + "/chat-refused.bmmail";
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    bmc::setClockForTesting(testClock);
+    fakeClock = 1'000'000;
+    const auto later = fakeClock + 3600;
+    m.storeChat("blank", "BM-peer", "BM-local", 1, "   ", later);
+    m.storeChat("unnumbered", "BM-peer", "BM-local", 0, "hi", later);
+    m.storeChat("expired", "BM-peer", "BM-local", 2, "hi", fakeClock - 30);
+    m.storeChat("", "BM-peer", "BM-local", 3, "hi", later);
+    CHECK_EQ(m.chatMessages("BM-local", "BM-peer").size(), size_t(0));
+
+    const auto refused = m.takeChatRefusals();
+    CHECK_EQ(refused.omitted, int64_t(0));
+    CHECK_EQ(refused.list.size(), size_t(4));
+    const char *want[4][2] = {
+        {"blank", "invalid"}, {"unnumbered", "invalid"}, {"expired", "expired"}, {"", "invalid"}};
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK_EQ(refused.list[i].id, std::string(want[i][0]));
+        CHECK_EQ(refused.list[i].reason, std::string(want[i][1]));
+        CHECK_EQ(refused.list[i].sender, std::string("BM-peer"));
+        CHECK_EQ(refused.list[i].recipient, std::string("BM-local"));
+        CHECK(!refused.list[i].detail.empty()); // a person can read why
+    }
+    CHECK(m.takeChatRefusals().list.empty()); // handed out once
+    m.close();
+    bmc::setClockForTesting(nullptr);
+}
+
+TEST(a_chat_that_is_ours_but_broken_is_reported_and_is_no_letter) {
+    const auto path = bmc::test::tempDir() + "/chat-broken.bmmail";
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    m.storeRouted("hash-invalid", "BM-peer", "BM-local", {},
+                  "{\"app\":\"ynotbit\",\"type\":\"chat\"}", 5, "Inbox", soon());
+    CHECK_EQ(m.messageCount("Inbox", ""), 0);
+    CHECK_EQ(m.chatMessages("BM-local", "BM-peer").size(), size_t(0));
+    const auto refused = m.takeChatRefusals();
+    CHECK_EQ(refused.list.size(), size_t(1));
+    CHECK_EQ(refused.list[0].id, std::string("hash-invalid"));
+    CHECK_EQ(refused.list[0].reason, std::string("invalid"));
+    CHECK_EQ(refused.list[0].sender, std::string("BM-peer"));
+    CHECK_EQ(refused.list[0].recipient, std::string("BM-local"));
+    // A letter and a good chat are none of it.
+    m.storeRouted("hash-letter", "BM-peer", "BM-local", "Subject", "Body", 6, "Inbox", soon());
+    m.storeRouted("hash-chat", "BM-peer", "BM-local", {}, bmc::chatMessageBody(2, "fine"), 7,
+                  "Inbox", soon());
+    CHECK(m.takeChatRefusals().list.empty());
+    m.close();
+}
+
+TEST(a_number_taken_by_another_text_is_reported_and_a_repeat_is_not) {
+    const auto path = bmc::test::tempDir() + "/chat-numbers.bmmail";
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    m.storeChat("n-1", "BM-peer", "BM-local", 5, "first", soon());
+    m.storeChat("n-1", "BM-peer", "BM-local", 5, "first", soon()); // the same object, read again
+    m.storeChat("n-2", "BM-peer", "BM-local", 5, "first", soon()); // the same text, sent again
+    CHECK(m.takeChatRefusals().list.empty());
+
+    m.storeChat("n-3", "BM-peer", "BM-local", 5, "something else", soon());
+    const auto refused = m.takeChatRefusals();
+    CHECK_EQ(refused.list.size(), size_t(1));
+    CHECK_EQ(refused.list[0].id, std::string("n-3"));
+    CHECK_EQ(refused.list[0].reason, std::string("conflict"));
+    CHECK_EQ(refused.list[0].sender, std::string("BM-peer"));
+    const auto thread = m.chatMessages("BM-local", "BM-peer");
+    CHECK_EQ(thread.size(), size_t(1));
+    CHECK_EQ(thread[0].body, std::string("first")); // what was there stays
+    m.close();
+}
+
+TEST(a_flood_of_refused_chats_is_bounded_and_every_one_is_counted) {
+    const auto path = bmc::test::tempDir() + "/chat-flood.bmmail";
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    for (int i = 0; i < 5000; ++i)
+        m.storeChat("bad-" + std::to_string(i), "BM-peer", "BM-local", 1, "", soon());
+    auto refused = m.takeChatRefusals();
+    CHECK(refused.list.size() < 1000);                                       // not kept without end
+    CHECK_EQ(int64_t(refused.list.size()) + refused.omitted, int64_t(5000)); // and none unaccounted
+    // The count starts again after a take.
+    m.storeChat("bad-last", "BM-peer", "BM-local", 1, "", soon());
+    refused = m.takeChatRefusals();
+    CHECK_EQ(refused.list.size(), size_t(1));
+    CHECK_EQ(refused.omitted, int64_t(0));
     m.close();
 }
 

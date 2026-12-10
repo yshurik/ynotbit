@@ -129,6 +129,7 @@ class Bot {
     void restartNode(int64_t now);
     void watchHang();
     void note(const std::string &text);
+    void noteRefusedChats();
     void problem(const std::string &text);
     bool takeChat(std::string &eventJson);
     bool takeLetter(std::string &eventJson);
