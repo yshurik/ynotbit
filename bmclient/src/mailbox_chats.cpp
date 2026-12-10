@@ -82,6 +82,8 @@ void Mailbox::storeRouted(const std::string &id, const std::string &sender,
         if (c >= 0)
             advance(c);
     } else if (parsed == ChatParseResult::InvalidChat) {
+        refuseChat(id, sender, recipient, "invalid",
+                   "it is marked as a chat but is not a well-formed one");
         if (c >= 0)
             advance(c);
     } else {
@@ -137,31 +139,80 @@ std::string Mailbox::queueChat(const std::string &local, const std::string &peer
     return id;
 }
 
+void Mailbox::refuseChat(const std::string &id, const std::string &sender,
+                         const std::string &recipient, const char *reason, std::string detail) {
+    if (chatRefusals_.size() >= kMaxChatRefusals) {
+        ++chatRefusalsOmitted_;
+        return;
+    }
+    chatRefusals_.push_back({id, sender, recipient, reason, std::move(detail)});
+}
+
+ChatRefusals Mailbox::takeChatRefusals() {
+    ChatRefusals taken{std::move(chatRefusals_), chatRefusalsOmitted_};
+    chatRefusals_.clear();
+    chatRefusalsOmitted_ = 0;
+    return taken;
+}
+
+// A chat the mailbox is given is kept, or it is refused and the refusal is kept for
+// takeChatRefusals(): nothing goes without a trace. There is no bound on how far ahead an expiry
+// may be. The expiry is the sender's clock plus a day, and a clock that runs a few minutes fast is
+// no fault of the message (it once cost a person their nickname: the mailbox of the nickbot dropped
+// their request for being five minutes too far ahead, and said nothing). The network has its own
+// bound for the objects it carries, and the mailbox keeps the chat as the one who wrote it.
 void Mailbox::storeChat(const std::string &id, const std::string &sender,
                         const std::string &recipient, int64_t seqno, const std::string &body,
                         int64_t expires, bool outgoing) {
     const auto time = now();
-    if (id.empty() || sender.empty() || recipient.empty() || seqno <= 0 ||
-        text::trim(body).empty() || expires <= time || expires > time + kChatTtlSeconds + 300)
-        return;
+    if (id.empty() || sender.empty() || recipient.empty())
+        return refuseChat(id, sender, recipient, "invalid", "the chat has no id or no address");
+    if (seqno <= 0)
+        return refuseChat(id, sender, recipient, "invalid", "the chat has no sequence number");
+    if (text::trim(body).empty())
+        return refuseChat(id, sender, recipient, "invalid", "the chat has no text");
+    if (expires <= time)
+        return refuseChat(id, sender, recipient, "expired",
+                          "its network object had expired " + std::to_string(time - expires) +
+                              " s before it was read");
+    const auto local = outgoing ? sender : recipient, peer = outgoing ? recipient : sender;
+    const char *direction = outgoing ? "out" : "in";
     Statement s(db_, "INSERT OR IGNORE INTO "
                      "chat_messages(id,local_address,peer_address,direction,seqno,body,received,"
                      "expires,state,unread) "
                      "VALUES(?,?,?, ?,?,?,?,?,'received',?)");
     s.text(1, id);
-    s.text(2, outgoing ? sender : recipient);
-    s.text(3, outgoing ? recipient : sender);
-    s.text(4, outgoing ? "out" : "in");
+    s.text(2, local);
+    s.text(3, peer);
+    s.text(4, direction);
     s.number(5, seqno);
     s.text(6, body);
     s.number(7, time);
     s.number(8, expires);
     s.number(9, outgoing ? 0 : 1);
     s.row();
-    if (!outgoing && sqlite3_changes(db_) > 0) {
-        ++incomingChats_;
-        noteArrival(sender);
+    if (sqlite3_changes(db_) > 0) {
+        if (!outgoing) {
+            ++incomingChats_;
+            noteArrival(sender);
+        }
+        return;
     }
+    // Not inserted: this very chat is here (an object read again), or the same text came under
+    // another id (sent again), or its number in the conversation holds a different text. Only the
+    // last is a refusal.
+    Statement held(db_, "SELECT id,body FROM chat_messages WHERE id=? OR (local_address=? AND "
+                        "peer_address=? AND direction=? AND seqno=?)");
+    held.text(1, id);
+    held.text(2, local);
+    held.text(3, peer);
+    held.text(4, direction);
+    held.number(5, seqno);
+    while (held.row())
+        if (held.text(0) == id || held.text(1) == body)
+            return;
+    refuseChat(id, sender, recipient, "conflict",
+               "number " + std::to_string(seqno) + " of this conversation holds another text");
 }
 
 ImportCounts Mailbox::importChats(const std::vector<ImportedChat> &chats) {

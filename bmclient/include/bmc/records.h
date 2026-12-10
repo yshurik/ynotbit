@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace bmc {
 // Drafts stay on this device, so they may run well past what the network carries.
@@ -14,6 +15,19 @@ struct ChatMessage {
     std::string id, localAddress, peerAddress, body, state;
     int64_t seqno = 0, received = 0, expires = 0;
     bool outgoing = false;
+};
+// A chat the mailbox was given and did not keep. `reason` is "invalid" (not a chat that can be
+// kept: no text, no number, no address), "expired" (its network object had run out) or "conflict"
+// (its number is taken, in that conversation, by a different text). `detail` is a line a person
+// can read.
+struct ChatRefusal {
+    std::string id, sender, recipient, reason, detail;
+};
+// What Mailbox::takeChatRefusals() hands out: the refusals since the last call, and how many more
+// there were than the mailbox keeps for that.
+struct ChatRefusals {
+    std::vector<ChatRefusal> list;
+    int64_t omitted = 0;
 };
 // A conversation as a list shows it: its newest message and what is unread.
 struct ChatSummary {

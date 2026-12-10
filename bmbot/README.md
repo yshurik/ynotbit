@@ -32,8 +32,9 @@ for (;;) {
   `hang_seconds` (abort when the driver loop stalls, so that Docker or systemd starts it again); `node`: `bin` (`"auto"`, a path, or
   `""` for no node here), `public` (default true; false links to `peer` alone), `peer`, `proxy`, `listen`, `port`, `max_outgoing`,
   `max_incoming`, `watchdog_minutes`, `retention_mb`, `retention_days`. The full list is in `bmbot.h`.
-- **Events**: `chat` and `letter` (`id`, `to`, `from`, `subject`, `text`, `seqno`, `received`), and `note` (`text`, `time`: a problem or
-  a watchdog restart; it has no `id`, is not kept and needs no `bmbot_done`). The inbox is the mailbox's unread chats and letters,
+- **Events**: `chat` and `letter` (`id`, `to`, `from`, `subject`, `text`, `seqno`, `received`), and `note` (`text`, `time`: a problem,
+  a watchdog restart, or a chat the mailbox was given and did not keep, with the sender and the reason; it has no `id`, is not
+  kept and needs no `bmbot_done`). The inbox is the mailbox's unread chats and letters,
   oldest first. It is durable and **at least once**: an event is handed out once per run and read only by `bmbot_done`; what was not
   done comes back after a crash or a restart.
 - **States** (`bmbot_state`) are the strings ynotbit shows for a message's delivery: `queued`, `awaiting_pubkey`,

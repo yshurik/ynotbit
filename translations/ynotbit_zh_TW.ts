@@ -2266,6 +2266,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Asked the nickbot for a nickname. The answer takes a few minutes.</source>
         <translation>已向暱稱機器人詢問暱稱。回覆需要幾分鐘。</translation>
     </message>
+    <message>
+        <source>A chat from %1 was not kept: %2</source>
+        <translation>來自 %1 的聊天未保留：%2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 in all</source>
+        <translation>%1 · 共 %2 則</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>

@@ -2266,6 +2266,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Asked the nickbot for a nickname. The answer takes a few minutes.</source>
         <translation>닉봇에 별명을 물었습니다. 답이 오기까지 몇 분이 걸립니다.</translation>
     </message>
+    <message>
+        <source>A chat from %1 was not kept: %2</source>
+        <translation>%1의 채팅이 저장되지 않았습니다: %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 in all</source>
+        <translation>%1 · 총 %2건</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>

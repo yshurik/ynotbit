@@ -140,6 +140,39 @@ TEST(a_chat_crosses_and_is_answered) {
     bmc::setClockForTesting(nullptr);
 }
 
+// One round of two ends whose clocks disagree: `b` reads and ticks `behind` seconds behind `a`.
+static void roundSecondBehind(End &a, End &b, int64_t behind) {
+    const auto aNow = testNow();
+    a.client->step(aNow, true);
+    fake::deliver(a.root, b.root, aNow);
+    gNow = aNow - behind;
+    b.client->step(testNow(), true);
+    fake::deliver(b.root, a.root, testNow());
+    gNow = aNow;
+}
+
+// The way the nickname of someone with a fast clock was lost: the chat is made to expire in a day
+// by the sender's clock, which is, by the recipient's, a day and ten minutes. It must come.
+TEST(a_chat_from_a_clock_that_runs_ahead_reaches_its_recipient) {
+    bmc::setClockForTesting(testNow);
+    End a("alice", "Alice"), b("bob", "Bob");
+    keepKeyOf(a, b);
+    a.client->sendChat(a.identity, b.identity, "/register @example", testNow());
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(240);
+    while (b.client->unreadChats(10).empty() && std::chrono::steady_clock::now() < deadline) {
+        roundSecondBehind(a, b, 600);
+        gNow += 1;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const auto unread = b.client->unreadChats(10);
+    CHECK_EQ(unread.size(), size_t(1));
+    CHECK_EQ(unread[0].peerAddress, a.identity);
+    CHECK_EQ(unread[0].body, std::string("/register @example"));
+    CHECK(b.mailbox->takeChatRefusals().list.empty());
+    bmc::setClockForTesting(nullptr);
+}
+
 TEST(a_broadcast_reaches_a_subscriber) {
     bmc::setClockForTesting(testNow);
     End a("alice", "Alice"), b("bob", "Bob");

@@ -83,7 +83,8 @@ who owns the name.
 The chan lives in the vault, under the label `#nickbot lookups`, so every mailbox of the vault finds it and none makes a
 second one; the label is how ynotbit tells it from a chan `anonymous` the user joined by hand (that one it leaves alone).
 
-The bot keeps no record of lookups: its log says counts and errors, never a query. The shared address may look up and may not
+The bot keeps no record of lookups: its log says counts and errors, never a query. A chat its mailbox could not keep is an
+error too: the log (a `note:` line) says whose it was and why, never what it said. The shared address may look up and may not
 register, unregister or ask `/whoami`.
 
 Checking your own identities names addresses that are all yours, so it asks about one in a message: a message that named two of

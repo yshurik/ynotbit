@@ -126,6 +126,52 @@ TEST(a_chat_crosses_between_two_bots_and_is_answered) {
     CHECK(notes.empty());
 }
 
+// What the mailbox does not keep is not lost without a word: the service hears of it, as a note
+// (the Go side writes a note to its log).
+TEST(a_chat_the_mailbox_refuses_is_said_as_a_note) {
+    const auto dir = bmc::test::tempDir();
+    Bot b(optionsFor(dir + "/bob", "bot test refuses"));
+    b.inspect([&](bmc::Client &client, bmc::Vault &) {
+        client.mailbox().storeChat("bad-1", "BM-peer", b.address(), 1, "   ", bmc::now() + 3600,
+                                   false);
+    });
+    std::string json;
+    CHECK_EQ(b.next(5000, json), 0);
+    const auto note = parse(json);
+    CHECK_EQ(note.at("kind").toString(), std::string("note"));
+    const auto text = note.at("text").toString();
+    CHECK(text.find("BM-peer") != std::string::npos); // who
+    CHECK(text.find("invalid") != std::string::npos); // and why
+    CHECK_EQ(b.next(100, json), 1);                   // said once
+}
+
+// The queue of notes keeps its newest 64 and lets the older go, so a flood of refusals must not be
+// a flood of notes: the first few are said one by one, the rest by their number.
+TEST(a_flood_of_refused_chats_is_said_in_a_few_notes_and_a_count) {
+    const auto dir = bmc::test::tempDir();
+    Bot b(optionsFor(dir + "/bob", "bot test floods"));
+    b.inspect([&](bmc::Client &client, bmc::Vault &) {
+        for (int i = 0; i < 200; ++i)
+            client.mailbox().storeChat("bad-" + std::to_string(i), "BM-peer", b.address(), 1, "   ",
+                                       bmc::now() + 3600, false);
+    });
+    std::string json;
+    int notes = 0, individual = 0;
+    int64_t counted = 0;
+    while (b.next(500, json) == 0) {
+        const auto note = parse(json);
+        CHECK_EQ(note.at("kind").toString(), std::string("note"));
+        const auto text = note.at("text").toString();
+        ++notes;
+        if (text.find("BM-peer") != std::string::npos)
+            ++individual;
+        else if (text.find(" more chats were refused") != std::string::npos)
+            counted += std::stoll(text);
+    }
+    CHECK(notes <= 10);
+    CHECK_EQ(int64_t(individual) + counted, int64_t(200)); // every one is in a note or in the count
+}
+
 TEST(a_letter_crosses_and_is_read_by_done) {
     const auto dir = bmc::test::tempDir();
     const auto rootA = dir + "/alice", rootB = dir + "/bob";

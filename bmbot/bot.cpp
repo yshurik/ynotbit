@@ -453,6 +453,23 @@ void Bot::note(const std::string &text) {
     eventCv_.notify_all();
 }
 
+// A chat the mailbox was given and did not keep is said, not lost without a word. The first few
+// are said one by one and the rest by their number: the queue of notes keeps its newest kMaxNotes
+// and lets the older go, so a flood of refusals as notes would be lost as notes.
+void Bot::noteRefusedChats() {
+    constexpr size_t kSaidOneByOne = 8;
+    const auto refused = mailbox_->takeChatRefusals();
+    for (size_t i = 0; i < refused.list.size() && i < kSaidOneByOne; ++i) {
+        const auto &r = refused.list[i];
+        note("Refused a chat from " + r.sender + " (" + r.reason + "): " + r.detail);
+    }
+    const auto more =
+        int64_t(refused.list.size() > kSaidOneByOne ? refused.list.size() - kSaidOneByOne : 0) +
+        refused.omitted;
+    if (more > 0)
+        note(number(more) + " more chats were refused");
+}
+
 // The same problem is said again only after a minute: a full disk is not a thousand lines.
 void Bot::problem(const std::string &text) {
     const auto now = bmc::now();
@@ -506,6 +523,7 @@ void Bot::tick() {
     const auto report = client_->step(now, node_ ? node_->running() : true);
     upToDate_ = !report.open || report.upToDate;
     working_ = report.working;
+    noteRefusedChats();
     if (report.pruned && !prunedNoted_) {
         prunedNoted_ = true;
         note("Retention cleanup removed objects this mailbox had not read; "
