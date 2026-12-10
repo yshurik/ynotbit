@@ -3799,6 +3799,10 @@ static void testPendingSubscriptions(const QTemporaryDir &temp) {
         box.subscribe(declined, "Declined");
         box.unsubscribe(declined);
         box.store("i3", subscribed, mine, "From a subscription", "hi", 10, "Inbox");
+        // It wrote to the Inbox, so the catch-up would add it to the address book under a name
+        // made from its address, which is another on every run, and the page shows that name. Name
+        // it here: "My subscription" sorts before "Silent one", the order the page is checked in.
+        box.saveContact(subscribed, "My subscription");
         box.subscribe(subscribed, "My subscription");
         box.store("i4", formerly, mine, "From one followed once", "hi", 11, "Inbox");
         // Subscriptions with posts at different times, one with none, and one whose subscription
