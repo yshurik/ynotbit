@@ -3777,6 +3777,129 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
                 qAbs(leftUnder(tall.first())) <= 2,
             qPrintable("a long post's card holds all of it: " + describe(tall)));
 }
+// Right-click on a subscription in the rail: Mark all as read marks that sender's posts, and only
+// those. The menu is the one with Copy address and Unsubscribe.
+static void testMarkSourceRead(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("markread.bmvault"),
+               boxFile = temp.filePath("markread.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    // `shown` posts last, so the page opens on it: its posts are on screen and turn read by
+    // themselves, and the two senders under test are not.
+    const auto first = person("mark source read first"), second = person("mark source read second"),
+               shown = person("mark source read shown");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(first, "First");
+        box.subscribe(second, "Second");
+        box.subscribe(shown, "Shown");
+        for (int i = 1; i <= 3; ++i)
+            box.store("first-" + QString::number(i), first, first, "First " + QString::number(i),
+                      "Text", 1800 + i, "Broadcasts");
+        for (int i = 1; i <= 2; ++i)
+            box.store("second-" + QString::number(i), second, second,
+                      "Second " + QString::number(i), "Text", 1810 + i, "Broadcasts");
+        box.store("shown-1", shown, shown, "Shown", "Text", 1820, "Broadcasts");
+        box.store("letter-1", first, person("mark source read me"), "A letter", "Text", 1830);
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("markread-node"));
+    {
+        QSettings config(temp.filePath("markread-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("markread-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-markread"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    require(chipFor(first) && chipFor(second) && chipFor(shown),
+            "test sanity: every sender has a chip");
+    chipFor(shown)->click();
+    require(s.broadcastUnread(first) && s.broadcastUnread(second) &&
+                chipFor(first)->font().bold() && chipFor(second)->font().bold(),
+            "test sanity: the two senders have unread posts, and their chips are bold");
+    // Right-clicks the chip. The menu is modal: a timer looks at it, and picks Mark all as read
+    // when `choose` is set. Says what the menu offered.
+    struct Offer {
+        bool seen = false, enabled = false;
+        QStringList names;
+    };
+    const auto rightClick = [&](const QString &address, bool choose) {
+        Offer offer;
+        auto popup = new QTimer(&window);
+        QObject::connect(popup, &QTimer::timeout, &window, [&, popup] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            popup->stop();
+            popup->deleteLater();
+            for (auto a : menu->actions()) {
+                offer.names << a->objectName();
+                if (a->objectName() != "markSourceRead")
+                    continue;
+                offer.seen = true;
+                offer.enabled = a->isEnabled();
+                if (choose && a->isEnabled()) {
+                    menu->setActiveAction(a);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                }
+            }
+            if (menu->isVisible())
+                menu->close();
+        });
+        popup->start(10);
+        emit chipFor(address)->customContextMenuRequested(QPoint(5, 5));
+        QTest::qWait(60); // the rail follows
+        return offer;
+    };
+
+    const auto marked = rightClick(first, true);
+    require(marked.seen && marked.enabled,
+            "right-click on a sender with unread posts offers Mark all as read, enabled");
+    require(marked.names == QStringList({"copySourceAddress", "markSourceRead", "unsubscribeSource"}),
+            qPrintable("it sits between Copy address and Unsubscribe: " + marked.names.join(",")));
+    require(!s.broadcastUnread(first) && !s.message("first-1")["unread"].toBool() &&
+                !s.message("first-3")["unread"].toBool(),
+            "choosing it reads every post of that sender");
+    require(s.broadcastUnread(second) && s.message("second-1")["unread"].toBool(),
+            "...and no post of another sender");
+    require(s.message("letter-1")["unread"].toBool(),
+            "...and no letter, though it is from the same address");
+    require(!chipFor(first)->font().bold() && chipFor(second)->font().bold(),
+            "the rail follows: the sender's chip is no longer bold, the other still is");
+    const auto again = rightClick(first, false);
+    require(again.seen && !again.enabled, "with nothing unread the action is there, and grey");
+    rightClick(second, true);
+    require(!s.broadcastUnread(second) && !chipFor(second)->font().bold(),
+            "a second sender is marked the same way");
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -5644,6 +5767,7 @@ int main(int argc, char **argv) {
         testReaderHeader(temp);
         testSubscriptionNames(temp);
         testFeedCardHeight(temp);
+        testMarkSourceRead(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {

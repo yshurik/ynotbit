@@ -3731,6 +3731,9 @@ void DesktopWindow::refreshChannels() {
                         QMenu menu(this);
                         menu.setObjectName("broadcastSourceMenu");
                         menu.addAction(tr("Copy address"))->setObjectName("copySourceAddress");
+                        auto markRead = menu.addAction(tr("Mark all as read"));
+                        markRead->setObjectName("markSourceRead");
+                        markRead->setEnabled(session_.broadcastUnread(chipAddress));
                         if (updatesSource && session_.updateNotices())
                             menu.addAction(tr("Turn off update notices"))
                                 ->setObjectName("turnOffUpdates");
@@ -3742,6 +3745,8 @@ void DesktopWindow::refreshChannels() {
                         const auto what = chosen ? chosen->objectName() : QString();
                         if (what == "copySourceAddress")
                             session_.copyAddress(chipAddress);
+                        else if (what == "markSourceRead")
+                            session_.markBroadcastsRead(chipAddress);
                         else if (what == "turnOffUpdates")
                             session_.setUpdateNotices(false);
                         else if (what == "unsubscribeSource")
