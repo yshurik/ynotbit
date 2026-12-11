@@ -41,7 +41,9 @@ QToolButton *actionButton(const QString &name, const QString &icon, const QStrin
     return b;
 }
 void styleActionGroup(QWidget *group, bool dark) {
-    const QString border = dark ? "#4d4d4d" : "#e5e5e5", hover = dark ? "#555555" : "#dddddd";
+    // The window's own border and hover colours (DesktopWindow::updateTheme), those of the buttons
+    // on the left, so that a group looks like them and not like a control of its own.
+    const QString border = dark ? "#354553" : "#dbe3e8", hover = dark ? "#1b2530" : "#ffffff";
     // Dividers and rounded corners follow each button's place in the grid (see
     // placeInActionGroup), so the buttons read as one control in any shape.
     group->setStyleSheet(

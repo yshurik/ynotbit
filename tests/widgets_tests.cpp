@@ -4405,6 +4405,71 @@ static void testFeedCardCut() {
                 body->height() - barHeight < whole(),
             "a post with a bar under it is cut above the bar, and keeps it");
 }
+// The buttons beside a post are drawn in the window's own colours, the border and the hover of the
+// buttons on the left (DesktopWindow::updateTheme), not in a gray of their own, which was too
+// bright on the dark theme.
+static void testFeedCardColours() {
+    const auto sender = bm::Protocol::identity("feed card colours sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    QString text;
+    for (int i = 0; i < 40; ++i)
+        text += "Line " + QString::number(i) + " of a post\n";
+    auto group = card.findChild<QWidget *>("feedActions");
+    auto reply = card.findChild<QToolButton *>("feedReply");
+    auto trash = card.findChild<QToolButton *>("feedTrash");
+    require(group && reply && trash, "test sanity: the card has its buttons");
+    const auto pixel = [](QWidget *w, QPoint at) { return w->grab().toImage().pixelColor(at); };
+    const struct {
+        bool dark;
+        const char *name, *border, *hover;
+    } themes[] = {{false, "light", "#dbe3e8", "#ffffff"}, {true, "dark", "#354553", "#1b2530"}};
+    // The colours of the group's border, of the divider at the first button's edge, and of the
+    // first button lit by the mouse, in both themes.
+    const auto look = [&](const char *layout, QPoint dividerAt) {
+        for (const auto &theme : themes) {
+            card.setDark(theme.dark);
+            const QColor border(theme.border), hover(theme.hover);
+            const auto expect = [&](QColor got, QColor want, const char *what) {
+                require(got.rgb() == want.rgb(),
+                        QString("%1 theme, %2: %3: %4 against %5")
+                            .arg(theme.name, layout, what, got.name(), want.name())
+                            .toUtf8()
+                            .constData());
+            };
+            // The group's left edge, level with the middle of the first button: no divider is
+            // there.
+            expect(pixel(group, {0, reply->height() / 2}), border,
+                   "the buttons are bordered as the window's own buttons are");
+            expect(pixel(reply, dividerAt), border, "and divided in the same colour");
+            // One pixel inside the button, left of its icon.
+            const QPoint beside{2, reply->height() / 2};
+            require(pixel(reply, beside).rgb() != hover.rgb(),
+                    "test sanity: a button at rest is not lit");
+            // The mouse over a button lights it as it lights the window's buttons.
+            reply->setAttribute(Qt::WA_UnderMouse, true);
+            const auto lit = pixel(reply, beside);
+            reply->setAttribute(Qt::WA_UnderMouse, false);
+            expect(lit, hover, "a button under the mouse is lit as the window's own buttons are");
+        }
+    };
+    // Opened, a long post has one column of six buttons: each but the last has a divider under it.
+    card.bind(feedLetter("colours-long", sender, "", text), nullptr, false, true);
+    card.fitTo(600);
+    holder.show();
+    QTest::qWait(60);
+    require(reply->x() == trash->x() && reply->y() < trash->y(),
+            "test sanity: a long post has one column of buttons");
+    look("one column", {reply->width() / 2, reply->height() - 1});
+    // Beside a short post the buttons flow into columns: each but the last has a divider at its
+    // right.
+    card.bind(feedLetter("colours-short", sender, "A subject", "One short line."), nullptr, false);
+    card.fitTo(600);
+    QTest::qWait(60);
+    require(reply->x() != trash->x(), "test sanity: a short post has its buttons in columns");
+    look("columns", {reply->width() - 1, reply->height() / 2});
+}
 // The feed holds as many posts as the mailbox has and as many cards as fit near the screen: the
 // rest of the list is a row index that sizes the scroll bar. Posts are read a page at a time, the
 // reader's place holds when things change above it, and a post that left the mailbox while it
@@ -7492,6 +7557,7 @@ int main(int argc, char **argv) {
         testFeedHeaderAsk(temp);
         testFeedCard();
         testFeedCardCut();
+        testFeedCardColours();
         testFeedVirtualList(temp);
         testFeedStream(temp);
         testFeedTopLine(temp);
