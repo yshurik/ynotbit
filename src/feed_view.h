@@ -114,6 +114,7 @@ class FeedView : public QWidget {
     Session &session_;
     QString address_, label_;
     bool dark_ = false, hasMore_ = false, placing_ = false, widthDirty_ = false;
+    QWidget *headerBar_; // whose feed this is: not shown for the Feed, which is everyone's
     QLabel *headerIcon_, *headerName_, *headerAddress_, *empty_;
     QToolButton *headerCopy_, *headerAsk_;
     QScrollArea *scroll_;

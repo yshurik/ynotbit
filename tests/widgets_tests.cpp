@@ -3953,6 +3953,11 @@ static void testFeedHeaderAsk(const QTemporaryDir &temp) {
     window.resize(1160, 780);
     window.show();
     window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    // The page opens on the Feed, which has no header: pick the sender.
+    for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+        if (chip->property("address").toString() == sender)
+            chip->click();
+    QTest::qWait(60);
     auto feed = window.findChild<bm::FeedView *>("feedView");
     auto ask = window.findChild<QToolButton *>("feedHeaderAsk");
     require(feed && feed->source() == sender && ask, "test sanity: the sender's feed has the button");
@@ -4523,6 +4528,239 @@ static void testFeedVirtualList(const QTemporaryDir &temp) {
     require(bm::pictureDecodes() - decodes == once,
             "scrolling over the same posts again decodes nothing");
 }
+// The Feed is the first item of the Subscriptions rail and what the page opens on: every sender's
+// posts in one stream, newest first, with no header bar (it is not one sender's). A sender's chip
+// shows that sender's posts under their header, as before.
+static void testFeedStream(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("feedstream.bmvault"),
+               boxFile = temp.filePath("feedstream.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto a = person("feed stream a"), b = person("feed stream b"), c = person("feed stream c");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        for (const auto &who : {a, b, c})
+            box.subscribe(who, "Sender");
+        // C has not posted. Each post is newer than the one before.
+        box.store("a-1", a, a, "A one", "Text", 1801, "Broadcasts");
+        box.store("b-1", b, b, "B one", "Text", 1802, "Broadcasts");
+        box.store("a-2", a, a, "A two", "Text", 1803, "Broadcasts");
+        box.store("b-2", b, b, "B two", "Text", 1804, "Broadcasts");
+        box.store("b-3", b, b, "B three", "Text", 1805, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("feedstream-node"));
+    {
+        QSettings config(temp.filePath("feedstream-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("feedstream-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-feedstream"));
+    window.resize(1160, 780);
+    window.show();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    // Posts that are on screen for a second turn read by themselves: the test needs them unread.
+    for (auto timer : view->findChildren<QTimer *>())
+        timer->stop();
+    // Settings is made when first opened: its theme setting is used below, with the page shown.
+    window.findChild<QAction *>("settingsAction")->trigger();
+    auto themeBox = window.findChild<QWidget *>("settingsPane")->findChild<QComboBox *>("themeCombo");
+    require(themeBox, "test sanity: the theme setting exists");
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    // The rail from the top, without ynotbit's own announcements.
+    const auto rail = [&] {
+        QList<QPair<int, QString>> found;
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->isVisible() &&
+                chip->property("address").toString() != bm::updates::publisherAddress())
+                found << qMakePair(chip->mapTo(&window, QPoint(0, 0)).y(),
+                                   chip->property("address").toString());
+        std::sort(found.begin(), found.end());
+        QStringList addresses;
+        for (const auto &entry : found)
+            addresses << entry.second;
+        return addresses;
+    };
+    const auto headerBar = [&] { return window.findChild<QWidget *>("feedHeaderBar"); };
+    const QStringList stream{"b-3", "b-2", "a-2", "b-1", "a-1"};
+    const auto all = bm::FeedView::kAll;
+
+    // The page opens on the Feed: first in the rail, selected, every post in one stream. The
+    // senders follow in the session's order (the posts came within one second: no telling who is
+    // newest here, and the order itself is pinned by the pending-subscriptions test).
+    QStringList expectedRail{all};
+    for (const auto &source : s.broadcastSources())
+        if (source.toMap()["address"].toString() != bm::updates::publisherAddress())
+            expectedRail << source.toMap()["address"].toString();
+    require(expectedRail.size() == 4 && rail() == expectedRail,
+            qPrintable("the Feed is first on the rail, then the senders as the session lists them: " +
+                       rail().join(" ")));
+    require(chipFor(all)->isChecked() && chipFor(all)->toolTip() == "<b>Feed</b>" &&
+                chipFor(all)->text() == "Feed" && !chipFor(all)->icon().isNull(),
+            "the Feed is selected, named and drawn with an icon of its own");
+    require(view->source() == all && headerBar() && !headerBar()->isVisible(),
+            "no header bar: the Feed is not one sender's");
+    require(view->shownHashes() == stream && view->loadedCount() == 5,
+            qPrintable("every sender's posts, newest first: " + view->shownHashes().join(" ")));
+    require(chipFor(all)->font().bold() && chipFor(a)->font().bold() && !chipFor(c)->font().bold(),
+            "the Feed is bold while anything is unread, as the senders with unread posts are");
+    // Collapsed, the rail is icons alone: the Feed has one, with the unread dot on its corner like
+    // the senders' icons, and its name as the tip.
+    auto toggle = window.findChild<QPushButton *>("channelRailToggle");
+    const auto collapsedIcon = [&] {
+        toggle->click();
+        QTest::qWait(60);
+        auto chip = chipFor(all);
+        require(chip && chip->text().isEmpty() && chip->toolTip() == "<b>Feed</b>" &&
+                    chip->isChecked() && chip->iconSize() == QSize(24, 24),
+                "collapsed, the Feed is an icon of 24 px, with its name as the tip, still selected");
+        const auto image = chip->icon().pixmap(24, 24).toImage();
+        toggle->click();
+        QTest::qWait(60);
+        return image;
+    };
+    const auto unreadIcon = collapsedIcon();
+    require(!unreadIcon.isNull(), "the collapsed Feed has an icon");
+    // Its icon is drawn in the colour of the theme, and follows a switch while the page is shown
+    // (the system's theme can turn at sunset, with the window as it is).
+    const auto themeBefore = themeBox->currentData().toString();
+    const auto iconIn = [&](const QString &mode) {
+        themeBox->setCurrentIndex(themeBox->findData(mode));
+        QTest::qWait(60);
+        return chipFor(all)->icon().pixmap(18, 18).toImage();
+    };
+    const auto lightIcon = iconIn("light"), darkIcon = iconIn("dark");
+    iconIn(themeBefore);
+    require(!lightIcon.isNull() && lightIcon != darkIcon,
+            "the Feed's icon follows a switch of the theme while the page is shown");
+
+    // Right-click the Feed: only Mark all as read. Right-click a sender: the menu it had.
+    struct Offer {
+        bool seen = false, enabled = false;
+        QStringList names;
+    };
+    const auto rightClick = [&](const QString &address, bool choose) {
+        Offer offer;
+        auto popup = new QTimer(&window);
+        QObject::connect(popup, &QTimer::timeout, &window, [&, popup] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            popup->stop();
+            popup->deleteLater();
+            for (auto action : menu->actions()) {
+                offer.names << action->objectName();
+                if (action->objectName() != "markSourceRead")
+                    continue;
+                offer.seen = true;
+                offer.enabled = action->isEnabled();
+                if (choose && action->isEnabled()) {
+                    menu->setActiveAction(action);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                }
+            }
+            if (menu->isVisible())
+                menu->close();
+        });
+        popup->start(10);
+        emit chipFor(address)->customContextMenuRequested(QPoint(5, 5));
+        QTest::qWait(60); // the rail follows
+        return offer;
+    };
+    const auto senderMenu = rightClick(a, false);
+    require(senderMenu.names ==
+                QStringList({"copySourceAddress", "markSourceRead", "unsubscribeSource"}),
+            qPrintable("a sender's menu is as it was: " + senderMenu.names.join(",")));
+    const auto feedMenu = rightClick(all, true);
+    require(feedMenu.names == QStringList({"markSourceRead"}) && feedMenu.seen && feedMenu.enabled,
+            qPrintable("the Feed's menu is Mark all as read alone, enabled: " +
+                       feedMenu.names.join(",")));
+    require(!s.broadcastUnread(a) && !s.broadcastUnread(b) && s.unreadCounts().broadcasts == 0 &&
+                !s.message("a-1")["unread"].toBool() && !s.message("b-3")["unread"].toBool(),
+            "choosing it reads every post of every sender");
+    require(!chipFor(all)->font().bold() && !chipFor(a)->font().bold() &&
+                !chipFor(b)->font().bold() && !view->card("b-3")->unread(),
+            "the rail and the cards follow");
+    require(collapsedIcon() != unreadIcon, "...and the collapsed Feed's icon loses its unread dot");
+    const auto again = rightClick(all, false);
+    require(again.seen && !again.enabled, "with nothing unread the action is there, and grey");
+
+    // A sender's chip: that sender's header and posts only; the Feed again, the stream.
+    chipFor(a)->click();
+    QTest::qWait(60);
+    require(view->source() == a && headerBar()->isVisible() &&
+                view->shownHashes() == QStringList({"a-2", "a-1"}) && chipFor(a)->isChecked() &&
+                !chipFor(all)->isChecked(),
+            "a sender's chip shows its header and only its posts");
+    chipFor(all)->click();
+    QTest::qWait(60);
+    require(view->source() == all && !headerBar()->isVisible() && view->shownHashes() == stream &&
+                chipFor(all)->isChecked(),
+            "the Feed again: no header, every post");
+
+    // Unsubscribing the selected sender: the Feed.
+    chipFor(c)->click();
+    QTest::qWait(60);
+    auto note = window.findChild<QLabel *>("feedEmpty");
+    require(view->source() == c && note->isVisible() && note->text().startsWith("No posts from"),
+            "a sender with no post has its own empty note");
+    s.unsubscribe(c);
+    QTest::qWait(60);
+    require(!chipFor(c) && view->source() == all && chipFor(all)->isChecked() &&
+                view->shownHashes() == stream,
+            "a sender that goes while selected leaves the Feed selected");
+
+    // The mailbox closed and opened again lands on the Feed, with the posts once and no old card.
+    bm::updates::setDefaultSubscriptionsForTesting({{c, "Digest"}});
+    chipFor(b)->click();
+    QTest::qWait(60);
+    s.closeMailbox();
+    QTest::qWait(60);
+    s.openMailboxAt(boxFile);
+    QTest::qWait(100);
+    require(view->isVisible() && view->source() == all && chipFor(all) && chipFor(all)->isChecked(),
+            qPrintable("a mailbox opens on the Feed, even when another sender was selected before; "
+                       "source " + view->source() + ", visible " + QString::number(view->isVisible())));
+    require(view->shownHashes() == stream && view->loadedCount() == 5,
+            qPrintable("with the posts once and no old card: " + view->shownHashes().join(" ")));
+    bm::updates::setDefaultSubscriptionsForTesting({});
+
+    // No posts at all: the Feed says so.
+    for (const auto &hash : stream)
+        s.moveLetter(hash, "Archive");
+    QTest::qWait(100);
+    require(view->loadedCount() == 0 && view->shownHashes().isEmpty() && note->isVisible() &&
+                note->text() == "No posts yet. Broadcasts stay on the network for up to 28 days.",
+            qPrintable("an empty Feed has its own note: " + note->text()));
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -4650,7 +4888,8 @@ static void testPendingSubscriptions(const QTemporaryDir &temp) {
         QList<QPair<int, QString>> found;
         for (auto chip : window.findChildren<QPushButton *>("channelChip"))
             if (chip->isVisible() &&
-                chip->property("address").toString() != bm::updates::publisherAddress())
+                chip->property("address").toString() != bm::updates::publisherAddress() &&
+                chip->property("address").toString() != bm::FeedView::kAll) // the Feed is no sender
                 found << qMakePair(chip->mapTo(&window, QPoint(0, 0)).y(),
                                    chip->property("address").toString());
         std::sort(found.begin(), found.end());
@@ -6394,6 +6633,7 @@ int main(int argc, char **argv) {
         testFeedHeaderAsk(temp);
         testFeedCard();
         testFeedVirtualList(temp);
+        testFeedStream(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
@@ -10447,15 +10687,16 @@ int main(int argc, char **argv) {
                     "with no mailbox open the rail keeps only Settings working");
             if (capturingStates)
                 window.grab().save(dir + "/state2-nomailbox.png");
-            // Every opening shows Subscriptions with the digest selected.
+            // Every opening shows Subscriptions with the Feed selected.
             const QString digest = "BM-2cX8TF9vuQZEWvT7UrEeq1HN9dgiSUPLEN";
             bm::updates::setDefaultSubscriptionsForTesting({{digest, "Bitmessage digest"}});
             session.openMailboxAt(mailboxPath);
             QCoreApplication::processEvents();
             QTest::qWait(30);
             require(folders->currentRow() == 5 &&
-                        window.findChild<QLabel *>("feedHeaderAddress")->text() == digest,
-                    "ynotbit opens on Subscriptions with the digest selected");
+                        window.findChild<bm::FeedView *>("feedView")->source() == bm::FeedView::kAll &&
+                        !window.findChild<QWidget *>("feedHeaderBar")->isVisible(),
+                    "ynotbit opens on Subscriptions with the Feed selected");
             bm::updates::setDefaultSubscriptionsForTesting({});
             folders->setCurrentRow(0);
             QCoreApplication::processEvents();

@@ -1119,6 +1119,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>与此机器人聊天</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>动态</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1368,6 +1372,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1 尚无帖子。广播在网络上最多保留 28 天。</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>尚无帖子。广播在网络上最多保留 28 天。</translation>
     </message>
     <message>
         <source>Open link</source>

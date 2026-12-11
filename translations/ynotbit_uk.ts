@@ -1119,6 +1119,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>Чат із цим ботом</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>Стрічка</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1368,6 +1372,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>Від %1 поки немає публікацій. Розсилки зберігаються в мережі до 28 днів.</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>Поки немає публікацій. Розсилки зберігаються в мережі до 28 днів.</translation>
     </message>
     <message>
         <source>Open link</source>

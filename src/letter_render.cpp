@@ -808,6 +808,11 @@ QIcon materialIcon(const QString &name, QColor color) {
         font.setWeight(QFont::DemiBold);
         p.setFont(font);
         p.drawText(QRectF(0, -1, 40, 40), Qt::AlignCenter, "?");
+    } else if (name == "feed") {
+        // Three posts one above the other: a stream.
+        p.drawRoundedRect(QRectF(8, 8, 24, 6.5), 2.5, 2.5);
+        p.drawRoundedRect(QRectF(8, 16.75, 24, 6.5), 2.5, 2.5);
+        p.drawRoundedRect(QRectF(8, 25.5, 24, 6.5), 2.5, 2.5);
     } else if (name == "search") {
         // A magnifying glass: the lens and its handle.
         p.drawEllipse(QPointF(18, 18), 9.5, 9.5);

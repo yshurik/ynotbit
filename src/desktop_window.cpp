@@ -3305,6 +3305,10 @@ void DesktopWindow::updateTheme() {
     for (const auto &[label, iconName] : kFolderIcons)
         findChild<QToolButton *>("folderIcon_" + label)->setIcon(materialIcon(iconName, color));
     updateRailBadges(true);
+    // The Feed's icon on the Subscriptions rail is drawn in the theme's colour (the senders'
+    // identicons are not), and the system's theme can turn with the page shown.
+    if (folders_->currentRow() == 5 && session_.mailboxOpen())
+        refreshChannels();
     // The contacts toolbar is made once: its icons and its pill follow the theme.
     contactWrite_->setIcon(materialIcon("compose", color));
     contactChat_->setIcon(materialIcon("chats", color));
@@ -3339,16 +3343,18 @@ void DesktopWindow::updateState() {
     if (session_.mailboxOpen())
         if (const auto folder = session_.takePyBitmessageOffer(); !folder.isEmpty())
             QTimer::singleShot(0, this, [this, folder] { offerPyBitmessageImport(folder); });
-    // A mailbox opens on Subscriptions with the digest selected (the first
-    // sender instead, if the digest was unsubscribed).
+    // A mailbox opens on Subscriptions with the Feed selected. (The session's welcome source, the
+    // digest, is only the sign that this is an opening.)
     if (session_.mailboxOpen())
         if (const auto welcome = session_.takeWelcomeSource(); !welcome.isEmpty()) {
-            activeBroadcastAddress_ = welcome;
-            if (folders_->currentRow() == 5)
-                refreshChannels();
-            else
+            activeBroadcastAddress_ = FeedView::kAll;
+            if (folders_->currentRow() != 5) {
                 folders_->setCurrentRow(5); // runs updateState again
-            return;
+                return;
+            }
+            // Already on the page, as when a mailbox is closed and opened there: the rest of this
+            // run shows the page again.
+            refreshChannels();
         }
     setWindowTitle(session_.document() + " — ynotbit");
     updateTray();
@@ -3578,6 +3584,13 @@ void DesktopWindow::refreshChannels() {
     auto entries = chats        ? chatEntries()
                    : broadcasts ? session_.broadcastSources()
                                 : session_.channels();
+    // Subscriptions starts with the Feed: every sender's posts in one stream. It is no source (the
+    // session's list is what the rail's change check compares), and no address: its key is *.
+    if (broadcasts)
+        entries.prepend(QVariantMap{{"address", FeedView::kAll},
+                                    {"label", tr("Feed")},
+                                    {"subscribed", false},
+                                    {"updates", false}});
     auto &active = chats        ? activeChatKey_
                    : broadcasts ? activeBroadcastAddress_
                                 : activeChannelAddress_;
@@ -3612,15 +3625,22 @@ void DesktopWindow::refreshChannels() {
             return;
         }
         const auto &chipAddress = chipKey; // not a chat: its key is its address
-        const bool unread = !chats && (broadcasts ? session_.broadcastUnread(chipAddress)
-                                                  : session_.channelUnread(chipAddress));
+        const bool feed = broadcasts && chipAddress == FeedView::kAll;
+        const bool unread = !chats && (feed         ? session_.unreadCounts().broadcasts > 0
+                                       : broadcasts ? session_.broadcastUnread(chipAddress)
+                                                    : session_.channelUnread(chipAddress));
+        // What the chip draws: the sender's identicon, or the Feed's icon.
+        const auto picture = [&] {
+            return feed ? materialIcon("feed", iconColor(appearance_.dark())).pixmap(18, 18)
+                        : identiconPixmap(chipAddress, 18);
+        };
         if (collapsed) {
             // No name to embolden when collapsed: unread mail is a dot on the
             // identicon's corner instead.
             QPixmap badge(24, 24);
             badge.fill(Qt::transparent);
             QPainter p(&badge);
-            p.drawPixmap(3, 3, identiconPixmap(chipAddress, 18));
+            p.drawPixmap(3, 3, picture());
             if (unread) {
                 p.setRenderHint(QPainter::Antialiasing);
                 // On the selected chip the background is the highlight colour
@@ -3636,7 +3656,7 @@ void DesktopWindow::refreshChannels() {
             chip->setIcon(QIcon(badge));
             chip->setIconSize(QSize(24, 24));
         } else {
-            chip->setIcon(QIcon(identiconPixmap(chipAddress, 18)));
+            chip->setIcon(QIcon(picture()));
             chip->setIconSize(QSize(18, 18));
         }
         auto f = chip->font();
@@ -3646,7 +3666,8 @@ void DesktopWindow::refreshChannels() {
     // The same chans as shown: only the selection and unread mail can have
     // changed, so the chips stay. Made anew, the rail painted empty for a
     // moment before they showed, a blink at every switch.
-    QString shown = QString("%1 %2 %3").arg(broadcasts).arg(chats).arg(collapsed);
+    QString shown =
+        QString("%1 %2 %3 %4").arg(broadcasts).arg(chats).arg(collapsed).arg(appearance_.dark());
     // A new message moves its conversation up the chat list: the rows are moved, not
     // made again, so the list is not told by its order.
     auto listed = entries;
@@ -3705,7 +3726,10 @@ void DesktopWindow::refreshChannels() {
                         "color:palette(highlighted-text);}")
                     .arg(collapsed ? "center" : "left", collapsed ? "5px 4px" : "8px 10px"));
             chip->setCursor(Qt::PointingHandCursor);
-            if (!chats) // a chat row words its own, with the identity
+            const bool feedChip = broadcasts && chipAddress == FeedView::kAll;
+            if (feedChip) // not an address: only its name
+                chip->setToolTip("<b>" + label.toHtmlEscaped() + "</b>");
+            else if (!chats) // a chat row words its own, with the identity
                 chip->setToolTip(
                     (label != chipAddress ? "<b>" + label.toHtmlEscaped() + "</b>" : QString()) +
                     "<pre>" + chipAddress.toHtmlEscaped() + "</pre>");
@@ -3713,15 +3737,18 @@ void DesktopWindow::refreshChannels() {
                 (chats        ? activeChatKey_
                  : broadcasts ? activeBroadcastAddress_
                               : activeChannelAddress_) = chipKey;
-                if (!chats)
-                    session_.messageModel()->setChannel(chipKey);
+                if (!chats) // the Feed is every sender's: no channel
+                    session_.messageModel()->setChannel(
+                        broadcasts && chipKey == FeedView::kAll ? QString() : chipKey);
                 updateState();
                 QTimer::singleShot(0, this, [this] { refreshChannels(); });
                 if (chats)
                     chats_->focusComposer(); // a chat is for writing in
             });
             if (broadcasts) {
-                // Right-click: copy the address, or stop following this sender.
+                // Right-click: copy the address, read what it posted, or stop following this
+                // sender. The Feed has no address, and is no one to stop following: it only reads
+                // everything.
                 const bool subscribed = item["subscribed"].toBool();
                 const bool updatesSource = item["updates"].toBool();
                 chip->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3730,10 +3757,14 @@ void DesktopWindow::refreshChannels() {
                     [this, chip, chipAddress, subscribed, updatesSource](const QPoint &at) {
                         QMenu menu(this);
                         menu.setObjectName("broadcastSourceMenu");
-                        menu.addAction(tr("Copy address"))->setObjectName("copySourceAddress");
+                        const bool feedChip = chipAddress == FeedView::kAll;
+                        if (!feedChip)
+                            menu.addAction(tr("Copy address"))->setObjectName("copySourceAddress");
                         auto markRead = menu.addAction(tr("Mark all as read"));
                         markRead->setObjectName("markSourceRead");
-                        markRead->setEnabled(session_.broadcastUnread(chipAddress));
+                        markRead->setEnabled(feedChip ? session_.unreadCounts().broadcasts > 0
+                                                      : session_.broadcastUnread(chipAddress));
+                        // (The Feed is neither subscribed to nor a source of updates.)
                         if (updatesSource && session_.updateNotices())
                             menu.addAction(tr("Turn off update notices"))
                                 ->setObjectName("turnOffUpdates");
@@ -3746,7 +3777,7 @@ void DesktopWindow::refreshChannels() {
                         if (what == "copySourceAddress")
                             session_.copyAddress(chipAddress);
                         else if (what == "markSourceRead")
-                            session_.markBroadcastsRead(chipAddress);
+                            session_.markBroadcastsRead(feedChip ? QString() : chipAddress);
                         else if (what == "turnOffUpdates")
                             session_.setUpdateNotices(false);
                         else if (what == "unsubscribeSource")
@@ -3773,7 +3804,8 @@ void DesktopWindow::refreshChannels() {
         chats_->setMessages(thread, older);
         shownChats_ = QVariantList{conversations, thread};
     } else {
-        session_.messageModel()->setChannel(active);
+        session_.messageModel()->setChannel(broadcasts && active == FeedView::kAll ? QString()
+                                                                                  : active);
     }
     if (broadcasts) {
         QString label;

@@ -77,7 +77,10 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     outer->setContentsMargins(4, 4, 4, 0);
     outer->setSpacing(8);
     // Whose feed this is.
-    auto header = new QHBoxLayout;
+    headerBar_ = new QWidget;
+    headerBar_->setObjectName("feedHeaderBar");
+    auto header = new QHBoxLayout(headerBar_);
+    header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(10);
     headerIcon_ = new QLabel;
     headerIcon_->setFixedSize(28, 28);
@@ -117,7 +120,7 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     });
     header->addWidget(headerAsk_, 0, Qt::AlignTop);
     header->addStretch();
-    outer->addLayout(header);
+    outer->addWidget(headerBar_);
 
     scroll_ = new QScrollArea;
     scroll_->setObjectName("feedScroll");
@@ -159,6 +162,7 @@ void FeedView::setDark(bool dark) {
 }
 void FeedView::updateHeader() {
     const bool any = !address_.isEmpty();
+    headerBar_->setVisible(any && address_ != kAll); // the Feed is everyone's: no one's header
     headerIcon_->setVisible(any);
     headerName_->setVisible(any);
     headerAddress_->setVisible(any);
@@ -240,8 +244,10 @@ void FeedView::setSource(const QString &address, const QString &label) {
     pendingAnchor_ = {};
     hasMore_ = !address_.isEmpty();
     updateHeader();
-    empty_->setText(tr("No posts from %1 yet. Broadcasts stay on the network for up to 28 days.")
-                        .arg(label_.isEmpty() ? address_ : label_));
+    empty_->setText(address_ == kAll
+                        ? tr("No posts yet. Broadcasts stay on the network for up to 28 days.")
+                        : tr("No posts from %1 yet. Broadcasts stay on the network for up to 28 days.")
+                              .arg(label_.isEmpty() ? address_ : label_));
     updateHolder();
     scroll_->verticalScrollBar()->setValue(0);
     loadMore();

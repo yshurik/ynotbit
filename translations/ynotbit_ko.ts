@@ -1119,6 +1119,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>이 봇과 채팅</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>피드</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1368,6 +1372,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1의 게시물이 아직 없습니다. 브로드캐스트는 네트워크에 최대 28일간 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>게시물이 아직 없습니다. 브로드캐스트는 네트워크에 최대 28일간 보관됩니다.</translation>
     </message>
     <message>
         <source>Open link</source>
