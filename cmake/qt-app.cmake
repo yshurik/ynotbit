@@ -107,6 +107,10 @@ endif()
 add_executable(lifecycle_tests tests/lifecycle_tests.cpp)
 target_link_libraries(lifecycle_tests PRIVATE bmcore)
 add_test(NAME lifecycle COMMAND lifecycle_tests)
+# The row index of the Subscriptions feed's virtual list: plain C++, no Qt.
+add_executable(feed_heights_tests tests/feed_heights_tests.cpp)
+target_include_directories(feed_heights_tests PRIVATE src)
+add_test(NAME feed-heights COMMAND feed_heights_tests)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
  # peer-connectivity and relay-download run on bmnode only (CMakeLists.txt): `ynotbit --node` is the same
