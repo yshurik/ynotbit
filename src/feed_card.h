@@ -64,6 +64,10 @@ class FeedCard : public QFrame {
     void bind(const QVariantMap &letter, const Sender *top, bool dark);
     // The sender's name or nickname arrived, or the question went out or came back.
     void setSender(const Sender &top);
+    // The top line as it is now (empty for a card with none).
+    Sender sender() const {
+        return sender_;
+    }
     void setDark(bool dark);
     // Unread: the dot by the time (it takes no room, so a post turning read moves nothing).
     void setUnread(bool unread);

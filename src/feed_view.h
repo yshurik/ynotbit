@@ -1,6 +1,7 @@
 #pragma once
-// The Subscriptions page's feed: one sender's broadcasts as a column of cards, newest on top,
-// read a page at a time as it scrolls.
+// The Subscriptions page's feed: one sender's broadcasts, or every sender's (the Feed, kAll), as a
+// column of cards, newest on top, read a page at a time as it scrolls. In the Feed each card has a
+// top line that says who posted.
 //
 // The feed is a virtual list. It keeps a row for every post it has read from the mailbox, however
 // many, and a few cards (FeedCard) for the rows that are on or near the screen: a card is bound to
@@ -37,7 +38,8 @@ class FeedView : public QWidget {
     Q_OBJECT
   public:
     explicit FeedView(Session &session, QWidget *parent = nullptr);
-    // Shows this sender's posts from the top; an empty address clears the feed.
+    // Shows this sender's posts from the top, or everyone's for kAll; an empty address clears the
+    // feed.
     void setSource(const QString &address, const QString &label);
     QString source() const {
         return address_;
@@ -99,7 +101,21 @@ class FeedView : public QWidget {
     void restoreAnchor(const Anchor &anchor);
     FeedCard *takeCard();
     void releaseCard(FeedCard *card);
-    void bindCard(FeedCard *card, const QVariantMap &letter);
+    // Whether a nickname can be asked for an address, and whether a question about it is out.
+    struct Ask {
+        bool askable = false, asking = false;
+    };
+    // Per address, once in a pass that looks at many posts of the same few senders: the answer
+    // takes a query.
+    Ask askOf(const QString &address, QHash<QString, Ask> &seen) const;
+    // `row` is the post as the letter list shows it, which names its sender: only the Feed uses it.
+    void bindCard(FeedCard *card, const QVariantMap &letter, const QVariantMap &row,
+                  QHash<QString, Ask> &seen);
+    // A card's query button: ask the nickbot who this sender is, once.
+    void askAbout(const QString &address);
+    // The query buttons of the cards in the Feed (those of one sender, or all) follow the
+    // questions: one asked, one that ended by itself, nickbots turned off.
+    void updateAskStates(const QString &only = {});
     void removeRow(int row, Anchor *anchor);
     void moveOut(const QString &hash, const QString &folder);
     void cardResized(FeedCard *card);

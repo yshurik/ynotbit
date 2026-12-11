@@ -4761,6 +4761,238 @@ static void testFeedStream(const QTemporaryDir &temp) {
                 note->text() == "No posts yet. Broadcasts stay on the network for up to 28 days.",
             qPrintable("an empty Feed has its own note: " + note->text()));
 }
+// Every post in the Feed has its sender on top: the identicon, the name when there is one, the
+// address, a button to copy it and one to ask a nickbot who it is. A question asked from one post
+// waits on every post of that sender, and its answer shows on all of them. A sender's own view has
+// no top line on its posts: the header says whose they are.
+static void testFeedTopLine(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    // One sender the user named by subscribing, one that posted with no name at all.
+    const auto named = person("top line named"), plain = person("top line plain"),
+               bot = person("top line nickbot");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("topline.bmvault"), boxFile = temp.filePath("topline.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(named, "Newsroom");
+        box.store("plain-1", plain, plain, "Plain one", "Text", 1801, "Broadcasts");
+        box.store("named-1", named, named, "Named one", "Text", 1802, "Broadcasts");
+        box.store("plain-2", plain, plain, "Plain two", "Text", 1803, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("topline-node"));
+    {
+        QSettings config(temp.filePath("topline-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("topline-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    qint64 now = QDateTime::currentSecsSinceEpoch();
+    nick.setClockForTesting([&] { return now; });
+    bm::DesktopWindow window(s, temp.filePath("sounds-topline"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    require(view && view->source() == bm::FeedView::kAll &&
+                view->shownHashes() == QStringList({"plain-2", "named-1", "plain-1"}),
+            "test sanity: the Feed shows the three posts");
+    // The posts on screen are read after a second, and each one read refreshes the feed: let that
+    // be over, so that nothing but what the test does reaches the feed.
+    require(QTest::qWaitFor([&] { return s.unreadCounts().broadcasts == 0; }, 8000),
+            "test sanity: the posts on screen are read");
+    QTest::qWait(100);
+    const auto label = [&](const QString &hash, const char *name) -> QLabel * {
+        auto card = view->card(hash);
+        return card ? card->findChild<QLabel *>(name) : nullptr;
+    };
+    const auto button = [&](const QString &hash, const char *name) -> QToolButton * {
+        auto card = view->card(hash);
+        return card ? card->findChild<QToolButton *>(name) : nullptr;
+    };
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    const auto sent = [&] { // the questions that left for the nickbot
+        int n = 0;
+        for (const auto &m : s.coreMailbox().chatMessages(nick.laneAddress().toStdString(),
+                                                          bot.toStdString()))
+            n += m.outgoing;
+        return n;
+    };
+    const auto senderOf = [&](const QString &hash) { return hash.startsWith("named") ? named : plain; };
+    const auto topLines = [&](const char *what) {
+        for (const auto &hash : view->shownHashes()) {
+            const auto who = senderOf(hash);
+            auto icon = label(hash, "feedTopIcon");
+            auto address = label(hash, "feedTopAddress");
+            auto copy = button(hash, "feedTopCopy");
+            require(icon && icon->isVisible() &&
+                        icon->pixmap().toImage() == bm::identiconPixmap(who, 20).toImage(),
+                    qPrintable(QString("%1: %2 has the sender's identicon").arg(what, hash)));
+            require(address && address->isVisible() && address->text() == who,
+                    qPrintable(QString("%1: %2 has the sender's address").arg(what, hash)));
+            require(copy && copy->isVisible() && copy->isEnabled(),
+                    qPrintable(QString("%1: %2 has a copy button").arg(what, hash)));
+        }
+    };
+
+    // The top line: the identicon, the name if there is one, the address, copy and query.
+    topLines("in the Feed");
+    require(label("named-1", "feedTopName")->isVisible() &&
+                label("named-1", "feedTopName")->text().contains("Newsroom"),
+            "a sender the user named has the name on its posts");
+    require(!label("plain-1", "feedTopName")->isVisible() &&
+                !label("plain-2", "feedTopName")->isVisible(),
+            "a sender with no name has the address alone");
+    for (const auto &hash : view->shownHashes())
+        require(button(hash, "feedTopAsk") && button(hash, "feedTopAsk")->isVisible() &&
+                    button(hash, "feedTopAsk")->isEnabled() &&
+                    button(hash, "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(false),
+                qPrintable("a sender with no nickname, with a nickbot listed: " + hash +
+                           " has the query button"));
+
+    // Copy: the address of that post's sender.
+    QApplication::clipboard()->clear();
+    button("named-1", "feedTopCopy")->click();
+    require(QApplication::clipboard()->text() == named, "copy puts the sender's address on the clipboard");
+    button("plain-2", "feedTopCopy")->click();
+    require(QApplication::clipboard()->text() == plain, "...whichever post it is on");
+
+    // Query: one question, and every post of that sender waits for its answer.
+    button("plain-2", "feedTopAsk")->click();
+    require(nick.asking(plain) && !nick.asking(named), "query on a post asks about its sender");
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(button(hash, "feedTopAsk")->isVisible() && !button(hash, "feedTopAsk")->isEnabled() &&
+                    button(hash, "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(true),
+                qPrintable("the question waits on " + hash + ", the sender's other post too"));
+    require(button("named-1", "feedTopAsk")->isEnabled() &&
+                button("named-1", "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(false),
+            "...and on no post of another sender");
+    nick.tick();
+    require(sent() == 1, "one question left for the nickbot");
+    button("plain-1", "feedTopAsk")->click(); // disabled: nothing
+    emit view->card("plain-1")->askRequested(plain); // a click that came anyway
+    nick.tick();
+    require(sent() == 1, "a second click while the question is out asks nothing more");
+
+    // The answer shows on all the sender's posts, with no click.
+    int serial = 0;
+    const auto answer = [&](const QString &json) {
+        const auto text = "Words.\nnickbot: " + json.toStdString();
+        s.coreMailbox().store("topline-answer-" + std::to_string(++serial), bot.toStdString(),
+                              nick.laneAddress().toStdString(), "", bmc::chatMessageBody(1, text),
+                              -1, "Service");
+        nick.tick();
+        QTest::qWait(80); // the window follows
+    };
+    answer(R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + plain +
+           R"(","nicks":["@plainly"]}]})");
+    require(nick.nicknameOf(plain).text == "@plainly", "test sanity: the nickbot's answer is kept");
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(!button(hash, "feedTopAsk")->isVisible() && label(hash, "feedTopName")->isVisible() &&
+                    label(hash, "feedTopName")->text().contains("@plainly"),
+                qPrintable("the answer is on " + hash + ": the nickname shows, the query is gone"));
+    require(button("named-1", "feedTopAsk")->isVisible() && button("named-1", "feedTopAsk")->isEnabled(),
+            "the other sender's post still has its query");
+
+    // A contact renamed: the name changes on the posts without a click.
+    require(s.addContact(plain, "Mina"), "test sanity: the sender becomes a contact");
+    QTest::qWait(80);
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(label(hash, "feedTopName")->text().contains("Mina") &&
+                    label(hash, "feedTopName")->text().contains("@plainly"),
+                qPrintable("the name the user gave shows on " + hash + ", with the nickname"));
+
+    // Nickbots off: there is no one to ask, and the buttons go. Nothing in the mailbox changes, so
+    // no signal reaches the feed: the reading timer finds it.
+    nick.setEnabled(false);
+    require(QTest::qWaitFor([&] { return !button("named-1", "feedTopAsk")->isVisible(); }, 3000),
+            "with nickbots off there is no one to ask: the query is gone from every post");
+    nick.setEnabled(true);
+    require(QTest::qWaitFor(
+                [&] {
+                    return button("named-1", "feedTopAsk")->isVisible() &&
+                           button("named-1", "feedTopAsk")->isEnabled();
+                },
+                3000),
+            "turned on again, it is back");
+
+    // A Feed with nobody to call refresh() (the window does, on most things that change): what
+    // changes in the nickbots' book with no word to the view reaches its cards by the reading timer.
+    {
+        bm::FeedView lone(s);
+        lone.resize(900, 700);
+        lone.show();
+        lone.setSource(bm::FeedView::kAll, "Feed");
+        QTest::qWait(80);
+        const auto ask = [&](const QString &hash) -> QToolButton * {
+            auto card = lone.card(hash);
+            return card ? card->findChild<QToolButton *>("feedTopAsk") : nullptr;
+        };
+        require(ask("named-1") && ask("named-1")->isVisible() && ask("named-1")->isEnabled(),
+                "test sanity: a Feed on its own has the query on its posts");
+        nick.setEnabled(false);
+        require(QTest::qWaitFor([&] { return !ask("named-1")->isVisible(); }, 3000),
+                "with nickbots off the timer takes the query off the posts");
+        nick.setEnabled(true);
+        require(QTest::qWaitFor([&] { return ask("named-1")->isVisible(); }, 3000),
+                "turned on again, the timer puts it back");
+        ask("named-1")->click();
+        require(nick.asking(named) && !ask("named-1")->isEnabled(),
+                "test sanity: a question is out about the named sender");
+        nick.tick();
+        now += 3950;
+        nick.tick(); // the question is over: it was never answered
+        require(!nick.asking(named), "test sanity: the question is over, after its hour");
+        require(QTest::qWaitFor(
+                    [&] {
+                        return ask("named-1")->isEnabled() &&
+                               ask("named-1")->toolTip() == bm::ChatsPane::askNicknameTip(false);
+                    },
+                    3000),
+                "a question that ended unanswered: the timer brings the query back");
+    }
+
+    // One sender's own view: the header says whose the posts are, and the posts have no top line.
+    chipFor(named)->click();
+    QTest::qWait(80);
+    require(view->source() == named && view->card("named-1") &&
+                !label("named-1", "feedTopAddress")->isVisible() &&
+                !label("named-1", "feedTopIcon")->isVisible() &&
+                !button("named-1", "feedTopCopy")->isVisible() &&
+                !button("named-1", "feedTopAsk")->isVisible(),
+            "in a sender's own view the posts have no top line");
+    chipFor(bm::FeedView::kAll)->click();
+    QTest::qWait(80);
+    topLines("back in the Feed");
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -6634,6 +6866,7 @@ int main(int argc, char **argv) {
         testFeedCard();
         testFeedVirtualList(temp);
         testFeedStream(temp);
+        testFeedTopLine(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {

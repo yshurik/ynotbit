@@ -17,6 +17,16 @@ constexpr int kLoadAhead = 15;  // the next page is read when the cards come thi
 constexpr int kOverlap = 8;     // rows of what is read that the next page reads again, to find the rows that left
 constexpr int kPasses = 4;      // times a call lays rows out again, as long as that moves anything
 constexpr int kRounds = 8;
+
+// The top line of a post in the Feed. `row` is the post as the letter list shows it, which names the
+// sender by what the user calls it and what it calls itself.
+FeedCard::Sender senderOf(const QString &address, const QVariantMap &row, bool askable,
+                          bool asking) {
+    return {address,
+            ShownName{row.value("fromName").toString(), row.value("fromNick").toString(),
+                      row.value("fromNickColor", -1).toInt(), {}},
+            askable, asking};
+}
 } // namespace
 
 QToolButton *actionButton(const QString &name, const QString &icon, const QString &tip,
@@ -192,6 +202,38 @@ void FeedView::updateAsk() {
         headerAsk_->setAccessibleName(tip);
     }
 }
+FeedView::Ask FeedView::askOf(const QString &address, QHash<QString, Ask> &seen) const {
+    const auto found = seen.constFind(address);
+    if (found != seen.cend())
+        return *found;
+    Ask ask;
+    ask.askable = canAsk(address);
+    ask.asking = ask.askable && session_.nicks().asking(address);
+    seen.insert(address, ask);
+    return ask;
+}
+void FeedView::askAbout(const QString &address) {
+    if (canAsk(address) && !session_.nicks().asking(address))
+        session_.askNickname(address);
+    updateAskStates(address);
+}
+void FeedView::updateAskStates(const QString &only) {
+    if (address_ != kAll)
+        return;
+    QHash<QString, Ask> seen;
+    const auto cards = shown_.values(); // a copy: setting a top line could in time move the others
+    for (auto card : cards) {
+        auto top = card->sender();
+        if (!only.isEmpty() && top.address != only)
+            continue;
+        const auto ask = askOf(top.address, seen);
+        if (ask.askable == top.askable && ask.asking == top.asking)
+            continue; // this runs on the reading timer: touch nothing needlessly
+        top.askable = ask.askable;
+        top.asking = ask.asking;
+        card->setSender(top);
+    }
+}
 
 // The sender whose posts the feed lists; empty for the Feed, which lists everyone's.
 QString FeedView::recipient() const {
@@ -338,6 +380,9 @@ FeedCard *FeedView::takeCard() {
     connect(card, &FeedCard::moveRequested, this,
             [this](QString hash, QString folder) { moveOut(hash, folder); });
     connect(card, &FeedCard::heightChanged, this, [this, card] { cardResized(card); });
+    connect(card, &FeedCard::copyAddressRequested, this,
+            [this](QString address) { session_.copyAddress(address); });
+    connect(card, &FeedCard::askRequested, this, [this](QString address) { askAbout(address); });
     return card;
 }
 void FeedView::releaseCard(FeedCard *card) {
@@ -347,8 +392,16 @@ void FeedView::releaseCard(FeedCard *card) {
     while (spare_.size() > kSpareLimit)
         spare_.takeFirst()->deleteLater();
 }
-void FeedView::bindCard(FeedCard *card, const QVariantMap &letter) {
-    card->bind(letter, nullptr, dark_);
+void FeedView::bindCard(FeedCard *card, const QVariantMap &letter, const QVariantMap &row,
+                        QHash<QString, Ask> &seen) {
+    if (address_ != kAll) { // one sender's view: the header says whose the posts are
+        card->bind(letter, nullptr, dark_);
+        return;
+    }
+    const auto from = letter["from"].toString();
+    const auto ask = askOf(from, seen);
+    const auto top = senderOf(from, row, ask.askable, ask.asking);
+    card->bind(letter, &top, dark_);
 }
 
 // One pass over the rows near the screen (a screen above it and two below): the cards of the rows
@@ -375,6 +428,16 @@ bool FeedView::realizeWindow() {
     }
     const int estimate = heights_.estimate();
     bool moved = false;
+    // The top lines of the Feed name their senders: the rows that come are asked about at once.
+    QHash<QString, QVariantMap> rowsOf;
+    QHash<QString, Ask> seen;
+    if (address_ == kAll) {
+        QStringList coming;
+        for (int row = first; row <= last; ++row)
+            if (!shown_.contains(row))
+                coming << hashes_[row];
+        rowsOf = session_.messageRows(coming);
+    }
     for (int row = first; row <= last; ++row) {
         if (shown_.contains(row))
             continue;
@@ -387,7 +450,7 @@ bool FeedView::realizeWindow() {
             continue;
         }
         auto card = takeCard();
-        bindCard(card, letter);
+        bindCard(card, letter, rowsOf.value(hashes_[row]), seen);
         shown_.insert(row, card);
         const int slot = card->fitTo(width_) + kGap;
         if (heights_.height(row) != slot)
@@ -564,18 +627,25 @@ void FeedView::refresh() {
     QList<QPair<FeedCard *, QString>> cards; // updating one may move the others
     for (auto card : std::as_const(shown_))
         cards << qMakePair(card, card->hash());
+    QHash<QString, Ask> seen;
     for (const auto &[card, hash] : std::as_const(cards)) {
         const auto found = rows.constFind(hash);
         if (found == rows.cend() || card->hash() != hash)
             continue;
         card->setUnread(found->value("unread").toBool());
-        card->updateTime(now);
+        if (address_ == kAll) { // a nickname came, or the user renamed a contact
+            const auto from = found->value("from").toString();
+            const auto ask = askOf(from, seen);
+            card->setSender(senderOf(from, *found, ask.askable, ask.asking));
+        }
+        card->updateTime(now); // last: a longer time may move the cards, and this one with them
     }
 }
 void FeedView::trackReading() {
     if (!isVisible())
         return;
     updateAsk(); // a question that went unanswered for an hour is over: the button is back
+    updateAskStates(); // ...on the posts of the Feed too
     const auto viewport = scroll_->viewport();
     const QRect seen(QPoint(0, 0), viewport->size());
     const auto now = QDateTime::currentDateTime();
