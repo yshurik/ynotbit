@@ -11,6 +11,7 @@ extern "C" {
 #include "ntb-address.h"
 }
 #include "updates.h"
+#include "feed_card.h"
 #include "feed_view.h"
 #include "find_people_dialog.h"
 #include "protocol.h"
@@ -3985,6 +3986,200 @@ static void testFeedHeaderAsk(const QTemporaryDir &temp) {
     feed->refresh();
     require(!ask->isVisible(), "a sender that has a nickname is not asked about again");
 }
+// One post of the feed as a card that lays itself out by hand: its height is known the moment it
+// is asked for, at a width, without an event loop; the buttons flow into columns beside a short
+// post; a top line names the sender when the feed shows several.
+static QVariantMap feedLetter(const QString &hash, const QString &from, const QString &subject,
+                              const QString &body, bool unread = true) {
+    return {{"hash", hash},
+            {"from", from},
+            {"subject", subject},
+            {"body", body},
+            {"unread", unread},
+            {"storedAt", QDateTime::currentSecsSinceEpoch() - 3600},
+            {"received", "2026-12-11 10:00:00"},
+            {"folder", "Broadcasts"}};
+}
+static void testFeedCard() {
+    const auto sender = bm::Protocol::identity("feed card sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto child = [&](const char *name) { return card.findChild<QWidget *>(name); };
+    const auto buttonNames = {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive",
+                              "feedTrash"};
+    const auto columnsOf = [&] {
+        QSet<int> xs;
+        for (auto name : buttonNames)
+            xs << card.findChild<QToolButton *>(name)->x();
+        return int(xs.size());
+    };
+    const auto lines = [](int n, int width = 0) {
+        QString text;
+        for (int i = 0; i < n; ++i)
+            text += "Line " + QString::number(i) + QString(width, 'x') + " of a post\n";
+        return text;
+    };
+    const auto settle = [&] {
+        holder.show();
+        QTest::qWait(60);
+    };
+
+    // A short post: the buttons flow into columns beside it, so the card is as tall as its text.
+    card.bind(feedLetter("short", sender, "A subject", "One short line."), nullptr, false);
+    const int shortHeight = card.fitTo(600);
+    require(card.width() == 600 && card.height() == shortHeight && card.hash() == "short" &&
+                card.property("hash").toString() == "short",
+            "fitTo sizes the card to the width and returns its height");
+    settle();
+    require(card.height() == shortHeight, "showing the card relays nothing out");
+    const auto bodyBox = child("feedBody")->geometry(), groupBox = child("feedActions")->geometry();
+    require(columnsOf() > 1 && bodyBox.top() == groupBox.top(),
+            "beside a short post the buttons flow into columns, level with the text");
+    require(groupBox.height() < 3 * card.findChild<QToolButton *>("feedReply")->height(),
+            "...so the group is shorter than a column of the buttons");
+    require(card.height() - qMax(bodyBox.bottom() + 1, groupBox.bottom() + 1) ==
+                bm::FeedCard::kMarginBottom + card.frameWidth(),
+            "nothing is under the post but the card's own margin");
+    require(bodyBox.left() == card.frameWidth() + bm::FeedCard::kMarginLeft &&
+                groupBox.right() + 1 == card.width() - card.frameWidth() - bm::FeedCard::kMarginRight,
+            "the text starts at the left margin and the buttons end at the right one");
+    require(bodyBox.right() + 1 + 8 == groupBox.left(), "eight pixels between the text and the buttons");
+    require(child("feedBody")->height() >= int(card.findChild<QTextBrowser *>("feedBody")->document()->size().height()),
+            "the text is never cut");
+    // Asked again, at the same width, the answer is the same, and nothing moves.
+    require(card.fitTo(600) == shortHeight && child("feedBody")->geometry() == bodyBox &&
+                child("feedActions")->geometry() == groupBox,
+            "the same width gives the same card");
+
+    // A long post keeps one column, and the text takes the width the buttons leave.
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false);
+    const int longHeight = card.fitTo(600);
+    require(columnsOf() == 1 && longHeight > shortHeight + 400,
+            "beside a long post the buttons stay in one column");
+    require(child("feedBody")->geometry().right() + 1 + 8 == child("feedActions")->x(),
+            "the text and the one column of buttons fill the width");
+    // And back: the pooled card is the same widget for a short post again.
+    card.bind(feedLetter("short-again", sender, "A subject", "One short line."), nullptr, false);
+    require(card.fitTo(600) == shortHeight && columnsOf() > 1,
+            "the same card holds a short post again, as tall as before");
+
+    // A narrower card is taller or as tall; a subject that wraps adds its lines.
+    card.bind(feedLetter("wide", sender, "", lines(8, 40)), nullptr, false);
+    const int wide = card.fitTo(900), narrow = card.fitTo(420);
+    require(narrow > wide, qPrintable(QString("a narrow card is taller: %1 against %2").arg(narrow).arg(wide)));
+    card.bind(feedLetter("title", sender, "One word", "Text"), nullptr, false);
+    const int oneLine = card.fitTo(500);
+    card.bind(feedLetter("title", sender, QString("A long subject that goes on ").repeated(8), "Text"),
+              nullptr, false);
+    const int wrapped = card.fitTo(500);
+    auto title = card.findChild<QLabel *>("feedSubject");
+    require(wrapped > oneLine + 20 && title->height() == title->heightForWidth(title->width()),
+            "a subject that wraps takes its lines");
+    require(title->geometry().right() < child("feedUnreadDot")->x() &&
+                child("feedUnreadDot")->geometry().right() < child("feedTime")->x(),
+            "the subject, the unread dot and the time sit side by side");
+    require(child("feedTime")->geometry().right() + 1 == 500 - card.frameWidth() - bm::FeedCard::kMarginRight,
+            "the time is at the right margin");
+
+    // Text that does not wrap (a hex dump) has a bar under it, and room for it.
+    card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
+    auto body = card.findChild<QTextBrowser *>("feedBody");
+    body->setHtml("<pre>x</pre>");
+    const int plain = card.fitTo(500);
+    body->setHtml("<pre>" + QString(400, 'x') + "</pre>");
+    require(card.height() > plain,
+            "a body that turns wider than its room is as tall as it needs, with no call to fitTo");
+    require(card.fitTo(500) == card.height() &&
+                body->height() >= int(body->document()->size().height()) + body->horizontalScrollBar()->sizeHint().height(),
+            "...with the room for its bar");
+    // The test's own change of the text is seen by the card without a call: the buttons follow.
+    body->setPlainText(lines(20));
+    require(card.height() > 300 && columnsOf() == 1, "a body that grows is followed by the card");
+
+    // Unread: the dot, and nothing else, goes when the post is read.
+    card.bind(feedLetter("unread", sender, "A subject", "Text", true), nullptr, false);
+    const int unreadHeight = card.fitTo(600);
+    settle();
+    require(card.unread() && card.property("unread").toBool() && !child("feedUnreadDot")->isHidden(),
+            "an unread post shows its dot");
+    const auto timeBox = child("feedTime")->geometry();
+    card.setUnread(false);
+    require(!card.unread() && !card.property("unread").toBool() && child("feedUnreadDot")->isHidden() &&
+                card.height() == unreadHeight && child("feedTime")->geometry() == timeBox,
+            "a read post hides its dot, and nothing moves");
+
+    // The top line: who posted, with Copy and a query beside the address.
+    bm::FeedCard::Sender top{sender, bm::ShownName{"Ann", "@ann", 0, "nickbot"}, true, false};
+    card.bind(feedLetter("top", sender, "", "A post with no subject."), &top, false);
+    const int withTop = card.fitTo(800);
+    settle();
+    auto icon = child("feedTopIcon"), name = child("feedTopName"), address = child("feedTopAddress"),
+         copy = child("feedTopCopy"), ask = child("feedTopAsk");
+    require(icon->isVisible() && name->isVisible() && address->isVisible() && copy->isVisible() &&
+                ask->isVisible() && ask->isEnabled() && !child("feedSubject")->isVisible(),
+            "a card in the Feed has its sender on top: icon, name, address, copy, query; no subject row");
+    require(icon->x() == card.frameWidth() + bm::FeedCard::kMarginLeft && name->x() > icon->geometry().right() &&
+                address->x() > name->geometry().right() && copy->x() >= address->geometry().right() &&
+                ask->x() > copy->geometry().right(),
+            "...in that order, from the left");
+    require(child("feedTime")->y() < icon->geometry().bottom() && child("feedUnreadDot")->y() < icon->geometry().bottom() &&
+                child("feedTime")->geometry().right() + 1 ==
+                    800 - card.frameWidth() - bm::FeedCard::kMarginRight,
+            "the time and the dot are on that line, at the right");
+    require(child("feedBody")->y() > icon->geometry().bottom(), "the text is under the top line");
+    require(qobject_cast<QLabel *>(name)->text().contains("@ann") && qobject_cast<QLabel *>(address)->text() == sender,
+            "the name shows with its nickname, the address whole");
+    require(withTop > bm::FeedCard::kMarginTop + 22 + 8 + bm::FeedCard::kMarginBottom,
+            "the top line takes its own row");
+    // Nothing to ask: no button, and the row has the room.
+    top.askable = false;
+    card.setSender(top);
+    require(!ask->isVisible() && card.height() == withTop, "no query button when there is nothing to ask");
+    top.askable = true;
+    top.asking = true;
+    card.setSender(top);
+    require(ask->isVisible() && !ask->isEnabled(), "a query that is out waits");
+    top.name = {};
+    card.setSender(top);
+    require(!name->isVisible() && address->x() <= icon->geometry().right() + 12,
+            "no name: the address follows the icon");
+    // A narrow card gives its text up as "…" and keeps both buttons.
+    top.name = bm::ShownName{"A name that is rather long", "@long_nickname", 1, "nickbot"};
+    card.setSender(top);
+    card.fitTo(330);
+    require(copy->isVisible() && ask->isVisible() && ask->geometry().right() + 1 <= child("feedUnreadDot")->x(),
+            "on a narrow card the buttons stay clear of the time");
+    require(address->width() < QFontMetrics(address->font()).horizontalAdvance(sender),
+            "...and the address gives way (to a …), not the buttons");
+    // The signals.
+    QSignalSpy copied(&card, &bm::FeedCard::copyAddressRequested), asked(&card, &bm::FeedCard::askRequested),
+        replied(&card, &bm::FeedCard::replyRequested), moved(&card, &bm::FeedCard::moveRequested);
+    top.asking = false;
+    card.setSender(top);
+    qobject_cast<QToolButton *>(copy)->click();
+    qobject_cast<QToolButton *>(ask)->click();
+    card.findChild<QToolButton *>("feedReply")->click();
+    card.findChild<QToolButton *>("feedArchive")->click();
+    card.findChild<QToolButton *>("feedTrash")->click();
+    require(copied.size() == 1 && copied[0][0].toString() == sender && asked.size() == 1 &&
+                asked[0][0].toString() == sender && replied.size() == 1 &&
+                replied[0][0].toMap()["hash"].toString() == "top" && moved.size() == 2 &&
+                moved[0][0].toString() == "top" && moved[0][1].toString() == "Archive" &&
+                moved[1][1].toString() == "Trash",
+            "the buttons say what was asked of which post");
+
+    // Back to a card with no top line: its time is in the subject row again.
+    card.bind(feedLetter("plain", sender, "A subject", "Text"), nullptr, false);
+    card.fitTo(600);
+    require(!child("feedTopIcon")->isVisible() && !child("feedTopAsk")->isVisible() &&
+                child("feedSubject")->isVisible() && child("feedTime")->y() == child("feedSubject")->y(),
+            "without a sender the top line is gone, and the time is level with the subject");
+    // The theme: the buttons are redrawn for it, and nothing moves.
+    const int light = card.height();
+    card.setDark(true);
+    require(card.height() == light && card.fitTo(600) == light, "the dark theme changes no size");
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -5854,6 +6049,7 @@ int main(int argc, char **argv) {
         testFeedCardHeight(temp);
         testMarkSourceRead(temp);
         testFeedHeaderAsk(temp);
+        testFeedCard();
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
