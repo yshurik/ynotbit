@@ -2211,20 +2211,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>連絡先を保存しました。</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>ブロードキャストを購読</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>発信者の BM アドレス</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>無効な Bitmessage アドレス</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>購読の名前</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2896,6 +2884,73 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># はチャンネル専用です。人には @、ボットには / で始めてください。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>アドレスを購読すると、そのアドレスのブロードキャスト（ニュース、個人の投稿、お知らせなど）を読めます。「購読」ページに届きます。</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM アドレスまたは @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>アドレスを貼り付けるか、@ で始まるニックネームを入力してください。ニックネームはニックボットが調べ、応答には数分かかります。</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>調べる</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>発信者</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>任意</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>「購読」ページの一覧での表示名です。空欄の場合は、ニックネーム、なければアドレスが表示されます。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>購読する</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>購読できるのは @ で始まるニックネームだけです</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>BM- で始まるアドレスか、@ で始まるニックネームを入力してください</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>ニックネームは @ に続く 3〜32 文字です。最初は英字、以降は英数字、_ または - が使えます</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 は %2 です</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>このアドレスはすでに購読しています。</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>「調べる」を押すとアドレスが分かります</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 によると、%2 は %3 です</translation>
     </message>
 </context>
 </TS>

@@ -69,7 +69,9 @@ delivered by then shows as expired; chats stay in your mailbox and its backups, 
 the Inbox.
 
 To follow a sender's broadcasts, open **Subscriptions** and choose **+ Subscribe…**
-(or **Identity → Subscribe to broadcasts…**); their posts appear as a feed. New
+(or **Identity → Subscribe to broadcasts…**), then give their BM- address, or a nickname such
+as `@ben` that a nickbot looks up for you (its answer takes a few minutes); their posts appear
+as a feed. New
 mailboxes already follow the Bitmessage digest, and ynotbit's own update notices. The page
 opens on **Feed**, every followed sender's posts in one list, newest first, each with its
 sender on top; choose a sender to see only theirs, and right-click a sender (or the Feed) for
@@ -116,7 +118,8 @@ deleting its folder; ynotbit never deletes it.
 person, `/echobot` for a bot, `#general` for a chan. **Settings → Nickbots** lists up to five of them
 (the first is the default; each has a colour, taken from the quote levels of a letter, and a nickname
 is shown in the colour of the nickbot that vouches for it). **Contacts → Find people…** asks a nickbot
-for a nickname, a name or an address and adds what it finds to the address book, and the New identity
+for a nickname, a name or an address and adds what it finds to the address book, **+ Subscribe…** takes
+an `@` nickname in place of an address, and the New identity
 dialog registers the new identity's nickname with the default nickbot unless you turn that off. The
 **?** button beside the address of a contact who has no nickname, in a letter or at the top of a
 chat, asks the default nickbot for it. Lookups

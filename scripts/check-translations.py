@@ -27,7 +27,8 @@ def source_strings():
     found = set()
     for name in ("desktop_window.cpp", "session.cpp", "feed_view.cpp", "feed_card.cpp", "updates.cpp",
                  "new_vault_dialog.cpp", "pybm_import_dialog.cpp", "nick_client.cpp",
-                 "nickbots_page.cpp", "nickname_dialog.cpp", "find_people_dialog.cpp"):
+                 "nickbots_page.cpp", "nickname_dialog.cpp", "find_people_dialog.cpp",
+                 "subscribe_dialog.cpp"):
         text = (ROOT / "src" / name).read_text(encoding="utf-8")
         for match in MARKED.finditer(text):
             parts = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))

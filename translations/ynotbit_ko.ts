@@ -2211,20 +2211,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>연락처를 저장했습니다.</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>브로드캐스트 구독</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>발행자 BM 주소</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>잘못된 Bitmessage 주소</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>구독 이름</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2896,6 +2884,73 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation>#는 채널 전용입니다. 사람은 @, 봇은 /로 시작하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>주소를 구독하면 그 주소가 보내는 브로드캐스트(뉴스, 개인의 게시물, 공지)를 읽을 수 있습니다. ‘구독’ 페이지에 도착합니다.</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM 주소 또는 @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>주소를 붙여 넣거나 @로 시작하는 별명을 입력하세요. 별명은 닉봇이 찾아 주며, 응답에는 몇 분이 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>찾기</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>발행자</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>선택 사항</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>‘구독’ 페이지 목록에 표시될 이름입니다. 비워 두면 별명이, 별명이 없으면 주소가 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>구독</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>@로 시작하는 별명만 구독할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>BM- 주소 또는 @로 시작하는 별명을 입력하세요</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>별명은 @ 뒤에 3~32자가 옵니다. 첫 글자는 영문자, 이후에는 영문자, 숫자, _ 또는 -를 쓸 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1은(는) %2입니다</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>이미 이 주소를 구독하고 있습니다.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>‘찾기’를 누르면 주소를 알 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1에 따르면 %2은(는) %3입니다</translation>
     </message>
 </context>
 </TS>

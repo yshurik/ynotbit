@@ -23,6 +23,7 @@ extern "C" {
 #include "key_search.h"
 #include "new_chat_dialog.h"
 #include "join_channel_dialog.h"
+#include "subscribe_dialog.h"
 #include "nick_client.h"
 #include "nickbots_page.h"
 #include "nickname_dialog.h"
@@ -5883,6 +5884,271 @@ static void testFindPeople(const QTemporaryDir &temp) {
         require(faults.isEmpty(), qPrintable(faults.join("; ")));
     }
 }
+// Subscribe: an address, or a @nickname that a nickbot turns into one. The dialog says what is
+// wrong, waits for the answer, takes what the mailbox knows without asking, and keeps a name.
+static void testSubscribeDialog(const QTemporaryDir &temp) {
+    const auto vaultFile = temp.filePath("subscribe.bmvault"),
+               boxFile = temp.filePath("subscribe.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("subscribe-node"));
+    {
+        QSettings config(temp.filePath("subscribe-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    const auto addressOf = [](const char *who) {
+        return QString::fromStdString(bmc::Protocol::identity(who).address);
+    };
+    const auto bot = addressOf("the subscriber's nickbot"), ben = addressOf("Ben subscribed"),
+               walker = addressOf("Walker subscribed"), friendly = addressOf("Friend subscribed"),
+               publisher = addressOf("A publisher"), news = addressOf("The news desk"),
+               padded = addressOf("A padded one"), keen = addressOf("Keen subscribed"),
+               other = addressOf("Another asker's nickname");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        ~Restore() {
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore;
+    bm::Session s(temp.filePath("subscribe-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    qint64 now = QDateTime::currentSecsSinceEpoch();
+    nick.setClockForTesting([&] { return now; });
+    int serial = 0;
+    const auto answer = [&](const QString &json) {
+        const auto text = "Words.\nnickbot: " + json.toStdString();
+        s.coreMailbox().store("subscribe-answer-" + std::to_string(++serial), bot.toStdString(),
+                              nick.laneAddress().toStdString(), "", bmc::chatMessageBody(1, text),
+                              -1, "Service");
+        nick.tick();
+    };
+    const auto sent = [&] {
+        QStringList texts;
+        for (const auto &m :
+             s.coreMailbox().chatMessages(nick.laneAddress().toStdString(), bot.toStdString()))
+            texts << QString::fromStdString(m.body);
+        return texts;
+    };
+    const auto listed = [&](const QString &address) -> QVariant {
+        for (const auto &v : s.subscriptions())
+            if (v.toMap()["address"].toString() == address)
+                return v.toMap()["label"];
+        return {};
+    };
+
+    // The session's part: the subscription, under its name; a refusal for what is no address.
+    s.subscribe(news, "News desk");
+    require(s.error().isEmpty() && listed(news) == "News desk",
+            "subscribing lists the address under the name it was given");
+    s.subscribe("BM-nonsense", "Not an address");
+    require(!s.error().isEmpty() && !listed("BM-nonsense").isValid(),
+            "something that is no address is refused, and nothing is listed");
+    s.subscribe("  " + padded + "  ", "  Padded  ");
+    require(s.error().isEmpty() && listed(padded) == "Padded",
+            "an address and a name are taken trimmed");
+    s.subscribe(keen, "", "@Keen", bot);
+    require(s.error().isEmpty() && s.nickname(keen) == "@Keen" && s.isBroadcastSource(keen) &&
+                nick.nicknameOf(keen).color == 0,
+            "a subscription without a name is listed, with the nickname the nickbot said");
+
+    bm::SubscribeDialog dialog(s);
+    dialog.show();
+    QCoreApplication::processEvents();
+    auto target = dialog.findChild<QLineEdit *>("subscribeTarget");
+    auto name = dialog.findChild<QLineEdit *>("subscribeLabel");
+    auto lookUp = dialog.findChild<QPushButton *>("subscribeLookUpButton");
+    auto accept = dialog.findChild<QPushButton *>("subscribeAcceptButton");
+    auto status = dialog.findChild<QLabel *>("subscribeStatus");
+    require(target && name && lookUp && accept && status,
+            "test sanity: the dialog has its fields, its buttons and a line that says");
+    const int width = dialog.width();
+    require(lookUp->isVisible() && !lookUp->isEnabled() && !accept->isEnabled() &&
+                !status->isVisible(),
+            "nothing typed: nothing to subscribe to, to look up or to say");
+    require(target->width() >= QFontMetrics(bm::addressFont()).horizontalAdvance(publisher) + 24,
+            "the field shows a whole address");
+
+    // An address is enough.
+    target->setText("  " + publisher + " ");
+    require(accept->isEnabled() && !lookUp->isEnabled() && !status->isVisible() &&
+                dialog.address() == publisher && dialog.nickname().isEmpty() &&
+                dialog.nickbot().isEmpty() && dialog.label().isEmpty(),
+            "an address is enough: taken trimmed, nothing to look up, nothing to say, no name");
+    target->setText("BM-nonsense");
+    require(!accept->isEnabled() && !lookUp->isEnabled() && dialog.address().isEmpty() &&
+                status->isVisible() &&
+                status->text() ==
+                    bm::SubscribeDialog::tr("Enter a BM- address, or a nickname that starts "
+                                            "with @"),
+            "something that is neither an address nor a nickname is said to be neither");
+    target->setText("@ab");
+    require(!accept->isEnabled() && !lookUp->isEnabled() &&
+                status->text() == bm::SubscribeDialog::tr(
+                                      "A nickname is @ followed by 3 to 32 characters: a letter, "
+                                      "then letters, digits, _ or -"),
+            "a nickname too short is said to be one, and nothing is asked for it");
+    for (const char *notAPerson : {"/bennybot", "#general"}) {
+        target->setText(notAPerson);
+        require(!accept->isEnabled() && !lookUp->isEnabled() &&
+                    status->text() ==
+                        bm::SubscribeDialog::tr(
+                            "Only a nickname that starts with @ can be subscribed to"),
+                "only the nickname of a person is looked up here");
+    }
+
+    // A nickname is looked up when the user says so, never while it is typed.
+    target->setText("@Ben");
+    nick.tick();
+    require(lookUp->isEnabled() && !accept->isEnabled() && dialog.address().isEmpty() &&
+                nick.laneAddress().isEmpty() &&
+                status->text() == bm::SubscribeDialog::tr("Press Look up to find its address"),
+            "a nickname waits for Look up: nothing is asked while it is typed");
+    lookUp->click();
+    nick.tick();
+    require(
+        sent() == QStringList{"/address @Ben"} && !lookUp->isEnabled() && !accept->isEnabled() &&
+            status->text() == bm::FindPeopleDialog::tr("Asked %1. The answer takes a few minutes.")
+                                  .arg("nickbot"),
+        "Look up asks the default nickbot for the address, and says whom, and that it takes "
+        "a few minutes");
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@Ben","found":true,"nick":"@Ben","address":")" +
+        ben + R"("})");
+    require(accept->isEnabled() && !lookUp->isEnabled() && dialog.address() == ben &&
+                dialog.nickname() == "@Ben" && dialog.nickbot() == bot &&
+                status->text() ==
+                    bm::SubscribeDialog::tr("%1 says %2 is %3").arg("nickbot", "@Ben", ben),
+            "the answer gives the address, and says who said so");
+    require(status->textFormat() == Qt::PlainText, "what a nickbot says is shown as it is");
+    require(dialog.width() == width, "the dialog keeps its width when an address is said");
+    target->setText("@Benn");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && dialog.nickname().isEmpty() &&
+                lookUp->isEnabled(),
+            "typing again forgets the answer: it was for another nickname");
+
+    // Nobody by that name; a refusal.
+    target->setText("@nobody");
+    lookUp->click();
+    nick.tick();
+    answer(R"({"v":1,"cmd":"address","ok":true,"query":"@nobody","found":false})");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && lookUp->isEnabled() &&
+                status->text() ==
+                    bm::FindPeopleDialog::tr("%1 knows no one by that.").arg("nickbot"),
+            "an answer that knows no one says so, and the nickname can be asked for again");
+    target->setText("@broken");
+    lookUp->click();
+    nick.tick();
+    answer(R"({"v":1,"cmd":"address","ok":false,"error":"syntax","query":"@broken"})");
+    require(!accept->isEnabled() && status->text() == bm::NickClient::errorText("syntax"),
+            "a refusal says why, in words");
+
+    // Enter in the field asks, as Look up does.
+    target->setText("@enter");
+    QTest::keyClick(target, Qt::Key_Return);
+    nick.tick();
+    require(sent().last() == "/address @enter" && !lookUp->isEnabled() && !accept->isEnabled(),
+            "Enter in the field looks a nickname up");
+
+    // An answer to another question, of the same kind, is not this one's.
+    require(nick.lookupAddress("@other").isEmpty(), "test sanity: another asker's question");
+    target->setText("@walker");
+    lookUp->click();
+    nick.tick();
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@other","found":true,"nick":"@other","address":")" +
+        other + R"("})");
+    require(!accept->isEnabled() && dialog.address().isEmpty(),
+            "an answer to another question does not answer this one");
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@walker","found":true,"nick":"@walker","address":")" +
+        walker + R"("})");
+    require(accept->isEnabled() && dialog.address() == walker && dialog.nickname() == "@walker",
+            "its own answer does");
+
+    // What the mailbox knows is not asked for, in whatever case it is typed.
+    require(s.addContact(friendly, "A friendly one"), "test sanity: a contact");
+    nick.adopt(friendly, "@friend", bot);
+    require(s.nickname(friendly) == "@friend", "test sanity: the contact has a nickname");
+    const auto asked = sent().size();
+    target->setText("@FRIEND");
+    nick.tick();
+    require(accept->isEnabled() && !lookUp->isEnabled() && dialog.address() == friendly &&
+                dialog.nickname().isEmpty() && sent().size() == asked &&
+                status->text() == bm::SubscribeDialog::tr("%1 is %2").arg("@friend", friendly),
+            "a nickname the mailbox knows has its address at once, and nothing is sent");
+
+    // Two addresses that go by one nickname (a hand-set one is not unique): the nickbot is asked.
+    s.setNickname(padded, "@twin");
+    s.setNickname(publisher, "@twin");
+    require(s.error().isEmpty(), "test sanity: two addresses have the same nickname");
+    target->setText("@twin");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && lookUp->isEnabled(),
+            "a nickname that two addresses have is not taken for either: a nickbot is asked");
+    s.setNickname(padded, {});
+    s.setNickname(publisher, {});
+
+    // No nickbot to ask: it says why, and does not offer to.
+    nick.setEnabled(false);
+    target->setText("@elsewhere");
+    require(!lookUp->isEnabled() && !accept->isEnabled() &&
+                status->text() == nick.registrationProblem() && !status->text().isEmpty(),
+            "with nicknames turned off it says so, and Look up waits");
+    nick.setEnabled(true);
+    target->setText("@elsewhere2");
+    require(lookUp->isEnabled() &&
+                status->text() == bm::SubscribeDialog::tr("Press Look up to find its address"),
+            "and offers to look up again when they are on");
+
+    // The name: what is typed, trimmed; an address followed already keeps its own.
+    target->setText(publisher);
+    name->setText("  The publisher ");
+    require(dialog.label() == "The publisher", "a name is taken trimmed");
+    target->setText(news);
+    name->clear();
+    require(accept->isEnabled() && dialog.label() == "News desk" &&
+                status->text() == bm::SubscribeDialog::tr("You already follow this address."),
+            "an address that is followed says so, and keeps its name when none is typed");
+    name->setText("The desk");
+    require(dialog.label() == "The desk", "a name that is typed is the new one");
+    name->clear();
+
+    // Accepted: what the window gives the session subscribes under the nickbot's nickname.
+    target->setText("@walker");
+    lookUp->click();
+    nick.tick();
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@walker","found":true,"nick":"@walker","address":")" +
+        walker + R"("})");
+    name->setText("Walker");
+    QTest::keyClick(target, Qt::Key_Return);
+    require(dialog.result() == QDialog::Accepted && s.error().isEmpty() &&
+                listed(walker) == "Walker" && s.nickname(walker) == "@walker" &&
+                nick.nicknameOf(walker).color == 0 && s.isBroadcastSource(walker),
+            "Enter in the field subscribes once the address is known: under the name, with the "
+            "nickname kept as the nickbot's");
+
+    // Without a mailbox there is nothing to subscribe in: it says so, with an address typed.
+    s.closeMailbox();
+    bm::SubscribeDialog closed(s);
+    closed.show();
+    QCoreApplication::processEvents();
+    closed.findChild<QLineEdit *>("subscribeTarget")->setText(publisher);
+    require(!closed.findChild<QPushButton *>("subscribeAcceptButton")->isEnabled() &&
+                closed.findChild<QLabel *>("subscribeStatus")->text() ==
+                    bm::Session::tr("Open a mailbox first"),
+            "with no mailbox open an address cannot be subscribed to, and it says why");
+}
 // Contacts > Check nicknames: the whole address book is asked about when the user says so, the page
 // says that it is under way and when it is over, and the answers fill the Nickname column.
 static void testCheckNicknames(const QTemporaryDir &temp) {
@@ -10741,6 +11007,20 @@ int main(int argc, char **argv) {
                     d->accept();
                 });
             };
+            // The Subscribe dialog, from the Identity menu and from the Subscriptions page.
+            const auto subscribeWith = [&](const QString &who, const QString &called) {
+                onDialog((bm::SubscribeDialog *)nullptr, [&, who, called](bm::SubscribeDialog *d) {
+                    auto target = d->findChild<QLineEdit *>("subscribeTarget");
+                    auto label = d->findChild<QLineEdit *>("subscribeLabel");
+                    auto accept = d->findChild<QPushButton *>("subscribeAcceptButton");
+                    require(target && label && accept,
+                            "the Subscribe dialog has its fields and its button");
+                    target->setText(who);
+                    label->setText(called);
+                    require(accept->isEnabled(), "an address and a name can be subscribed");
+                    accept->click();
+                });
+            };
             onDialog((bm::JoinChannelDialog *)nullptr, [&](bm::JoinChannelDialog *d) {
                 auto join = d->findChild<QPushButton *>("joinChannelAcceptButton");
                 require(!join->isEnabled(), "Join waits for a name");
@@ -10815,7 +11095,7 @@ int main(int argc, char **argv) {
             require(!fromNameLabel->isVisible() && listName().isEmpty(),
                     "a letter from an unknown address shows no name");
             responder.stop();
-            answer({publisher, "Release news"});
+            subscribeWith(publisher, "Release news");
             menuItem("Subscribe to broadcasts…")->trigger();
             QTest::qWait(50);
             require(session.error().isEmpty() && fromNameLabel->isVisible() &&
@@ -10871,7 +11151,7 @@ int main(int argc, char **argv) {
             require(chipNamed("ynotbit updates") && chipNamed(other),
                     "the rail lists the built-in release notices and every sender with letters");
             require(chipNamed(other)->font().bold(), "a sender with unread letters is bold");
-            answer({publisher, "Weekly"});
+            subscribeWith(publisher, "Weekly");
             addSource->click();
             QTest::qWait(50);
             require(session.error().isEmpty() && chipNamed("Weekly"),
@@ -12332,6 +12612,7 @@ int main(int argc, char **argv) {
         testCheckIdentityNicknames(temp);
         testContactChats(temp);
         testFindPeople(temp);
+        testSubscribeDialog(temp);
         testPendingSubscriptions(temp);
         testPeopleWhoWriteJoinTheBook(temp);
         testRefusedChatsAreSaid(temp);

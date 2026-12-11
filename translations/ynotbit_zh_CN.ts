@@ -2211,20 +2211,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>联系人已保存。</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>订阅广播</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>发布者的 BM 地址</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>无效的 Bitmessage 地址</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>订阅名称</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2896,6 +2884,73 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># 仅用于频道。个人请以 @ 开头，机器人请以 / 开头。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>订阅一个地址，即可阅读它发送的广播：新闻、个人的帖子、公告。它们会出现在“订阅”页面。</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM 地址或 @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>粘贴地址，或输入以 @ 开头的昵称。昵称由昵称机器人查找，答复需要几分钟。</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>查找</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>发布者</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>可选</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>“订阅”页面列表中显示的名称。留空则显示昵称，没有昵称则显示地址。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>订阅</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>只能订阅以 @ 开头的昵称</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>请输入 BM- 地址，或以 @ 开头的昵称</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>昵称是 @ 加 3 至 32 个字符：先是一个字母，然后是字母、数字、_ 或 -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 是 %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>你已订阅此地址。</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>点击“查找”以获得其地址</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 说 %2 是 %3</translation>
     </message>
 </context>
 </TS>

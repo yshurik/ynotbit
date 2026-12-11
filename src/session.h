@@ -430,7 +430,10 @@ class Session : public QObject {
         return mailboxOpen() && mailbox_.isBroadcastSource(address);
     }
     Q_INVOKABLE QVariantList deliveryHistory(QString id);
-    Q_INVOKABLE void subscribe();
+    // Follows an address's broadcasts under a name (empty: none). When a nickbot said the address
+    // goes by a nickname, that is kept as the nickbot's, so the Subscriptions page shows it.
+    Q_INVOKABLE void subscribe(QString address, QString label, QString nickname = {},
+                               QString nickbot = {});
     Q_INVOKABLE void unsubscribe(QString address);
     Q_INVOKABLE void renameIdentity(QString address);
     Q_INVOKABLE void deleteIdentity(QString address);

@@ -2211,20 +2211,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Контакт збережено.</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>Підписка на розсилки</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>BM-адреса автора розсилки</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>Неправильна адреса Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>Назва підписки</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2896,6 +2884,73 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># — лише для каналів. Почніть з @ для людини або з / для бота.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>Підпишіться на адресу, щоб читати її розсилки: новини, записи людини, оголошення. Вони надходять на сторінку «Підписки».</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM-адреса або @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>Вставте адресу або введіть псевдонім, що починається з @. Псевдонім шукає нікбот, відповідь надходить за кілька хвилин.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>Знайти</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>Автор розсилки</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необов&apos;язково</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>Як сторінка «Підписки» назве його в списку. Якщо залишити порожнім, буде показано псевдонім або, якщо його немає, адресу.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Ім&apos;я</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>Підписатися</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>Підписатися можна лише на псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>Введіть адресу BM- або псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>Псевдонім — це @ і від 3 до 32 символів: літера, потім літери, цифри, _ або -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 — це %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>Ви вже підписані на цю адресу.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>Натисніть «Знайти», щоб дізнатися його адресу</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 повідомляє: %2 — це %3</translation>
     </message>
 </context>
 </TS>

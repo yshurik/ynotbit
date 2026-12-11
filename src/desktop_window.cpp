@@ -19,6 +19,7 @@
 #include "chats_pane.h"
 #include "new_chat_dialog.h"
 #include "join_channel_dialog.h"
+#include "subscribe_dialog.h"
 #include "nick_client.h"
 #include "tray_icon.h"
 #include "mac_integration.h"
@@ -2375,7 +2376,7 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
         if (folders_->currentRow() == 11)
             newChat();
         else if (folders_->currentRow() == 5)
-            session_.subscribe();
+            subscribe();
         else
             joinChannel();
         refreshChannels();
@@ -3064,7 +3065,7 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     createIdentityAction_->setObjectName("createIdentityAction");
     identity->addAction(tr("Join or create chan…"), this, &DesktopWindow::joinChannel);
     identity->addAction(tr("Import keys.dat…"), &session_, &Session::importIdentities);
-    identity->addAction(tr("Subscribe to broadcasts…"), &session_, &Session::subscribe);
+    identity->addAction(tr("Subscribe to broadcasts…"), this, &DesktopWindow::subscribe);
     identity->addAction(tr("Manage subscriptions…"), this, [this] {
         // Each by the name the Subscriptions page gives it, not by the one it was made under.
         QHash<QString, QString> shownAs;
@@ -4510,6 +4511,10 @@ void DesktopWindow::joinChannel() {
     JoinChannelDialog dialog(appearance_.dark(), this);
     if (dialog.exec() == QDialog::Accepted)
         session_.joinChannel(dialog.phrase(), dialog.name(), dialog.expectedAddress());
+}
+void DesktopWindow::subscribe() {
+    SubscribeDialog dialog(session_, this);
+    dialog.exec(); // it subscribes itself
 }
 void DesktopWindow::startChat(const QString &local, const QString &peer) {
     const auto key = Session::chatKey(local, peer);

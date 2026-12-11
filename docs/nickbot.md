@@ -120,6 +120,12 @@ after a registration; that was dropped for speed on 2026-10-27.)
   book's: an identicon and the address, then the nickname in the nickbot's colour, then what the address is to you (*Your
   identity* or *Your chan* for your own, *yes* for a contact). *Add to contacts* names each contact by its nickname and leaves
   your own addresses out.
+- **Subscriptions → + Subscribe…** (and **Identity → Subscribe to broadcasts…**) takes an address or a `@` nickname of a person
+  (a bot's `/` and a chan's `#` are refused there). A nickname the mailbox knows already (a contact's, an identity's, a
+  subscribed sender's) gives its address at once and nothing is sent; any other is asked of the default nickbot when the user
+  presses *Look up* or Enter, never while it is typed, and the dialog waits for the answer, which takes minutes, until the user
+  cancels. The answer says which address it is; *Subscribe* is possible only then, and the nickname is kept as that nickbot's, so
+  the Subscriptions page shows it.
 - **Contacts → Check nicknames** asks the default nickbot for the nicknames of every contact, eight to a message and the messages
   ten seconds apart, so that a long address book is no burst. The page says that the check is under way (the button waits) and
   when it is over; what the nickbot has appears in the Nickname column as the answers come, and a nickname the nickbot vouched for
