@@ -3900,6 +3900,91 @@ static void testMarkSourceRead(const QTemporaryDir &temp) {
     require(!s.broadcastUnread(second) && !chipFor(second)->font().bold(),
             "a second sender is marked the same way");
 }
+// The header of a sender's feed has a query button beside Copy address: it asks a nickbot who the
+// sender is. Like the "?" in the reader, it is there while a nickname can be asked for and has not
+// come, and it waits while the question is out.
+static void testFeedHeaderAsk(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto sender = person("header ask sender"), bot = person("header ask nickbot");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("headerask.bmvault"),
+               boxFile = temp.filePath("headerask.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(sender, "A sender");
+        box.store("post-1", sender, sender, "A post", "Text", 1800, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("headerask-node"));
+    {
+        QSettings config(temp.filePath("headerask-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("headerask-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    bm::DesktopWindow window(s, temp.filePath("sounds-headerask"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto feed = window.findChild<bm::FeedView *>("feedView");
+    auto ask = window.findChild<QToolButton *>("feedHeaderAsk");
+    require(feed && feed->source() == sender && ask, "test sanity: the sender's feed has the button");
+    const auto sent = [&] { // the questions that left for the nickbot
+        int n = 0;
+        for (const auto &m : s.coreMailbox().chatMessages(nick.laneAddress().toStdString(),
+                                                          bot.toStdString()))
+            n += m.outgoing;
+        return n;
+    };
+    require(!s.isContact(sender) && s.isBroadcastSource(sender),
+            "test sanity: a subscription that is no contact");
+    require(ask->isVisible() && ask->isEnabled() &&
+                ask->toolTip() == bm::ChatsPane::askNicknameTip(false) &&
+                ask->accessibleName() == ask->toolTip(),
+            "a sender with no nickname, with a nickbot listed: the query button is there");
+    ask->click();
+    require(nick.asking(sender) && ask->isVisible() && !ask->isEnabled() &&
+                ask->toolTip() == bm::ChatsPane::askNicknameTip(true),
+            "clicking it asks the nickbot, and the button waits for the answer");
+    nick.tick();
+    require(sent() == 1, "one question left for the nickbot");
+    ask->click(); // disabled: nothing
+    nick.tick();
+    require(sent() == 1, "a second click while the question is out asks nothing more");
+    nick.setEnabled(false);
+    feed->refresh();
+    require(!ask->isVisible(), "with nickbots off there is no one to ask: the button is gone");
+    nick.setEnabled(true);
+    feed->refresh();
+    require(ask->isVisible() && !ask->isEnabled(),
+            "turned on again, it is back, and still waiting for the answer in flight");
+    s.addContact(sender, "Sender");
+    s.setNickname(sender, "@sender");
+    feed->refresh();
+    require(!ask->isVisible(), "a sender that has a nickname is not asked about again");
+}
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
 // were written, caught up once for a mailbox from before and for what an import brings. The
@@ -5768,6 +5853,7 @@ int main(int argc, char **argv) {
         testSubscriptionNames(temp);
         testFeedCardHeight(temp);
         testMarkSourceRead(temp);
+        testFeedHeaderAsk(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {

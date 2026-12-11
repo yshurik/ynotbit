@@ -58,6 +58,10 @@ class FeedView : public QWidget {
     void fillViewport();
     void trackReading();
     void updateHeader();
+    // The query button beside the address: shown while a nickname can be asked for and has not
+    // come, and waiting while the question is out.
+    void updateAsk();
+    bool canAsk(const QString &address) const;
     void clearCards();
     QWidget *cardFor(const QString &hash) const;
 
@@ -65,7 +69,7 @@ class FeedView : public QWidget {
     QString address_, label_;
     bool dark_ = false, hasMore_ = false;
     QLabel *headerIcon_, *headerName_, *headerAddress_, *empty_;
-    QToolButton *headerCopy_;
+    QToolButton *headerCopy_, *headerAsk_;
     QScrollArea *scroll_;
     QWidget *cardsHolder_;
     QVBoxLayout *cards_;

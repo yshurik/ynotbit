@@ -1,5 +1,7 @@
 #include "feed_view.h"
+#include "chats_pane.h"
 #include "letter_render.h"
+#include "nick_client.h"
 #include "session.h"
 #include <QAbstractTextDocumentLayout>
 #include <QDesktopServices>
@@ -136,6 +138,20 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     headerCopy_->setIconSize(QSize(14, 14));
     connect(headerCopy_, &QToolButton::clicked, this, [this] { session_.copyAddress(address_); });
     header->addWidget(headerCopy_, 0, Qt::AlignTop);
+    // For a sender with no nickname: the default nickbot is asked, and the answer, which takes
+    // minutes, is kept with the sender (as the "?" beside an address in a letter does).
+    headerAsk_ = actionButton("feedHeaderAsk", "question", ChatsPane::askNicknameTip(false), dark_);
+    headerAsk_->setProperty("addressAction", true);
+    headerAsk_->setFixedSize(22, 22);
+    headerAsk_->setIconSize(QSize(14, 14));
+    headerAsk_->setAccessibleName(headerAsk_->toolTip());
+    headerAsk_->hide();
+    connect(headerAsk_, &QToolButton::clicked, this, [this] {
+        if (canAsk(address_) && !session_.nicks().asking(address_))
+            session_.askNickname(address_);
+        updateAsk();
+    });
+    header->addWidget(headerAsk_, 0, Qt::AlignTop);
     header->addStretch();
     outer->addLayout(header);
 
@@ -174,6 +190,7 @@ void FeedView::setDark(bool dark) {
         return;
     dark_ = dark;
     headerCopy_->setIcon(materialIcon("copy", iconColor(dark_)));
+    headerAsk_->setIcon(materialIcon("question", iconColor(dark_)));
     setSource(address_, label_); // the cards' icons follow the theme
 }
 void FeedView::updateHeader() {
@@ -182,12 +199,30 @@ void FeedView::updateHeader() {
     headerName_->setVisible(any);
     headerAddress_->setVisible(any);
     headerCopy_->setVisible(any);
+    updateAsk();
     if (!any)
         return;
     headerIcon_->setPixmap(identiconPixmap(address_, 28));
     headerName_->setText(label_.isEmpty() ? address_ : label_);
     headerAddress_->setText(address_);
     headerAddress_->setVisible(headerName_->text() != address_);
+}
+bool FeedView::canAsk(const QString &address) const {
+    auto &nicks = session_.nicks();
+    // A nickbot's answer is kept for the senders this page lists: a subscription, or a post kept.
+    return !address.isEmpty() && nicks.registrationProblem().isEmpty() &&
+           nicks.nicknameOf(address).text.isEmpty() && session_.isBroadcastSource(address);
+}
+void FeedView::updateAsk() {
+    const bool askable = canAsk(address_);
+    const bool asking = askable && session_.nicks().asking(address_);
+    headerAsk_->setVisible(askable);
+    headerAsk_->setEnabled(!asking);
+    const auto tip = ChatsPane::askNicknameTip(asking);
+    if (headerAsk_->toolTip() != tip) { // this runs on the reading timer: touch nothing needlessly
+        headerAsk_->setToolTip(tip);
+        headerAsk_->setAccessibleName(tip);
+    }
 }
 void FeedView::clearCards() {
     for (int i = cards_->count() - 1; i >= 0; --i) {
@@ -244,6 +279,7 @@ void FeedView::fillViewport() {
 void FeedView::refresh() {
     if (address_.isEmpty())
         return;
+    updateAsk(); // a nickname came, or a question went unanswered
     QStringList shown;
     for (int i = 0; i < cards_->count(); ++i)
         if (auto w = cards_->itemAt(i)->widget(); w && w->objectName() == "feedCard")
@@ -317,6 +353,7 @@ void FeedView::setUnread(QWidget *card, bool unread) {
 void FeedView::trackReading() {
     if (!isVisible())
         return;
+    updateAsk(); // a question that went unanswered for an hour is over: the button is back
     const auto viewport = scroll_->viewport();
     const QRect seen(QPoint(0, 0), viewport->size());
     const auto now = QDateTime::currentDateTime();
