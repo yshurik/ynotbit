@@ -23,6 +23,7 @@ constexpr int kSmallButton = 22;
 constexpr int kDot = 8;
 constexpr int kAfterAddress = 6; // between the address and the buttons beside it
 constexpr int kBetweenButtons = 4;
+constexpr int kBeforeMore = 4;     // between a cut post and its "Show more"
 constexpr int kLeastAddress = 120; // the width the address keeps before the name gives way
 } // namespace
 
@@ -42,6 +43,12 @@ FeedBody::FeedBody(QWidget *parent) : LetterView(parent) {
                 if (!measuring_)
                     emit contentResized();
             });
+    // A cut post does not scroll in its box, as a key or a drag that selects would make it: the
+    // rest of the post is behind the card's button.
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (value != 0)
+            verticalScrollBar()->setValue(0);
+    });
 }
 
 int FeedBody::heightFor(int width) {
@@ -55,8 +62,35 @@ int FeedBody::heightFor(int width) {
     measuring_ = false;
     // A line wider than the room leaves a bar under the text, which the widget has to hold.
     const bool bar = int(std::lround(size.width())) > room;
-    return int(std::ceil(size.height())) + 2 * frameWidth() +
-           (bar ? horizontalScrollBar()->sizeHint().height() : 0);
+    under_ = 2 * frameWidth() + (bar ? horizontalScrollBar()->sizeHint().height() : 0);
+    return int(std::ceil(size.height())) + under_;
+}
+
+FeedBody::Cut FeedBody::cutAt(int least, int count) const {
+    const auto doc = document();
+    const auto layout = doc->documentLayout();
+    Cut cut;
+    bool found = false;
+    for (auto block = doc->begin(); block.isValid() && cut.hidden < count; block = block.next()) {
+        // The block's own box: where it is in the document, whatever frame or table cell holds it.
+        const auto box = layout->blockBoundingRect(block);
+        if (!found && box.bottom() < least)
+            continue;
+        const auto lines = block.layout();
+        for (int i = 0; i < lines->lineCount() && cut.hidden < count; ++i) {
+            const auto line = lines->lineAt(i);
+            const double end = box.top() + line.y() + line.height();
+            if (found)
+                ++cut.hidden;
+            else if (end >= least) {
+                found = true;
+                cut.height = int(std::ceil(end)) + under_;
+            }
+        }
+    }
+    if (!found)
+        cut.height = int(std::ceil(doc->size().height())) + under_;
+    return cut;
 }
 
 FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
@@ -121,6 +155,19 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
         if (!fitting_ && width_ > 0)
             relayout();
     });
+
+    // A long post is cut after its first lines: this asks for the rest, or for the cut again.
+    more_ = new QToolButton(this);
+    more_->setObjectName("feedMore");
+    more_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    more_->setCursor(Qt::PointingHandCursor);
+    more_->setStyleSheet(
+        "QToolButton{border:0;padding:0;background:transparent;color:palette(link);"
+        "font-size:13px;font-weight:600;}"
+        "QToolButton:hover{text-decoration:underline;}");
+    more_->hide();
+    connect(more_, &QToolButton::clicked, this,
+            [this] { emit expandRequested(hash_, !expanded_); });
 
     actions_ = new QWidget(this);
     actions_->setObjectName("feedActions");
@@ -219,8 +266,17 @@ void FeedCard::setSender(const Sender &top) {
         placeByline();
 }
 
-void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark) {
+void FeedCard::setExpanded(bool expanded) {
+    if (expanded == expanded_)
+        return;
+    expanded_ = expanded;
+    if (width_ > 0 && !fitting_)
+        relayout(); // the card is a different height: the feed hears of it
+}
+
+void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, bool expanded) {
     fitting_ = true; // what changes here is not news to the card
+    expanded_ = expanded;
     letter_ = letter;
     hash_ = letter["hash"].toString();
     storedAt_ = QDateTime::fromSecsSinceEpoch(letter["storedAt"].toLongLong());
@@ -336,23 +392,39 @@ int FeedCard::fitTo(int width) {
         if (columns_ != 1)
             arrange(1);
         oneColumnWidth_ = actions_->sizeHint().width();
+        oneColumnHeight_ = actions_->sizeHint().height();
     }
     const int rowHeight = std::max(1, buttons_.first()->sizeHint().height());
     const int oneColumnBody = std::max(1, innerWidth_ - oneColumnWidth_ - kSpacing);
-    const int oneColumnHeight = body_->heightFor(oneColumnBody);
-    const int rows = std::clamp(oneColumnHeight / rowHeight, 1, int(buttons_.size()));
+    const int wholeHeight = body_->heightFor(oneColumnBody);
+    // A long post shows its first lines, as many as one column of the buttons is tall, and a
+    // button for the rest. Not a post that would lose only a line or two: that button would cost
+    // more than it saves. The buttons are in one column beside a cut post, as beside a tall one.
+    const auto cut = body_->cutAt(oneColumnHeight_, kHiddenLines);
+    collapsible_ = cut.hidden >= kHiddenLines;
+    const int oneColumnText = collapsible_ && !expanded_ ? cut.height : wholeHeight;
+    const int rows = collapsible_ ? int(buttons_.size())
+                                  : std::clamp(oneColumnText / rowHeight, 1, int(buttons_.size()));
     const int columns = (int(buttons_.size()) + rows - 1) / rows; // 1, 2, 3 or 6: full grids
     if (columns != columns_)
         arrange(columns);
     const auto group = actions_->sizeHint();
     const int bodyWidth = std::max(1, innerWidth_ - group.width() - kSpacing);
-    const int bodyHeight = columns == 1 ? oneColumnHeight : body_->heightFor(bodyWidth);
+    const int bodyHeight = columns == 1 ? oneColumnText : body_->heightFor(bodyWidth);
     // Both at the top: the text's height is its own, and a short post would otherwise be centred
     // in the height the buttons give the row.
     body_->setGeometry(innerLeft_, y, bodyWidth, bodyHeight);
     actions_->setGeometry(innerLeft_ + bodyWidth + kSpacing, y, group.width(), group.height());
     grid_->setGeometry(QRect(QPoint(0, 0), group));
     y += std::max(bodyHeight, group.height());
+    if (collapsible_) {
+        more_->setText(expanded_ ? FeedView::tr("Show less") : FeedView::tr("Show more"));
+        const auto size = more_->sizeHint();
+        y += kBeforeMore;
+        more_->setGeometry(innerLeft_, y, size.width(), size.height());
+        y += size.height();
+    }
+    more_->setVisible(collapsible_);
 
     const int height = y + kMarginBottom + frame;
     resize(width, height);

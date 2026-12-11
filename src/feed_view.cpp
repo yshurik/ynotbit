@@ -383,6 +383,8 @@ FeedCard *FeedView::takeCard() {
     connect(card, &FeedCard::copyAddressRequested, this,
             [this](QString address) { session_.copyAddress(address); });
     connect(card, &FeedCard::askRequested, this, [this](QString address) { askAbout(address); });
+    connect(card, &FeedCard::expandRequested, this,
+            [this](QString hash, bool expanded) { setExpanded(hash, expanded); });
     return card;
 }
 void FeedView::releaseCard(FeedCard *card) {
@@ -394,14 +396,15 @@ void FeedView::releaseCard(FeedCard *card) {
 }
 void FeedView::bindCard(FeedCard *card, const QVariantMap &letter, const QVariantMap &row,
                         QHash<QString, Ask> &seen) {
+    const bool open = expanded_.contains(letter["hash"].toString());
     if (address_ != kAll) { // one sender's view: the header says whose the posts are
-        card->bind(letter, nullptr, dark_);
+        card->bind(letter, nullptr, dark_, open);
         return;
     }
     const auto from = letter["from"].toString();
     const auto ask = askOf(from, seen);
     const auto top = senderOf(from, row, ask.askable, ask.asking);
-    card->bind(letter, &top, dark_);
+    card->bind(letter, &top, dark_, open);
 }
 
 // One pass over the rows near the screen (a screen above it and two below): the cards of the rows
@@ -546,6 +549,30 @@ void FeedView::moveOut(const QString &hash, const QString &folder) {
         return;
     Anchor anchor = anchorNow();
     removeRow(row, &anchor);
+    restoreAnchor(anchor);
+    placeCards();
+}
+// Show more or Show less on a long post. The card gets taller or shorter and the rows below it
+// move, as when a card changes height by itself, and the reader's place holds: but a post closed
+// from deep inside it is shown from its top, since the place the reader was in is gone with the
+// text.
+void FeedView::setExpanded(const QString &hash, bool expanded) {
+    if (expanded)
+        expanded_.insert(hash);
+    else
+        expanded_.remove(hash);
+    const auto card = this->card(hash);
+    const int row = card ? rowOf(card) : -1;
+    if (row < 0)
+        return;
+    auto anchor = anchorNow();
+    if (!expanded && anchor.row == row)
+        anchor.offset = 0;
+    {
+        QSignalBlocker quiet(card); // its new height is dealt with here, with that anchor
+        card->setExpanded(expanded);
+    }
+    heights_.setHeight(row, card->height() + kGap);
     restoreAnchor(anchor);
     placeCards();
 }

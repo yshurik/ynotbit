@@ -73,7 +73,8 @@ To follow a sender's broadcasts, open **Subscriptions** and choose **+ Subscribe
 mailboxes already follow the Bitmessage digest, and ynotbit's own update notices. The page
 opens on **Feed**, every followed sender's posts in one list, newest first, each with its
 sender on top; choose a sender to see only theirs, and right-click a sender (or the Feed) for
-**Mark all as read**.
+**Mark all as read**. A long post shows its first lines, as many as the column of buttons beside
+it is tall, with **Show more** under them; **Show less** closes it again.
 
 ynotbit also listens, quietly, for the broadcasts of everyone you deal with: your contacts, and
 whoever you write to, chat with or hear from (chans excepted). Such a sender is not listed under

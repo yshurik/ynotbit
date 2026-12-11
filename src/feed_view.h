@@ -118,6 +118,8 @@ class FeedView : public QWidget {
     void updateAskStates(const QString &only = {});
     void removeRow(int row, Anchor *anchor);
     void moveOut(const QString &hash, const QString &folder);
+    // The reader opened a long post (or closed it again): all of it, or its first lines.
+    void setExpanded(const QString &hash, bool expanded);
     void cardResized(FeedCard *card);
     int rowOf(const FeedCard *card) const;
     void trackReading();
@@ -138,6 +140,7 @@ class FeedView : public QWidget {
     QTimer *readTimer_;
     QStringList hashes_;                  // the rows, newest first
     QSet<QString> known_;                 // the same, to tell a row already read at once
+    QSet<QString> expanded_;              // the long posts the reader opened, kept as cards move on
     FeedHeights heights_;                 // how tall each row is, and where it starts
     QHash<int, FeedCard *> shown_;        // row to the card that shows it
     QList<FeedCard *> spare_;             // cards for no row, hidden, ready to be bound

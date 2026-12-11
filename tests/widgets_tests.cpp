@@ -3744,12 +3744,16 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
             cards << view->card(hash);
         return cards;
     };
-    // What a card has under its post: nothing but its own bottom margin.
+    // What a card has under its post (and the button for the rest of it, if it has one): nothing
+    // but its own bottom margin.
     const auto leftUnder = [](bm::FeedCard *card) {
         auto body = card->findChild<QWidget *>("feedBody");
         auto actions = card->findChild<QWidget *>("feedActions");
-        const int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
-                                    actions->mapTo(card, QPoint(0, actions->height())).y());
+        auto more = card->findChild<QWidget *>("feedMore");
+        int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
+                              actions->mapTo(card, QPoint(0, actions->height())).y());
+        if (more->isVisible())
+            bottom = std::max(bottom, more->mapTo(card, QPoint(0, more->height())).y());
         return card->height() - bottom - bm::FeedCard::kMarginBottom;
     };
     const auto describe = [&](const QList<bm::FeedCard *> &cards) {
@@ -3776,11 +3780,19 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
         fit = fit && qAbs(leftUnder(card)) <= 2;
     require(fit,
             qPrintable("the room to spare is not shared among the cards: " + describe(several)));
-    // A post taller than the window still shows all of its text.
+    // A post taller than the window is cut to a part of it (a feed of such posts would be a long
+    // way to scroll); Show more opens all of it, and the card then holds all of its text.
     const auto tall = cardsOf(longPost, 1);
-    require(tall.size() == 1 && tall.first()->height() > feedScroll->viewport()->height() &&
+    require(tall.size() == 1 && tall.first()->collapsible() &&
+                tall.first()->height() < feedScroll->viewport()->height() / 2 &&
                 qAbs(leftUnder(tall.first())) <= 2,
-            qPrintable("a long post's card holds all of it: " + describe(tall)));
+            qPrintable("a long post's card is cut, with its button and nothing else under it: " +
+                       describe(tall)));
+    tall.first()->findChild<QToolButton *>("feedMore")->click();
+    QTest::qWait(100);
+    require(tall.first()->expanded() && tall.first()->height() > feedScroll->viewport()->height() &&
+                qAbs(leftUnder(tall.first())) <= 2,
+            qPrintable("opened, a long post's card holds all of it: " + describe(tall)));
 }
 // Right-click on a subscription in the rail: Mark all as read marks that sender's posts, and only
 // those. The menu is the one with Copy address and Unsubscribe.
@@ -4061,8 +4073,9 @@ static void testFeedCard() {
                 child("feedActions")->geometry() == groupBox,
             "the same width gives the same card");
 
-    // A long post keeps one column, and the text takes the width the buttons leave.
-    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false);
+    // A long post, opened, keeps one column, and the text takes the width the buttons leave. (Not
+    // opened it is cut, which testFeedCardCut looks at.)
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false, true);
     const int longHeight = card.fitTo(600);
     require(columnsOf() == 1 && longHeight > shortHeight + 400,
             "beside a long post the buttons stay in one column");
@@ -4103,8 +4116,10 @@ static void testFeedCard() {
                 body->height() >= int(body->document()->size().height()) + body->horizontalScrollBar()->sizeHint().height(),
             "...with the room for its bar");
     // The test's own change of the text is seen by the card without a call: the buttons follow.
+    const int withBar = card.height();
     body->setPlainText(lines(20));
-    require(card.height() > 300 && columnsOf() == 1, "a body that grows is followed by the card");
+    require(card.height() > withBar + 100 && columnsOf() == 1,
+            "a body that grows is followed by the card");
 
     // Unread: the dot, and nothing else, goes when the post is read.
     card.bind(feedLetter("unread", sender, "A subject", "Text", true), nullptr, false);
@@ -4188,6 +4203,206 @@ static void testFeedCard() {
     const int light = card.height();
     card.setDark(true);
     require(card.height() == light && card.fitTo(600) == light, "the dark theme changes no size");
+}
+// A long post shows its first lines, as tall as the column of buttons beside them, and a button for
+// the rest under them: the feed scrolls over a post, not through it. The cut falls between two
+// lines, never through one, and a post only a line or two over the limit is shown whole.
+static void testFeedCardCut() {
+    const auto sender = bm::Protocol::identity("feed card cut sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    auto body = card.findChild<QTextBrowser *>("feedBody");
+    auto actions = card.findChild<QWidget *>("feedActions");
+    auto more = card.findChild<QToolButton *>("feedMore");
+    require(body && actions && more,
+            "test sanity: the card has a body, buttons and a button for the rest");
+    const auto lines = [](int n) {
+        QString text;
+        for (int i = 0; i < n; ++i)
+            text += "Line " + QString::number(i) + " of a post\n";
+        return text;
+    };
+    const auto settle = [&] {
+        holder.show();
+        QTest::qWait(60);
+    };
+    const auto columnsOf = [&] {
+        QSet<int> xs;
+        for (auto name :
+             {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive", "feedTrash"})
+            xs << card.findChild<QToolButton *>(name)->x();
+        return int(xs.size());
+    };
+    // Where each line of the text ends, from the top of the document, and how tall all of it is.
+    const auto lineEnds = [&] {
+        QList<int> ends;
+        auto layout = body->document()->documentLayout();
+        for (auto block = body->document()->begin(); block.isValid(); block = block.next()) {
+            const auto box = layout->blockBoundingRect(block);
+            for (int i = 0; i < block.layout()->lineCount(); ++i) {
+                const auto line = block.layout()->lineAt(i);
+                ends << int(std::ceil(box.top() + line.y() + line.height()));
+            }
+        }
+        return ends;
+    };
+    const auto whole = [&] { return int(std::ceil(body->document()->size().height())); };
+
+    // A short post is whole, with no button.
+    card.bind(feedLetter("short", sender, "A subject", lines(3)), nullptr, false);
+    card.fitTo(600);
+    settle();
+    require(!card.collapsible() && !more->isVisible() && body->height() == whole(),
+            "a short post is shown whole, with no button for the rest");
+
+    // A long one: its first lines, whole lines, as tall as the column of buttons, and the button.
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false);
+    const int cutHeight = card.fitTo(600);
+    settle();
+    const int all = whole(), lineHeight = lineEnds().value(1) - lineEnds().value(0);
+    require(card.collapsible() && !card.expanded() && more->isVisible() &&
+                more->text() == bm::FeedView::tr("Show more"),
+            "a long post is cut, with a Show more");
+    require(body->height() < all && lineEnds().contains(body->height()),
+            qPrintable(QString("its text is cut between two lines: %1 of %2 px")
+                           .arg(body->height())
+                           .arg(all)));
+    require(
+        body->height() >= actions->height() && body->height() < actions->height() + lineHeight,
+        qPrintable(
+            QString("...as tall as the column of buttons beside it (%1 px), to the end of the line "
+                    "that reaches it: %2")
+                .arg(actions->height())
+                .arg(body->height())));
+    require(columnsOf() == 1, "...so the six buttons are in one column");
+    require(cutHeight < all / 2, "...and the card is a fraction of the post");
+    require(more->x() == body->x() && more->y() > body->geometry().bottom() &&
+                card.height() ==
+                    more->geometry().bottom() + 1 + bm::FeedCard::kMarginBottom + card.frameWidth(),
+            "the button is under the text at its left edge, with nothing under it but the card's "
+            "margin");
+
+    // All of it, and back.
+    card.setExpanded(true);
+    const int expandedHeight = card.height();
+    require(card.expanded() && body->height() == all && more->isVisible() &&
+                more->text() == bm::FeedView::tr("Show less") && expandedHeight > all &&
+                more->y() > body->geometry().bottom(),
+            "expanded, the card shows all of the text, with Show less under it");
+    card.setExpanded(false);
+    require(!card.expanded() && card.height() == cutHeight &&
+                more->text() == bm::FeedView::tr("Show more"),
+            "cut again, it is the card it was");
+
+    // The button asks; the feed, which keeps the choice, answers.
+    QSignalSpy asked(&card, &bm::FeedCard::expandRequested);
+    more->click();
+    require(asked.size() == 1 && asked[0][0].toString() == "long" && asked[0][1].toBool() &&
+                !card.expanded() && card.height() == cutHeight,
+            "Show more asks for all of the post, and changes nothing by itself");
+    card.setExpanded(true);
+    more->click();
+    require(asked.size() == 2 && !asked[1][1].toBool(), "Show less asks for the first lines");
+    // The choice is the post's: a card that is bound again shows what the reader chose for its
+    // post.
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false, true);
+    require(card.fitTo(600) == expandedHeight && card.expanded(),
+            "a post the reader opened is bound open");
+    card.bind(feedLetter("other", sender, "", lines(60)), nullptr, false);
+    require(card.fitTo(600) == cutHeight && !card.expanded(), "...and another post starts cut");
+
+    // Where cutting starts: no post a line or two over the limit, every longer one.
+    int firstCut = 0;
+    for (int n = 1; n <= 40; ++n) {
+        card.bind(feedLetter("n", sender, "", lines(n)), nullptr, false);
+        card.fitTo(600);
+        if (card.collapsible() && !firstCut)
+            firstCut = n;
+        if (firstCut)
+            require(card.collapsible(),
+                    qPrintable(QString("%1 lines are cut, so are %2").arg(firstCut).arg(n)));
+        else
+            require(body->height() == whole(), qPrintable(QString("%1 lines are whole").arg(n)));
+    }
+    require(
+        firstCut > 6 && firstCut < 40,
+        qPrintable(
+            QString("test sanity: the cut starts somewhere in the range: %1 lines").arg(firstCut)));
+    card.bind(feedLetter("n", sender, "", lines(firstCut)), nullptr, false);
+    card.fitTo(600);
+    int hiddenLines = 0;
+    for (int end : lineEnds())
+        hiddenLines += end > body->height();
+    require(
+        hiddenLines == bm::FeedCard::kHiddenLines,
+        qPrintable(
+            QString("a post is cut when that hides %1 lines, not fewer: %2 are hidden at %3 lines")
+                .arg(bm::FeedCard::kHiddenLines)
+                .arg(hiddenLines)
+                .arg(firstCut)));
+
+    // The width decides: the same paragraph is whole on a wide card and cut on a narrow one.
+    card.bind(feedLetter("paragraph", sender, "", QString("word ").repeated(170)), nullptr, false);
+    card.fitTo(1000);
+    require(!card.collapsible() && !more->isVisible(), "a wide card holds the paragraph whole");
+    card.fitTo(380);
+    require(card.collapsible() && more->isVisible(), "a narrow card cuts the same post");
+    card.fitTo(1000);
+    require(!card.collapsible() && !more->isVisible(), "...and wide again, whole again");
+
+    // The cut text does not scroll inside its box (a key or a drag would make it): the rest of the
+    // post is behind the button.
+    card.bind(feedLetter("pin", sender, "", lines(60)), nullptr, false);
+    card.fitTo(600);
+    settle();
+    auto bar = body->verticalScrollBar();
+    require(bar->maximum() > 0, "test sanity: there is more text than the box shows");
+    bar->setValue(bar->maximum() / 2);
+    require(bar->value() == 0, "the cut text stays at its first line");
+
+    // Markdown is cut between lines too, whatever the sizes of its lines.
+    QString markdown = "# A heading of the post\n\n";
+    for (int i = 0; i < 14; ++i)
+        markdown += "Paragraph " + QString::number(i) +
+                    " with **bold** words in it, and a few more words to fill the line.\n\n";
+    markdown += "- one\n- two\n- three\n";
+    card.bind(feedLetter("markdown", sender, "", markdown), nullptr, false);
+    card.fitTo(600);
+    require(card.collapsible() && lineEnds().contains(body->height()) && body->height() < whole(),
+            "Markdown is cut between two lines");
+
+    // A picture taller than the limit is not cut in half: the cut is after its line.
+    QImage image(320, 200, QImage::Format_RGB32);
+    image.fill(QColor("steelblue"));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    card.bind(feedLetter("picture", sender, "",
+                         "![view][img1]\n\n" + lines(30) + "\n[img1]: data:image/png;base64," +
+                             QString::fromLatin1(bytes.toBase64())),
+              nullptr, false);
+    card.fitTo(600);
+    require(lineEnds().first() > actions->height(),
+            "test sanity: the picture's line is taller than the buttons");
+    require(
+        card.collapsible() && body->height() == lineEnds().first(),
+        qPrintable(
+            QString("a picture taller than the limit shows whole, and the text after it is cut: "
+                    "%1 px against the picture's %2")
+                .arg(body->height())
+                .arg(lineEnds().first())));
+
+    // Text that does not wrap has a bar under it, which the cut leaves where it is.
+    card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
+    card.fitTo(600);
+    body->setHtml("<pre>" + lines(40) + QString(400, 'x') + "</pre>");
+    card.fitTo(600);
+    const int barHeight = body->horizontalScrollBar()->sizeHint().height();
+    require(card.collapsible() && lineEnds().contains(body->height() - barHeight) &&
+                body->height() - barHeight < whole(),
+            "a post with a bar under it is cut above the bar, and keeps it");
 }
 // The feed holds as many posts as the mailbox has and as many cards as fit near the screen: the
 // rest of the list is a row index that sizes the scroll bar. Posts are read a page at a time, the
@@ -4992,6 +5207,152 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
     chipFor(bm::FeedView::kAll)->click();
     QTest::qWait(80);
     topLines("back in the Feed");
+}
+// In the feed a long post shows its first lines, and the reader opens it with Show more. The card
+// grows downward, so the post being read stays where it is; Show less from the bottom of a long
+// post brings its top back to the top of the screen; and what was opened stays open as the card
+// goes to other posts and back, and as the feed goes to another sender and back.
+static void testFeedLongPosts(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("longposts.bmvault"),
+               boxFile = temp.filePath("longposts.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto author = person("long posts author"), other = person("long posts other");
+    QString longText;
+    for (int i = 0; i < 60; ++i)
+        longText += "Line " + QString::number(i) + " of a long post\n";
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(author, "Author");
+        box.subscribe(other, "Other");
+        // Stored oldest first: posts of one second are listed newest-stored first. The long post is
+        // among short ones, so the feed scrolls past it and back.
+        box.store("other-long", other, other, "Another long post", longText, 1700, "Broadcasts");
+        for (int i = 0; i < 25; ++i)
+            box.store("older-" + QString::number(i), author, author, "Older " + QString::number(i),
+                      "A short post.\nWith two lines.", 1800 + i, "Broadcasts");
+        box.store("long", author, author, "A long post", longText, 1900, "Broadcasts");
+        box.store("newest", author, author, "Newest", "Two short lines.\nThe second.", 1901,
+                  "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("longposts-node"));
+    {
+        QSettings config(temp.filePath("longposts-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("longposts-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-longposts"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    auto scroll = window.findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    const auto select = [&](const QString &address) {
+        for (int waited = 0; waited < 5000 && view->source() != address; waited += 20) {
+            for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+                if (chip->property("address").toString() == address && !chip->isChecked())
+                    chip->click();
+            QTest::qWait(20);
+        }
+        require(view->source() == address, "test sanity: the chip selects the feed");
+        QTest::qWait(60);
+    };
+    const auto moreOf = [&](const QString &hash) {
+        auto card = view->card(hash);
+        require(card, qPrintable("test sanity: the post " + hash + " has a card"));
+        return card->findChild<QToolButton *>("feedMore");
+    };
+    const auto screenY = [&](const QString &hash) { return view->card(hash)->y() - bar->value(); };
+
+    select(author);
+    auto card = view->card("long");
+    require(card && card->collapsible() && !card->expanded() && moreOf("long")->isVisible() &&
+                card->height() < scroll->viewport()->height() / 2,
+            "in a sender's feed a long post opens cut, with a Show more");
+    require(view->card("newest") && !moreOf("newest")->isVisible(), "a short post has no button");
+
+    // Show more: all of the post, the post stays where it is, the posts below move down.
+    const int cutHeight = card->height(), topBefore = card->y(),
+              gap = card->y() - (view->card("newest")->y() + view->card("newest")->height());
+    moreOf("long")->click();
+    QTest::qWait(60);
+    card = view->card("long");
+    require(card->expanded() && card->height() > cutHeight + 500 && card->y() == topBefore &&
+                moreOf("long")->text() == bm::FeedView::tr("Show less"),
+            "Show more opens the post where it is, and offers Show less");
+    // The posts below it follow it down: where its end is, the next post starts after the same gap.
+    bar->setValue(card->y() + card->height() - 200);
+    QTest::qWait(60);
+    require(view->card("long") && view->card("older-24") &&
+                view->card("older-24")->y() ==
+                    view->card("long")->y() + view->card("long")->height() + gap,
+            "the posts below it moved down by what it grew");
+
+    // Show less from the end of a long post: its top is where the reader looks.
+    bar->setValue(card->y() + card->height() - scroll->viewport()->height() + 30);
+    QTest::qWait(60);
+    require(view->card("long") && view->card("long")->y() < bar->value(),
+            "test sanity: the reader is far down the post, its top above the screen");
+    moreOf("long")->click();
+    QTest::qWait(60);
+    card = view->card("long");
+    require(card && !card->expanded() && card->height() == cutHeight && qAbs(screenY("long")) <= 1,
+            "Show less from the end of the post shows the post from its top");
+
+    // Open again, scroll away until the card is gone, and back: still open.
+    moreOf("long")->click();
+    QTest::qWait(60);
+    bar->setValue(bar->maximum());
+    QTest::qWait(80);
+    require(!view->card("long"), "test sanity: the card of the post has gone back to the pool");
+    bar->setValue(0);
+    QTest::qWait(80);
+    require(view->card("long") && view->card("long")->expanded() &&
+                moreOf("long")->text() == bm::FeedView::tr("Show less"),
+            "a post that was opened is open when the feed comes back to it");
+
+    // Another sender and back, and the Feed: the choice stays with the post.
+    select(other);
+    require(view->card("other-long") && view->card("other-long")->collapsible() &&
+                !view->card("other-long")->expanded(),
+            "another sender's long post is cut: the choice was for one post");
+    select(author);
+    require(view->card("long") && view->card("long")->expanded(), "back to the sender: still open");
+    select(bm::FeedView::kAll);
+    require(view->card("long") && view->card("long")->expanded() && view->card("newest") &&
+                !moreOf("newest")->isVisible(),
+            "in the Feed too");
+    // Show less in the Feed, and the sender's own view agrees.
+    moreOf("long")->click();
+    QTest::qWait(60);
+    require(view->card("long") && !view->card("long")->expanded() &&
+                view->card("long")->height() > 0,
+            "Show less closes it in the Feed");
+    select(author);
+    require(view->card("long") && !view->card("long")->expanded(), "...and in the sender's feed");
 }
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
@@ -6864,9 +7225,11 @@ int main(int argc, char **argv) {
         testMarkSourceRead(temp);
         testFeedHeaderAsk(temp);
         testFeedCard();
+        testFeedCardCut();
         testFeedVirtualList(temp);
         testFeedStream(temp);
         testFeedTopLine(temp);
+        testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {

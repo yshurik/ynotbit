@@ -1392,6 +1392,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>個別に返信</translation>
     </message>
     <message>
+        <source>Show more</source>
+        <translation>もっと見る</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
         <source>Copy text</source>
         <translation>テキストをコピー</translation>
     </message>

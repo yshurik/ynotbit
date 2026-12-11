@@ -1392,6 +1392,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Відповісти особисто</translation>
     </message>
     <message>
+        <source>Show more</source>
+        <translation>Показати повністю</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>Згорнути</translation>
+    </message>
+    <message>
         <source>Copy text</source>
         <translation>Копіювати текст</translation>
     </message>

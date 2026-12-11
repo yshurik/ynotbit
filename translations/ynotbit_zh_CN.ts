@@ -1392,6 +1392,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>私下回复</translation>
     </message>
     <message>
+        <source>Show more</source>
+        <translation>展开全文</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>收起</translation>
+    </message>
+    <message>
         <source>Copy text</source>
         <translation>复制文本</translation>
     </message>

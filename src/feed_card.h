@@ -31,6 +31,15 @@ class FeedBody : public LetterView {
     // under the text when a line is wider than the room (hex dumps do not wrap). The text stays
     // laid out at that width.
     int heightFor(int width);
+    // Where a long text is cut: just after the first of its lines that reaches `least` pixels down,
+    // so that no line is cut through (a picture's line is as tall as the picture, and is not cut
+    // either). `height` is the widget's height for that, the bar under the text included; `hidden`
+    // counts the lines after the cut, no further than `count`. A text that ends before `least`
+    // is not cut: its whole height, and nothing hidden. Call after heightFor() at the same width.
+    struct Cut {
+        int height = 0, hidden = 0;
+    };
+    Cut cutAt(int least, int count) const;
 
   signals:
     // The text changed size other than through heightFor(): it was replaced, or a picture arrived.
@@ -43,6 +52,7 @@ class FeedBody : public LetterView {
 
   private:
     bool measuring_ = false;
+    int under_ = 0; // what the widget holds besides the text: its frame, and the bar under the text
 };
 
 class FeedCard : public QFrame {
@@ -59,9 +69,26 @@ class FeedCard : public QFrame {
     };
 
     explicit FeedCard(QWidget *parent = nullptr);
+    // A long post shows its first lines, with a button for the rest. Cutting hides at least this
+    // many lines: a button that saves less than it costs is not worth the click.
+    static constexpr int kHiddenLines = 3;
+
     // Shows this post. `top` is the sender for the top line of the Feed, or null for a card in one
-    // sender's own view, which has none. Call fitTo() next: the size of a card is not kept.
-    void bind(const QVariantMap &letter, const Sender *top, bool dark);
+    // sender's own view, which has none. `expanded`: the reader asked for all of a long post. Call
+    // fitTo() next: the size of a card is not kept.
+    void bind(const QVariantMap &letter, const Sender *top, bool dark, bool expanded = false);
+    // The reader's choice for a long post: all of it, or its first lines. A card does not choose
+    // for itself (its button only asks, see expandRequested): the feed keeps what was chosen,
+    // since the card goes on to show other posts.
+    void setExpanded(bool expanded);
+    bool expanded() const {
+        return expanded_;
+    }
+    // Whether the post is long enough to be cut at this width: the button is there, "Show more" or
+    // "Show less". As of the last fitTo().
+    bool collapsible() const {
+        return collapsible_;
+    }
     // The sender's name or nickname arrived, or the question went out or came back.
     void setSender(const Sender &top);
     // The top line as it is now (empty for a card with none).
@@ -93,6 +120,8 @@ class FeedCard : public QFrame {
     void moveRequested(const QString &hash, const QString &folder); // "Archive" or "Trash"
     void copyAddressRequested(const QString &address);
     void askRequested(const QString &address);
+    // The button for the rest of a long post was pressed: `expanded` is what the reader wants now.
+    void expandRequested(const QString &hash, bool expanded);
     // The card's height changed after fitTo(): its text was replaced, or its time got longer.
     void heightChanged(int height);
 
@@ -106,11 +135,13 @@ class FeedCard : public QFrame {
     QString hash_;
     QDateTime storedAt_;
     Sender sender_;
-    bool hasTop_ = false, unread_ = false, dark_ = false, fitting_ = false;
-    int width_ = 0, columns_ = 1, oneColumnWidth_ = 0, bylineY_ = 0, innerLeft_ = 0, innerWidth_ = 0;
+    bool hasTop_ = false, unread_ = false, dark_ = false, fitting_ = false, expanded_ = false,
+         collapsible_ = false;
+    int width_ = 0, columns_ = 1, oneColumnWidth_ = 0, oneColumnHeight_ = 0, bylineY_ = 0,
+        innerLeft_ = 0, innerWidth_ = 0;
     QLabel *icon_, *name_, *title_, *dot_, *time_;
     EllipsisLabel *address_;
-    QToolButton *topCopy_, *topAsk_;
+    QToolButton *topCopy_, *topAsk_, *more_;
     FeedBody *body_;
     QWidget *actions_;
     QGridLayout *grid_;
