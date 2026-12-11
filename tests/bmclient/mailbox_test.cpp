@@ -171,6 +171,40 @@ TEST(a_list_of_letters_is_marked_read_in_one_go) {
     m.close();
 }
 
+TEST(a_folder_or_one_source_is_marked_read_with_one_statement) {
+    const auto path = aNewMailbox();
+    auto key = key32();
+    {
+        Mailbox m;
+        m.create(path, "key-1", key);
+        m.store("a1", "BM-2cA", "BM-2cA", "One", "body", -1, "Broadcasts");
+        m.store("a2", "BM-2cA", "BM-2cA", "Two", "body", -1, "Broadcasts");
+        m.store("b1", "BM-2cB", "BM-2cB", "Three", "body", -1, "Broadcasts");
+        m.store("in-1", "BM-2cC", "BM-2cD", "A letter", "body", -1);
+        // One source: only its unread posts, and the count says how many.
+        const auto before = m.messageRevision();
+        CHECK_EQ(m.markAllRead("Broadcasts", "BM-2cA"), 2);
+        CHECK(!m.unread("a1") && !m.unread("a2"));
+        CHECK(m.unread("b1") && m.unread("in-1"));
+        CHECK(m.messageRevision() > before); // the list is told to reload
+        // The whole folder: what is left of it, and nothing of another folder.
+        CHECK_EQ(m.markAllRead("Broadcasts"), 1);
+        CHECK(!m.unread("b1"));
+        CHECK(m.unread("in-1"));
+        // Nothing unread: nothing changes, and nobody is told.
+        const auto settled = m.messageRevision();
+        CHECK_EQ(m.markAllRead("Broadcasts"), 0);
+        CHECK_EQ(m.markAllRead("Broadcasts", "BM-2cA"), 0);
+        CHECK_EQ(m.messageRevision(), settled);
+        m.close();
+    }
+    // A mailbox with tens of thousands of unread posts is not read through, one post at a time.
+    const auto plan = queryPlan(path, key,
+                                "EXPLAIN QUERY PLAN UPDATE messages SET unread=0 WHERE "
+                                "folder='Broadcasts' AND unread<>0");
+    CHECK(plan.find("messages_unread") != std::string::npos);
+}
+
 TEST(the_unread_letters_are_those_of_the_folders_that_receive_mail) {
     const auto path = aNewMailbox();
     auto key = key32();
@@ -279,6 +313,26 @@ TEST(the_newest_post_of_each_source_is_served_by_an_index_not_by_reading_the_let
                   "EXPLAIN QUERY PLAN SELECT recipient,MAX(received) FROM messages WHERE "
                   "folder='Broadcasts' AND recipient<>'' GROUP BY recipient");
     CHECK(plan.find("COVERING INDEX messages_channel_received") != std::string::npos);
+}
+
+TEST(the_feed_page_is_served_by_an_index_without_sorting) {
+    // The Feed pages the whole of Broadcasts, newest first, far down a big mailbox: a page deep in
+    // the list must be read from the index in order, not sorted out of every post.
+    const auto path = aNewMailbox();
+    auto key = key32();
+    {
+        Mailbox m;
+        m.create(path, "key-1", key);
+        m.store("post-1", "BM-2cA", "BM-2cA", "Post", "body", -1, "Broadcasts");
+        m.close();
+    }
+    const auto plan =
+        queryPlan(path, key,
+                  "EXPLAIN QUERY PLAN SELECT hash,sender,recipient,substr(subject,1,240),"
+                  "substr(body,1,240),folder,received FROM messages WHERE folder='Broadcasts' "
+                  "ORDER BY received DESC,rowid DESC LIMIT 50 OFFSET 100");
+    CHECK(plan.find("messages_folder_received") != std::string::npos);
+    CHECK(plan.find("TEMP B-TREE") == std::string::npos);
 }
 
 TEST(arrivals_are_counted_once_each_from_the_last_open) {
@@ -554,6 +608,26 @@ TEST(an_address_with_posts_and_no_subscription_was_unsubscribed_from_and_is_not_
     m.store("post-1", "BM-2cA", "BM-2cA", "Post", "Body", -1, "Broadcasts");
     CHECK(!m.watch("BM-2cA"));
     CHECK(m.watch("BM-2cB"));
+    m.close();
+}
+
+TEST(a_broadcast_source_is_a_subscription_or_a_sender_with_a_post) {
+    const auto path = aNewMailbox();
+    auto key = key32();
+    Mailbox m;
+    m.create(path, "key-1", key);
+    m.subscribe("BM-2cNews", "News"); // listed, with no post yet
+    m.store("p1", "BM-2cPoster", "BM-2cPoster", "Post", "body", -1, "Broadcasts"); // no subscription
+    m.store("l1", "BM-2cLetter", "BM-2cLetter", "Letter", "body", -1);              // a letter is no post
+    CHECK(m.watch("BM-2cPending")); // listened to, and not listed: not a source yet
+    CHECK(m.isBroadcastSource("BM-2cNews"));
+    CHECK(m.isBroadcastSource("BM-2cPoster"));
+    CHECK(!m.isBroadcastSource("BM-2cLetter"));
+    CHECK(!m.isBroadcastSource("BM-2cPending"));
+    CHECK(!m.isBroadcastSource("BM-2cNobody"));
+    CHECK(!m.isBroadcastSource(""));
+    m.unsubscribe("BM-2cNews");
+    CHECK(!m.isBroadcastSource("BM-2cNews"));
     m.close();
 }
 

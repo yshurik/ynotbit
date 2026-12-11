@@ -278,6 +278,9 @@ class Session : public QObject {
     // The given letters read at once, in one write (the list's "Mark all as read"); how many of
     // them were unread.
     Q_INVOKABLE int markLettersRead(QStringList ids);
+    // Every unread post of a subscription read, or of every sender (an empty address: the Feed's
+    // "Mark all as read"), in one statement; how many were unread.
+    Q_INVOKABLE int markBroadcastsRead(QString address = {});
     Q_INVOKABLE QVariantMap message(QString id) const;
     QHash<QString, QString> names() const;
     static QString errorText(const std::exception &e);
@@ -420,6 +423,11 @@ class Session : public QObject {
     }
     bool broadcastUnread(QString address) const {
         return mailboxOpen() && mailbox_.channelUnread(address, "Broadcasts");
+    }
+    // Whether the Subscriptions page lists the address (a subscription, or a post kept from it):
+    // the senders a nickname may be asked for from there.
+    bool isBroadcastSource(QString address) const {
+        return mailboxOpen() && mailbox_.isBroadcastSource(address);
     }
     Q_INVOKABLE QVariantList deliveryHistory(QString id);
     Q_INVOKABLE void subscribe();

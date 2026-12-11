@@ -117,6 +117,12 @@ int Mailbox::markRead(const QStringList &ids) {
         hashes.push_back(bridge::toStd(id));
     return core_->markRead(hashes);
 }
+int Mailbox::markAllRead(const QString &folder, const QString &recipient) {
+    return core_->markAllRead(bridge::toStd(folder), bridge::toStd(recipient));
+}
+bool Mailbox::isBroadcastSource(const QString &address) const {
+    return core_->isBroadcastSource(bridge::toStd(address));
+}
 bool Mailbox::unread(const QString &id) const {
     return core_->unread(bridge::toStd(id));
 }

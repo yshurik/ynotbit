@@ -1070,6 +1070,28 @@ int Mailbox::markRead(const std::vector<std::string> &ids) {
     return changed;
 }
 
+int Mailbox::markAllRead(const std::string &folder, const std::string &recipient) {
+    // One statement: the update hook of this connection tells the list of what changed, and a
+    // folder with nothing unread changes nothing.
+    Statement s(db_, recipient.empty() ? "UPDATE messages SET unread=0 WHERE folder=?1 AND unread<>0"
+                                       : "UPDATE messages SET unread=0 WHERE folder=?1 AND "
+                                         "recipient=?2 AND unread<>0");
+    s.text(1, folder);
+    if (!recipient.empty())
+        s.text(2, recipient);
+    s.row();
+    return sqlite3_changes(db_);
+}
+
+bool Mailbox::isBroadcastSource(const std::string &address) const {
+    if (address.empty())
+        return false;
+    Statement s(db_, "SELECT 1 FROM subscriptions WHERE address=?1 UNION ALL SELECT 1 FROM "
+                     "messages WHERE folder='Broadcasts' AND recipient=?1 LIMIT 1");
+    s.text(1, address);
+    return s.row();
+}
+
 std::vector<Message> Mailbox::takeService(int limit) {
     std::vector<Message> taken;
     if (limit <= 0)

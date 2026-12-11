@@ -1139,6 +1139,16 @@ int Session::markLettersRead(QStringList ids) {
     });
     return changed;
 }
+int Session::markBroadcastsRead(QString address) {
+    int changed = 0;
+    attempt([&] {
+        if (!mailboxOpen())
+            return;
+        changed = mailbox_.markAllRead("Broadcasts", address);
+        refresh(); // the revision moved: the feed, the rail and the counts follow
+    });
+    return changed;
+}
 QVariantList Session::deliveryHistory(QString id) {
     QVariantList result;
     if (!mailboxOpen())

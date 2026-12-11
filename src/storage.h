@@ -197,6 +197,8 @@ class Mailbox {
     QStringList senders(const QString &folder) const;
     // The time of the newest post of each address that has posts (the folder Broadcasts).
     QMap<QString, qint64> lastPosts() const;
+    // Whether the Subscriptions page lists the address: a subscription, or a post kept from it.
+    bool isBroadcastSource(const QString &address) const;
     // Changes affecting the desktop message snapshot, excluding scan checkpoints/jobs.
     quint64 messageRevision() const {
         return core_->messageRevision();
@@ -248,6 +250,9 @@ class Mailbox {
     void markRead(const QString &id);
     // The given letters read, in one write; how many of them were unread.
     int markRead(const QStringList &ids);
+    // The unread letters of a folder read in one statement, only those of one recipient when it
+    // is given (the address a broadcast came from); how many were unread.
+    int markAllRead(const QString &folder, const QString &recipient = {});
     bool unread(const QString &id) const;
     // The letters not yet read in each folder that receives mail (Inbox, Channels, Broadcasts);
     // a folder with none is not listed. And those together.

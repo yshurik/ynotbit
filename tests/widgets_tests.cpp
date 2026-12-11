@@ -1856,6 +1856,30 @@ static void testNickbots(const QTemporaryDir &temp) {
         s.clearError();
     }
 
+    // --- a sender the Subscriptions page lists: asked about from the feed, so the answer is kept
+    {
+        const auto pat = addressOf("Pat who the user follows"),
+                   stranger = addressOf("A stranger nobody follows");
+        s.coreMailbox().subscribe(pat.toStdString(), "News");
+        require(s.isBroadcastSource(pat) && !s.isContact(pat) && !s.isBroadcastSource(stranger),
+                "test sanity: a subscription that is no contact, and a stranger that is neither");
+        require(s.askNickname(pat) && nick.asking(pat),
+                "a nickname can be asked for a sender the user follows");
+        nick.tick();
+        answer(bot, R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + pat +
+                        R"(","nicks":["@pat"]}]})");
+        nick.tick();
+        require(nick.nicknameOf(pat).text == "@pat",
+                "the answer for a sender the user follows is kept, though it is no contact");
+        require(!nick.asking(pat), "and it ends the asking");
+        answer(bot, R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + stranger +
+                        R"(","nicks":["@nobody"]}]})");
+        nick.tick();
+        require(nick.nicknameOf(stranger).text.isEmpty(),
+                "an answer for an address nobody follows, that is no contact, is not kept");
+        s.clearError();
+    }
+
     // --- two nickbots: an answer from one does not finish a question put to the other
     // -----------------------
     {
