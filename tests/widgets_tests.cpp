@@ -3726,6 +3726,7 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
     window.show();
     window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
     auto feedScroll = window.findChild<QScrollArea *>("feedScroll");
+    auto view = window.findChild<bm::FeedView *>("feedView");
     const auto cardsOf = [&](const QString &source, int count) {
         for (int waited = 0; waited < 5000; waited += 20) {
             for (auto chip : window.findChildren<QPushButton *>("channelChip"))
@@ -3734,21 +3735,24 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
                     break;
                 }
             QTest::qWait(20);
-            if (feedScroll->findChildren<QFrame *>("feedCard").size() == count)
+            if (view->source() == source && view->shownHashes().size() == count)
                 break;
         }
         QTest::qWait(100); // laid out
-        return feedScroll->findChildren<QFrame *>("feedCard");
+        QList<bm::FeedCard *> cards;
+        for (const auto &hash : view->shownHashes())
+            cards << view->card(hash);
+        return cards;
     };
     // What a card has under its post: nothing but its own bottom margin.
-    const auto leftUnder = [](QWidget *card) {
+    const auto leftUnder = [](bm::FeedCard *card) {
         auto body = card->findChild<QWidget *>("feedBody");
         auto actions = card->findChild<QWidget *>("feedActions");
         const int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
                                     actions->mapTo(card, QPoint(0, actions->height())).y());
-        return card->height() - bottom - card->layout()->contentsMargins().bottom();
+        return card->height() - bottom - bm::FeedCard::kMarginBottom;
     };
-    const auto describe = [&](const QList<QFrame *> &cards) {
+    const auto describe = [&](const QList<bm::FeedCard *> &cards) {
         QStringList heights;
         for (auto card : cards)
             heights << QString("%1 high, %2 left under the post")
@@ -4179,6 +4183,345 @@ static void testFeedCard() {
     const int light = card.height();
     card.setDark(true);
     require(card.height() == light && card.fitTo(600) == light, "the dark theme changes no size");
+}
+// The feed holds as many posts as the mailbox has and as many cards as fit near the screen: the
+// rest of the list is a row index that sizes the scroll bar. Posts are read a page at a time, the
+// reader's place holds when things change above it, and a post that left the mailbox while it
+// was off screen leaves no blank card behind.
+static void testFeedVirtualList(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("feedlist.bmvault"),
+               boxFile = temp.filePath("feedlist.bmmail");
+    // 30 senders with 100 posts each, posted in turn: the newest post is the last one stored. One
+    // more sender has 40 posts, fewer than a page.
+    constexpr int kSenders = 30, kEach = 100, kFew = 40;
+    QStringList senders;
+    for (int i = 0; i < kSenders; ++i)
+        senders << bm::Protocol::identity("feed list sender " + QString::number(i)).address;
+    const auto few = bm::Protocol::identity("feed list short sender").address;
+    // Posts with a picture each, for the cards that are bound to one after another.
+    constexpr int kPictures = 12;
+    const auto art = bm::Protocol::identity("feed list picture sender").address;
+    const auto pictureLetter = [](int n) {
+        QImage image(320, 200, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv((n * 37) % 360, 200, 220));
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        return "# View " + QString::number(n) + "\n\n![view][img1]\n\n[img1]: data:image/png;base64," +
+               QString::fromLatin1(bytes.toBase64());
+    };
+    // One sender's posts, newest first: the order the feed lists them in.
+    const auto postsOf = [&](int sender) {
+        QStringList hashes;
+        for (int n = kEach - 1; n >= 0; --n)
+            hashes << "p-" + QString::number(n * kSenders + sender);
+        return hashes;
+    };
+    QStringList fewPosts;
+    for (int n = kFew - 1; n >= 0; --n)
+        fewPosts << "s-" + QString::number(n);
+    // From one line to four in a wide window, and more in a narrow one: the posts are of every
+    // height, so the estimate is never the height of the next row.
+    const QString words = "The quick brown fox jumps over the lazy dog, and then once again. ";
+    const auto bodyOf = [&](int index) {
+        return "Text of post " + QString::number(index) + ". " +
+               words.repeated(1 + index * 37 / 7 % 4);
+    };
+    QString key;
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        for (int i = 0; i < kSenders; ++i)
+            box.subscribe(senders[i], "Sender " + QString::number(i));
+        box.subscribe(few, "Short");
+        box.subscribe(art, "Art");
+        bm::Mailbox::Batch batch(box);
+        for (int n = 0; n < kEach; ++n)
+            for (int i = 0; i < kSenders; ++i) {
+                const int index = n * kSenders + i;
+                box.store("p-" + QString::number(index), senders[i], senders[i],
+                          "Post " + QString::number(index), bodyOf(index), 10000 + index,
+                          "Broadcasts");
+            }
+        for (int n = 0; n < kFew; ++n)
+            box.store("s-" + QString::number(n), few, few, "Short " + QString::number(n),
+                      bodyOf(n), 20000 + n, "Broadcasts");
+        for (int n = 0; n < kPictures; ++n)
+            box.store("a-" + QString::number(n), art, art, "View " + QString::number(n),
+                      pictureLetter(n), 30000 + n, "Broadcasts");
+        batch.commit();
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("feedlist-node"));
+    {
+        QSettings config(temp.filePath("feedlist-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("feedlist-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-feedlist"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    auto scroll = window.findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    const auto select = [&](const QString &address) {
+        for (int waited = 0; waited < 5000 && view->source() != address; waited += 20) {
+            for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+                if (chip->property("address").toString() == address && !chip->isChecked())
+                    chip->click();
+            QTest::qWait(20);
+        }
+        require(view->source() == address, "test sanity: the sender's chip selects the feed");
+        QTest::qWait(60);
+    };
+    // What must hold whenever the feed is at rest, given the list as it should be: few cards, a
+    // run of the list in order, none over another, and no blank where the reader looks.
+    const auto problem = [&](const QStringList &order) -> QString {
+        const auto shown = view->shownHashes();
+        if (shown.isEmpty())
+            return "there are no cards";
+        if (view->cardCount() >= 40)
+            return QString("%1 cards are alive").arg(view->cardCount());
+        const int at = order.indexOf(shown.first());
+        if (at < 0 || shown != order.mid(at, shown.size()))
+            return "the cards are not a run of the list: " + shown.join(" ");
+        for (int i = 1; i < shown.size(); ++i) {
+            auto above = view->card(shown[i - 1]), below = view->card(shown[i]);
+            if (above->y() + above->height() > below->y())
+                return "card " + shown[i - 1] + " overlaps " + shown[i];
+        }
+        const int top = bar->value(), bottom = top + scroll->viewport()->height();
+        auto first = view->card(shown.first()), last = view->card(shown.last());
+        if (at > 0 && first->y() > top)
+            return "blank above the first card";
+        if (order.indexOf(shown.last()) + 1 < view->loadedCount() && last->y() + last->height() < bottom)
+            return "blank below the last card";
+        return {};
+    };
+    const auto expectOk = [&](const QStringList &order, const QString &when) {
+        const auto why = problem(order);
+        require(why.isEmpty(), qPrintable(when + ": " + why));
+    };
+    const auto firstVisible = [&]() -> QString {
+        for (const auto &hash : view->shownHashes())
+            if (auto card = view->card(hash); card->y() + card->height() > bar->value())
+                return hash;
+        return {};
+    };
+    const auto screenY = [&](const QString &hash) { return view->card(hash)->y() - bar->value(); };
+
+    // One sender's feed opens with a page read and a few cards.
+    select(senders[0]);
+    require(view->loadedCount() == bm::FeedView::kPageSize && bar->value() == 0 &&
+                view->shownHashes().first() == postsOf(0).first(),
+            "a sender's feed opens on its newest post, one page read");
+    expectOk(postsOf(0), "at the top");
+    // Down to the bottom, as a wheel would: the next page is read before the end is reached, and
+    // the cards stay few the whole way.
+    int mostCards = view->cardCount();
+    // The card that the new top of the screen falls in, if it has one yet: it stays exactly there,
+    // however the rows around it turn out when they are laid out (a jump would be a row measured
+    // above the reader that moved what they read).
+    const auto landing = [&](int y) -> QPair<QString, int> {
+        for (const auto &hash : view->shownHashes())
+            if (auto card = view->card(hash); card->y() <= y && y < card->y() + card->height())
+                return {hash, card->y()};
+        return {};
+    };
+    for (int step = 0; step < 300; ++step) {
+        const int before = bar->value(), target = before + 400;
+        const auto [hash, cardY] = landing(target);
+        const bool reachable = target <= bar->maximum();
+        bar->setValue(target);
+        QTest::qWait(3);
+        expectOk(postsOf(0), "scrolling down");
+        mostCards = std::max(mostCards, view->cardCount());
+        if (reachable && !hash.isEmpty() && view->card(hash))
+            require(qAbs(screenY(hash) - (cardY - target)) <= 1,
+                    "scrolling down moves what is on screen by what was scrolled, no more");
+        if (bar->value() == before)
+            break;
+    }
+    QTest::qWait(60);
+    require(view->loadedCount() == kEach && view->shownHashes().last() == postsOf(0).last(),
+            "scrolling to the bottom reads every post, and shows the oldest");
+    require(view->card(postsOf(0).last())->y() + view->card(postsOf(0).last())->height() <=
+                bar->value() + scroll->viewport()->height(),
+            "the oldest post is whole on screen at the bottom");
+    require(mostCards < 40, "a hundred posts needed fewer than forty cards");
+    // Up from the middle of a list that was not read yet: the rows above the screen are laid out
+    // for the first time as they come near, and what is on screen does not move for it.
+    select(senders[2]);
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(60);
+    for (int step = 0; step < 400 && bar->value() > 0; ++step) {
+        const int target = std::max(0, bar->value() - 150);
+        const auto [hash, cardY] = landing(target);
+        bar->setValue(target);
+        QTest::qWait(3);
+        expectOk(postsOf(2), "scrolling up");
+        if (!hash.isEmpty() && view->card(hash))
+            require(qAbs(screenY(hash) - (cardY - target)) <= 1,
+                    "scrolling up moves what is on screen by what was scrolled, no more");
+    }
+    require(bar->value() == 0 && view->shownHashes().first() == postsOf(2).first(),
+            "back at the top, the newest post");
+
+    // New posts while the reader is in the middle: the post being read stays where it is on
+    // screen, the new ones are above it.
+    select(senders[1]);
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(60);
+    auto order = postsOf(1);
+    expectOk(order, "in the middle");
+    const QString reading = firstVisible();
+    const int readingY = screenY(reading), loadedBefore = view->loadedCount();
+    {
+        bm::Vault other;
+        other.unlock(vaultFile, "test password");
+        bm::Mailbox injected;
+        injected.open(boxFile, other.mailboxKey(key));
+        for (int n = 1; n <= 5; ++n)
+            injected.store("new-" + QString::number(n), senders[1], senders[1],
+                           "New " + QString::number(n), "Fresh " + QString::number(n), 50000 + n,
+                           "Broadcasts");
+        injected.close();
+        other.lock();
+    }
+    for (int n = 1; n <= 5; ++n)
+        order.prepend("new-" + QString::number(n));
+    view->refresh();
+    QTest::qWait(60);
+    require(view->loadedCount() == loadedBefore + 5, "refresh reads the five new posts");
+    require(view->card(reading) && qAbs(screenY(reading) - readingY) <= 1,
+            "the post being read stays where it is on screen when new posts come");
+    require(!view->card("new-5"), "the new posts are above the screen, not cards yet");
+    expectOk(order, "after new posts");
+    bar->setValue(0);
+    QTest::qWait(30);
+    require(view->shownHashes().mid(0, 5) ==
+                QStringList({"new-5", "new-4", "new-3", "new-2", "new-1"}),
+            "...and they are on top when the reader gets there");
+    expectOk(order, "back at the top");
+
+    // A narrower window: the cards are fitted again, and the reader is where they were.
+    bar->setValue(bar->maximum() / 3);
+    QTest::qWait(60);
+    const QString before = firstVisible();
+    const int beforeY = screenY(before);
+    window.resize(760, 780);
+    QTest::qWait(80);
+    expectOk(order, "after the window got narrower");
+    require(firstVisible() == before && qAbs(screenY(before) - beforeY) <= 1,
+            "a narrower window keeps the post being read where it is on screen");
+    window.resize(1160, 780);
+    QTest::qWait(80);
+    expectOk(order, "after the window got wider again");
+    require(firstVisible() == before && qAbs(screenY(before) - beforeY) <= 1, "...and wider again");
+
+    // A post above the reader is archived elsewhere: the rows above go up, and the reader stays.
+    {
+        const auto cards = view->shownHashes();
+        const int at = cards.indexOf(before);
+        require(at > 0, "test sanity: a card above the first visible one");
+        const QString above = cards[at - 1];
+        s.moveLetter(above, "Archive");
+        view->refresh();
+        QTest::qWait(60);
+        order.removeAll(above);
+        require(!view->card(above) && view->card(before) && qAbs(screenY(before) - beforeY) <= 1,
+                "a post archived above the reader leaves the reader where they are");
+        expectOk(order, "after a post above was archived");
+    }
+
+    // Archive on the card at the top of the screen: it goes, and the next post takes its place.
+    const QString victim = firstVisible();
+    const int victimY = screenY(victim);
+    const auto shown = view->shownHashes();
+    const QString next = shown[shown.indexOf(victim) + 1];
+    view->card(victim)->findChild<QToolButton *>("feedArchive")->click();
+    QTest::qWait(60);
+    order.removeAll(victim);
+    require(!view->card(victim) && s.message(victim)["folder"].toString() == "Archive",
+            "Archive files the post and takes its card away");
+    require(view->card(next) && qAbs(screenY(next) - victimY) <= 1,
+            "the next post is where the archived one was");
+    expectOk(order, "after Archive");
+
+    // A post that left the mailbox while it was off screen: no blank card where it was.
+    select(few);
+    require(view->loadedCount() == kFew, "fewer posts than a page are read at once");
+    order = fewPosts;
+    const QString gone = order[30];
+    s.moveLetter(gone, "Archive"); // behind the feed's back
+    QTest::qWait(30);
+    bar->setValue(bar->maximum());
+    QTest::qWait(60);
+    order.removeAll(gone);
+    require(!view->card(gone) && view->card(fewPosts[31]) && view->loadedCount() == kFew - 1,
+            "a post that was moved away is dropped from the list when it comes into view");
+    expectOk(order, "after a post was moved away");
+
+    // Another sender and back: the top of the list, and the same few cards.
+    const int cards = view->cardCount();
+    select(senders[4]);
+    require(bar->value() == 0 && view->shownHashes().first() == postsOf(4).first() &&
+                view->cardCount() <= cards,
+            "another sender's feed opens at the top, on the cards there already are");
+    select(few);
+    require(bar->value() == 0 && view->shownHashes().first() == fewPosts.first() &&
+                view->cardCount() <= cards,
+            "and back: the top of the list again");
+
+    // Pictures: a card that is bound to the next post shows that post's picture, which is decoded
+    // once however many times the cards are bound to it. (Painting is what decodes: grab.)
+    select(art);
+    const int decodes = bm::pictureDecodes();
+    const auto sweep = [&](bool down) {
+        for (int step = 0; step < 100; ++step) {
+            window.grab();
+            const int before = bar->value();
+            bar->setValue(down ? before + 300 : before - 300);
+            QTest::qWait(3);
+            if (bar->value() == before)
+                break;
+        }
+        window.grab();
+    };
+    require(view->card("a-11") &&
+                view->card("a-11")->findChild<QTextBrowser *>("feedBody")->toHtml().contains("<img"),
+            "test sanity: a post's card shows its picture");
+    sweep(true);
+    const int once = bm::pictureDecodes() - decodes;
+    require(once > 0 && once <= kPictures, "each picture is decoded no more than once");
+    sweep(false);
+    sweep(true);
+    sweep(false);
+    require(bm::pictureDecodes() - decodes == once,
+            "scrolling over the same posts again decodes nothing");
 }
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
@@ -6050,6 +6393,7 @@ int main(int argc, char **argv) {
         testMarkSourceRead(temp);
         testFeedHeaderAsk(temp);
         testFeedCard();
+        testFeedVirtualList(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
@@ -9696,22 +10040,11 @@ int main(int argc, char **argv) {
             QTest::qWait(50);
             require(session.error().isEmpty() && chipNamed("Weekly"),
                     "+ Subscribe… adds the subscription to the rail");
-            auto feed = window.findChild<QWidget *>("feedView");
+            auto feed = window.findChild<bm::FeedView *>("feedView");
             auto feedScroll = window.findChild<QScrollArea *>("feedScroll");
-            auto feedHashes = [&] {
-                QStringList hashes;
-                auto layout = feedScroll->widget()->layout();
-                for (int i = 0; i < layout->count(); ++i)
-                    if (auto w = layout->itemAt(i)->widget(); w && w->objectName() == "feedCard")
-                        hashes << w->property("hash").toString();
-                return hashes;
-            };
-            auto feedCard = [&](const QString &hash) -> QWidget * {
-                for (auto card : feedScroll->findChildren<QWidget *>("feedCard"))
-                    if (card->property("hash").toString() == hash)
-                        return card;
-                return nullptr;
-            };
+            // The cards that exist: a virtual list has one for each post near the screen.
+            auto feedHashes = [&] { return feed->shownHashes(); };
+            auto feedCard = [&](const QString &hash) -> QWidget * { return feed->card(hash); };
             chipNamed("Weekly")->click();
             QTest::qWait(30);
             require(feed->isVisible() && !window.findChild<QWidget *>("listColumn")->isVisible() &&
@@ -9797,15 +10130,15 @@ int main(int argc, char **argv) {
             }
             chipNamed("ynotbit updates")->click();
             QTest::qWait(30);
-            require(feedHashes().size() == bm::FeedView::kPageSize &&
-                        feedHashes().first() == "rel-44" && feedHashes()[1] == "rel-43",
-                    "the feed opens with one page of posts, newest on top");
-            for (int round = 0; round < 3 && feedHashes().size() < 45; ++round) {
+            require(feed->loadedCount() == 45 && feedHashes().first() == "rel-44" &&
+                        feedHashes()[1] == "rel-43",
+                    "the feed opens with the posts read, newest on top");
+            for (int round = 0; round < 10 && feedHashes().last() != "rel-0"; ++round) {
                 feedScroll->verticalScrollBar()->setValue(feedScroll->verticalScrollBar()->maximum());
                 QTest::qWait(30);
             }
-            require(feedHashes().size() == 45 && feedHashes().last() == "rel-0",
-                    "scrolling to the bottom loads the older posts, page by page");
+            require(feedHashes().last() == "rel-0" && feed->loadedCount() == 45,
+                    "scrolling to the bottom shows the oldest post");
             {
                 const QDateTime now(QDate(2026, 10, 3), QTime(12, 0));
                 require(bm::relativeTime(now.addSecs(-20), now) == "just now" &&

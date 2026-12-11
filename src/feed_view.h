@@ -1,16 +1,26 @@
 #pragma once
-// The Subscriptions page's feed: one sender's broadcasts as a column of
-// cards, newest on top, loaded a page at a time as it scrolls.
+// The Subscriptions page's feed: one sender's broadcasts as a column of cards, newest on top,
+// read a page at a time as it scrolls.
+//
+// The feed is a virtual list. It keeps a row for every post it has read from the mailbox, however
+// many, and a few cards (FeedCard) for the rows that are on or near the screen: a card is bound to
+// the post of a row when the row comes near, and goes back to a pool when it leaves. What the
+// scroll bar knows of the rest is the row index (FeedHeights): a row that has not been laid out
+// counts as the mean of those that have, and the view keeps the post being read where it is on
+// screen as the rows around it are measured.
+#include "feed_heights.h"
 #include <QDateTime>
 #include <QHash>
+#include <QSet>
+#include <QStringList>
 #include <QVariantMap>
 #include <QWidget>
 class QLabel;
 class QScrollArea;
 class QTimer;
 class QToolButton;
-class QVBoxLayout;
 namespace bm {
+class FeedCard;
 class Session;
 // "just now", "5 min", "3 h", "Yesterday", then a date: how long ago a post
 // arrived, as a feed shows it.
@@ -36,9 +46,22 @@ class FeedView : public QWidget {
         return label_;
     }
     void setDark(bool dark);
-    static constexpr int kPageSize = 20;
+    // Rows read from the mailbox at a time.
+    static constexpr int kPageSize = 50;
     // A card on screen this long (at least half of it) counts as read.
     static constexpr int kReadAfterMs = 1000;
+    // The source whose posts are every sender's, the Feed.
+    inline static const QString kAll = QStringLiteral("*");
+    // The posts that have cards now, top to bottom.
+    QStringList shownHashes() const;
+    // The card of this post, or null: only the posts near the screen have one.
+    FeedCard *card(const QString &hash) const;
+    // How many posts (rows) have been read so far.
+    int loadedCount() const {
+        return int(hashes_.size());
+    }
+    // How many cards exist, in use or spare.
+    int cardCount() const;
 
   public slots:
     // Mail changed: new posts go on top (the view stays on what is being
@@ -51,29 +74,58 @@ class FeedView : public QWidget {
     void openRequested(const QVariantMap &letter);
     void addContactRequested(const QString &address);
 
+  protected:
+    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
   private:
-    QWidget *makeCard(const QVariantMap &letter);
-    void setUnread(QWidget *card, bool unread);
+    // Where the reader is in the list: the row at the top of the screen, and how far into it.
+    struct Anchor {
+        int row = -1;
+        int offset = 0;
+    };
+    QString recipient() const;
+    QVariantMap letterOf(const QString &hash) const;
     void loadMore();
-    void fillViewport();
+    // Brings the cards in step with the screen: releases those that left, binds and measures those
+    // that came near, places them all, and reads the next page when the end is close.
+    void placeCards();
+    bool realizeWindow();
+    void placeShown();
+    void updateHolder();
+    bool syncWidth();
+    void refitShown();
+    Anchor anchorNow() const;
+    void restoreAnchor(const Anchor &anchor);
+    FeedCard *takeCard();
+    void releaseCard(FeedCard *card);
+    void bindCard(FeedCard *card, const QVariantMap &letter);
+    void removeRow(int row, Anchor *anchor);
+    void moveOut(const QString &hash, const QString &folder);
+    void cardResized(FeedCard *card);
+    int rowOf(const FeedCard *card) const;
     void trackReading();
     void updateHeader();
     // The query button beside the address: shown while a nickname can be asked for and has not
     // come, and waiting while the question is out.
     void updateAsk();
     bool canAsk(const QString &address) const;
-    void clearCards();
-    QWidget *cardFor(const QString &hash) const;
 
     Session &session_;
     QString address_, label_;
-    bool dark_ = false, hasMore_ = false;
+    bool dark_ = false, hasMore_ = false, placing_ = false, widthDirty_ = false;
     QLabel *headerIcon_, *headerName_, *headerAddress_, *empty_;
     QToolButton *headerCopy_, *headerAsk_;
     QScrollArea *scroll_;
     QWidget *cardsHolder_;
-    QVBoxLayout *cards_;
     QTimer *readTimer_;
+    QStringList hashes_;                  // the rows, newest first
+    QSet<QString> known_;                 // the same, to tell a row already read at once
+    FeedHeights heights_;                 // how tall each row is, and where it starts
+    QHash<int, FeedCard *> shown_;        // row to the card that shows it
+    QList<FeedCard *> spare_;             // cards for no row, hidden, ready to be bound
+    int width_ = 0;                       // the width of a card: the viewport's, less its margin
+    Anchor pendingAnchor_;                // where the reader was when the width changed
     QHash<QString, QDateTime> seenSince_; // unread cards on screen, since when
 };
 } // namespace bm

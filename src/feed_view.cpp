@@ -1,58 +1,22 @@
 #include "feed_view.h"
 #include "chats_pane.h"
+#include "feed_card.h"
 #include "letter_render.h"
 #include "nick_client.h"
 #include "session.h"
-#include <QAbstractTextDocumentLayout>
-#include <QDesktopServices>
 #include <QtWidgets>
 #include <algorithm>
-#include <cmath>
-#include <functional>
-#include <memory>
 
 namespace bm {
 namespace {
-// A post's body: the reader's rendering, as tall as its text, never scrolling
-// on its own -- the wheel goes to the feed.
-class FeedBody : public LetterView {
-  public:
-    explicit FeedBody(QWidget *parent = nullptr) : LetterView(parent) {
-        setDocument(new SafeDocument(this));
-        document()->setDocumentMargin(0); // lines up with the title above
-        new AddressHighlighter(document());
-        setOpenLinks(false);
-        setFrameShape(QFrame::NoFrame);
-        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded); // hex dumps don't wrap
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        // Text on the card itself, not in a box of its own.
-        setStyleSheet("QTextBrowser{background:transparent;}");
-        viewport()->setAutoFillBackground(false);
-        connect(document()->documentLayout(),
-                &QAbstractTextDocumentLayout::documentSizeChanged, this, [this] { fit(); });
-    }
-    // Called after every fit, so the card can arrange its buttons beside the text.
-    std::function<void()> fitted;
-    void fit() {
-        const auto bar = horizontalScrollBar();
-        const int h = int(std::ceil(document()->size().height())) + 2 * frameWidth() +
-                      (bar->maximum() > 0 ? bar->sizeHint().height() : 0);
-        if (h != height())
-            setFixedHeight(h);
-        if (fitted)
-            fitted();
-    }
-
-  protected:
-    void resizeEvent(QResizeEvent *event) override {
-        LetterView::resizeEvent(event);
-        fit();
-    }
-    void wheelEvent(QWheelEvent *event) override {
-        event->ignore();
-    }
-};
+constexpr int kGap = 12;        // between two cards
+constexpr int kBottom = 16;     // under the last card
+constexpr int kRight = 8;       // between the cards and the scroll bar
+constexpr int kSpareLimit = 24; // cards kept for later; more are deleted
+constexpr int kLoadAhead = 15;  // the next page is read when the cards come this close to the end
+constexpr int kOverlap = 8;     // rows of what is read that the next page reads again, to find the rows that left
+constexpr int kPasses = 4;      // times a call lays rows out again, as long as that moves anything
+constexpr int kRounds = 8;
 } // namespace
 
 QToolButton *actionButton(const QString &name, const QString &icon, const QString &tip,
@@ -157,28 +121,25 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
 
     scroll_ = new QScrollArea;
     scroll_->setObjectName("feedScroll");
-    scroll_->setWidgetResizable(true);
     scroll_->setFrameShape(QFrame::NoFrame);
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // Not resizable: the holder is as wide as the viewport and as tall as all the rows put
+    // together, and the view sets both, so the scroll bar is right for rows that have no card.
+    scroll_->setWidgetResizable(false);
     cardsHolder_ = new QWidget;
-    cards_ = new QVBoxLayout(cardsHolder_);
-    cards_->setContentsMargins(0, 0, 8, 16);
-    cards_->setSpacing(12);
-    empty_ = new QLabel;
+    empty_ = new QLabel(cardsHolder_);
     empty_->setObjectName("feedEmpty");
     empty_->setWordWrap(true);
     empty_->setAlignment(Qt::AlignCenter);
     empty_->setStyleSheet("color:palette(mid);padding:40px;");
     empty_->hide();
-    cards_->addWidget(empty_);
-    cards_->addStretch();
     scroll_->setWidget(cardsHolder_);
     outer->addWidget(scroll_, 1);
-    // Infinite scroll: the next page comes in before the end is reached.
-    connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (hasMore_ && value >= scroll_->verticalScrollBar()->maximum() - 600)
-            loadMore();
-    });
+    scroll_->viewport()->installEventFilter(this);
+    // The cards follow the scroll bar, whatever moves it (wheel, keys, thumb): the rows that come
+    // near are given cards, and the cards of the rows that left go back to the pool.
+    connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this,
+            [this] { placeCards(); });
     readTimer_ = new QTimer(this);
     readTimer_->setInterval(250);
     connect(readTimer_, &QTimer::timeout, this, &FeedView::trackReading);
@@ -191,7 +152,10 @@ void FeedView::setDark(bool dark) {
     dark_ = dark;
     headerCopy_->setIcon(materialIcon("copy", iconColor(dark_)));
     headerAsk_->setIcon(materialIcon("question", iconColor(dark_)));
-    setSource(address_, label_); // the cards' icons follow the theme
+    for (auto card : std::as_const(shown_)) // the cards' icons follow the theme
+        card->setDark(dark_);
+    for (auto card : std::as_const(spare_))
+        card->setDark(dark_);
 }
 void FeedView::updateHeader() {
     const bool any = !address_.isEmpty();
@@ -224,131 +188,383 @@ void FeedView::updateAsk() {
         headerAsk_->setAccessibleName(tip);
     }
 }
-void FeedView::clearCards() {
-    for (int i = cards_->count() - 1; i >= 0; --i) {
-        auto w = cards_->itemAt(i)->widget();
-        if (w && w->objectName() == "feedCard") {
-            cards_->takeAt(i);
-            delete w;
-        }
-    }
-    seenSince_.clear();
+
+// The sender whose posts the feed lists; empty for the Feed, which lists everyone's.
+QString FeedView::recipient() const {
+    return address_ == kAll ? QString() : address_;
 }
-QWidget *FeedView::cardFor(const QString &hash) const {
-    for (int i = 0; i < cards_->count(); ++i)
-        if (auto w = cards_->itemAt(i)->widget(); w && w->property("hash").toString() == hash)
-            return w;
+// The post as a card shows it, or nothing: it left the mailbox since its row was read.
+QVariantMap FeedView::letterOf(const QString &hash) const {
+    try {
+        return session_.message(hash);
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+QStringList FeedView::shownHashes() const {
+    QList<int> rows = shown_.keys();
+    std::sort(rows.begin(), rows.end());
+    QStringList hashes;
+    for (int row : rows)
+        hashes << hashes_[row];
+    return hashes;
+}
+FeedCard *FeedView::card(const QString &hash) const {
+    for (auto card : std::as_const(shown_))
+        if (card->hash() == hash)
+            return card;
     return nullptr;
 }
+int FeedView::cardCount() const {
+    return int(shown_.size() + spare_.size());
+}
+int FeedView::rowOf(const FeedCard *card) const {
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
+        if (it.value() == card)
+            return it.key();
+    return -1;
+}
+
 void FeedView::setSource(const QString &address, const QString &label) {
     address_ = address;
     label_ = label;
-    clearCards();
+    // Start over: the cards go back to the pool, and the rows are forgotten.
+    for (auto card : std::as_const(shown_))
+        releaseCard(card);
+    shown_.clear();
+    hashes_.clear();
+    known_.clear();
+    heights_.clear();
+    seenSince_.clear();
+    widthDirty_ = false;
+    pendingAnchor_ = {};
     hasMore_ = !address_.isEmpty();
     updateHeader();
     empty_->setText(tr("No posts from %1 yet. Broadcasts stay on the network for up to 28 days.")
                         .arg(label_.isEmpty() ? address_ : label_));
-    empty_->hide();
-    if (hasMore_)
-        loadMore(); // shows the empty note when there is nothing
+    updateHolder();
     scroll_->verticalScrollBar()->setValue(0);
+    loadMore();
+    updateHolder(); // shows the empty note when there is nothing
+    placeCards();
 }
 void FeedView::loadMore() {
     if (address_.isEmpty() || !hasMore_)
         return;
-    int loaded = 0;
-    for (int i = 0; i < cards_->count(); ++i)
-        if (auto w = cards_->itemAt(i)->widget(); w && w->objectName() == "feedCard")
-            ++loaded;
-    const auto rows = session_.messagePage("Broadcasts", {}, loaded, kPageSize, address_);
+    // The page starts a few rows early: posts that left since (archived elsewhere) would shift
+    // the rows after them up, and a page that began where the list ends would miss that many.
+    const auto rows = session_.messagePage("Broadcasts", {}, std::max(0, int(hashes_.size()) - kOverlap),
+                                           kPageSize, recipient());
     hasMore_ = rows.size() == kPageSize;
+    QStringList added;
     for (const auto &row : rows) {
         const auto hash = row.toMap()["hash"].toString();
-        if (cardFor(hash))
+        if (known_.contains(hash))
             continue;
-        cards_->insertWidget(cards_->count() - 1, makeCard(session_.message(hash)));
+        known_.insert(hash);
+        added << hash;
     }
-    empty_->setVisible(loaded == 0 && rows.isEmpty());
-    QTimer::singleShot(0, this, &FeedView::fillViewport);
+    hashes_ += added;
+    heights_.append(int(added.size()));
 }
-void FeedView::fillViewport() {
-    // Too few posts to scroll: nothing would ever ask for the next page.
-    if (hasMore_ && scroll_->verticalScrollBar()->maximum() <= 0)
-        loadMore();
+
+// Where the reader is: the row at the top of the screen, and how far into it the screen starts.
+FeedView::Anchor FeedView::anchorNow() const {
+    if (heights_.empty())
+        return {};
+    const int value = scroll_->verticalScrollBar()->value();
+    const int row = heights_.indexAt(value);
+    return {row, value - heights_.top(row)};
 }
+// Scrolls so the row that was at the top of the screen is again, as far into it as it was.
+void FeedView::restoreAnchor(const Anchor &anchor) {
+    updateHolder();
+    if (anchor.row < 0 || heights_.empty())
+        return;
+    const int row = std::min(anchor.row, heights_.count() - 1);
+    scroll_->verticalScrollBar()->setValue(heights_.top(row) + anchor.offset);
+}
+// The holder is as wide as the viewport and as tall as the rows are, estimates included.
+void FeedView::updateHolder() {
+    const auto viewport = scroll_->viewport();
+    const int wide = std::max(1, viewport->width());
+    const int rows = heights_.empty() ? 0 : heights_.total() - kGap + kBottom;
+    const QSize size(wide, std::max(viewport->height(), rows));
+    if (cardsHolder_->size() != size)
+        cardsHolder_->resize(size);
+    const bool note = heights_.empty() && !address_.isEmpty() && !hasMore_;
+    empty_->setVisible(note);
+    if (note) {
+        const int room = std::max(1, wide - kRight);
+        empty_->setGeometry(0, 0, room, empty_->heightForWidth(room));
+    }
+}
+// The cards are as wide as the viewport, less a margin. A change makes every height out of date.
+bool FeedView::syncWidth() {
+    const int width = std::max(1, scroll_->viewport()->width() - kRight);
+    if (width == width_)
+        return false;
+    if (!widthDirty_ && !heights_.empty())
+        pendingAnchor_ = anchorNow(); // by the heights the reader saw
+    width_ = width;
+    heights_.forgetMeasured();
+    widthDirty_ = !shown_.isEmpty();
+    return true;
+}
+void FeedView::refitShown() {
+    widthDirty_ = false;
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
+        heights_.setHeight(it.key(), it.value()->fitTo(width_) + kGap);
+    placeShown();
+    restoreAnchor(pendingAnchor_);
+    pendingAnchor_ = {};
+}
+
+FeedCard *FeedView::takeCard() {
+    if (!spare_.isEmpty())
+        return spare_.takeLast();
+    auto card = new FeedCard(cardsHolder_);
+    card->hide();
+    connect(card, &FeedCard::replyRequested, this, &FeedView::replyRequested);
+    connect(card, &FeedCard::forwardRequested, this, &FeedView::forwardRequested);
+    connect(card, &FeedCard::openRequested, this, &FeedView::openRequested);
+    // By value: the card may be bound to another post before this returns.
+    connect(card, &FeedCard::moveRequested, this,
+            [this](QString hash, QString folder) { moveOut(hash, folder); });
+    connect(card, &FeedCard::heightChanged, this, [this, card] { cardResized(card); });
+    return card;
+}
+void FeedView::releaseCard(FeedCard *card) {
+    seenSince_.remove(card->hash());
+    card->hide();
+    spare_ << card;
+    while (spare_.size() > kSpareLimit)
+        spare_.takeFirst()->deleteLater();
+}
+void FeedView::bindCard(FeedCard *card, const QVariantMap &letter) {
+    card->bind(letter, nullptr, dark_);
+}
+
+// One pass over the rows near the screen (a screen above it and two below): the cards of the rows
+// that left go back to the pool, the rows that came get a card, bound, laid out and measured. The
+// measures replace the estimates, so rows below move: what was at the top of the screen stays
+// there. A row whose post is gone is dropped. True when anything moved, so the window may be
+// somewhere else now.
+bool FeedView::realizeWindow() {
+    if (heights_.empty())
+        return false;
+    const auto bar = scroll_->verticalScrollBar();
+    const int viewH = scroll_->viewport()->height();
+    const int value = bar->value();
+    Anchor anchor = anchorNow();
+    const int first = heights_.indexAt(std::max(0, value - viewH));
+    int last = heights_.indexAt(value + 2 * viewH);
+    for (auto it = shown_.begin(); it != shown_.end();) {
+        if (it.key() < first || it.key() > last) {
+            releaseCard(it.value());
+            it = shown_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    const int estimate = heights_.estimate();
+    bool moved = false;
+    for (int row = first; row <= last; ++row) {
+        if (shown_.contains(row))
+            continue;
+        const auto letter = letterOf(hashes_[row]);
+        if (letter.isEmpty() || letter["folder"].toString() != "Broadcasts") {
+            removeRow(row, &anchor); // moved or deleted since it was listed
+            moved = true;
+            --row;
+            --last;
+            continue;
+        }
+        auto card = takeCard();
+        bindCard(card, letter);
+        shown_.insert(row, card);
+        const int slot = card->fitTo(width_) + kGap;
+        if (heights_.height(row) != slot)
+            moved = true;
+        heights_.setHeight(row, slot);
+    }
+    if (heights_.estimate() != estimate)
+        moved = true; // every row not measured has a new height
+    if (moved)
+        restoreAnchor(anchor);
+    return moved;
+}
+void FeedView::placeShown() {
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it) {
+        auto card = it.value();
+        card->move(0, heights_.top(it.key()));
+        if (card->isHidden())
+            card->show();
+    }
+    updateHolder();
+}
+void FeedView::placeCards() {
+    if (placing_ || !isVisible())
+        return;
+    placing_ = true;
+    const auto bar = scroll_->verticalScrollBar();
+    bool settled = false;
+    for (int round = 0; round < kRounds && !settled; ++round) {
+        syncWidth();
+        if (widthDirty_)
+            refitShown();
+        bool moved = true;
+        for (int pass = 0; pass < kPasses && moved; ++pass)
+            moved = realizeWindow();
+        placeShown();
+        settled = !moved;
+        // The next page is read before the end is reached.
+        if (hasMore_ && !heights_.empty()) {
+            const int last =
+                heights_.indexAt(bar->value() + 2 * scroll_->viewport()->height());
+            if (last >= int(hashes_.size()) - kLoadAhead) {
+                const auto before = hashes_.size();
+                loadMore();
+                if (hashes_.size() > before)
+                    settled = false;
+            }
+        }
+        // The viewport changed meanwhile (a scroll bar came or went): fit again.
+        if (std::max(1, scroll_->viewport()->width() - kRight) != width_)
+            settled = false;
+    }
+    placing_ = false;
+    if (!settled)
+        QTimer::singleShot(0, this, &FeedView::placeCards);
+}
+void FeedView::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    placeCards();
+}
+bool FeedView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == scroll_->viewport() && event->type() == QEvent::Resize)
+        placeCards();
+    return QWidget::eventFilter(watched, event);
+}
+
+// The row is gone: its card goes back to the pool, the rows after it move up one. `anchor` is the
+// reader's place, which moves up with the rows if the row was above it.
+void FeedView::removeRow(int row, Anchor *anchor) {
+    if (row < 0 || row >= hashes_.size())
+        return;
+    const auto hash = hashes_[row];
+    if (auto card = shown_.take(row))
+        releaseCard(card);
+    QHash<int, FeedCard *> moved;
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
+        moved.insert(it.key() > row ? it.key() - 1 : it.key(), it.value());
+    shown_ = moved;
+    hashes_.removeAt(row);
+    known_.remove(hash);
+    heights_.removeAt(row);
+    seenSince_.remove(hash);
+    if (anchor && anchor->row > row)
+        --anchor->row;
+}
+// Archive or Trash on a card: the post is filed away and its row goes, the rest holds its place.
+void FeedView::moveOut(const QString &hash, const QString &folder) {
+    session_.moveLetter(hash, folder);
+    if (!session_.error().isEmpty())
+        return;
+    // The window's refresh may have taken the row already.
+    const int row = hashes_.indexOf(hash);
+    if (row < 0)
+        return;
+    Anchor anchor = anchorNow();
+    removeRow(row, &anchor);
+    restoreAnchor(anchor);
+    placeCards();
+}
+// The card changed height by itself (its text changed, or its age got longer): the rows below it
+// move, and the reader's place holds.
+void FeedView::cardResized(FeedCard *card) {
+    const int row = rowOf(card);
+    if (row < 0 || placing_)
+        return;
+    const auto anchor = anchorNow();
+    heights_.setHeight(row, card->height() + kGap);
+    restoreAnchor(anchor);
+    placeCards();
+}
+
 void FeedView::refresh() {
     if (address_.isEmpty())
         return;
     updateAsk(); // a nickname came, or a question went unanswered
-    QStringList shown;
-    for (int i = 0; i < cards_->count(); ++i)
-        if (auto w = cards_->itemAt(i)->widget(); w && w->objectName() == "feedCard")
-            shown << w->property("hash").toString();
-    const auto rows = session_.messagePage("Broadcasts", {}, 0,
-                                           qMax(int(shown.size()), kPageSize), address_);
-    QStringList current;
-    QHash<QString, bool> unread;
-    for (const auto &row : rows) {
-        const auto m = row.toMap();
-        current << m["hash"].toString();
-        unread[m["hash"].toString()] = m["unread"].toBool();
+    const auto page = session_.messagePage("Broadcasts", {}, 0, kPageSize, recipient());
+    QStringList newest;
+    for (const auto &row : page)
+        newest << row.toMap()["hash"].toString();
+    // The first of the newest posts that the list has already read is where the two join: the
+    // posts before it are new, and the rows before it in the list are gone.
+    int join = -1;
+    for (int i = 0; i < newest.size() && join < 0; ++i)
+        if (known_.contains(newest[i]))
+            join = i;
+    if (join < 0) {
+        // Nothing in common: the list changed wholesale (or was empty): read it again.
+        if (!hashes_.isEmpty() || !newest.isEmpty())
+            setSource(address_, label_);
+        return;
     }
-    // Archived, deleted or otherwise gone.
-    for (const auto &hash : shown)
-        if (!current.contains(hash))
-            if (auto card = cardFor(hash)) {
-                cards_->removeWidget(card);
-                seenSince_.remove(hash);
-                card->deleteLater();
-            }
-    // New posts: everything above the newest card already shown.
-    const auto top = shown.isEmpty() ? QString() : shown.first();
-    QStringList fresh;
-    for (const auto &hash : current) {
-        if (hash == top || shown.contains(hash))
-            break;
-        fresh << hash;
+    const auto bar = scroll_->verticalScrollBar();
+    // At the top the new posts show; below it the post being read stays where it is on screen.
+    Anchor anchor = bar->value() > 0 ? anchorNow() : Anchor{};
+    bool changed = false;
+    for (int row = int(hashes_.indexOf(newest[join])) - 1; row >= 0; --row) {
+        removeRow(row, &anchor); // archived, deleted or otherwise gone
+        changed = true;
     }
-    if (!fresh.isEmpty()) {
-        // Keep the post being read where it is on screen.
-        const auto bar = scroll_->verticalScrollBar();
-        QWidget *anchor = nullptr;
-        int anchorOffset = 0;
-        if (bar->value() > 0)
-            for (int i = 0; i < cards_->count(); ++i)
-                if (auto w = cards_->itemAt(i)->widget();
-                    w && w->objectName() == "feedCard" && w->geometry().bottom() > bar->value()) {
-                    anchor = w;
-                    anchorOffset = w->y() - bar->value();
-                    break;
-                }
-        int at = cards_->indexOf(empty_) + 1;
-        for (const auto &hash : fresh)
-            cards_->insertWidget(at++, makeCard(session_.message(hash)));
-        empty_->hide();
-        if (anchor) {
-            cards_->activate();
-            cardsHolder_->adjustSize();
-            bar->setValue(anchor->y() - anchorOffset);
-        }
+    if (join > 0) {
+        const auto added = newest.mid(0, join);
+        hashes_ = added + hashes_;
+        for (const auto &hash : added)
+            known_.insert(hash);
+        heights_.prepend(int(added.size()));
+        QHash<int, FeedCard *> moved;
+        for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
+            moved.insert(it.key() + int(added.size()), it.value());
+        shown_ = moved;
+        if (anchor.row >= 0)
+            anchor.row += int(added.size());
+        changed = true;
+    }
+    if (changed) {
+        restoreAnchor(anchor);
+        placeCards();
+    }
+    // The cards on screen: gone from the folder, read marks, ages.
+    const auto rows = session_.messageRows(shownHashes());
+    QList<int> gone;
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it) {
+        const auto found = rows.constFind(it.value()->hash());
+        if (found == rows.cend() || found->value("folder").toString() != "Broadcasts")
+            gone << it.key();
+    }
+    if (!gone.isEmpty()) {
+        std::sort(gone.begin(), gone.end(), std::greater<int>());
+        anchor = bar->value() > 0 ? anchorNow() : Anchor{};
+        for (int row : gone)
+            removeRow(row, &anchor);
+        restoreAnchor(anchor);
+        placeCards();
     }
     const auto now = QDateTime::currentDateTime();
-    for (int i = 0; i < cards_->count(); ++i) {
-        auto w = cards_->itemAt(i)->widget();
-        if (!w || w->objectName() != "feedCard")
+    QList<QPair<FeedCard *, QString>> cards; // updating one may move the others
+    for (auto card : std::as_const(shown_))
+        cards << qMakePair(card, card->hash());
+    for (const auto &[card, hash] : std::as_const(cards)) {
+        const auto found = rows.constFind(hash);
+        if (found == rows.cend() || card->hash() != hash)
             continue;
-        const auto hash = w->property("hash").toString();
-        if (unread.contains(hash))
-            setUnread(w, unread[hash]);
-        if (auto time = w->findChild<QLabel *>("feedTime"))
-            time->setText(relativeTime(w->property("storedAt").toDateTime(), now));
+        card->setUnread(found->value("unread").toBool());
+        card->updateTime(now);
     }
-}
-void FeedView::setUnread(QWidget *card, bool unread) {
-    card->setProperty("unread", unread);
-    // Unread: a dot beside the time, as feeds mark new posts.
-    if (auto dot = card->findChild<QLabel *>("feedUnreadDot"))
-        dot->setVisible(unread);
 }
 void FeedView::trackReading() {
     if (!isVisible())
@@ -357,11 +573,11 @@ void FeedView::trackReading() {
     const auto viewport = scroll_->viewport();
     const QRect seen(QPoint(0, 0), viewport->size());
     const auto now = QDateTime::currentDateTime();
-    for (int i = 0; i < cards_->count(); ++i) {
-        auto card = cards_->itemAt(i)->widget();
-        if (!card || card->objectName() != "feedCard" || !card->property("unread").toBool())
+    QStringList read;
+    for (auto card : std::as_const(shown_)) {
+        if (!card->unread())
             continue;
-        const auto hash = card->property("hash").toString();
+        const auto hash = card->hash();
         const QRect area(card->mapTo(viewport, QPoint(0, 0)), card->size());
         const int visible = area.intersected(seen).height();
         // Half the card, or half the screen for a post taller than the screen.
@@ -375,142 +591,12 @@ void FeedView::trackReading() {
         }
         if (seenSince_[hash].msecsTo(now) >= kReadAfterMs) {
             seenSince_.remove(hash);
-            setUnread(card, false);
-            session_.readLetter(hash);
+            card->setUnread(false);
+            read << hash;
         }
     }
-}
-QWidget *FeedView::makeCard(const QVariantMap &letter) {
-    const auto hash = letter["hash"].toString();
-    const auto subject = letter["subject"].toString();
-    const auto text = letter["body"].toString();
-    const auto storedAt = QDateTime::fromSecsSinceEpoch(letter["storedAt"].toLongLong());
-    auto card = new QFrame;
-    card->setObjectName("feedCard");
-    card->setProperty("hash", hash);
-    card->setProperty("storedAt", storedAt);
-    card->setStyleSheet("QFrame#feedCard{border:1px solid palette(midlight);border-radius:10px;}");
-    auto column = new QVBoxLayout(card);
-    column->setContentsMargins(16, 12, 16, 8);
-    column->setSpacing(8);
-
-    auto head = new QHBoxLayout;
-    head->setSpacing(8);
-    if (!subject.trimmed().isEmpty()) {
-        auto title = new QLabel(subject);
-        title->setObjectName("feedSubject");
-        title->setTextFormat(Qt::PlainText);
-        title->setWordWrap(true);
-        title->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        title->setStyleSheet("font-size:15px;font-weight:600;");
-        head->addWidget(title, 1);
-    } else {
-        head->addStretch();
-    }
-    auto dot = new QLabel;
-    dot->setObjectName("feedUnreadDot");
-    dot->setFixedSize(8, 8);
-    dot->setToolTip(tr("Unread"));
-    dot->setStyleSheet("background:palette(highlight);border-radius:4px;");
-    head->addWidget(dot);
-    auto time = new QLabel(relativeTime(storedAt, QDateTime::currentDateTime()));
-    time->setObjectName("feedTime");
-    time->setToolTip(letter["received"].toString());
-    time->setStyleSheet("color:palette(mid);font-size:12px;");
-    head->addWidget(time);
-    // Ensure time and dot are top-aligned if the subject spans multiple lines
-    head->setAlignment(dot, Qt::AlignTop);
-    head->setAlignment(time, Qt::AlignTop);
-    column->addLayout(head);
-    setUnread(card, letter["unread"].toBool());
-    auto body = new FeedBody;
-    body->setObjectName("feedBody");
-    // A feed reads in proportional type: plain posts as the reader's Text view
-    // (same lines, quotes as bars); Markdown and hex as detected.
-    auto mode = detectBodyView(subject, text);
-    renderBody(body, text, mode == BodyView::Plain ? BodyView::Text : mode);
-    connect(body, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
-        if (url.scheme() == "https" &&
-            QMessageBox::question(this, tr("Open link"),
-                                  tr("Open this link in your browser?\n%1")
-                                      .arg(url.toDisplayString())) == QMessageBox::Yes)
-            QDesktopServices::openUrl(url);
-    });
-    auto bodyRow = new QHBoxLayout;
-    bodyRow->setSpacing(8);
-    // Top: the body's height is its text's, and a short post would otherwise
-    // be centred in the height the action buttons give the row.
-    bodyRow->addWidget(body, 1, Qt::AlignTop);
-
-    auto actionsWidget = new QWidget;
-    actionsWidget->setObjectName("feedActions");
-    styleActionGroup(actionsWidget, dark_);
-    auto actions = new QGridLayout(actionsWidget);
-    actions->setContentsMargins(0, 0, 0, 0);
-    actions->setSpacing(0);
-    auto reply = actionButton("feedReply", "reply", tr("Reply privately"), dark_);
-    connect(reply, &QToolButton::clicked, this, [this, letter] { emit replyRequested(letter); });
-    auto forwardBtn = actionButton("feedForward", "forward", tr("Forward"), dark_);
-    connect(forwardBtn, &QToolButton::clicked, this, [this, letter] { emit forwardRequested(letter); });
-    auto copy = actionButton("feedCopy", "copy", tr("Copy text"), dark_);
-    connect(copy, &QToolButton::clicked, this, [subject, text] {
-        QApplication::clipboard()->setText(subject.trimmed().isEmpty() ? text
-                                                                       : subject + "\n\n" + text);
-    });
-    auto open = actionButton("feedOpen", "openWindow", tr("Open in new window"), dark_);
-    connect(open, &QToolButton::clicked, this, [this, letter] { emit openRequested(letter); });
-    auto archive = actionButton("feedArchive", "archive", tr("Archive"), dark_);
-    auto trash = actionButton("feedTrash", "delete", tr("Trash"), dark_);
-    for (auto [button, folder] : {std::pair{archive, QString("Archive")}, {trash, QString("Trash")}})
-        connect(button, &QToolButton::clicked, this, [this, card, hash, folder] {
-            session_.moveLetter(hash, folder);
-            if (!session_.error().isEmpty())
-                return;
-            cards_->removeWidget(card);
-            seenSince_.remove(hash);
-            card->hide();
-            card->deleteLater(); // its own button is mid-click
-        });
-    // The buttons fill columns top to bottom, as many rows as fit beside the
-    // text, so a short post's card is no taller than its text.
-    const QList<QToolButton *> buttons{reply, forwardBtn, copy, open, archive, trash};
-    const auto arrange = [actions, buttons](int columns) {
-        const int rows = int(buttons.size()) / columns;
-        for (int i = 0; i < buttons.size(); ++i) {
-            auto b = buttons[i];
-            const int row = i % rows, column = i / rows;
-            actions->removeWidget(b);
-            actions->addWidget(b, row, column);
-            placeInActionGroup(b, row, column, rows, columns);
-        }
-    };
-    arrange(1);
-    struct Fit {
-        int columns = 1, cardWidth = -1, bodyWidth = -1;
-    };
-    auto fit = std::make_shared<Fit>();
-    body->fitted = [card, body, buttons, arrange, fit] {
-        // The text narrowing because the buttons took another column is the
-        // grid's own doing: acting on it again could flip back and forth.
-        if (card->width() == fit->cardWidth && body->width() != fit->bodyWidth) {
-            fit->bodyWidth = body->width();
-            return;
-        }
-        fit->cardWidth = card->width();
-        fit->bodyWidth = body->width();
-        const int rowHeight = std::max(1, buttons.first()->sizeHint().height());
-        const int rows = std::clamp(body->height() / rowHeight, 1, int(buttons.size()));
-        const int columns = (int(buttons.size()) + rows - 1) / rows; // 1, 2, 3 or 6: full grids
-        if (columns != fit->columns) {
-            fit->columns = columns;
-            arrange(columns);
-        }
-    };
-    // At the top, as tall as its buttons. A stretch under them would make the whole card stretch
-    // (a layout with a spacer wants all the room there is, and its widget wants it too): a feed
-    // with room to spare, one short post in a tall window, gave the card half of it as empty space.
-    bodyRow->addWidget(actionsWidget, 0, Qt::AlignTop);
-    column->addLayout(bodyRow);
-    return card;
+    // After the walk: marking a letter read refreshes the feed, which may move the cards.
+    for (const auto &hash : read)
+        session_.readLetter(hash);
 }
 } // namespace bm
