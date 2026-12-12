@@ -69,6 +69,10 @@ class PostBox : public QFrame {
     QString bodyText() const;
     bool emptyText() const;
     void growEditor();
+    // Whether the address is a subscription of the reader's, and the first post from an identity
+    // makes it one (once).
+    bool subscribed(const QString &address) const;
+    void follow(const QString &address);
     void post();
     void insertPicture(const QString &path);
     void say(const QString &text);

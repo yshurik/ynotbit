@@ -194,6 +194,55 @@ TEST(a_broadcast_reaches_a_subscriber) {
     bmc::setClockForTesting(nullptr);
 }
 
+// The whole way of a post: written, mined, published, and back from the node's store into the
+// Broadcasts of the one who wrote it, who follows themselves, already read; the subscriber has it
+// as news.
+TEST(an_own_post_comes_back_to_its_author_read) {
+    bmc::setClockForTesting(testNow);
+    End a("alice", "Alice"), b("bob", "Bob");
+    a.mailbox->subscribe(a.identity, "Alice");
+    b.mailbox->subscribe(a.identity, "Alice");
+    const auto id = a.mailbox->saveDraft({}, a.identity, {}, "Own news", "Said by Alice");
+    a.mailbox->setSetting("draftkind:" + id, "broadcast");
+    a.client->sendLetter(id, testNow());
+
+    const auto copy = [](End &end) -> std::string {
+        for (const auto &m : end.mailbox->messages())
+            if (m.folder == "Broadcasts" && m.subject == "Own news")
+                return m.hash;
+        return {};
+    };
+    CHECK(pump(a, b, [&] { return !copy(a).empty() && !copy(b).empty(); }));
+    CHECK_EQ(a.mailbox->outgoing(id).state, std::string("published"));
+    CHECK_EQ(a.mailbox->message(id).folder, std::string("Sent")); // the sent letter stays in Sent
+    CHECK(!a.mailbox->unread(copy(a)));
+    CHECK(a.mailbox->unreadByFolder().empty());
+    CHECK(b.mailbox->unread(copy(b)));
+    CHECK_EQ(b.mailbox->unreadByFolder().at("Broadcasts"), 1);
+    bmc::setClockForTesting(nullptr);
+}
+
+// Only what lands in Broadcasts is read for its author: a letter to oneself is a letter, and
+// waits unread in the Inbox.
+TEST(a_letter_to_oneself_stays_unread) {
+    bmc::setClockForTesting(testNow);
+    End a("alice", "Alice"), b("bob", "Bob");
+    keepKeyOf(a, a);
+    const auto id = a.mailbox->saveDraft({}, a.identity, a.identity, "Note to self", "Remember");
+    a.mailbox->setSetting("draftkind:" + id, "direct");
+    a.client->sendLetter(id, testNow());
+
+    const auto copy = [&]() -> std::string {
+        for (const auto &m : a.mailbox->messages())
+            if (m.folder == "Inbox" && m.subject == "Note to self")
+                return m.hash;
+        return {};
+    };
+    CHECK(pump(a, b, [&] { return !copy().empty(); }));
+    CHECK(a.mailbox->unread(copy()));
+    bmc::setClockForTesting(nullptr);
+}
+
 TEST(a_second_scan_stores_nothing_twice) {
     bmc::setClockForTesting(testNow);
     End a("alice", "Alice"), b("bob", "Bob");

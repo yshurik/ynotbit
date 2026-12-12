@@ -34,7 +34,8 @@ class Delivery {
     BroadcastWatch watch_;
     void plan(Mailbox &, const Vault &, int64_t time);
     void processJobs(Mailbox &, bool online, int64_t time);
-    int catchUpBroadcasts(Cache &, Mailbox &, const std::string &publisher, int64_t time);
+    int catchUpBroadcasts(Cache &, Mailbox &, const Vault &, const std::string &publisher,
+                          int64_t time);
 
   public:
     explicit Delivery(std::string root) : root_(std::move(root)) {}

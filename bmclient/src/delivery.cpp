@@ -431,6 +431,15 @@ bool Delivery::watchPerson(Mailbox &m, const Vault &v, const std::string &addres
     return m.watch(address);
 }
 
+// Whether a broadcast is the user's own post: its sender is an identity of the vault that is no
+// chan (a chan's post is anonymous, and is not read back as a person's).
+static bool ownPost(const Vault &v, const std::string &sender) {
+    for (const auto &i : v.identities())
+        if (!i.chan && i.address == sender)
+            return true;
+    return false;
+}
+
 void Delivery::rereadKept(Mailbox &m) {
     if (m.checkpoint() <= 0)
         return; // the main scan has everything still ahead of it
@@ -442,8 +451,8 @@ void Delivery::rereadKept(Mailbox &m) {
 // (or public keys) read again, not every message tried against every
 // identity: this pass reads object headers, decodes those two types alone,
 // and never moves the checkpoint.
-int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const std::string &publisher,
-                                int64_t time) {
+int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
+                                const std::string &publisher, int64_t time) {
     const auto to = toNumber(m.setting(kCatchUpTo));
     auto from = toNumber(m.setting(kCatchUpFrom));
     if (to <= 0 || from >= to)
@@ -483,6 +492,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const std::string &pub
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
                 m.store(o.hash, d.message.from, d.message.to, d.message.subject, d.message.body, -1,
                         "Broadcasts");
+                if (ownPost(v, d.message.from))
+                    m.markRead(o.hash); // the user wrote it: not news
                 ++count;
             }
         }
@@ -606,6 +617,11 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                                          : (d.broadcast ? "Broadcasts" : d.message.folder));
             m.storeRouted(id, d.message.from, d.message.to, d.message.subject, d.message.body,
                           o.sequence, folder, h->expires, o.hash);
+            // A post of the user's own comes back from the node's store like anyone's, when its
+            // identity is subscribed to; the user wrote it, so it is read. (A letter to oneself is
+            // a letter, and stays unread in the Inbox.)
+            if (folder == "Broadcasts" && ownPost(v, d.message.from))
+                m.markRead(id);
             // A letter or a chat from a person, not a chan's post, a service's or a broadcast: the
             // sender is dealt with, so their broadcasts are listened for.
             if (folder == "Inbox")
@@ -617,7 +633,7 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
     }
     if (passed)
         m.advance(passed);
-    count += catchUpBroadcasts(cache, m, publisher, time);
+    count += catchUpBroadcasts(cache, m, v, publisher, time);
     batch.commit();
     return count;
 }

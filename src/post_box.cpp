@@ -34,6 +34,8 @@ constexpr int kToolButton = 28;
 constexpr int kMeasureMs =
     120; // after the last change of the text, how long the box waits to look at it
 constexpr auto kIdentitySetting = "post:identity";
+// "post:followed:<address>" = "1" once the box has made the identity a subscription of its own.
+constexpr auto kFollowedSetting = "post:followed:";
 const QChar kEllipsis(0x2026);
 
 // What a line of Markdown says, without the Markdown: the marks that start a line (a quote, a
@@ -479,6 +481,25 @@ void PostBox::insertPicture(const QString &path) {
 }
 
 // Saves the text as a broadcast from the identity and sends it, as a letter is.
+bool PostBox::subscribed(const QString &address) const {
+    for (const auto &entry : session_.subscriptions())
+        if (entry.toMap()["address"].toString() == address)
+            return true;
+    return false;
+}
+// The first post from an identity follows it: the post goes out on the network and comes back from
+// it into the Feed as anyone's does, which it does for a subscription only. Once, so that a reader
+// who takes themselves off the list is not put on it again; an identity the reader follows already
+// is left as it is, with the name it was given.
+void PostBox::follow(const QString &address) {
+    const QString noted = kFollowedSetting + address;
+    if (!session_.mailboxSetting(noted).isEmpty())
+        return;
+    if (!subscribed(address))
+        session_.subscribe(address, {});
+    if (subscribed(address))
+        session_.setMailboxSetting(noted, "1");
+}
 void PostBox::post() {
     measure(); // the key may come before the box has looked at what was typed last
     if (!canPost_)
@@ -497,6 +518,7 @@ void PostBox::post() {
     }
     draftId_.clear();
     session_.setMailboxSetting(kIdentitySetting, from_);
+    follow(from_);
     editor_->clear();
     measure();
     say({});

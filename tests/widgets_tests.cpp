@@ -6497,6 +6497,80 @@ static void testPostBoxPost(const QTemporaryDir &temp) {
     require(posted.count() == 3 && s.messageHashes("Outbox").size() == 3,
             "...and so does Ctrl+Enter of the number pad");
 }
+// The first post from an identity follows it, so that the post comes back from the network into
+// the Feed like anyone's. Once: a reader who takes themselves off the list is not put on it again,
+// and a subscription the reader made keeps its name.
+static void testPostBoxFollows(const QTemporaryDir &temp) {
+    FeedWorld world(
+        temp, "postbox-follows", [](bm::Mailbox &) {},
+        [](bm::Vault &made) {
+            made.addIdentity("Second");
+            made.addIdentity("Third");
+        });
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && post && chip && chip->menu(), "test sanity: the box has what it needs");
+    QMap<QString, QString> address; // label -> address
+    for (const auto &identity : s.identities())
+        address[identity.toMap()["label"].toString()] = identity.toMap()["address"].toString();
+    require(address.size() == 3, "test sanity: three identities");
+    const auto subscription = [&](const QString &label) -> QVariantMap {
+        for (const auto &entry : s.subscriptions())
+            if (entry.toMap()["address"].toString() == address[label])
+                return entry.toMap();
+        return {};
+    };
+    const auto followed = [&](const QString &label) {
+        return s.mailboxSetting("post:followed:" + address[label]);
+    };
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    const auto send = [&](const QString &from, const QString &text) {
+        for (auto action : chip->menu()->actions())
+            if (action->text() == from)
+                action->trigger();
+        box->setExpanded(true);
+        editor->setPlainText(text);
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+        const auto before = posted.count();
+        post->click();
+        require(posted.count() == before + 1, "test sanity: the post went");
+        require(s.message(posted.at(before).at(0).toString())["from"].toString() == address[from],
+                "test sanity: it went from the identity asked for");
+    };
+    require(subscription("Mine").isEmpty() && subscription("Second").isEmpty() &&
+                followed("Mine").isEmpty(),
+            "test sanity: nobody is followed yet");
+
+    send("Mine", "The first post");
+    require(!subscription("Mine").isEmpty() && followed("Mine") == "1",
+            "the first post from an identity follows it, and notes that it did");
+    require(subscription("Mine")["label"].toString().isEmpty() &&
+                s.nameFor(address["Mine"]) == "Mine",
+            "...with no name of its own: the identity's name is what shows");
+    require(subscription("Second").isEmpty() && followed("Second").isEmpty(),
+            "...and no other identity");
+
+    s.unsubscribe(address["Mine"]);
+    require(subscription("Mine").isEmpty(), "test sanity: the reader took themselves off");
+    send("Mine", "The second post");
+    require(subscription("Mine").isEmpty() && followed("Mine") == "1",
+            "a second post does not follow again a reader who unsubscribed");
+
+    send("Second", "From the other identity");
+    require(!subscription("Second").isEmpty() && followed("Second") == "1",
+            "another identity is followed by its own first post");
+    require(subscription("Mine").isEmpty(), "...and the one that was left stays left");
+
+    s.subscribe(address["Third"], "My own name for it");
+    send("Third", "From one that was followed already");
+    require(subscription("Third")["label"].toString() == "My own name for it" &&
+                followed("Third") == "1",
+            "an identity the reader follows already keeps its name, and is noted as followed");
+}
 // A post that cannot be saved keeps its text in the box, and the box says why.
 static void testPostBoxFailure(const QTemporaryDir &temp) {
     FeedWorld world(temp, "postbox-fails", [](bm::Mailbox &) {});
@@ -8953,6 +9027,7 @@ int main(int argc, char **argv) {
         testPostBox(temp);
         testPostBoxIdentity(temp);
         testPostBoxPost(temp);
+        testPostBoxFollows(temp);
         testPostBoxFailure(temp);
         testPostBoxEmptyFeed(temp);
         testPostBoxColours(temp);
