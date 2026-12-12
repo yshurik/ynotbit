@@ -277,6 +277,14 @@ class Mailbox {
     // How many were unread.
     int markAllRead(const std::string &folder, const std::string &recipient = {});
     bool unread(const std::string &id) const;
+    // A reader's star on a message, kept by its hash: it stays through Archive, Trash and restore,
+    // and goes with the message when that is deleted for good. `at` is when it was starred, in
+    // seconds. Starring a hash that has no message throws; taking a star off never does.
+    void setStarred(const std::string &hash, bool starred, int64_t at);
+    bool starred(const std::string &hash) const;
+    // The starred messages that are not in Trash (archived ones stay), the one starred last first,
+    // with the summaries the lists give. `limit` is held to 1..500.
+    std::vector<Message> starredSummaries(int offset, int limit) const;
     // The letters not yet read in each of the folders that receive mail (Inbox, Channels,
     // Broadcasts); a folder with none is not listed.
     std::map<std::string, int> unreadByFolder() const;
