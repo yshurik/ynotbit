@@ -12,9 +12,12 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QShortcut>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -36,7 +39,36 @@ constexpr int kMeasureMs =
 constexpr auto kIdentitySetting = "post:identity";
 // "post:followed:<address>" = "1" once the box has made the identity a subscription of its own.
 constexpr auto kFollowedSetting = "post:followed:";
+constexpr auto kDraftSetting = "post:draft"; // the id of the draft the box keeps its text in
+constexpr int kAutosaveMs = 1200; // after the last change of the text, how long before it is kept
+constexpr int kDoneMs = 8000;     // how long "sent" stays under the box
+constexpr int kLookChars = 2000;  // of a line, as much as says what a post is about
 const QChar kEllipsis(0x2026);
+
+// How much of a letter, as the composer says it: "3 KB".
+QString amount(qint64 bytes) {
+    return QLocale().formattedDataSize(bytes, 0, QLocale::DataSizeTraditionalFormat);
+}
+// The states of a letter in the Outbox (the delivery states of the core), by what a post's reader
+// wants to know of them.
+const QSet<QString> &workingStates() {
+    static const QSet<QString> states{"queued", "key_available", "calculating_ack",
+                                      "calculating_message", "mining"};
+    return states;
+}
+const QSet<QString> &sendingStates() {
+    static const QSet<QString> states{"prepared", "ready", "publishing"};
+    return states;
+}
+const QSet<QString> &sentStates() {
+    static const QSet<QString> states{"offered", "published", "sent", "awaiting_ack",
+                                      "acknowledged"};
+    return states;
+}
+const QSet<QString> &failedStates() {
+    static const QSet<QString> states{"failed", "rejected", "expired", "cancelled"};
+    return states;
+}
 
 // What a line of Markdown says, without the Markdown: the marks that start a line (a quote, a
 // heading, a list item, a task box) are taken off, links and pictures are their text, and the
@@ -66,11 +98,17 @@ QString plainLine(QString line) {
 }
 } // namespace
 
-QString PostBox::subjectOf(const QString &body) {
+QString PostBox::firstLine(const QString &body) {
     static const QRegularExpression onlyMarks(R"(^[\s\-*_=~`#>|]*$)");
     static const QRegularExpression definition(R"(^\s*\[[^\]]+\]:\s*\S)");
-    for (const auto &raw : body.split('\n')) {
-        const auto trimmed = raw.trimmed();
+    for (qsizetype from = 0; from <= body.size();) {
+        auto end = body.indexOf('\n', from);
+        if (end < 0)
+            end = body.size();
+        // Only the start of a line says what the post is about, and a line may be all of a long
+        // post.
+        const auto trimmed = body.mid(from, std::min<qsizetype>(end - from, kLookChars)).trimmed();
+        from = end + 1;
         // Nothing here says anything: a fence, a rule, the definition of a link or of a picture.
         if (trimmed.startsWith("```") || trimmed.startsWith("~~~") ||
             definition.match(trimmed).hasMatch() || onlyMarks.match(trimmed).hasMatch())
@@ -78,18 +116,23 @@ QString PostBox::subjectOf(const QString &body) {
         const auto line = plainLine(trimmed).simplified();
         if (line.isEmpty() || onlyMarks.match(line).hasMatch())
             continue;
-        if (line.size() <= kSubjectChars)
-            return line;
-        // On a word, unless the first word is most of the room: then where the room ends.
-        int cut = int(line.lastIndexOf(' ', kSubjectChars));
-        if (cut < kSubjectChars / 2) {
-            cut = kSubjectChars;
-            if (line.at(cut - 1).isHighSurrogate()) // not between the two halves of a character
-                --cut;
-        }
-        return line.left(cut).trimmed() + kEllipsis;
+        return line;
     }
     return {};
+}
+
+QString PostBox::subjectOf(const QString &body) {
+    const auto line = firstLine(body);
+    if (line.size() <= kSubjectChars)
+        return line;
+    // On a word, unless the first word is most of the room: then where the room ends.
+    int cut = int(line.lastIndexOf(' ', kSubjectChars));
+    if (cut < kSubjectChars / 2) {
+        cut = kSubjectChars;
+        if (line.at(cut - 1).isHighSurrogate()) // not between the two halves of a character
+            --cut;
+    }
+    return line.left(cut).trimmed() + kEllipsis;
 }
 
 PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(session) {
@@ -156,7 +199,10 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     };
     connect(doc->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this,
             [this] { growEditor(); });
-    connect(editor_, &QTextEdit::textChanged, this, [this] { measure_.start(); });
+    connect(editor_, &QTextEdit::textChanged, this, [this] {
+        measure_.start();
+        scheduleSave();
+    });
     column->addWidget(editor_);
     // Cmd+Return on a Mac, Ctrl+Return or Ctrl+Enter elsewhere.
     for (const auto &keys :
@@ -197,13 +243,46 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         toolRow->addWidget(button);
     }
     toolRow->addStretch();
+    // How much of a letter the text takes, from half full on, as the composer shows it.
+    meter_ = new QWidget;
+    meter_->setObjectName("postMeter");
+    meter_->setToolTip(tr("The post's size, out of the most one Bitmessage object carries. Larger "
+                          "posts also take longer to prepare (proof of work)."));
+    auto meterRows = new QVBoxLayout(meter_);
+    meterRows->setContentsMargins(0, 0, 8, 0);
+    meterRows->setSpacing(3);
+    sizeLabel_ = new QLabel;
+    sizeLabel_->setObjectName("postSizeLabel");
+    {
+        auto font = sizeLabel_->font();
+        font.setPointSizeF(font.pointSizeF() * 0.85);
+        sizeLabel_->setFont(font);
+    }
+    sizeLabel_->setAlignment(Qt::AlignRight);
+    sizeBar_ = new QProgressBar;
+    sizeBar_->setObjectName("postSizeBar");
+    sizeBar_->setRange(0, 1000);
+    sizeBar_->setTextVisible(false);
+    sizeBar_->setFixedSize(110, 4);
+    meterRows->addWidget(sizeLabel_, 0, Qt::AlignRight);
+    meterRows->addWidget(sizeBar_, 0, Qt::AlignRight);
+    toolRow->addWidget(meter_, 0, Qt::AlignVCenter);
+    composerButton_ = actionButton("postComposer", "openWindow", tr("Open in the composer"), dark_);
+    composerButton_->setProperty("postFormat", true);
+    composerButton_->setProperty("iconName", "openWindow");
+    composerButton_->setFixedSize(kToolButton, kToolButton);
+    composerButton_->setFocusPolicy(Qt::NoFocus);
+    composerButton_->setAccessibleName(tr("Open in the composer"));
+    composerButton_->setEnabled(false);
+    connect(composerButton_, &QToolButton::clicked, this, [this] { openInComposer(); });
+    toolRow->addWidget(composerButton_);
     postButton_ = new QPushButton(tr("Post"));
     postButton_->setObjectName("postButton");
     postButton_->setFixedHeight(kToolButton + 2);
     postButton_->setCursor(Qt::PointingHandCursor);
-    postButton_->setToolTip(
-        tr("Post (%1)")
-            .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
+    postTip_ = tr("Post (%1)")
+                   .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText));
+    postButton_->setToolTip(postTip_);
     postButton_->setEnabled(false);
     connect(postButton_, &QPushButton::clicked, this, [this] { post(); });
     toolRow->addWidget(postButton_);
@@ -215,16 +294,39 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     column->addWidget(status_);
 
+    // What the last post is doing, under the box, open or closed.
+    progress_ = new QLabel;
+    progress_->setObjectName("postProgress");
+    progress_->setWordWrap(true);
+    progress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    column->addWidget(progress_);
+
     // The text is looked at a moment after it stops changing: a long post takes a while to write
     // out as Markdown.
     measure_.setSingleShot(true);
     measure_.setInterval(kMeasureMs);
     connect(&measure_, &QTimer::timeout, this, [this] { measure(); });
+    // The text is kept as a draft a moment after it stops changing.
+    autosave_.setSingleShot(true);
+    autosave_.setInterval(kAutosaveMs);
+    connect(&autosave_, &QTimer::timeout, this, [this] { saveDraft(false); });
+    // "Sent" stays under the box for a while, and goes.
+    done_.setSingleShot(true);
+    done_.setInterval(kDoneMs);
+    connect(&done_, &QTimer::timeout, this, [this] {
+        progress_->hide();
+        contentChanged();
+    });
+    connect(&session_, &Session::changed, this, [this] { trackProgress(); });
+    // What is typed is not lost when the mailbox closes (or is left for another) or the app quits.
+    connect(&session_, &Session::aboutToCloseMailbox, this, [this] { flush(); });
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { flush(); });
 
     // The closed box shows its line; everything of the open one is put away, now, so that the
     // layout knows what is in it before the box is first drawn.
     for (auto w : {static_cast<QWidget *>(top_), static_cast<QWidget *>(editor_),
-                   static_cast<QWidget *>(tools_), static_cast<QWidget *>(status_)})
+                   static_cast<QWidget *>(tools_), static_cast<QWidget *>(status_),
+                   static_cast<QWidget *>(progress_), static_cast<QWidget *>(meter_)})
         w->hide();
     applyStyle();
     updateState(); // with no identity yet: off, and says so
@@ -289,7 +391,19 @@ bool PostBox::eventFilter(QObject *watched, QEvent *event) {
     return QFrame::eventFilter(watched, event);
 }
 
+void PostBox::hideEvent(QHideEvent *event) {
+    QFrame::hideEvent(event);
+    // The page is being left, or another source shown. Not at this moment: a draft is saved with a
+    // call of the session, whose changed() the window answers by laying its pages out, and the
+    // window is doing that now.
+    QTimer::singleShot(0, this, [this] { flush(); });
+}
+
 void PostBox::setExpanded(bool expanded) {
+    open(expanded, true);
+}
+
+void PostBox::open(bool expanded, bool focus) {
     if (expanded && choices_.isEmpty())
         return; // nothing to post from
     if (expanded == expanded_)
@@ -300,7 +414,7 @@ void PostBox::setExpanded(bool expanded) {
     editor_->setVisible(expanded_);
     tools_->setVisible(expanded_);
     status_->setVisible(expanded_ && !status_->text().isEmpty());
-    if (expanded_)
+    if (expanded_ && focus)
         editor_->setFocus();
     contentChanged();
 }
@@ -339,7 +453,8 @@ void PostBox::applyStyle() {
                 "QToolButton[postFormat=\"true\"]{border:0;border-radius:6px;padding:0;"
                 "background:transparent;} "
                 "QToolButton[postFormat=\"true\"]:hover{background:%2;} "
-                "QLabel#postStatus{color:palette(mid);}")
+                "QLabel#postStatus{color:palette(mid);} "
+                "QLabel#postProgress{color:palette(mid);}")
             .arg(border, hover, accent, onAccent));
 }
 
@@ -357,21 +472,26 @@ void PostBox::refresh() {
     }
     const bool changed = now != choices_;
     choices_ = now;
+    // The text belongs to the mailbox it was written over, as the draft it is kept in does: over
+    // another it has no place. The other mailbox may have the very same identities, so this is
+    // looked at apart from them.
+    bool another = false;
+    if (session_.mailboxOpen() && session_.mailPath() != owner_) {
+        if (!owner_.isEmpty())
+            startOver();
+        owner_ = session_.mailPath();
+        another = true;
+    }
     // Who posts: the one chosen, if that one is still there; else the one the last post went from;
     // else the first, the default.
-    const auto has = [this](const QString &address) {
-        return std::any_of(choices_.cbegin(), choices_.cend(), [&](const Choice &c) {
-            return !address.isEmpty() && c.address == address;
-        });
-    };
-    auto who = has(from_) ? from_ : QString();
-    if (who.isEmpty() && has(session_.mailboxSetting(kIdentitySetting)))
+    auto who = hasChoice(from_) ? from_ : QString();
+    if (who.isEmpty() && hasChoice(session_.mailboxSetting(kIdentitySetting)))
         who = session_.mailboxSetting(kIdentitySetting);
     if (who.isEmpty() && !choices_.isEmpty())
         who = choices_.first().address;
     // This is asked for at every change of the mailbox: when no identity came or went, there is
     // nothing to do, and the text, which may be long, is not read again.
-    if (!changed && who == from_)
+    if (!changed && !another && who == from_)
         return;
     if (changed) {
         delete menu_;
@@ -389,12 +509,14 @@ void PostBox::refresh() {
     from_ = who;
     showChoice();
     updateState();
+    restoreDraft();
 }
 
 void PostBox::choose(const QString &address) {
     from_ = address;
     showChoice();
     measure();
+    scheduleSave(); // the draft is from the identity
     if (expanded_)
         editor_->setFocus();
 }
@@ -439,6 +561,11 @@ bool PostBox::emptyText() const {
     return editor_->toPlainText().trimmed().isEmpty();
 }
 
+bool PostBox::hasChoice(const QString &address) const {
+    return !address.isEmpty() && std::any_of(choices_.cbegin(), choices_.cend(),
+                                             [&](const Choice &c) { return c.address == address; });
+}
+
 void PostBox::growEditor() {
     const int wanted =
         std::clamp(int(std::ceil(editor_->document()->size().height())) + 2 * editor_->frameWidth(),
@@ -448,12 +575,42 @@ void PostBox::growEditor() {
 }
 
 // Whether there is a post to send: some text, which fits in a letter, and an identity to send from.
+// And what the text takes of a letter.
 void PostBox::measure() {
     measure_.stop();
     const auto body = bodyText();
-    const bool fits = letterTextBytes(subjectOf(body), body) <= kMaxLetterText;
-    canPost_ = !from_.isEmpty() && !body.trimmed().isEmpty() && fits;
+    const qint64 size = letterTextBytes(subjectOf(body), body);
+    const bool any = !body.trimmed().isEmpty(), fits = size <= kMaxLetterText;
+    canPost_ = !from_.isEmpty() && any && fits;
     postButton_->setEnabled(canPost_);
+    postButton_->setToolTip(
+        fits ? postTip_
+             : tr("Too large to send: Bitmessage carries at most %1 per post. Shorten it.")
+                   .arg(amount(kMaxLetterText)));
+    composerButton_->setEnabled(any && !from_.isEmpty());
+    showSize(size);
+}
+
+// As the composer shows it: from half full on, the share of a letter the text takes, amber near the
+// end of the room and red over it.
+void PostBox::showSize(qint64 size) {
+    const qint64 most = kMaxLetterText;
+    const bool shown = size > most / 2;
+    meter_->setVisible(shown);
+    if (!shown)
+        return;
+    const bool over = size > most, near = size > most * 9 / 10;
+    const QString color = over ? "#d64545" : near ? "#c98a1e" : "#7c8b96";
+    sizeLabel_->setText(DesktopWindow::tr("%1 of %2").arg(amount(size), amount(most)));
+    sizeLabel_->setStyleSheet(over || near ? QString("color:%1;").arg(color) : QString());
+    sizeBar_->setValue(int(std::min(size, most) * 1000 / most));
+    if (color != meterColor_) {
+        meterColor_ = color;
+        sizeBar_->setStyleSheet(
+            QString("QProgressBar{border:0;border-radius:2px;background:rgba(124,139,150,0.25);}"
+                    "QProgressBar::chunk{border-radius:2px;background:%1;}")
+                .arg(color));
+    }
 }
 
 void PostBox::say(const QString &text) {
@@ -480,7 +637,6 @@ void PostBox::insertPicture(const QString &path) {
     measure();
 }
 
-// Saves the text as a broadcast from the identity and sends it, as a letter is.
 bool PostBox::subscribed(const QString &address) const {
     for (const auto &entry : session_.subscriptions())
         if (entry.toMap()["address"].toString() == address)
@@ -500,29 +656,188 @@ void PostBox::follow(const QString &address) {
     if (subscribed(address))
         session_.setMailboxSetting(noted, "1");
 }
+
+// The letter as the session has it; empty when there is none (deleted, or no mailbox open).
+QVariantMap PostBox::letterOf(const QString &id) const {
+    if (id.isEmpty())
+        return {};
+    try {
+        return session_.message(id);
+    } catch (const std::exception &) { // "Letter no longer exists"
+        return {};
+    }
+}
+
+bool PostBox::isDraft(const QString &id) const {
+    return letterOf(id)["folder"] == "Drafts";
+}
+
+// What was typed is kept a moment after the typing stops.
+void PostBox::scheduleSave() {
+    autosave_.start();
+}
+
+// Keeps the text as a broadcast draft from the identity: the same letter every time, a new one when
+// that was sent from the composer, deleted or put away since.
+bool PostBox::saveDraft(bool tell) {
+    autosave_.stop();
+    const auto body = bodyText();
+    if (body.trimmed().isEmpty()) {
+        discardDraft();
+        return true;
+    }
+    if (from_.isEmpty())
+        return false;
+    const QString key = from_ + QChar('\n') + body;
+    if (!draftId_.isEmpty() && !isDraft(draftId_))
+        draftId_.clear();
+    else if (!draftId_.isEmpty() && key == draftKey_)
+        return true; // as it was kept
+    const auto id = session_.saveLetter(draftId_, from_, {}, subjectOf(body), body, "broadcast");
+    if (id.isEmpty()) {
+        if (tell)
+            say(session_.error());
+        return false;
+    }
+    draftId_ = id;
+    draftKey_ = key;
+    if (session_.mailboxSetting(kDraftSetting) != id)
+        session_.setMailboxSetting(kDraftSetting, id);
+    return true;
+}
+
+void PostBox::flush() {
+    if (autosave_.isActive())
+        saveDraft(false);
+}
+
+// An emptied box has no draft: it is put away in Trash, from where the reader can get it back.
+void PostBox::discardDraft() {
+    autosave_.stop();
+    if (isDraft(draftId_))
+        session_.moveLetter(draftId_, "Trash");
+    draftId_.clear();
+    draftKey_.clear();
+    if (!session_.mailboxSetting(kDraftSetting).isEmpty())
+        session_.setMailboxSetting(kDraftSetting, {});
+}
+
+// The text of the draft this mailbox kept comes back into the box, with the identity it was from,
+// open, but without the keys: the reader may be typing elsewhere.
+void PostBox::restoreDraft() {
+    if (!draftId_.isEmpty() || !emptyText() || choices_.isEmpty())
+        return; // the box has a text of its own
+    const auto id = session_.mailboxSetting(kDraftSetting);
+    const auto letter = letterOf(id);
+    // Sent, put away or deleted since: that is no draft of the box's any more.
+    if (letter["folder"] != "Drafts" || letter["kind"] != "broadcast")
+        return;
+    const auto body = letter["body"].toString();
+    if (body.trimmed().isEmpty())
+        return;
+    loadLetter(editor_->document(), body, true);
+    autosave_.stop(); // loading is not typing
+    if (hasChoice(letter["from"].toString())) {
+        from_ = letter["from"].toString();
+        showChoice();
+    }
+    draftId_ = id;
+    draftKey_ = from_ + QChar('\n') + bodyText();
+    measure();
+    open(true, false);
+}
+
+// Another mailbox than the one the text was written over is open: the text, and the post that
+// went last, are of that other one.
+void PostBox::startOver() {
+    editor_->clear();
+    autosave_.stop();
+    draftId_.clear();
+    draftKey_.clear();
+    tracked_.clear();
+    done_.stop();
+    progress_->hide();
+    say({});
+    open(false, false);
+    measure();
+}
+
+// The text goes on in the composer: kept as the draft, which the window opens there; the box is
+// empty again.
+void PostBox::openInComposer() {
+    const auto draft = saveDraft(true) ? letterOf(draftId_) : QVariantMap();
+    if (draft.isEmpty())
+        return; // the box said why
+    draftId_.clear();
+    draftKey_.clear();
+    session_.setMailboxSetting(kDraftSetting, {});
+    editor_->clear();
+    autosave_.stop();
+    measure();
+    say({});
+    setExpanded(false);
+    emit composerRequested(draft);
+}
+
+QString PostBox::progressLine(const QString &state, const QString &error) {
+    if (workingStates().contains(state))
+        return tr("Preparing your post (proof of work)…");
+    if (sendingStates().contains(state))
+        return tr("Sending your post…");
+    if (sentStates().contains(state))
+        return tr("Sent. It shows in the Feed when it comes back from the network.");
+    if (failedStates().contains(state))
+        return error.isEmpty() ? tr("The post could not be sent.")
+                               : tr("The post could not be sent: %1").arg(error);
+    return {};
+}
+
+void PostBox::showProgress(const QVariantMap &letter) {
+    const auto state = letter["state"].toString();
+    const auto line = progressLine(state, letter["deliveryError"].toString());
+    done_.stop();
+    progress_->setText(line);
+    progress_->setVisible(!line.isEmpty());
+    if (sentStates().contains(state)) {
+        tracked_.clear(); // out: what comes now is up to the network
+        done_.start();    // the line says it for a while
+    } else if (failedStates().contains(state)) {
+        tracked_.clear(); // and the line stays, until the next post
+    }
+    contentChanged();
+}
+
+// The session changed: the post that went last may have moved on.
+void PostBox::trackProgress() {
+    if (!tracked_.isEmpty())
+        showProgress(letterOf(tracked_)); // a letter that is gone has no state: no line
+}
+
+// Saves the text as a broadcast from the identity and sends it, as a letter is.
 void PostBox::post() {
     measure(); // the key may come before the box has looked at what was typed last
     if (!canPost_)
         return;
-    const auto body = bodyText();
-    const auto id = session_.saveLetter(draftId_, from_, {}, subjectOf(body), body, "broadcast");
-    if (id.isEmpty()) {
+    if (!saveDraft(true)) // the draft the text has been kept in, or a new one; the box says why not
+        return;
+    const auto id = draftId_;
+    if (!session_.sendLetter(id)) { // it stays a draft, and the text stays here: Post tries again
         say(session_.error());
         return;
     }
-    draftId_ = id;
-    if (!session_.sendLetter(
-            id)) { // it stays as a draft, and the text stays here: Post tries again
-        say(session_.error());
-        return;
-    }
+    // Out of the box's hands: no longer its draft.
     draftId_.clear();
+    draftKey_.clear();
+    session_.setMailboxSetting(kDraftSetting, {});
     session_.setMailboxSetting(kIdentitySetting, from_);
     follow(from_);
     editor_->clear();
+    autosave_.stop();
     measure();
     say({});
     setExpanded(false);
+    tracked_ = id;
+    showProgress(letterOf(id));
     emit posted(id);
 }
 } // namespace bm

@@ -72,6 +72,10 @@ class FeedCard : public QFrame {
     // A long post shows its first lines, with a button for the rest. Cutting hides at least this
     // many lines: a button that saves less than it costs is not worth the click.
     static constexpr int kHiddenLines = 3;
+    // Whether a title only says again how the text starts (a post made in the Feed's box has its
+    // first line for a subject): the card then leaves the title out. The same letters up to the end
+    // of the title, which may be cut off with an ellipsis, and then the end of a word.
+    static bool titleRepeatsText(const QString &subject, const QString &body);
 
     // Shows this post. `top` is the sender for the top line of the Feed, or null for a card in one
     // sender's own view, which has none. `expanded`: the reader asked for all of a long post. Call

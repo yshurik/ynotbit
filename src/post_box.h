@@ -11,9 +11,11 @@
 #include <QFrame>
 #include <QString>
 #include <QTimer>
+#include <QVariantMap>
 #include <QVector>
 class QLabel;
 class QMenu;
+class QProgressBar;
 class QPushButton;
 class QToolButton;
 namespace bm {
@@ -28,6 +30,9 @@ class PostBox : public QFrame {
     // taken off, its spaces folded to one, cut on a word at kSubjectChars characters with "…" when
     // it is longer. Empty when the text says nothing.
     static QString subjectOf(const QString &body);
+    // What subjectOf starts from: the first line of the text that says anything, as plain words
+    // (the Markdown marks off, the spaces folded), not cut. A post's card compares its title to it.
+    static QString firstLine(const QString &body);
     // The most characters of the first line a subject keeps, the "…" not counted.
     static constexpr int kSubjectChars = 80;
     // The box takes this width and the height that goes with it, which it returns.
@@ -40,16 +45,27 @@ class PostBox : public QFrame {
     void setDark(bool dark);
     // The identities may have changed: the ones to post from, and which one is chosen.
     void refresh();
+    // The line that says what a post is doing, from the state of its letter (and the error the
+    // letter carries when it failed): the proof of work, the sending, sent, or why not. Empty for a
+    // state that says nothing.
+    static QString progressLine(const QString &state, const QString &error);
+    // Shows what a post of this box is doing, in a line under it. `letter` is the post as
+    // Session::message gives it; the box follows its own post as the session changes.
+    void showProgress(const QVariantMap &letter);
 
   signals:
     // The box is taller or shorter than it was: it opened or closed, or its text grew.
     void heightChanged();
     // A post was saved and sent; this is the id of its letter.
     void posted(QString hash);
+    // Open in composer: the text was saved as a draft (a broadcast, as Session::message gives it),
+    // the box is empty again, and the window opens the composer for the draft.
+    void composerRequested(QVariantMap draft);
 
   protected:
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
   private:
     // An identity to post from: not a chan, whose posts are anonymous and stay in the composer.
@@ -59,6 +75,9 @@ class PostBox : public QFrame {
             return address == other.address && label == other.label;
         }
     };
+    // Opens or closes the box; `focus`: the editor takes the keys (not for a draft that comes back
+    // by itself, which must not take them from whatever the reader is doing).
+    void open(bool expanded, bool focus);
     int heightFor(int width) const;
     // Emits heightChanged when what is in the box needs another height than it has.
     void contentChanged();
@@ -66,14 +85,37 @@ class PostBox : public QFrame {
     void showChoice();
     void updateState();
     void measure();
+    // The meter of how much of a letter the text takes, for this many bytes: there from half full.
+    void showSize(qint64 size);
     QString bodyText() const;
     bool emptyText() const;
+    bool hasChoice(const QString &address) const;
     void growEditor();
     // Whether the address is a subscription of the reader's, and the first post from an identity
     // makes it one (once).
     bool subscribed(const QString &address) const;
     void follow(const QString &address);
     void post();
+    // The text of the box is a draft of the mailbox, a broadcast from the identity chosen: kept a
+    // moment after it stops changing (scheduleSave, saveDraft), put away in Trash when the box is
+    // emptied (discardDraft), and found again by the next box over the mailbox (restoreDraft). The
+    // setting post:draft names it. Text belongs to the mailbox it was written over: when another
+    // is opened the box starts over (startOver), and has what that one kept.
+    QVariantMap letterOf(const QString &id) const; // as Session::message; empty when it is gone
+    bool isDraft(const QString &id) const;
+    void scheduleSave();
+    // Keeps what was typed as a draft at once, if the moment for it has not come yet: the page is
+    // being left, the mailbox closed, or the app quit.
+    void flush();
+    // Keeps the text as the draft. False when it could not be: `tell`, the box says why. True when
+    // it is kept, or there is nothing to keep.
+    bool saveDraft(bool tell);
+    void discardDraft();
+    void restoreDraft();
+    void startOver();
+    void openInComposer();
+    // The line under the box follows the letter of the post that went last.
+    void trackProgress();
     void insertPicture(const QString &path);
     void say(const QString &text);
     void applyStyle();
@@ -82,14 +124,22 @@ class PostBox : public QFrame {
     bool dark_ = false, expanded_ = false;
     QVector<Choice> choices_;
     QString from_;    // the address a post goes from
-    QString draftId_; // the letter of a post that was saved but could not be sent
-    QLabel *avatar_, *status_;
+    QString draftId_; // the draft the text is kept in, from the first moment it was kept
+    QLabel *avatar_, *status_, *progress_, *sizeLabel_;
+    QProgressBar *sizeBar_;
+    QWidget *meter_;
+    QToolButton *composerButton_;
     QPushButton *prompt_, *postButton_;
     QToolButton *identity_;
     QMenu *menu_ = nullptr;
     MarkdownEdit *editor_;
     QWidget *tools_, *top_;
-    QTimer measure_;
+    QTimer measure_, autosave_, done_;
+    QString draftKey_;   // what the draft was last saved from: the identity and the text
+    QString owner_;      // the mailbox (its path) the text belongs to
+    QString postTip_;    // what Post says of itself when it can be used
+    QString tracked_;    // the letter of the post whose progress shows
+    QString meterColor_; // the colour the size meter has now
     bool canPost_ = false;
 };
 } // namespace bm

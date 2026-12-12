@@ -6571,6 +6571,474 @@ static void testPostBoxFollows(const QTemporaryDir &temp) {
                 followed("Third") == "1",
             "an identity the reader follows already keeps its name, and is noted as followed");
 }
+// A card leaves out a title that only says again how its text starts: the subject of a post made
+// in the Feed's box is its first line, and the card would show it twice. A title that differs
+// stays.
+static void testFeedTitleRepeat(const QTemporaryDir &temp) {
+    using bm::FeedCard;
+    const QString ellipsis(QChar(0x2026));
+    require(FeedCard::titleRepeatsText("Hello world", "Hello world, and more words"),
+            "a title that is how the text starts says nothing new");
+    require(FeedCard::titleRepeatsText("Big news", "# Big news\n\nThe text"),
+            "...whatever marks of Markdown the text puts on it");
+    require(FeedCard::titleRepeatsText("Hello", "Hello"), "...or the whole text");
+    require(FeedCard::titleRepeatsText("Plain words", "\n\n  Plain   words follow\n"),
+            "...after blank lines, and with the spaces folded");
+    require(FeedCard::titleRepeatsText("Hello wor...", "Hello world, and more words"),
+            "...a title that another program cut off with three dots too");
+    require(!FeedCard::titleRepeatsText("Announcement", "Something else entirely"),
+            "a title that differs stays");
+    require(!FeedCard::titleRepeatsText("Re", "Report: the numbers"),
+            "...and one that is only the start of a word");
+    require(!FeedCard::titleRepeatsText("world", "Hello world and more"),
+            "...and one that is from the middle of the line");
+    require(!FeedCard::titleRepeatsText("hello world", "Hello world, and more"),
+            "...and one that is not the same letters");
+    require(!FeedCard::titleRepeatsText("Second line", "First line\nSecond line"),
+            "...and one that is a later line of the text");
+    require(!FeedCard::titleRepeatsText({}, "Some text") &&
+                !FeedCard::titleRepeatsText("  ", "Some text") &&
+                !FeedCard::titleRepeatsText({}, "!!! wow"),
+            "...and no title is nothing to leave out");
+    const QString words =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi "
+        "omicron pi rho sigma tau upsilon phi chi psi omega";
+    const auto cutOnAWord = bm::PostBox::subjectOf(words);
+    require(cutOnAWord.endsWith(ellipsis) && FeedCard::titleRepeatsText(cutOnAWord, words),
+            "a subject that was cut on a word is how the text starts too");
+    const QString solid(120, 'a');
+    const auto cutInAWord = bm::PostBox::subjectOf(solid);
+    require(cutInAWord.endsWith(ellipsis) && FeedCard::titleRepeatsText(cutInAWord, solid),
+            "...and one that was cut in a word");
+    // A post is somebody else's text, and the card reads the start of it as it takes the post: a
+    // long line of marks of emphasis that no closing mark answers must not hold the window.
+    const QString unanswered = QString("*a ").repeated(14000);
+    QElapsedTimer clock;
+    clock.start();
+    require(!FeedCard::titleRepeatsText("b", unanswered) && clock.elapsed() < 500,
+            qPrintable(QString("a line of unanswered marks is not read to its end (%1 ms)")
+                           .arg(clock.elapsed())));
+
+    // On the cards: in the Feed, where each has the sender's line, and in one sender's view.
+    const auto ann = bm::Protocol::identity("title ann").address;
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    const struct {
+        QString subject, body;
+        bool hidden;
+    } posts[] = {
+        {"Hello world", "Hello world, and some more words after it.", true},
+        {"Announcement", "Something else entirely, said at some length.", false},
+        {"Big news", "# Big news\n\nThe text of the post.", true},
+        {"Re", "Report: the numbers of the week.", false},
+        {cutOnAWord, words, true},
+    };
+    FeedWorld world(temp, "titlerepeat", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        int i = 0;
+        for (const auto &post : posts) {
+            ++i;
+            box.store(id(i), ann, ann, post.subject, post.body, 1800 + i, "Broadcasts");
+            box.markRead(id(i));
+        }
+    });
+    auto view = world.view;
+    const auto check = [&](const QString &where) {
+        int i = 0;
+        for (const auto &post : posts) {
+            ++i;
+            auto card = view->card(id(i));
+            require(card,
+                    qPrintable(where + ": test sanity: a card for post " + QString::number(i)));
+            auto title = card->findChild<QLabel *>("feedSubject");
+            require(title, "test sanity: a card has a title label");
+            require(title->isVisible() == !post.hidden,
+                    qPrintable(where + ": post " + QString::number(i) +
+                               (post.hidden ? " leaves its title out" : " shows its title")));
+        }
+    };
+    require(QTest::qWaitFor([&] { return view->card(id(5)) != nullptr; }, 5000),
+            "test sanity: the posts are on screen");
+    QTest::qWait(60);
+    check("in the Feed");
+    world.chip(ann)->click();
+    require(QTest::qWaitFor([&] { return view->source() == ann && view->card(id(5)); }, 5000),
+            "test sanity: the sender's view is open");
+    QTest::qWait(60);
+    check("in the sender's view");
+}
+// The box shows how much of a letter its text takes, from half full on, as the composer does:
+// amber near the end, red and no Post over it.
+static void testPostBoxMeter(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-meter", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto meter = box->findChild<QWidget *>("postMeter");
+    auto label = box->findChild<QLabel *>("postSizeLabel");
+    auto bar = box->findChild<QProgressBar *>("postSizeBar");
+    require(editor && post && meter && label && bar, "test sanity: the box has a size meter");
+    const auto amount = [](qint64 bytes) {
+        return QLocale().formattedDataSize(bytes, 0, QLocale::DataSizeTraditionalFormat);
+    };
+    const auto sizeOf = [](const QString &text) {
+        return bm::letterTextBytes(bm::PostBox::subjectOf(text), text);
+    };
+    // A text of about this share of what a letter carries (the subject takes a little of it).
+    const auto share = [](int percent) {
+        return QString(int(qint64(bm::kMaxLetterText) * percent / 100) - 100, 'x');
+    };
+    // The box looks at a text a moment after it changes: wait for what the text should bring.
+    const auto type = [&](const QString &text, const std::function<bool()> &arrived,
+                          const char *what) {
+        editor->setPlainText(text);
+        require(QTest::qWaitFor(arrived, 3000), what);
+    };
+    require(!meter->isVisible(), "an empty box has no meter");
+    type(share(40), [&] { return post->isEnabled(); }, "test sanity: the box looked at the text");
+    require(!meter->isVisible(), "...nor one that is under half full");
+    const auto seventy = share(70);
+    type(seventy, [&] { return meter->isVisible(); }, "from half full the meter is there");
+    require(post->isEnabled() &&
+                label->text() == bm::DesktopWindow::tr("%1 of %2")
+                                     .arg(amount(sizeOf(seventy)), amount(bm::kMaxLetterText)),
+            qPrintable("...saying how much of a letter the text takes: " + label->text()));
+    require(qAbs(bar->value() - 700) < 20 && label->styleSheet().isEmpty(),
+            "...in the quiet colours, the bar as full as the text");
+    type(
+        share(95), [&] { return label->styleSheet().contains("#c98a1e"); },
+        "near the end the meter is amber");
+    require(post->isEnabled(), "...and Post still works");
+    type(share(105), [&] { return !post->isEnabled(); }, "over the end Post is off");
+    require(label->styleSheet().contains("#d64545") && bar->value() == 1000 &&
+                post->toolTip().contains(amount(bm::kMaxLetterText)),
+            "...the meter is red and full, and Post says how much a post may take");
+    type(
+        "short again", [&] { return post->isEnabled() && !meter->isVisible(); },
+        "a short text puts the meter away and Post back");
+    require(post->toolTip() != "" && !post->toolTip().contains(amount(bm::kMaxLetterText)),
+            "...with its own tooltip again");
+}
+// What is typed is kept as a draft of the mailbox, so that it survives a page switch, a quit, and
+// a new box: the text and the identity come back; a post that was sent, a draft that was put away
+// and one that was deleted do not.
+static void testPostBoxDraft(const QTemporaryDir &temp) {
+    FeedWorld world(
+        temp, "postbox-draft", [](bm::Mailbox &) {},
+        [](bm::Vault &made) { made.addIdentity("Second"); });
+    auto &s = *world.session;
+    QString second;
+    for (const auto &identity : s.identities())
+        if (identity.toMap()["label"] == "Second")
+            second = identity.toMap()["address"].toString();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && !second.isEmpty(), "test sanity: the Feed has the box, and a second identity");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && post && chip && chip->menu(), "test sanity: the box has what it needs");
+    const auto kept = [&] { return s.mailboxSetting("post:draft"); };
+    const auto waitForDraft = [&](const QString &other = {}) {
+        require(QTest::qWaitFor([&] { return !kept().isEmpty() && kept() != other; }, 10000),
+                "test sanity: the text was kept as a draft");
+        return kept();
+    };
+    // A box made later over the same mailbox: what it holds, as a list.
+    const auto newBox =
+        [&](const std::function<void(bm::PostBox *, QTextEdit *, QToolButton *)> &look) {
+            bm::FeedView again(s);
+            again.resize(900, 600);
+            again.setSource(bm::FeedView::kAll, "Feed");
+            again.show();
+            QTest::qWait(60);
+            auto other = again.findChild<bm::PostBox *>("postBox");
+            require(other, "test sanity: the new Feed has a box");
+            look(other, other->findChild<QTextEdit *>("postEditor"),
+                 other->findChild<QToolButton *>("postIdentity"));
+        };
+
+    box->setExpanded(true);
+    editor->setPlainText("A post in the making\nwith a second line");
+    const auto id = waitForDraft();
+    const auto saved = s.message(id);
+    require(saved["folder"] == "Drafts" && saved["kind"] == "broadcast" &&
+                saved["from"] != second && !saved["from"].toString().isEmpty() &&
+                saved["to"].toString().isEmpty() &&
+                saved["body"].toString() == bm::letterMarkdown(editor->document()) &&
+                saved["subject"] == "A post in the making",
+            "typing keeps a broadcast draft from the identity, the first line its subject");
+    for (auto action : chip->menu()->actions())
+        if (action->text() == "Second")
+            action->trigger();
+    require(QTest::qWaitFor([&] { return s.message(id)["from"] == second; }, 10000),
+            "...and the draft goes from the identity that was chosen after the text");
+    editor->setPlainText("A post in the making, changed");
+    require(QTest::qWaitFor(
+                [&] { return s.message(id)["body"].toString() == "A post in the making, changed"; },
+                10000),
+            "...more typing changes it");
+    require(kept() == id && s.messageHashes("Drafts") == QStringList{id}, "...in place: one draft");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *who) {
+        require(other->expanded() && text->toPlainText() == "A post in the making, changed" &&
+                    who->text() == "Second",
+                "a box made later has the text and the identity back, and is open");
+    });
+
+    // A change of the identities does not put the draft over the text in the box: that may be
+    // newer than what was kept.
+    editor->setPlainText("Typed after the last keeping");
+    s.setDefaultIdentity(second);
+    require(editor->toPlainText() == "Typed after the last keeping",
+            "a change of the identities leaves the text in the box as it is");
+
+    // A page switch keeps what was typed at once, not after the delay.
+    editor->setPlainText("Typed just before leaving");
+    world.window->findChild<QToolButton *>("folderIcon_Inbox")->click();
+    require(
+        QTest::qWaitFor(
+            [&] { return s.message(id)["body"].toString() == "Typed just before leaving"; }, 600),
+        "leaving the page keeps the text at once (not after the moment the box waits)");
+    world.window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+
+    // Post sends the draft that was kept, and nothing is left to restore.
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    post->click();
+    require(posted.count() == 1 && posted.at(0).at(0).toString() == id &&
+                s.message(id)["folder"] == "Outbox" && kept().isEmpty(),
+            "Post sends the draft that was kept, and it is a draft no more");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...and a box made later has nothing to restore");
+    });
+
+    // Emptying the box puts the draft away: in Trash, where it can be got back.
+    box->setExpanded(true);
+    editor->setPlainText("Another one");
+    const auto second2 = waitForDraft(id);
+    editor->clear();
+    require(QTest::qWaitFor([&] { return kept().isEmpty(); }, 10000) &&
+                s.message(second2)["folder"] == "Trash",
+            "emptying the box puts its draft away, in Trash");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...and a box made later has nothing to restore");
+    });
+
+    // A draft deleted from the Drafts list is not restored; the box that holds the text goes on.
+    box->setExpanded(true);
+    editor->setPlainText("A third one");
+    const auto third = waitForDraft(second2);
+    s.moveLetter(third, "Trash");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "a draft that was deleted is not restored");
+    });
+    const auto letter = s.saveLetter({}, second, "BM-someone", "Not a post", "A letter", "direct");
+    s.setMailboxSetting("post:draft", letter);
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...nor is a draft that is a letter to somebody");
+    });
+    s.setMailboxSetting("post:draft", {});
+    editor->setPlainText("A third one, with more");
+    const auto fourth = waitForDraft(third);
+    require(s.message(fourth)["body"].toString() == "A third one, with more" &&
+                s.message(fourth)["folder"] == "Drafts",
+            "...and the box that holds the text keeps it in a new draft");
+}
+// Open in composer: the text is saved as a draft, handed to the window, and the box is empty and
+// closed; the composer has the draft.
+static void testPostBoxComposer(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-composer", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto button = box->findChild<QToolButton *>("postComposer");
+    box->setExpanded(true);
+    require(editor && button && button->isVisible() && !button->isEnabled(),
+            "Open in composer is off in an empty box");
+    editor->setPlainText("Started here, to be finished in the composer");
+    require(QTest::qWaitFor([&] { return button->isEnabled(); }, 3000), "...and on with text");
+    QSignalSpy requested(box, &bm::PostBox::composerRequested);
+    button->click();
+    require(requested.count() == 1, "it hands the draft over");
+    const auto draft = requested.at(0).at(0).toMap();
+    require(!draft["hash"].toString().isEmpty() && draft["folder"] == "Drafts" &&
+                draft["kind"] == "broadcast" &&
+                draft["body"] == "Started here, to be finished in the composer",
+            "...a draft that is saved: a broadcast with the text");
+    require(s.messageHashes("Drafts") == QStringList{draft["hash"].toString()},
+            "...which is in Drafts");
+    require(editor->toPlainText().isEmpty() && !box->expanded() &&
+                s.mailboxSetting("post:draft").isEmpty(),
+            "the box is empty and closed, and no longer keeps it");
+    auto composer = world.window->findChild<QDialog *>("composer");
+    require(composer, "the window opens the composer for the draft");
+    auto text = composer->findChild<QTextEdit *>("bodyField");
+    auto publicMode = composer->findChild<QPushButton *>("modePublicButton");
+    require(text && text->toPlainText().contains("Started here, to be finished in the composer") &&
+                publicMode && publicMode->isChecked(),
+            "...with the text, as a public letter");
+    composer->close();
+    QTest::qWait(60);
+    require(s.messageHashes("Drafts") == QStringList{draft["hash"].toString()},
+            "closing it leaves the draft where it was");
+    // What is typed next is another post: the draft is the composer's.
+    box->setExpanded(true);
+    editor->setPlainText("Another post, in the box");
+    require(QTest::qWaitFor(
+                [&] {
+                    const auto kept = s.mailboxSetting("post:draft");
+                    return !kept.isEmpty() && kept != draft["hash"].toString();
+                },
+                10000),
+            "text typed after that is kept as a draft of its own");
+    require(s.message(draft["hash"].toString())["body"].toString() ==
+                "Started here, to be finished in the composer",
+            "...and the draft in the composer is as it was");
+}
+// After Post a line under the closed box says what the post is doing, from the proof of work to
+// sent, or why it did not go.
+static void testPostBoxProgress(const QTemporaryDir &temp) {
+    using bm::PostBox;
+    const auto working = PostBox::progressLine("queued", {});
+    const auto sending = PostBox::progressLine("publishing", {});
+    const auto sent = PostBox::progressLine("published", {});
+    require(!working.isEmpty() && !sending.isEmpty() && !sent.isEmpty() && working != sending &&
+                sending != sent && working != sent,
+            "calculating, sending and sent have words of their own");
+    for (const char *state : {"key_available", "calculating_message", "calculating_ack", "mining"})
+        require(PostBox::progressLine(state, {}) == working, "the proof of work is one line");
+    for (const char *state : {"prepared", "ready"})
+        require(PostBox::progressLine(state, {}) == sending, "...and so is the sending");
+    for (const char *state : {"offered", "sent", "awaiting_ack", "acknowledged"})
+        require(PostBox::progressLine(state, {}) == sent, "...and the sent");
+    require(PostBox::progressLine("failed", "No peers").contains("No peers") &&
+                !PostBox::progressLine("failed", {}).isEmpty(),
+            "a post that failed says why, or that it did");
+    for (const char *state : {"rejected", "expired", "cancelled"})
+        require(!PostBox::progressLine(state, {}).isEmpty() &&
+                    PostBox::progressLine(state, {}) != sent,
+                "...as one that was rejected, expired or cancelled");
+    require(PostBox::progressLine({}, {}).isEmpty() &&
+                PostBox::progressLine("unheard of", {}).isEmpty(),
+            "a state that says nothing has no line");
+
+    FeedWorld world(temp, "postbox-progress", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto line = box->findChild<QLabel *>("postProgress");
+    require(editor && post && line && !line->isVisible(), "test sanity: no line before a post");
+    const int closed = box->height();
+    box->setExpanded(true);
+    editor->setPlainText("Going out");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    post->click();
+    require(posted.count() == 1, "test sanity: the post went");
+    const auto id = posted.at(0).at(0).toString();
+    require(!box->expanded() && line->isVisible() && line->text() == working,
+            "after Post a line under the closed box says what the post is doing, at once");
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000) &&
+                line->geometry().bottom() <= box->contentsRect().bottom(),
+            "...and the box has room for it");
+    // It follows the state of the post: told something else, it goes back to what the letter says
+    // when the session changes. (Nothing here finishes a post: the world is offline.)
+    const auto real = [&] {
+        const auto letter = s.message(id);
+        return PostBox::progressLine(letter["state"].toString(),
+                                     letter["deliveryError"].toString());
+    };
+    box->showProgress({{"state", real() == sending ? "queued" : "publishing"}});
+    require(line->isVisible() && line->text() != real(), "test sanity: told another state");
+    emit s.changed();
+    require(line->text() == real(), "...the line goes with what the letter says");
+    box->showProgress({{"state", "publishing"}});
+    require(line->isVisible() && line->text() == sending, "sending");
+    box->showProgress({{"state", "failed"}, {"deliveryError", "Something went wrong"}});
+    require(line->isVisible() && line->text().contains("Something went wrong"),
+            "a post that failed says why");
+    emit s.changed();
+    require(line->text().contains("Something went wrong"),
+            "...and the line stays: a post that failed is not followed any more");
+    // The next post has the line to itself, and one that is out is not followed either.
+    box->setExpanded(true);
+    editor->setPlainText("Going out, too");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post again");
+    post->click();
+    require(posted.count() == 2 && line->isVisible() && line->text() == working,
+            "the next post has the line to itself");
+    box->showProgress({{"state", "published"}});
+    require(line->isVisible() && line->text() == sent, "sent");
+    emit s.changed();
+    require(line->text() == sent, "...and a post that is out is not followed any more");
+}
+// The app ending keeps the text, though the moment the box waits has not come. This emits the
+// signal that the app is ending, so that it is the last test.
+static void testPostBoxQuit(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-quit", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    box->setExpanded(true);
+    editor->setPlainText("Typed as the app ends");
+    require(s.mailboxSetting("post:draft").isEmpty(), "test sanity: nothing kept yet");
+    // The signal cannot be emitted from outside its class: it is called by name.
+    QMetaObject::invokeMethod(QCoreApplication::instance(), "aboutToQuit", Qt::DirectConnection);
+    const auto id = s.mailboxSetting("post:draft");
+    require(!id.isEmpty() && s.message(id)["body"].toString() == "Typed as the app ends",
+            "the app ending keeps the text at once");
+}
+// Text belongs to the mailbox it was written over: another mailbox, even of the same vault and its
+// identities, does not get it, and the first has it back when it is opened again.
+static void testPostBoxMailboxes(const QTemporaryDir &temp) {
+    const auto otherFile = temp.filePath("postbox-mailboxes-other.bmmail");
+    FeedWorld world(
+        temp, "postbox-mailboxes", [](bm::Mailbox &) {},
+        [&](bm::Vault &made) {
+            const auto key = made.addMailboxKey();
+            bm::Mailbox other;
+            other.create(otherFile, key, made.mailboxKey(key));
+        });
+    auto &s = *world.session;
+    const auto firstFile = s.mailPath();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && !firstFile.isEmpty() && firstFile != otherFile,
+            "test sanity: a box, over the first mailbox");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    const auto showFeed = [&] {
+        world.window->findChild<QToolButton *>("folderIcon_Inbox")->click();
+        world.window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+        QTest::qWait(100);
+    };
+    box->setExpanded(true);
+    editor->setPlainText("Written over the first mailbox");
+    // Not even the moment the box waits before it keeps a text has passed.
+    s.openMailboxAt(otherFile);
+    require(s.mailboxOpen() && s.mailPath() == otherFile, "test sanity: the other mailbox is open");
+    showFeed();
+    require(!box->expanded() && editor->toPlainText().isEmpty(),
+            "another mailbox does not get the text written over the first");
+    QTest::qWait(1500); // longer than the box waits before it keeps a text
+    require(s.messageHashes("Drafts").isEmpty(), "...nor a draft of it");
+    s.openMailboxAt(firstFile);
+    require(s.mailboxOpen() && s.mailPath() == firstFile, "test sanity: the first is open again");
+    showFeed();
+    require(QTest::qWaitFor(
+                [&] { return editor->toPlainText() == "Written over the first mailbox"; }, 3000) &&
+                box->expanded(),
+            "the first mailbox has the text back");
+    require(s.messageHashes("Drafts").size() == 1, "...from the one draft it kept");
+}
 // A post that cannot be saved keeps its text in the box, and the box says why.
 static void testPostBoxFailure(const QTemporaryDir &temp) {
     FeedWorld world(temp, "postbox-fails", [](bm::Mailbox &) {});
@@ -6591,6 +7059,29 @@ static void testPostBoxFailure(const QTemporaryDir &temp) {
     require(posted.isEmpty() && box.expanded() &&
                 editor->toPlainText() == "A post that will not go",
             "a post that cannot be saved stays in the box, with its text");
+    require(status->isVisible() && !status->text().isEmpty(), "...and the box says why");
+}
+
+// Open in composer that cannot keep the text keeps it where it is, and the box says why.
+static void testPostBoxComposerFails(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-composer-fails", [](bm::Mailbox &) {});
+    bm::PostBox box(*world.session);
+    auto composer = box.findChild<QToolButton *>("postComposer");
+    auto editor = box.findChild<QTextEdit *>("postEditor");
+    auto status = box.findChild<QLabel *>("postStatus");
+    require(composer && editor && status, "test sanity: the box has its parts");
+    QSignalSpy requested(&box, &bm::PostBox::composerRequested);
+    box.setExpanded(true);
+    box.fitTo(600);
+    box.show();
+    editor->setPlainText("A post that will not go on");
+    require(QTest::qWaitFor([&] { return composer->isEnabled(); }, 3000),
+            "test sanity: Open in composer is on");
+    world.session->closeMailbox();
+    composer->click();
+    require(requested.isEmpty() && box.expanded() &&
+                editor->toPlainText() == "A post that will not go on",
+            "Open in composer with no mailbox to keep the text in leaves it in the box");
     require(status->isVisible() && !status->text().isEmpty(), "...and the box says why");
 }
 
@@ -9028,7 +9519,14 @@ int main(int argc, char **argv) {
         testPostBoxIdentity(temp);
         testPostBoxPost(temp);
         testPostBoxFollows(temp);
+        testFeedTitleRepeat(temp);
+        testPostBoxMeter(temp);
+        testPostBoxDraft(temp);
+        testPostBoxComposer(temp);
+        testPostBoxProgress(temp);
+        testPostBoxMailboxes(temp);
         testPostBoxFailure(temp);
+        testPostBoxComposerFails(temp);
         testPostBoxEmptyFeed(temp);
         testPostBoxColours(temp);
         testFeedLongPosts(temp);
@@ -14200,6 +14698,7 @@ int main(int argc, char **argv) {
         }
         session.lock();
         std::cout << "PASS Widgets mailbox selection, rendering and lock\n";
+        testPostBoxQuit(temp); // last: it says that the app ends
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

@@ -2375,6 +2375,9 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     connect(feed_, &FeedView::openRequested, this, [this](const QVariantMap &letter) {
         (new MessageWindow(session_, letter, appearance_.dark(), this))->show();
     });
+    // The box at the top of the Feed hands a post over to the composer, as a draft.
+    connect(feed_, &FeedView::composerRequested, this,
+            [this](const QVariantMap &draft) { compose(draft); });
     connect(feed_, &FeedView::addContactRequested, this, [this](const QString &address) {
         if (editContact(address))
             feed_->setSource(feed_->source(), feed_->label()); // names on every card

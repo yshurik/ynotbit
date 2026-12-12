@@ -2995,5 +2995,37 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>No room left in this post for that picture.</source>
         <translation>这条帖子已没有空间放下那张图片。</translation>
     </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>在写信窗口中打开</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>帖子大小，相对于单个 Bitmessage 对象可承载的上限。帖子越大，准备（工作量证明）所需时间也越长。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>太大，无法发送：Bitmessage 每条帖子最多传送 %1。请缩短内容。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>正在准备帖子（工作量证明）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>正在发送帖子…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>已发送。从网络返回后，它会显示在动态中。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>无法发送帖子。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>无法发送帖子：%1</translation>
+    </message>
 </context>
 </TS>

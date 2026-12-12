@@ -168,6 +168,7 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     postBox_ = new PostBox(session_, cardsHolder_);
     postBox_->hide();
     connect(postBox_, &PostBox::heightChanged, this, &FeedView::headResized);
+    connect(postBox_, &PostBox::composerRequested, this, &FeedView::composerRequested);
     scroll_->setWidget(cardsHolder_);
     outer->addWidget(scroll_, 1);
     scroll_->viewport()->installEventFilter(this);

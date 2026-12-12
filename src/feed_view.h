@@ -84,6 +84,9 @@ class FeedView : public QWidget {
     // the Feed or in the header of one sender's view.
     void messageRequested(const QString &address);
     void openRequested(const QVariantMap &letter);
+    // The box at the top of the Feed hands its text over: a draft (as Session::message gives it)
+    // to continue in the composer.
+    void composerRequested(const QVariantMap &draft);
     void addContactRequested(const QString &address);
 
   protected:

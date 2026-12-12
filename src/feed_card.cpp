@@ -2,6 +2,7 @@
 #include "chats_pane.h"
 #include "ellipsis_label.h"
 #include "feed_view.h"
+#include "post_box.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QClipboard>
@@ -313,6 +314,26 @@ void FeedCard::setExpanded(bool expanded) {
         relayout(); // the card is a different height: the feed hears of it
 }
 
+bool FeedCard::titleRepeatsText(const QString &subject, const QString &body) {
+    auto title = subject.simplified();
+    bool cut = false; // a subject cut off ends in an ellipsis: the text goes on from there
+    if (title.endsWith(QChar(0x2026))) {
+        title.chop(1);
+        cut = true;
+    } else if (title.endsWith("...")) {
+        title.chop(3);
+        cut = true;
+    }
+    title = title.trimmed();
+    if (title.isEmpty())
+        return false;
+    const auto line = PostBox::firstLine(body);
+    if (!line.startsWith(title))
+        return false;
+    // Only the start of a word is not the title ("Re" is not "Report").
+    return cut || line.size() == title.size() || !line.at(title.size()).isLetterOrNumber();
+}
+
 void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, bool expanded) {
     fitting_ = true; // what changes here is not news to the card
     expanded_ = expanded;
@@ -323,7 +344,7 @@ void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, boo
     setProperty("storedAt", storedAt_);
     setDark(dark);
     const auto subject = letter["subject"].toString(), text = letter["body"].toString();
-    title_->setText(subject);
+    title_->setText(titleRepeatsText(subject, text) ? QString() : subject);
     time_->setText(relativeTime(storedAt_, QDateTime::currentDateTime()));
     time_->setToolTip(letter["received"].toString());
     setUnread(letter["unread"].toBool());

@@ -2995,5 +2995,37 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>No room left in this post for that picture.</source>
         <translation>この投稿には、その画像を入れる余裕がありません。</translation>
     </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>作成画面で開く</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>投稿のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな投稿ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 投稿あたり最大 %1 です。短くしてください。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>投稿を準備中（プルーフ・オブ・ワーク）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>投稿を送信中…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>送信しました。ネットワークから戻ってくると、フィードに表示されます。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>投稿を送信できませんでした。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>投稿を送信できませんでした：%1</translation>
+    </message>
 </context>
 </TS>

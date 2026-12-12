@@ -2995,5 +2995,37 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>No room left in this post for that picture.</source>
         <translation>У цьому пості не залишилося місця для цього зображення.</translation>
     </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Відкрити в редакторі листів</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Розмір посту відносно максимуму одного об'єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Завеликий для надсилання: Bitmessage передає не більше %1 на пост. Скоротіть його.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Підготовка посту (доказ роботи)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Надсилання посту…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Надіслано. Пост з'явиться у стрічці, коли повернеться з мережі.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>Не вдалося надіслати пост.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>Не вдалося надіслати пост: %1</translation>
+    </message>
 </context>
 </TS>

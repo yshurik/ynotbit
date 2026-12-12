@@ -2995,5 +2995,37 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>No room left in this post for that picture.</source>
         <translation>이 게시물에는 그 그림을 넣을 공간이 없습니다.</translation>
     </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>작성 창에서 열기</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 게시물 크기입니다. 게시물이 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>너무 커서 보낼 수 없습니다: Bitmessage는 게시물 하나에 최대 %1까지 전송합니다. 내용을 줄이세요.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>게시물 준비 중(작업 증명)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>게시물을 보내는 중…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>보냈습니다. 네트워크에서 돌아오면 피드에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>게시물을 보내지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>게시물을 보내지 못했습니다: %1</translation>
+    </message>
 </context>
 </TS>
