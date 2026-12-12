@@ -1,0 +1,88 @@
+#pragma once
+// The Markdown editor of the composer, and the paragraph tools that go with it: a QTextEdit that
+// formats as the reader types ("# " makes a heading, "- " a list, "> " a quote), keeps quoted
+// paragraphs quoted, turns pasted Markdown into formatted text, hands pictures to its owner, and
+// has MarkText's paragraph keys. The gutter beside it shows each paragraph's type and opens the
+// paragraph menu; the free functions are what a toolbar over a selection calls.
+#include <QKeySequence>
+#include <QString>
+#include <QTextBlock>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextEdit>
+#include <QWidget>
+#include <functional>
+class QMenu;
+namespace bm {
+// Paragraph types, as MarkText's "Turn into" menu offers them.
+enum class ParagraphType { Paragraph, H1, H2, H3, H4, H5, H6, BulletList, NumberedList, Code };
+ParagraphType paragraphType(const QTextBlock &block);
+// The gutter mark for a type: ¶ for a paragraph, like MarkText.
+QString paragraphSymbol(ParagraphType type);
+QString paragraphTypeName(ParagraphType type);
+// MarkText's keys (Linux/Windows): Ctrl+Shift+0..6, Ctrl+H, Ctrl+G, Ctrl+Shift+K.
+QKeySequence paragraphShortcut(ParagraphType type);
+QTextCharFormat headingCharFormat(int level);
+// Turns the cursor's paragraph into another type. Its quote level stays: a quoted paragraph can
+// become a heading or a list item, but stays quoted.
+void setParagraphType(QTextCursor cursor, ParagraphType type);
+
+// Character formats, for the selection or for the text typed next.
+void toggleBold(QTextEdit *edit);
+void toggleItalic(QTextEdit *edit);
+void toggleStrikeOut(QTextEdit *edit);
+void toggleInlineCode(QTextEdit *edit);
+// Asks for an https:// address in a box over `parent`, and links the selection to it (or inserts
+// the address as text when nothing is selected). Anything else is dropped.
+void insertLink(QTextEdit *edit, QWidget *parent);
+void clearFormatting(QTextEdit *edit);
+
+class MarkdownEdit : public QTextEdit {
+  public:
+    explicit MarkdownEdit(QWidget *parent = nullptr);
+    void turnInto(ParagraphType type);
+    void duplicateParagraph();
+    // A new, unquoted paragraph below this one: the way to answer inline, between quoted
+    // paragraphs.
+    void newParagraph();
+    void deleteParagraph();
+
+    // What the owner does with a picture (its path) or with the request for one (an empty path):
+    // from the context menu, the paragraph menu, or a file dropped or pasted on the editor.
+    std::function<void(const QString &)> onInsertImageRequested;
+
+  protected:
+    void contextMenuEvent(QContextMenuEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void insertFromMimeData(const QMimeData *source) override;
+
+  private:
+    void shortcut(const QKeySequence &keys, std::function<void()> fn);
+    bool keepQuotes(QKeyEvent *event);
+    void insertMarkdown(const QString &text);
+    bool tryAutoFormat();
+};
+
+// The paragraph gutter, after MarkText: the paragraph under the mouse (or holding the cursor)
+// shows its type -- ¶, H1..H6, a list or code mark -- and clicking it opens "Turn into" and the
+// paragraph actions. Headings always show their level.
+class HeadingGutter : public QWidget {
+  public:
+    explicit HeadingGutter(MarkdownEdit *editor);
+    // The menu for a paragraph, as the gutter shows it.
+    QMenu *menuFor(QTextBlock block);
+    QRect markRect(const QTextBlock &block) const;
+
+  protected:
+    void paintEvent(QPaintEvent *) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void leaveEvent(QEvent *) override;
+    void mousePressEvent(QMouseEvent *event) override;
+
+  private:
+    QTextBlock blockAt(qreal y) const;
+    MarkdownEdit *editor_;
+    QTextBlock hovered_;
+};
+} // namespace bm
