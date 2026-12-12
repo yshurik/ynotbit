@@ -1123,6 +1123,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Feed</source>
         <translation>フィード</translation>
     </message>
+    <message>
+        <source>Starred</source>
+        <translation>スター付き</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1426,6 +1430,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unstar</source>
         <translation>スターを外す</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>スターを付けた投稿はまだありません。投稿にスターを付けると、ここに残ります。</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>すでにアーカイブ済み</translation>
     </message>
 </context>
 <context>

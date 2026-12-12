@@ -3584,13 +3584,19 @@ void DesktopWindow::refreshChannels() {
     auto entries = chats        ? chatEntries()
                    : broadcasts ? session_.broadcastSources()
                                 : session_.channels();
-    // Subscriptions starts with the Feed: every sender's posts in one stream. It is no source (the
-    // session's list is what the rail's change check compares), and no address: its key is *.
-    if (broadcasts)
+    // Subscriptions starts with the Feed, every sender's posts in one stream, and Starred, the
+    // posts kept with a star. Neither is a source (the session's list is what the rail's change
+    // check compares), and neither has an address: their keys start with *.
+    if (broadcasts) {
+        entries.prepend(QVariantMap{{"address", FeedView::kStarred},
+                                    {"label", tr("Starred")},
+                                    {"subscribed", false},
+                                    {"updates", false}});
         entries.prepend(QVariantMap{{"address", FeedView::kAll},
                                     {"label", tr("Feed")},
                                     {"subscribed", false},
                                     {"updates", false}});
+    }
     auto &active = chats        ? activeChatKey_
                    : broadcasts ? activeBroadcastAddress_
                                 : activeChannelAddress_;
@@ -3626,13 +3632,18 @@ void DesktopWindow::refreshChannels() {
         }
         const auto &chipAddress = chipKey; // not a chat: its key is its address
         const bool feed = broadcasts && chipAddress == FeedView::kAll;
+        const bool kept = broadcasts && chipAddress == FeedView::kStarred;
+        // (Starred has no unread of its own: no post is from it, and its posts are read where
+        // they are shown.)
         const bool unread = !chats && (feed         ? session_.unreadCounts().broadcasts > 0
                                        : broadcasts ? session_.broadcastUnread(chipAddress)
                                                     : session_.channelUnread(chipAddress));
-        // What the chip draws: the sender's identicon, or the Feed's icon.
+        // What the chip draws: the sender's identicon, or the icon of the Feed or of Starred.
         const auto picture = [&] {
-            return feed ? materialIcon("feed", iconColor(appearance_.dark())).pixmap(18, 18)
-                        : identiconPixmap(chipAddress, 18);
+            return feed || kept
+                       ? materialIcon(feed ? "feed" : "star", iconColor(appearance_.dark()))
+                             .pixmap(18, 18)
+                       : identiconPixmap(chipAddress, 18);
         };
         if (collapsed) {
             // No name to embolden when collapsed: unread mail is a dot on the
@@ -3726,8 +3737,8 @@ void DesktopWindow::refreshChannels() {
                         "color:palette(highlighted-text);}")
                     .arg(collapsed ? "center" : "left", collapsed ? "5px 4px" : "8px 10px"));
             chip->setCursor(Qt::PointingHandCursor);
-            const bool feedChip = broadcasts && chipAddress == FeedView::kAll;
-            if (feedChip) // not an address: only its name
+            const bool collection = broadcasts && FeedView::isCollection(chipAddress);
+            if (collection) // not an address: only its name
                 chip->setToolTip("<b>" + label.toHtmlEscaped() + "</b>");
             else if (!chats) // a chat row words its own, with the identity
                 chip->setToolTip(
@@ -3737,18 +3748,19 @@ void DesktopWindow::refreshChannels() {
                 (chats        ? activeChatKey_
                  : broadcasts ? activeBroadcastAddress_
                               : activeChannelAddress_) = chipKey;
-                if (!chats) // the Feed is every sender's: no channel
+                if (!chats) // the Feed and Starred are many senders': no channel
                     session_.messageModel()->setChannel(
-                        broadcasts && chipKey == FeedView::kAll ? QString() : chipKey);
+                        broadcasts && FeedView::isCollection(chipKey) ? QString() : chipKey);
                 updateState();
                 QTimer::singleShot(0, this, [this] { refreshChannels(); });
                 if (chats)
                     chats_->focusComposer(); // a chat is for writing in
             });
-            if (broadcasts) {
+            if (broadcasts && chipAddress != FeedView::kStarred) {
                 // Right-click: copy the address, read what it posted, or stop following this
                 // sender. The Feed has no address, and is no one to stop following: it only reads
-                // everything.
+                // everything. Starred has no menu: it has no address, and nothing of its own to
+                // read or to stop.
                 const bool subscribed = item["subscribed"].toBool();
                 const bool updatesSource = item["updates"].toBool();
                 chip->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3804,8 +3816,8 @@ void DesktopWindow::refreshChannels() {
         chats_->setMessages(thread, older);
         shownChats_ = QVariantList{conversations, thread};
     } else {
-        session_.messageModel()->setChannel(broadcasts && active == FeedView::kAll ? QString()
-                                                                                  : active);
+        session_.messageModel()->setChannel(broadcasts && FeedView::isCollection(active) ? QString()
+                                                                                         : active);
     }
     if (broadcasts) {
         QString label;

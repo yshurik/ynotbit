@@ -1,7 +1,8 @@
 #pragma once
-// The Subscriptions page's feed: one sender's broadcasts, or every sender's (the Feed, kAll), as a
-// column of cards, newest on top, read a page at a time as it scrolls. In the Feed each card has a
-// top line that says who posted.
+// The Subscriptions page's feed: one sender's broadcasts, or every sender's (the Feed, kAll), or
+// the posts the reader kept with a star (Starred, kStarred), as a column of cards, newest on top,
+// read a page at a time as it scrolls. In the Feed and in Starred each card has a top line that
+// says who posted.
 //
 // The feed is a virtual list. It keeps a row for every post it has read from the mailbox, however
 // many, and a few cards (FeedCard) for the rows that are on or near the screen: a card is bound to
@@ -38,8 +39,8 @@ class FeedView : public QWidget {
     Q_OBJECT
   public:
     explicit FeedView(Session &session, QWidget *parent = nullptr);
-    // Shows this sender's posts from the top, or everyone's for kAll; an empty address clears the
-    // feed.
+    // Shows this sender's posts from the top, everyone's for kAll, or the starred ones for
+    // kStarred; an empty address clears the feed.
     void setSource(const QString &address, const QString &label);
     QString source() const {
         return address_;
@@ -54,6 +55,13 @@ class FeedView : public QWidget {
     static constexpr int kReadAfterMs = 1000;
     // The source whose posts are every sender's, the Feed.
     inline static const QString kAll = QStringLiteral("*");
+    // The source whose posts are the ones the reader kept with a star.
+    inline static const QString kStarred = QStringLiteral("*starred");
+    // Whether a source is a set of posts of many senders, as the Feed and Starred are, and not one
+    // sender's: it has no address, and its cards say who posted.
+    static bool isCollection(const QString &source) {
+        return source == kAll || source == kStarred;
+    }
     // The posts that have cards now, top to bottom.
     QStringList shownHashes() const;
     // The card of this post, or null: only the posts near the screen have one.
@@ -87,7 +95,16 @@ class FeedView : public QWidget {
         int row = -1;
         int offset = 0;
     };
-    QString recipient() const;
+    // Whether the cards say who posted: in the Feed and in Starred.
+    bool showsSenders() const {
+        return isCollection(address_);
+    }
+    // Whether a post, as a letter or a list row gives it, is in this view: the Broadcasts folder's
+    // for the Feed and for a sender; the starred ones that are not in the trash for Starred, where
+    // an archived post stays.
+    bool belongs(const QVariantMap &post) const;
+    // A page of rows of this view, the newest first.
+    QVariantList page(int offset, int limit) const;
     QVariantMap letterOf(const QString &hash) const;
     void loadMore();
     // Brings the cards in step with the screen: releases those that left, binds and measures those
@@ -118,6 +135,8 @@ class FeedView : public QWidget {
     // questions: one asked, one that ended by itself, nickbots turned off.
     void updateAskStates(const QString &only = {});
     void removeRow(int row, Anchor *anchor);
+    // A post leaves the view by the reader's hand: its row goes and the rest holds its place.
+    void dropRow(const QString &hash);
     void moveOut(const QString &hash, const QString &folder);
     // The star on a card: the post is kept in the mailbox (or let go), and the card shows which.
     void star(const QString &hash, bool starred);

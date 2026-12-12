@@ -200,6 +200,7 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     auto open = actionButton("feedOpen", "openWindow", FeedView::tr("Open in new window"), dark_);
     connect(open, &QToolButton::clicked, this, [this] { emit openRequested(letter_); });
     auto archive = actionButton("feedArchive", "archive", FeedView::tr("Archive"), dark_);
+    archive_ = archive;
     auto trash = actionButton("feedTrash", "delete", FeedView::tr("Trash"), dark_);
     for (auto [button, folder] : {std::pair{archive, QString("Archive")}, {trash, QString("Trash")}})
         connect(button, &QToolButton::clicked, this,
@@ -252,6 +253,15 @@ void FeedCard::applyStar() {
 void FeedCard::setStarred(bool starred) {
     starred_ = starred;
     applyStar();
+}
+
+// A post in the Archive cannot be archived again: its button is off, and its tip says why.
+void FeedCard::setArchived(bool archived) {
+    archived_ = archived;
+    archive_->setEnabled(!archived);
+    const auto tip = archived ? FeedView::tr("Already archived") : FeedView::tr("Archive");
+    archive_->setToolTip(tip);
+    archive_->setAccessibleName(tip);
 }
 
 void FeedCard::setUnread(bool unread) {
@@ -318,6 +328,7 @@ void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, boo
     time_->setToolTip(letter["received"].toString());
     setUnread(letter["unread"].toBool());
     setStarred(letter["starred"].toBool());
+    setArchived(letter["folder"].toString() == "Archive");
     // A feed reads in proportional type: plain posts as the reader's Text view (same lines, quotes
     // as bars); Markdown and hex as detected.
     const auto mode = detectBodyView(subject, text);

@@ -102,6 +102,11 @@ class FeedCard : public QFrame {
     bool starred() const {
         return starred_;
     }
+    // Archived: the post is in the Archive folder already, so its Archive button is off.
+    void setArchived(bool archived);
+    bool archived() const {
+        return archived_;
+    }
     // Unread: the dot by the time (it takes no room, so a post turning read moves nothing).
     void setUnread(bool unread);
     bool unread() const {
@@ -144,13 +149,13 @@ class FeedCard : public QFrame {
     QString hash_;
     QDateTime storedAt_;
     Sender sender_;
-    bool hasTop_ = false, unread_ = false, starred_ = false, dark_ = false, fitting_ = false,
-         expanded_ = false, collapsible_ = false;
+    bool hasTop_ = false, unread_ = false, starred_ = false, archived_ = false, dark_ = false,
+         fitting_ = false, expanded_ = false, collapsible_ = false;
     int width_ = 0, columns_ = 1, oneColumnWidth_ = 0, oneColumnHeight_ = 0, bylineY_ = 0,
         innerLeft_ = 0, innerWidth_ = 0;
     QLabel *icon_, *name_, *title_, *dot_, *time_;
     EllipsisLabel *address_;
-    QToolButton *topCopy_, *topMessage_, *topAsk_, *more_, *star_;
+    QToolButton *topCopy_, *topMessage_, *topAsk_, *more_, *star_, *archive_;
     FeedBody *body_;
     QWidget *actions_;
     QGridLayout *grid_;

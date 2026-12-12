@@ -1123,6 +1123,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Feed</source>
         <translation>Стрічка</translation>
     </message>
+    <message>
+        <source>Starred</source>
+        <translation>Обране</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1426,6 +1430,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unstar</source>
         <translation>Прибрати з обраного</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>В обраному поки нічого немає. Позначте пост зірочкою, і він залишиться тут.</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>Вже в архіві</translation>
     </message>
 </context>
 <context>

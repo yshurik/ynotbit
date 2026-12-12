@@ -80,6 +80,11 @@ header), and right-click a sender (or the Feed) for
 **Mark all as read**. A long post shows its first lines, as many as the column of buttons beside
 it is tall, with **Show more** under them; **Show less** closes it again.
 
+The star at the right end of a post's first line keeps the post. **Starred**, the item under the
+Feed, lists the posts you kept, the one you starred last first, each with its sender on top; take
+the star off and the post goes from it. A post you archive stays in **Starred** (its Archive
+button is off), and one you put in the trash is not shown there.
+
 ynotbit also listens, quietly, for the broadcasts of everyone you deal with: your contacts, and
 whoever you write to, chat with or hear from (chans excepted). Such a sender is not listed under
 **Subscriptions** until they have posted one, or until you subscribe on purpose; the list puts the
@@ -163,7 +168,8 @@ minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickb
   available, sent to peers, acknowledged, or received in the mailbox.
 - Broadcast publishing (v4/v5 objects) and **Subscriptions**: followed senders in a
   rail like the chan list, and each sender's posts as a feed of cards with Copy text,
-  Open in window, Archive and Trash, and a button beside the sender's address to write
+  Open in window, Archive and Trash, a star to keep a post (the kept posts are under
+  **Starred**), and a button beside the sender's address to write
   them a letter. New mailboxes
   follow the Bitmessage digest. Shared chans, folder search that runs in the
   background, read state, archive, trash/restore, and explicit permanent deletion.

@@ -4365,6 +4365,51 @@ static void testFeedCardStar() {
                 dark ? "the filled star in the dark theme" : "the filled star in the light theme");
     }
 }
+// A post that is in the Archive already (Starred lists such posts) has its Archive button off, with
+// a tip that says why; the other buttons of the group are as they were.
+static void testFeedCardArchived() {
+    const auto sender = bm::Protocol::identity("feed card archived sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto button = [&](const char *name) { return card.findChild<QToolButton *>(name); };
+    bm::FeedCard::Sender top{sender, bm::ShownName{}, false, false};
+    auto post = feedLetter("filed-1", sender, "", "A post.");
+    card.bind(post, &top, false);
+    const int height = card.fitTo(800);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "a post in the Broadcasts folder can be archived");
+    post["folder"] = "Archive";
+    card.bind(post, &top, false);
+    require(card.archived() && !button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Already archived") &&
+                button("feedArchive")->accessibleName() == button("feedArchive")->toolTip(),
+            "a post in the Archive has its Archive button off, and says why");
+    require(button("feedCopy")->isEnabled() && button("feedOpen")->isEnabled() &&
+                button("feedTrash")->isEnabled(),
+            "...the other three buttons of the group stay on");
+    require(card.fitTo(800) == height, "...and the card is as tall as it was");
+    QSignalSpy moved(&card, &bm::FeedCard::moveRequested);
+    button("feedArchive")->click();
+    require(moved.isEmpty(), "a button that is off asks for nothing");
+    button("feedTrash")->click();
+    require(moved.size() == 1 && moved[0][0].toString() == "filed-1" &&
+                moved[0][1].toString() == "Trash",
+            "...but the Trash still does");
+    // A card is reused: the next post, which is not archived, has it on again.
+    card.bind(feedLetter("fresh-1", sender, "", "Another post."), &top, false);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "a card that goes on to another post has nothing left over");
+    // What the feed learns later: the post was archived (from here or elsewhere), or came back.
+    card.setArchived(true);
+    require(card.archived() && !button("feedArchive")->isEnabled(), "the feed can switch it off");
+    card.setArchived(false);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "...and on again");
+}
 // A long post shows its first lines, as tall as the column of buttons beside them, and a button for
 // the rest under them: the feed scrolls over a post, not through it. The cut falls between two
 // lines, never through one, and a post only a line or two over the limit is shown whole.
@@ -5071,12 +5116,13 @@ static void testFeedStream(const QTemporaryDir &temp) {
     // The page opens on the Feed: first in the rail, selected, every post in one stream. The
     // senders follow in the session's order (the posts came within one second: no telling who is
     // newest here, and the order itself is pinned by the pending-subscriptions test).
-    QStringList expectedRail{all};
+    QStringList expectedRail{all, bm::FeedView::kStarred};
     for (const auto &source : s.broadcastSources())
         if (source.toMap()["address"].toString() != bm::updates::publisherAddress())
             expectedRail << source.toMap()["address"].toString();
-    require(expectedRail.size() == 4 && rail() == expectedRail,
-            qPrintable("the Feed is first on the rail, then the senders as the session lists them: " +
+    require(expectedRail.size() == 5 && rail() == expectedRail,
+            qPrintable("the Feed is first on the rail, then Starred, then the senders as the "
+                       "session lists them: " +
                        rail().join(" ")));
     require(chipFor(all)->isChecked() && chipFor(all)->toolTip() == "<b>Feed</b>" &&
                 chipFor(all)->text() == "Feed" && !chipFor(all)->icon().isNull(),
@@ -5477,6 +5523,30 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
                     3000),
                 "a question that ended unanswered: the timer brings the query back");
     }
+    // Starred on its own is the same: the query on a kept post follows the nickbots.
+    {
+        s.setStarred("named-1", true);
+        require(s.message("named-1")["starred"].toBool(), "test sanity: the post is kept");
+        bm::FeedView kept(s);
+        kept.resize(900, 700);
+        kept.show();
+        kept.setSource(bm::FeedView::kStarred, "Starred");
+        QTest::qWait(80);
+        const auto ask = [&](const QString &hash) -> QToolButton * {
+            auto card = kept.card(hash);
+            return card ? card->findChild<QToolButton *>("feedTopAsk") : nullptr;
+        };
+        require(kept.shownHashes() == QStringList({"named-1"}) && ask("named-1") &&
+                    ask("named-1")->isVisible() && ask("named-1")->isEnabled(),
+                "test sanity: Starred has the query on a kept post of a sender that can be asked");
+        nick.setEnabled(false);
+        require(QTest::qWaitFor([&] { return !ask("named-1")->isVisible(); }, 3000),
+                "with nickbots off the timer takes the query off a kept post");
+        nick.setEnabled(true);
+        require(QTest::qWaitFor([&] { return ask("named-1")->isVisible(); }, 3000),
+                "turned on again, the timer puts it back");
+        s.setStarred("named-1", false);
+    }
 
     // A Feed is told the window's theme before its first post, as the window does when it opens:
     // the cards it makes are in that theme, in the Feed and in one sender's view. The buttons
@@ -5694,6 +5764,269 @@ static void testFeedStars(const QTemporaryDir &temp) {
             "a star that was refused does not show on the card");
     require(QTest::qWaitFor([&] { return !view->card("ann-2"); }, 3000),
             "...and the card of a post that is gone goes");
+}
+// Starred lists the posts the reader kept, the one starred last first, each with its sender's top
+// line, and it is the second item of the rail, after the Feed. A post let go leaves it and the post
+// being read holds its place, a post put in the trash leaves it, an archived one stays with Archive
+// off, a star put on elsewhere shows at the top, and with nothing starred the page says what to do.
+static void testFeedStarred(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("starred ann"), bob = person("starred bob");
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    const auto sender = [&](int i) { return i % 2 ? ann : bob; };
+    const auto all = bm::FeedView::kAll, starred = bm::FeedView::kStarred;
+    {
+        FeedWorld world(temp, "starred", [&](bm::Mailbox &box) {
+            box.subscribe(ann, "Ann");
+            // The oldest star is on a post that was archived since.
+            box.store("filed", ann, ann, "Starred, then archived", "Text", 1700, "Archive");
+            box.markRead("filed");
+            box.setStarred("filed", true);
+            // Thirty posts of two senders, starred in the order of their numbers, so the last star
+            // is on p-30. All are read but the last two.
+            for (int i = 1; i <= 30; ++i) {
+                box.store(id(i), sender(i), sender(i), QString("Post %1").arg(i),
+                          QString("Text of post %1.").arg(i), 1800 + i, "Broadcasts");
+                if (i <= 28)
+                    box.markRead(id(i));
+                box.setStarred(id(i), true);
+            }
+            // One that was never starred, and one starred and then put in the trash.
+            box.store("plain", ann, ann, "Never starred", "Text", 1900, "Broadcasts");
+            box.markRead("plain");
+            box.store("trashed", bob, bob, "Starred, then trashed", "Text", 1901, "Trash");
+            box.markRead("trashed");
+            box.setStarred("trashed", true);
+        });
+        auto &s = *world.session;
+        auto view = world.view;
+        auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+        auto bar = scroll->verticalScrollBar();
+        const auto onScreen = [&](const QString &hash) { // where a card is in the viewport
+            auto card = view->card(hash);
+            return card ? card->mapTo(scroll->viewport(), QPoint(0, 0)).y() : -99999;
+        };
+        const auto select = [&](const QString &source) {
+            world.chip(source)->click();
+            require(QTest::qWaitFor(
+                        [&] { return view->source() == source && !view->shownHashes().isEmpty(); },
+                        5000),
+                    "test sanity: the chip selects the feed");
+            QTest::qWait(60);
+        };
+
+        // The rail: the Feed, Starred, then the senders. Starred has a name, a star, no unread
+        // mark (the Feed is bold, and two starred posts are unread), and no menu: it has no address
+        // to copy and is no subscription to stop.
+        QList<QPair<int, QString>> found;
+        for (auto chip : world.window->findChildren<QPushButton *>("channelChip"))
+            if (chip->isVisible())
+                found << qMakePair(chip->mapTo(world.window.get(), QPoint(0, 0)).y(),
+                                   chip->property("key").toString());
+        std::sort(found.begin(), found.end());
+        QStringList rail;
+        for (const auto &entry : found)
+            rail << entry.second;
+        require(
+            rail.size() >= 3 && rail[0] == all && rail[1] == starred && rail.contains(ann),
+            qPrintable("the rail has the Feed, then Starred, then the senders: " + rail.join(" ")));
+        auto chip = world.chip(starred);
+        const auto starIcon = [](bool dark) {
+            return bm::materialIcon("star", bm::iconColor(dark)).pixmap(18, 18).toImage();
+        };
+        const auto chipIcon = chip->icon().pixmap(18, 18).toImage();
+        require(chip->text() == "Starred" && chip->toolTip() == "<b>Starred</b>" &&
+                    (chipIcon == starIcon(false) || chipIcon == starIcon(true)) &&
+                    chipIcon != world.chip(all)->icon().pixmap(18, 18).toImage(),
+                "Starred is named, with a tip that is only its name, and drawn with a star");
+        require(world.chip(all)->font().bold() && !chip->font().bold(),
+                "...it is not bold for unread posts, as the Feed is");
+        require(chip->contextMenuPolicy() != Qt::CustomContextMenu &&
+                    world.chip(ann)->contextMenuPolicy() == Qt::CustomContextMenu,
+                "...and it has no menu, as a sender has");
+        require(chip->isChecked() == false && world.chip(all)->isChecked(),
+                "test sanity: the page opens on the Feed");
+
+        // Selected: the feed lists the posts that are kept, the last star first, each with its
+        // sender's top line, and no header: Starred is no one's.
+        select(starred);
+        require(chip->isChecked() && !world.chip(all)->isChecked() && view->label() == "Starred",
+                "clicking Starred selects it, and the feed is its");
+        auto header = world.window->findChild<QWidget *>("feedHeaderBar");
+        require(header && !header->isVisible(), "...there is no header bar: it is no sender's");
+        const auto order = view->shownHashes();
+        require(order.mid(0, 3) == QStringList({"p-30", "p-29", "p-28"}),
+                qPrintable("the post starred last is first: " + order.join(" ")));
+        require(view->loadedCount() == 31,
+                "...every starred post that is not in the trash is a row, and only those");
+        for (int i : {30, 29, 28}) {
+            auto card = view->card(id(i));
+            require(
+                card && card->sender().address == sender(i) && card->starred() &&
+                    (sender(i) != ann || card->sender().name.local == "Ann") &&
+                    world.button(id(i), "feedTopCopy") &&
+                    world.button(id(i), "feedTopCopy")->isVisible() &&
+                    world.button(id(i), "feedStar")->toolTip() == bm::FeedView::tr("Unstar"),
+                qPrintable("a starred post has its sender's top line and a filled star: " + id(i)));
+        }
+
+        // A star taken off on a card takes the post out of Starred, and the post being read stays
+        // where it is on the screen while the posts under it move up.
+        bar->setValue(view->card("p-27")->y() + 10);
+        QTest::qWait(80);
+        require(view->card("p-26") && view->card("p-25") && view->card("p-24"),
+                "test sanity: the posts under the one being read have cards");
+        const int reading = onScreen("p-27"), place = view->card("p-26")->y(), value = bar->value();
+        world.button("p-26", "feedStar")->click();
+        require(QTest::qWaitFor([&] { return !view->card("p-26"); }, 3000),
+                "a star taken off on a card of Starred takes the post out");
+        require(!s.message("p-26")["starred"].toBool() && view->loadedCount() == 30,
+                "...it is not kept any more, and its row is gone");
+        require(onScreen("p-27") == reading && bar->value() == value,
+                "...the post being read has not moved");
+        require(view->card("p-25") && view->card("p-25")->y() == place,
+                "...and the post under the one that went is in its place");
+        // The same from elsewhere, for a post above the screen: the post being read holds still.
+        s.setStarred("p-29", false);
+        require(QTest::qWaitFor([&] { return !view->card("p-29"); }, 3000) &&
+                    view->loadedCount() == 29,
+                "a star taken off elsewhere takes the post out of Starred");
+        require(onScreen("p-27") == reading, "...and the post being read holds its place");
+
+        // The trash takes a post out of Starred; the star stays on it.
+        world.button("p-25", "feedTrash")->click();
+        require(QTest::qWaitFor([&] { return !view->card("p-25"); }, 3000) &&
+                    s.message("p-25")["folder"].toString() == "Trash",
+                "a post put in the trash leaves Starred");
+        require(s.message("p-25")["starred"].toBool(), "...with its star, for if it comes back");
+        require(onScreen("p-27") == reading, "...the post being read holds its place");
+
+        // The Archive keeps it, with Archive off; the Feed does not list it any more.
+        world.button("p-24", "feedArchive")->click();
+        require(QTest::qWaitFor(
+                    [&] {
+                        auto archive = world.button("p-24", "feedArchive");
+                        return archive && !archive->isEnabled();
+                    },
+                    3000),
+                "an archived post stays in Starred, with its Archive button off");
+        require(s.message("p-24")["folder"].toString() == "Archive" &&
+                    s.message("p-24")["starred"].toBool() && view->card("p-24")->starred() &&
+                    world.button("p-24", "feedTrash")->isEnabled(),
+                "...it is in the Archive and still starred, and can still go to the trash");
+        select(all);
+        require(
+            view->loadedCount() == 29 && !view->shownHashes().contains("p-24") &&
+                view->card("p-30") && view->card("p-30")->starred(),
+            "the Feed lists the posts of the Broadcasts folder only, and shows which are starred");
+        select(starred);
+        require(view->shownHashes().mid(0, 4) == QStringList({"p-30", "p-28", "p-27", "p-24"}) &&
+                    !world.button("p-24", "feedArchive")->isEnabled(),
+                "back in Starred the archived post is still there, with Archive off");
+
+        // A post that is in the Archive when its card is made has it off from the start: the oldest
+        // star is the last row.
+        for (int round = 0; round < 3; ++round) {
+            bar->setValue(bar->maximum());
+            QTest::qWait(80);
+        }
+        require(view->card("filed") && !world.button("filed", "feedArchive")->isEnabled() &&
+                    view->card("filed")->starred(),
+                "a post archived before it was shown has Archive off");
+
+        // A post archived elsewhere while it is shown: the card follows, and the post stays.
+        bar->setValue(0);
+        QTest::qWait(80);
+        require(view->card("p-23"), "test sanity: the post has a card");
+        s.moveLetter("p-23", "Archive");
+        require(QTest::qWaitFor(
+                    [&] {
+                        auto archive = world.button("p-23", "feedArchive");
+                        return archive && !archive->isEnabled();
+                    },
+                    3000) &&
+                    view->card("p-23")->starred(),
+                "a post archived elsewhere has Archive off on its card, and stays in Starred");
+
+        // A name given elsewhere reaches the top lines of Starred, as it does those of the Feed.
+        require(view->card("p-30") && view->card("p-30")->sender().name.local.isEmpty(),
+                "test sanity: the second sender has no name");
+        require(s.addContact(bob, "Bobby"),
+                "test sanity: the second sender joins the address book");
+        require(QTest::qWaitFor([&] { return view->card("p-30")->sender().name.local == "Bobby"; },
+                                3000),
+                "a name given elsewhere shows on the top line of a post in Starred");
+
+        // A star put on elsewhere shows at the top after the feed refreshes.
+        s.setStarred("plain", true);
+        view->refresh();
+        require(QTest::qWaitFor([&] { return view->shownHashes().value(0) == "plain"; }, 3000),
+                "a post starred elsewhere is the first of Starred");
+        require(view->card("plain")->starred() && view->loadedCount() == 29,
+                "...with its star filled, and one row more");
+
+        // A Starred with nobody to call refresh() (the window's own feed is another view): what the
+        // reader does on its cards is what its rows follow.
+        {
+            bm::FeedView solo(s);
+            solo.resize(900, 700);
+            solo.show();
+            solo.setSource(starred, "Starred");
+            QTest::qWait(80);
+            const auto buttonOf = [&](const QString &hash, const char *name) -> QToolButton * {
+                auto card = solo.card(hash);
+                return card ? card->findChild<QToolButton *>(name) : nullptr;
+            };
+            require(solo.shownHashes().mid(0, 4) ==
+                            QStringList({"plain", "p-30", "p-28", "p-27"}) &&
+                        solo.loadedCount() == 29,
+                    "test sanity: a Starred on its own lists the same posts");
+            buttonOf("p-30", "feedStar")->click();
+            require(!solo.card("p-30") && solo.loadedCount() == 28 &&
+                        !s.message("p-30")["starred"].toBool(),
+                    "on its own, a star taken off on a card takes the post out at once");
+            buttonOf("p-28", "feedArchive")->click();
+            require(solo.card("p-28") && !buttonOf("p-28", "feedArchive")->isEnabled() &&
+                        solo.loadedCount() == 28 &&
+                        s.message("p-28")["folder"].toString() == "Archive",
+                    "...an archived post stays, with Archive off");
+            buttonOf("p-27", "feedTrash")->click();
+            require(!solo.card("p-27") && solo.loadedCount() == 27 &&
+                        s.message("p-27")["folder"].toString() == "Trash",
+                    "...and one put in the trash leaves");
+        }
+    }
+    // With nothing starred the page says what to do; and when the last post is let go on its card.
+    {
+        FeedWorld world(temp, "starred-bare", [&](bm::Mailbox &box) {
+            box.store("only-1", ann, ann, "A post", "Text", 1801, "Broadcasts");
+        });
+        world.settle();
+        auto view = world.view;
+        const auto select = [&](const QString &source) {
+            world.chip(source)->click();
+            require(QTest::qWaitFor([&] { return view->source() == source; }, 5000),
+                    "test sanity: the chip selects the feed");
+            QTest::qWait(60);
+        };
+        select(starred);
+        auto note = view->findChild<QLabel *>("feedEmpty");
+        require(note && note->isVisible() && view->shownHashes().isEmpty() &&
+                    note->text() ==
+                        bm::FeedView::tr("Nothing starred yet. Star a post to keep it here."),
+                "with nothing starred, Starred says so, and what to do");
+        select(all);
+        world.session->setStarred("only-1", true);
+        select(starred);
+        require(view->shownHashes() == QStringList({"only-1"}) && !note->isVisible(),
+                "a post that is kept is Starred's, and the note is gone");
+        world.button("only-1", "feedStar")->click();
+        require(QTest::qWaitFor([&] { return view->shownHashes().isEmpty() && note->isVisible(); },
+                                3000) &&
+                    note->text() ==
+                        bm::FeedView::tr("Nothing starred yet. Star a post to keep it here."),
+                "the last post let go on its card leaves the note");
+    }
 }
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
@@ -5969,7 +6302,8 @@ static void testPendingSubscriptions(const QTemporaryDir &temp) {
         for (auto chip : window.findChildren<QPushButton *>("channelChip"))
             if (chip->isVisible() &&
                 chip->property("address").toString() != bm::updates::publisherAddress() &&
-                chip->property("address").toString() != bm::FeedView::kAll) // the Feed is no sender
+                chip->property("address").toString() != bm::FeedView::kAll && // no sender: the Feed
+                chip->property("address").toString() != bm::FeedView::kStarred) // ...and Starred
                 found << qMakePair(chip->mapTo(&window, QPoint(0, 0)).y(),
                                    chip->property("address").toString());
         std::sort(found.begin(), found.end());
@@ -7978,12 +8312,14 @@ int main(int argc, char **argv) {
         testFeedHeaderAsk(temp);
         testFeedCard();
         testFeedCardStar();
+        testFeedCardArchived();
         testFeedCardCut();
         testFeedCardColours();
         testFeedVirtualList(temp);
         testFeedStream(temp);
         testFeedTopLine(temp);
         testFeedStars(temp);
+        testFeedStarred(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

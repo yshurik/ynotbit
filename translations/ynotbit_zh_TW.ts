@@ -1123,6 +1123,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Feed</source>
         <translation>動態</translation>
     </message>
+    <message>
+        <source>Starred</source>
+        <translation>已加星號</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1426,6 +1430,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unstar</source>
         <translation>取消星號</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>還沒有加星號的貼文。為貼文加上星號，它就會保存在這裡。</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>已封存</translation>
     </message>
 </context>
 <context>

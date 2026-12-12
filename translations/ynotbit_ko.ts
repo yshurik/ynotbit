@@ -1123,6 +1123,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Feed</source>
         <translation>피드</translation>
     </message>
+    <message>
+        <source>Starred</source>
+        <translation>별표 표시</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1426,6 +1430,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unstar</source>
         <translation>별표 해제</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>별표 표시한 글이 아직 없습니다. 글에 별표를 표시하면 여기에 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>이미 보관됨</translation>
     </message>
 </context>
 <context>

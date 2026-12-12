@@ -190,7 +190,7 @@ void FeedView::setDark(bool dark) {
 }
 void FeedView::updateHeader() {
     const bool any = !address_.isEmpty();
-    headerBar_->setVisible(any && address_ != kAll); // the Feed is everyone's: no one's header
+    headerBar_->setVisible(any && !showsSenders()); // the Feed and Starred are no one's: no header
     headerIcon_->setVisible(any);
     headerName_->setVisible(any);
     headerAddress_->setVisible(any);
@@ -237,7 +237,7 @@ void FeedView::askAbout(const QString &address) {
     updateAskStates(address);
 }
 void FeedView::updateAskStates(const QString &only) {
-    if (address_ != kAll)
+    if (!showsSenders())
         return;
     QHash<QString, Ask> seen;
     const auto cards = shown_.values(); // a copy: setting a top line could in time move the others
@@ -254,9 +254,17 @@ void FeedView::updateAskStates(const QString &only) {
     }
 }
 
-// The sender whose posts the feed lists; empty for the Feed, which lists everyone's.
-QString FeedView::recipient() const {
-    return address_ == kAll ? QString() : address_;
+bool FeedView::belongs(const QVariantMap &post) const {
+    if (address_ == kStarred)
+        return post.value("starred").toBool() && post.value("folder").toString() != "Trash";
+    return post.value("folder").toString() == "Broadcasts";
+}
+QVariantList FeedView::page(int offset, int limit) const {
+    if (address_ == kStarred)
+        return session_.starredPage(offset, limit);
+    // One sender's posts, or everyone's for the Feed.
+    return session_.messagePage("Broadcasts", {}, offset, limit,
+                                showsSenders() ? QString() : address_);
 }
 // The post as a card shows it, or nothing: it left the mailbox since its row was read.
 QVariantMap FeedView::letterOf(const QString &hash) const {
@@ -305,10 +313,14 @@ void FeedView::setSource(const QString &address, const QString &label) {
     pendingAnchor_ = {};
     hasMore_ = !address_.isEmpty();
     updateHeader();
-    empty_->setText(address_ == kAll
-                        ? tr("No posts yet. Broadcasts stay on the network for up to 28 days.")
-                        : tr("No posts from %1 yet. Broadcasts stay on the network for up to 28 days.")
-                              .arg(label_.isEmpty() ? address_ : label_));
+    if (address_ == kAll)
+        empty_->setText(tr("No posts yet. Broadcasts stay on the network for up to 28 days."));
+    else if (address_ == kStarred)
+        empty_->setText(tr("Nothing starred yet. Star a post to keep it here."));
+    else
+        empty_->setText(
+            tr("No posts from %1 yet. Broadcasts stay on the network for up to 28 days.")
+                .arg(label_.isEmpty() ? address_ : label_));
     updateHolder();
     scroll_->verticalScrollBar()->setValue(0);
     loadMore();
@@ -320,8 +332,7 @@ void FeedView::loadMore() {
         return;
     // The page starts a few rows early: posts that left since (archived elsewhere) would shift
     // the rows after them up, and a page that began where the list ends would miss that many.
-    const auto rows = session_.messagePage("Broadcasts", {}, std::max(0, int(hashes_.size()) - kOverlap),
-                                           kPageSize, recipient());
+    const auto rows = page(std::max(0, int(hashes_.size()) - kOverlap), kPageSize);
     hasMore_ = rows.size() == kPageSize;
     QStringList added;
     for (const auto &row : rows) {
@@ -417,7 +428,7 @@ void FeedView::releaseCard(FeedCard *card) {
 void FeedView::bindCard(FeedCard *card, const QVariantMap &letter, const QVariantMap &row,
                         QHash<QString, Ask> &seen) {
     const bool open = expanded_.contains(letter["hash"].toString());
-    if (address_ != kAll) { // one sender's view: the header says whose the posts are
+    if (!showsSenders()) { // one sender's view: the header says whose the posts are
         card->bind(letter, nullptr, dark_, open);
         return;
     }
@@ -451,10 +462,11 @@ bool FeedView::realizeWindow() {
     }
     const int estimate = heights_.estimate();
     bool moved = false;
-    // The top lines of the Feed name their senders: the rows that come are asked about at once.
+    // The top lines of the Feed and of Starred name their senders: the rows that come are asked
+    // about at once.
     QHash<QString, QVariantMap> rowsOf;
     QHash<QString, Ask> seen;
-    if (address_ == kAll) {
+    if (showsSenders()) {
         QStringList coming;
         for (int row = first; row <= last; ++row)
             if (!shown_.contains(row))
@@ -465,8 +477,8 @@ bool FeedView::realizeWindow() {
         if (shown_.contains(row))
             continue;
         const auto letter = letterOf(hashes_[row]);
-        if (letter.isEmpty() || letter["folder"].toString() != "Broadcasts") {
-            removeRow(row, &anchor); // moved or deleted since it was listed
+        if (letter.isEmpty() || !belongs(letter)) {
+            removeRow(row, &anchor); // moved, deleted or let go since it was listed
             moved = true;
             --row;
             --last;
@@ -558,12 +570,9 @@ void FeedView::removeRow(int row, Anchor *anchor) {
     if (anchor && anchor->row > row)
         --anchor->row;
 }
-// Archive or Trash on a card: the post is filed away and its row goes, the rest holds its place.
-void FeedView::moveOut(const QString &hash, const QString &folder) {
-    session_.moveLetter(hash, folder);
-    if (!session_.error().isEmpty())
-        return;
-    // The window's refresh may have taken the row already.
+// A post leaves the view by the reader's hand (filed away, or let go): its row goes, and the rest
+// holds its place. The window's refresh may have taken the row already.
+void FeedView::dropRow(const QString &hash) {
     const int row = hashes_.indexOf(hash);
     if (row < 0)
         return;
@@ -572,7 +581,23 @@ void FeedView::moveOut(const QString &hash, const QString &folder) {
     restoreAnchor(anchor);
     placeCards();
 }
-// The star on a card: the post is kept (or let go), and the card shows which.
+// Archive or Trash on a card: the post is filed away and its row goes, the rest holds its place. A
+// post that still belongs to the view (an archived one in Starred) stays, and its card learns that
+// it is in the Archive now.
+void FeedView::moveOut(const QString &hash, const QString &folder) {
+    session_.moveLetter(hash, folder);
+    if (!session_.error().isEmpty())
+        return;
+    const auto now = letterOf(hash);
+    if (belongs(now)) {
+        if (auto shown = card(hash))
+            shown->setArchived(now["folder"].toString() == "Archive");
+        return;
+    }
+    dropRow(hash);
+}
+// The star on a card: the post is kept (or let go), and the card shows which. Starred is what is
+// kept, so a post let go there leaves it.
 void FeedView::star(const QString &hash, bool starred) {
     session_.setStarred(hash, starred);
     if (!session_.error().isEmpty())
@@ -580,6 +605,8 @@ void FeedView::star(const QString &hash, bool starred) {
     // The window's refresh may have shown it already.
     if (auto shown = card(hash))
         shown->setStarred(starred);
+    if (address_ == kStarred && !starred)
+        dropRow(hash);
 }
 // Show more or Show less on a long post. The card gets taller or shorter and the rows below it
 // move, as when a card changes height by itself, and the reader's place holds: but a post closed
@@ -621,9 +648,8 @@ void FeedView::refresh() {
     if (address_.isEmpty())
         return;
     updateAsk(); // a nickname came, or a question went unanswered
-    const auto page = session_.messagePage("Broadcasts", {}, 0, kPageSize, recipient());
     QStringList newest;
-    for (const auto &row : page)
+    for (const auto &row : page(0, kPageSize))
         newest << row.toMap()["hash"].toString();
     // The first of the newest posts that the list has already read is where the two join: the
     // posts before it are new, and the rows before it in the list are gone.
@@ -668,7 +694,7 @@ void FeedView::refresh() {
     QList<int> gone;
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it) {
         const auto found = rows.constFind(it.value()->hash());
-        if (found == rows.cend() || found->value("folder").toString() != "Broadcasts")
+        if (found == rows.cend() || !belongs(*found))
             gone << it.key();
     }
     if (!gone.isEmpty()) {
@@ -690,7 +716,8 @@ void FeedView::refresh() {
             continue;
         card->setUnread(found->value("unread").toBool());
         card->setStarred(found->value("starred").toBool());
-        if (address_ == kAll) { // a nickname came, or the user renamed a contact
+        card->setArchived(found->value("folder").toString() == "Archive");
+        if (showsSenders()) { // a nickname came, or the user renamed a contact
             const auto from = found->value("from").toString();
             const auto ask = askOf(from, seen);
             card->setSender(senderOf(from, *found, ask.askable, ask.asking));
