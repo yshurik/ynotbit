@@ -4109,8 +4109,10 @@ static void testFeedCard() {
     require(title->geometry().right() < child("feedUnreadDot")->x() &&
                 child("feedUnreadDot")->geometry().right() < child("feedTime")->x(),
             "the subject, the unread dot and the time sit side by side");
-    require(child("feedTime")->geometry().right() + 1 == 500 - card.frameWidth() - bm::FeedCard::kMarginRight,
-            "the time is at the right margin");
+    require(child("feedStar")->geometry().right() + 1 ==
+                    500 - card.frameWidth() - bm::FeedCard::kMarginRight &&
+                child("feedTime")->geometry().right() < child("feedStar")->x(),
+            "the star is at the right margin, with the time before it");
 
     // Text that does not wrap (a hex dump) has a bar under it, and room for it.
     card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
@@ -4167,10 +4169,12 @@ static void testFeedCard() {
                 message->size() == copy->size() && message->property("addressAction").toBool(),
             "the message button says what it does (to a screen reader too), and is drawn like the "
             "other address buttons");
-    require(child("feedTime")->y() < icon->geometry().bottom() && child("feedUnreadDot")->y() < icon->geometry().bottom() &&
-                child("feedTime")->geometry().right() + 1 ==
-                    800 - card.frameWidth() - bm::FeedCard::kMarginRight,
-            "the time and the dot are on that line, at the right");
+    require(child("feedTime")->y() < icon->geometry().bottom() &&
+                child("feedUnreadDot")->y() < icon->geometry().bottom() &&
+                child("feedStar")->geometry().right() + 1 ==
+                    800 - card.frameWidth() - bm::FeedCard::kMarginRight &&
+                child("feedTime")->geometry().right() < child("feedStar")->x(),
+            "the time and the dot are on that line, at the right, the star at the very end");
     require(child("feedBody")->y() > icon->geometry().bottom(), "the text is under the top line");
     require(qobject_cast<QLabel *>(name)->text().contains("@ann") && qobject_cast<QLabel *>(address)->text() == sender,
             "the name shows with its nickname, the address whole");
@@ -4250,6 +4254,115 @@ static void testFeedCard() {
                     .toUtf8()
                     .constData());
         }
+    }
+}
+// The star on the first row of a post: it asks the feed to keep the post, or to let it go, and
+// shows which it is. It sits at the right end of the row, after the time, and is no button of the
+// group beside the text.
+static void testFeedCardStar() {
+    const auto sender = bm::Protocol::identity("feed card star sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto child = [&](const char *name) { return card.findChild<QWidget *>(name); };
+    const auto star = [&] { return card.findChild<QToolButton *>("feedStar"); };
+    const auto iconOf = [](const char *name, const QColor &color) {
+        return bm::materialIcon(name, color).pixmap(20, 20).toImage();
+    };
+    require(star(), "a card has a star button");
+
+    // On the top line of the Feed: at the right end, after the time.
+    bm::FeedCard::Sender top{sender, bm::ShownName{}, false, false};
+    card.bind(feedLetter("star-1", sender, "", "A post."), &top, false);
+    const int withTop = card.fitTo(800);
+    card.show();
+    holder.show();
+    QTest::qWait(60);
+    const int right = 800 - card.frameWidth() - bm::FeedCard::kMarginRight;
+    require(star()->isVisible() && star()->size() == QSize(22, 22) &&
+                star()->geometry().right() + 1 == right,
+            "the star is a small button at the right margin of the top line");
+    require(child("feedTime")->geometry().right() < star()->x() &&
+                child("feedUnreadDot")->geometry().right() < child("feedTime")->x(),
+            "...after the time, which has the dot before it");
+    require(star()->y() >= child("feedTopIcon")->y() - 2 &&
+                star()->geometry().bottom() < child("feedBody")->y(),
+            "...on the top line, above the text");
+    require(
+        star()->property("addressAction").toBool() && star()->parentWidget() == &card,
+        "...drawn like the buttons beside the address, and not one of the group beside the text");
+    require(card.findChildren<QToolButton *>(QRegularExpression("^feed(Copy|Open|Archive|Trash)$"))
+                    .size() == 4,
+            "the group beside the text stays the four buttons");
+    // The sender's buttons end before the dot, the star or no star.
+    top.askable = true;
+    card.setSender(top);
+    card.fitTo(330);
+    require(child("feedTopAsk")->isVisible() &&
+                child("feedTopAsk")->geometry().right() + 1 <= child("feedUnreadDot")->x() &&
+                star()->isVisible(),
+            "on a narrow card the sender's buttons give way to the time and the star, which stay");
+    top.askable = false;
+    card.setSender(top);
+    card.fitTo(800);
+
+    // Not starred: Star, the outline; the card asks, the feed decides.
+    require(!card.starred() && star()->toolTip() == bm::FeedView::tr("Star") &&
+                star()->accessibleName() == star()->toolTip() &&
+                star()->icon().pixmap(20, 20).toImage() == iconOf("star", bm::iconColor(false)),
+            "a post that is not starred offers Star, with the outline star");
+    QSignalSpy asked(&card, &bm::FeedCard::starRequested);
+    star()->click();
+    require(asked.size() == 1 && asked[0][0].toString() == "star-1" && asked[0][1].toBool(),
+            "the star asks to star this post");
+    require(!card.starred(), "the card does not decide for itself: the feed keeps the star");
+    card.setStarred(true);
+    require(card.starred() && star()->toolTip() == bm::FeedView::tr("Unstar") &&
+                star()->accessibleName() == star()->toolTip() &&
+                star()->icon().pixmap(20, 20).toImage() ==
+                    iconOf("starFilled", bm::accentColor(false)),
+            "a starred post offers Unstar, with the filled star in the accent colour");
+    star()->click();
+    require(asked.size() == 2 && asked[1][0].toString() == "star-1" && !asked[1][1].toBool(),
+            "...and its star asks to unstar it");
+    require(card.height() == withTop && card.fitTo(800) == withTop, "a star changes no height");
+
+    // A card is reused: a post bound as starred shows it, the next one has none left over.
+    auto kept = feedLetter("star-2", sender, "", "Another post.");
+    kept["starred"] = true;
+    card.bind(kept, &top, false);
+    require(card.starred() && star()->toolTip() == bm::FeedView::tr("Unstar"),
+            "a post bound as starred shows its star");
+    card.bind(feedLetter("star-3", sender, "", "A third."), &top, false);
+    require(!card.starred() && star()->toolTip() == bm::FeedView::tr("Star"),
+            "the next post does not inherit it");
+
+    // A card of one sender's own view has no top line: the star ends the subject row.
+    card.bind(feedLetter("star-4", sender, "A subject", "Text"), nullptr, false);
+    card.fitTo(600);
+    const int plainRight = 600 - card.frameWidth() - bm::FeedCard::kMarginRight;
+    require(star()->isVisible() && star()->geometry().right() + 1 == plainRight &&
+                child("feedTime")->geometry().right() < star()->x() &&
+                child("feedSubject")->geometry().right() < child("feedUnreadDot")->x() &&
+                star()->y() <= child("feedSubject")->y() + 2,
+            "without a top line the star is at the end of the subject row, after the time");
+    card.bind(feedLetter("star-5", sender, "", "No subject at all."), nullptr, false);
+    card.fitTo(600);
+    require(star()->isVisible() && star()->geometry().right() + 1 == plainRight &&
+                star()->geometry().bottom() < child("feedBody")->y(),
+            "...and so is a post that has no subject");
+
+    // The theme: the outline follows the icon colour, the filled star is the accent.
+    for (const bool dark : {true, false}) {
+        card.setDark(dark);
+        card.setStarred(false);
+        require(star()->icon().pixmap(20, 20).toImage() == iconOf("star", bm::iconColor(dark)),
+                dark ? "the outline star in the dark theme"
+                     : "the outline star in the light theme");
+        card.setStarred(true);
+        require(star()->icon().pixmap(20, 20).toImage() ==
+                    iconOf("starFilled", bm::accentColor(dark)),
+                dark ? "the filled star in the dark theme" : "the filled star in the light theme");
     }
 }
 // A long post shows its first lines, as tall as the column of buttons beside them, and a button for
@@ -5436,6 +5549,151 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
     QTest::qWait(80);
     topLines("back in the Feed");
     require(!headerMessage->isVisible(), "back in the Feed, the header is gone again");
+}
+// A session over a fresh vault and a mailbox that `fill` stocks, and a window on the Feed. The
+// built-in contacts and subscriptions would add rows of their own: they are off while this lives.
+struct FeedWorld {
+    FeedWorld(const QTemporaryDir &temp, const QString &name,
+              const std::function<void(bm::Mailbox &)> &fill)
+        : contactsBefore(bm::updates::defaultContacts()),
+          subscriptionsBefore(bm::updates::defaultSubscriptions()) {
+        bm::updates::setDefaultContactsForTesting({});
+        bm::updates::setDefaultSubscriptionsForTesting({});
+        const auto vaultFile = temp.filePath(name + ".bmvault"),
+                   boxFile = temp.filePath(name + ".bmmail");
+        {
+            bm::Vault made;
+            made.create(vaultFile, "test password");
+            made.addIdentity("Mine");
+            const auto key = made.addMailboxKey();
+            bm::Mailbox box;
+            box.create(boxFile, key, made.mailboxKey(key));
+            fill(box);
+            made.lock();
+        }
+        const auto node = temp.filePath(name + "-node");
+        QDir().mkpath(node);
+        {
+            QSettings config(node + "/desktop.ini", QSettings::IniFormat);
+            config.setValue("vault", vaultFile);
+            config.setValue("mailbox", boxFile);
+        }
+        session = std::make_unique<bm::Session>(node, true);
+        session->beginVaultUnlock();
+        session->submitVaultPassword("test password");
+        require(session->mailboxOpen(), "test sanity: the mailbox opens");
+        window = std::make_unique<bm::DesktopWindow>(*session, temp.filePath("sounds-" + name));
+        window->resize(1160, 780);
+        window->show();
+        window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+        view = window->findChild<bm::FeedView *>("feedView");
+        QTest::qWait(60);
+    }
+    ~FeedWorld() {
+        window.reset(); // the window looks at the session
+        session.reset();
+        bm::updates::setDefaultContactsForTesting(contactsBefore);
+        bm::updates::setDefaultSubscriptionsForTesting(subscriptionsBefore);
+    }
+    // The posts on screen are read after a second, and each one read refreshes the feed: wait for
+    // that to be over, so that nothing but what a test does reaches the feed.
+    void settle() {
+        require(QTest::qWaitFor([&] { return session->unreadCounts().broadcasts == 0; }, 8000),
+                "test sanity: the posts on screen are read");
+        QTest::qWait(100);
+    }
+    QPushButton *chip(const QString &key) const {
+        for (auto c : window->findChildren<QPushButton *>("channelChip"))
+            if (c->property("key").toString() == key || c->property("address").toString() == key)
+                return c;
+        return nullptr;
+    }
+    QToolButton *button(const QString &hash, const char *name) const {
+        auto card = view->card(hash);
+        return card ? card->findChild<QToolButton *>(name) : nullptr;
+    }
+    decltype(bm::updates::defaultContacts()) contactsBefore;
+    decltype(bm::updates::defaultSubscriptions()) subscriptionsBefore;
+    std::unique_ptr<bm::Session> session;
+    std::unique_ptr<bm::DesktopWindow> window;
+    bm::FeedView *view = nullptr;
+};
+// A star on a post is kept in the mailbox and shows on the card of that post: put on from the card
+// or from elsewhere, taken off the same way.
+static void testFeedStars(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("stars ann"), bob = person("stars bob");
+    FeedWorld world(temp, "stars", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        box.store("ann-1", ann, ann, "First", "Text", 1801, "Broadcasts");
+        box.store("bob-1", bob, bob, "Second", "Text", 1802, "Broadcasts");
+        box.store("ann-2", ann, ann, "Third", "Text", 1803, "Broadcasts");
+    });
+    auto &s = *world.session;
+    auto view = world.view;
+    require(view->shownHashes() == QStringList({"ann-2", "bob-1", "ann-1"}),
+            "test sanity: the Feed shows the three posts");
+    world.settle();
+    for (const auto &hash : view->shownHashes())
+        require(world.button(hash, "feedStar") && world.button(hash, "feedStar")->isVisible() &&
+                    !view->card(hash)->starred() && !s.message(hash)["starred"].toBool(),
+                qPrintable("no post starts starred: " + hash));
+    require(s.starredPage(0, 10).isEmpty(), "nothing is starred, so the page of stars is empty");
+    const int height = view->card("bob-1")->height();
+
+    // From the card: kept in the mailbox, and the card shows it, that one only.
+    world.button("bob-1", "feedStar")->click();
+    require(s.error().isEmpty() && s.message("bob-1")["starred"].toBool(),
+            "the star on a card is kept in the mailbox");
+    require(view->card("bob-1")->starred() &&
+                world.button("bob-1", "feedStar")->toolTip() == bm::FeedView::tr("Unstar") &&
+                !view->card("ann-1")->starred() && !view->card("ann-2")->starred(),
+            "...and the card shows it, and no other");
+    require(view->card("bob-1")->height() == height, "...without a change of height");
+    const auto page = s.starredPage(0, 10);
+    require(page.size() == 1 && page[0].toMap()["hash"].toString() == "bob-1" &&
+                page[0].toMap()["from"].toString() == bob && page[0].toMap()["starred"].toBool() &&
+                page[0].toMap()["folder"].toString() == "Broadcasts",
+            "the page of stars lists it, as the lists give their rows");
+    require(s.messagePage("Broadcasts", {}, 0, 10)[0].toMap().contains("starred"),
+            "the rows of the lists tell whether a post is starred");
+
+    // From elsewhere: the card follows when the mailbox changes.
+    s.setStarred("ann-1", true);
+    require(QTest::qWaitFor([&] { return view->card("ann-1")->starred(); }, 3000),
+            "a star put on from elsewhere shows on the card");
+    const auto both = s.starredPage(0, 10);
+    require(both.size() == 2 && both[0].toMap()["hash"].toString() == "ann-1" &&
+                both[1].toMap()["hash"].toString() == "bob-1",
+            "the page lists the post starred last first");
+    require(s.starredPage(1, 10).size() == 1 && s.starredPage(2, 10).isEmpty(),
+            "...a page at a time");
+
+    // Off again, from the card and from elsewhere.
+    world.button("bob-1", "feedStar")->click();
+    require(!s.message("bob-1")["starred"].toBool() && !view->card("bob-1")->starred() &&
+                world.button("bob-1", "feedStar")->toolTip() == bm::FeedView::tr("Star"),
+            "a star on a starred card takes it off");
+    s.setStarred("ann-1", false);
+    require(QTest::qWaitFor([&] { return !view->card("ann-1")->starred(); }, 3000) &&
+                s.starredPage(0, 10).isEmpty(),
+            "...and a star taken off elsewhere goes from the card");
+
+    // A post that is not there cannot be starred, and says so.
+    s.setStarred("no-such-post", true);
+    require(!s.error().isEmpty() && s.starredPage(0, 10).isEmpty(),
+            "a star on a post that is gone is an error, and keeps nothing");
+    // A post that went while its card was on screen (the feed has not heard yet): the star is an
+    // error, and the card does not pretend it was kept.
+    s.coreMailbox().moveMessage("ann-2", "Trash");
+    s.coreMailbox().deleteMessage("ann-2");
+    require(view->card("ann-2") && world.button("ann-2", "feedStar"),
+            "test sanity: the card of the deleted post is still there");
+    world.button("ann-2", "feedStar")->click();
+    require(!s.error().isEmpty() && !view->card("ann-2")->starred(),
+            "a star that was refused does not show on the card");
+    require(QTest::qWaitFor([&] { return !view->card("ann-2"); }, 3000),
+            "...and the card of a post that is gone goes");
 }
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
@@ -7719,11 +7977,13 @@ int main(int argc, char **argv) {
         testMarkSourceRead(temp);
         testFeedHeaderAsk(temp);
         testFeedCard();
+        testFeedCardStar();
         testFeedCardCut();
         testFeedCardColours();
         testFeedVirtualList(temp);
         testFeedStream(temp);
         testFeedTopLine(temp);
+        testFeedStars(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

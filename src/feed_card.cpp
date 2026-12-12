@@ -130,6 +130,16 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
             [this] { emit messageRequested(sender_.address); });
     connect(topAsk_, &QToolButton::clicked, this, [this] { emit askRequested(sender_.address); });
 
+    // The star ends the first row, whoever posted: it keeps the post. The card only asks (the feed
+    // keeps the stars, and tells the card what its post is).
+    star_ = actionButton("feedStar", "star", FeedView::tr("Star"), dark_);
+    star_->setParent(this);
+    star_->setProperty("addressAction", true); // drawn as the buttons beside the address
+    star_->setFixedSize(kSmallButton, kSmallButton);
+    star_->setIconSize(QSize(14, 14));
+    star_->setAccessibleName(star_->toolTip());
+    connect(star_, &QToolButton::clicked, this, [this] { emit starRequested(hash_, !starred_); });
+
     title_ = new QLabel(this);
     title_->setObjectName("feedSubject");
     title_->setTextFormat(Qt::PlainText);
@@ -225,7 +235,23 @@ void FeedCard::setDark(bool dark) {
     topCopy_->setIcon(materialIcon("copy", color));
     topMessage_->setIcon(materialIcon("compose", color));
     topAsk_->setIcon(materialIcon("question", color));
+    applyStar();
     styleActionGroup(actions_, dark_);
+}
+
+// The star's icon, tip and name for what the post is now: the outline to keep it, the filled star
+// in the window's accent when it is kept.
+void FeedCard::applyStar() {
+    star_->setIcon(starred_ ? materialIcon("starFilled", accentColor(dark_))
+                            : materialIcon("star", iconColor(dark_)));
+    const auto tip = starred_ ? FeedView::tr("Unstar") : FeedView::tr("Star");
+    star_->setToolTip(tip);
+    star_->setAccessibleName(tip);
+}
+
+void FeedCard::setStarred(bool starred) {
+    starred_ = starred;
+    applyStar();
 }
 
 void FeedCard::setUnread(bool unread) {
@@ -291,6 +317,7 @@ void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, boo
     time_->setText(relativeTime(storedAt_, QDateTime::currentDateTime()));
     time_->setToolTip(letter["received"].toString());
     setUnread(letter["unread"].toBool());
+    setStarred(letter["starred"].toBool());
     // A feed reads in proportional type: plain posts as the reader's Text view (same lines, quotes
     // as bars); Markdown and hex as detected.
     const auto mode = detectBodyView(subject, text);
@@ -356,9 +383,10 @@ int FeedCard::fitTo(int width) {
     innerWidth_ = std::max(1, width - 2 * frame - kMarginLeft - kMarginRight);
     const int right = innerLeft_ + innerWidth_;
     const bool hasSubject = !title_->text().trimmed().isEmpty();
-    // The time is the one thing that sits at the right of the first row, and the dot before it.
+    // The first row ends with the star, the time is before it and the dot before the time.
     const auto timeSize = time_->sizeHint();
-    const int timeX = right - timeSize.width(), dotX = timeX - kSpacing - kDot;
+    const int starX = right - kSmallButton;
+    const int timeX = starX - kBetweenButtons - timeSize.width(), dotX = timeX - kSpacing - kDot;
     int y = frame + kMarginTop;
 
     if (hasTop_) {
@@ -366,6 +394,7 @@ int FeedCard::fitTo(int width) {
         time_->setGeometry(timeX, y + (kBylineHeight - timeSize.height()) / 2, timeSize.width(),
                            timeSize.height());
         dot_->move(dotX, y + (kBylineHeight - kDot) / 2);
+        star_->move(starX, y + (kBylineHeight - kSmallButton) / 2);
         placeByline();
         y += kBylineHeight + kSpacing;
         if (hasSubject) {
@@ -378,20 +407,25 @@ int FeedCard::fitTo(int width) {
                        static_cast<QWidget *>(address_), static_cast<QWidget *>(topCopy_),
                        static_cast<QWidget *>(topMessage_), static_cast<QWidget *>(topAsk_)})
             w->hide();
-        // [subject][dot][time], the dot's room kept whether it shows or not: a post turning read
-        // must not let the subject wrap another way.
-        int rowHeight = std::max(timeSize.height(), kDot);
+        // [subject][dot][time][star], the dot's room kept whether it shows or not: a post turning
+        // read must not let the subject wrap another way.
+        int rowHeight = std::max({timeSize.height(), kDot, kSmallButton});
         if (hasSubject) {
             const int subjectWidth = std::max(1, dotX - kSpacing - innerLeft_);
             const int h = title_->heightForWidth(subjectWidth);
             title_->setGeometry(innerLeft_, y, subjectWidth, h);
             rowHeight = std::max(rowHeight, h);
         }
-        time_->setGeometry(timeX, y, timeSize.width(), timeSize.height());
-        dot_->move(dotX, y);
+        // Level with the subject's first line; with no subject, in the middle of the star's row.
+        const int timeY = hasSubject ? y : y + (rowHeight - timeSize.height()) / 2,
+                  dotY = hasSubject ? y : y + (rowHeight - kDot) / 2;
+        time_->setGeometry(timeX, timeY, timeSize.width(), timeSize.height());
+        dot_->move(dotX, dotY);
+        star_->move(starX, y);
         y += rowHeight + kSpacing;
     }
     title_->setVisible(hasSubject);
+    star_->show();
 
     // The text, and the buttons beside it in as many columns as the text is tall enough for: the
     // columns are decided at the width one column of buttons leaves, so the same post at the same

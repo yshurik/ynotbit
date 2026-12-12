@@ -1,8 +1,9 @@
 // The mailbox's letters, deliveries, jobs, keys, subscriptions, contacts and settings: a thin
 // wrapper over bmc::Mailbox (bmclient), which holds the SQL. Each body converts its arguments and
 // its results.
-#include "storage.h"
 #include "qt_bridge.h"
+#include "storage.h"
+#include <QDateTime>
 #include <algorithm>
 namespace bm {
 namespace {
@@ -125,6 +126,15 @@ bool Mailbox::isBroadcastSource(const QString &address) const {
 }
 bool Mailbox::unread(const QString &id) const {
     return core_->unread(bridge::toStd(id));
+}
+void Mailbox::setStarred(const QString &hash, bool starred) {
+    core_->setStarred(bridge::toStd(hash), starred, QDateTime::currentSecsSinceEpoch());
+}
+bool Mailbox::starred(const QString &hash) const {
+    return core_->starred(bridge::toStd(hash));
+}
+QVector<Message> Mailbox::starredSummaries(int offset, int limit) const {
+    return convertAll<Message>(core_->starredSummaries(offset, limit));
 }
 QMap<QString, int> Mailbox::unreadByFolder() const {
     QMap<QString, int> counts;

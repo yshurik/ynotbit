@@ -119,6 +119,8 @@ class FeedView : public QWidget {
     void updateAskStates(const QString &only = {});
     void removeRow(int row, Anchor *anchor);
     void moveOut(const QString &hash, const QString &folder);
+    // The star on a card: the post is kept in the mailbox (or let go), and the card shows which.
+    void star(const QString &hash, bool starred);
     // The reader opened a long post (or closed it again): all of it, or its first lines.
     void setExpanded(const QString &hash, bool expanded);
     void cardResized(FeedCard *card);

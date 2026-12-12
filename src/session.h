@@ -275,6 +275,9 @@ class Session : public QObject {
     Q_INVOKABLE void restoreLetter(QString id);
     Q_INVOKABLE void deleteLetter(QString id);
     Q_INVOKABLE void readLetter(QString id);
+    // A reader's star on a message (a post of the Feed), kept in the mailbox by its hash: it stays
+    // through Archive, Trash and restore. Starring a message that is gone is an error.
+    Q_INVOKABLE void setStarred(QString hash, bool starred);
     // The given letters read at once, in one write (the list's "Mark all as read"); how many of
     // them were unread.
     Q_INVOKABLE int markLettersRead(QStringList ids);
@@ -326,6 +329,9 @@ class Session : public QObject {
     QVariantList messagePage(const QString &folder, const QString &search, int offset, int limit,
                              const QString &recipient = {}, bool unreadOnly = false,
                              bool anonymousOnly = false) const;
+    // The starred messages that are not in Trash (archived ones stay), the one starred last first,
+    // as rows of the lists.
+    QVariantList starredPage(int offset, int limit) const;
     int messageCount(const QString &folder, const QString &search, const QString &recipient = {},
                      bool unreadOnly = false, bool anonymousOnly = false) const {
         return mailboxOpen()

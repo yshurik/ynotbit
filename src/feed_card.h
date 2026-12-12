@@ -96,6 +96,12 @@ class FeedCard : public QFrame {
         return sender_;
     }
     void setDark(bool dark);
+    // Starred: the star at the end of the first row is filled. A card does not star for itself
+    // (see starRequested): the feed keeps the star, and tells the card what it is.
+    void setStarred(bool starred);
+    bool starred() const {
+        return starred_;
+    }
     // Unread: the dot by the time (it takes no room, so a post turning read moves nothing).
     void setUnread(bool unread);
     bool unread() const {
@@ -120,6 +126,8 @@ class FeedCard : public QFrame {
     // A letter to the sender of the post: the message button beside the address.
     void messageRequested(const QString &address);
     void askRequested(const QString &address);
+    // The star was pressed: `starred` is what the reader wants the post to be now.
+    void starRequested(const QString &hash, bool starred);
     // The button for the rest of a long post was pressed: `expanded` is what the reader wants now.
     void expandRequested(const QString &hash, bool expanded);
     // The card's height changed after fitTo(): its text was replaced, or its time got longer.
@@ -128,6 +136,7 @@ class FeedCard : public QFrame {
   private:
     void arrange(int columns);
     void applySender(const Sender &top);
+    void applyStar();
     void placeByline();
     void relayout();
 
@@ -135,13 +144,13 @@ class FeedCard : public QFrame {
     QString hash_;
     QDateTime storedAt_;
     Sender sender_;
-    bool hasTop_ = false, unread_ = false, dark_ = false, fitting_ = false, expanded_ = false,
-         collapsible_ = false;
+    bool hasTop_ = false, unread_ = false, starred_ = false, dark_ = false, fitting_ = false,
+         expanded_ = false, collapsible_ = false;
     int width_ = 0, columns_ = 1, oneColumnWidth_ = 0, oneColumnHeight_ = 0, bylineY_ = 0,
         innerLeft_ = 0, innerWidth_ = 0;
     QLabel *icon_, *name_, *title_, *dot_, *time_;
     EllipsisLabel *address_;
-    QToolButton *topCopy_, *topMessage_, *topAsk_, *more_;
+    QToolButton *topCopy_, *topMessage_, *topAsk_, *more_, *star_;
     FeedBody *body_;
     QWidget *actions_;
     QGridLayout *grid_;

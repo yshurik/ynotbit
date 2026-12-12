@@ -1419,6 +1419,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Unread</source>
         <translation>未讀</translation>
     </message>
+    <message>
+        <source>Star</source>
+        <translation>加星號</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>取消星號</translation>
+    </message>
 </context>
 <context>
     <name>bm::JoinChannelDialog</name>

@@ -401,6 +401,8 @@ FeedCard *FeedView::takeCard() {
     connect(card, &FeedCard::copyAddressRequested, this,
             [this](QString address) { session_.copyAddress(address); });
     connect(card, &FeedCard::askRequested, this, [this](QString address) { askAbout(address); });
+    connect(card, &FeedCard::starRequested, this,
+            [this](QString hash, bool starred) { star(hash, starred); });
     connect(card, &FeedCard::expandRequested, this,
             [this](QString hash, bool expanded) { setExpanded(hash, expanded); });
     return card;
@@ -570,6 +572,15 @@ void FeedView::moveOut(const QString &hash, const QString &folder) {
     restoreAnchor(anchor);
     placeCards();
 }
+// The star on a card: the post is kept (or let go), and the card shows which.
+void FeedView::star(const QString &hash, bool starred) {
+    session_.setStarred(hash, starred);
+    if (!session_.error().isEmpty())
+        return;
+    // The window's refresh may have shown it already.
+    if (auto shown = card(hash))
+        shown->setStarred(starred);
+}
 // Show more or Show less on a long post. The card gets taller or shorter and the rows below it
 // move, as when a card changes height by itself, and the reader's place holds: but a post closed
 // from deep inside it is shown from its top, since the place the reader was in is gone with the
@@ -678,6 +689,7 @@ void FeedView::refresh() {
         if (found == rows.cend() || card->hash() != hash)
             continue;
         card->setUnread(found->value("unread").toBool());
+        card->setStarred(found->value("starred").toBool());
         if (address_ == kAll) { // a nickname came, or the user renamed a contact
             const auto from = found->value("from").toString();
             const auto ask = askOf(from, seen);

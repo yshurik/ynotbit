@@ -1419,6 +1419,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Unread</source>
         <translation>Не прочитано</translation>
     </message>
+    <message>
+        <source>Star</source>
+        <translation>До обраного</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>Прибрати з обраного</translation>
+    </message>
 </context>
 <context>
     <name>bm::JoinChannelDialog</name>

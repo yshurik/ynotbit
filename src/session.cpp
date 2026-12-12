@@ -755,6 +755,7 @@ static QVariantMap listRow(const Mailbox &mailbox, const Message &m,
         {"state", out.state},
         {"deliveryError", out.error},
         {"unread", mailbox.unread(m.hash)},
+        {"starred", mailbox.starred(m.hash)},
         {"kind", out.kind.isEmpty() ? mailbox.setting("draftkind:" + m.hash, "direct") : out.kind},
         {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))}};
 }
@@ -770,6 +771,23 @@ QVariantList Session::messagePage(const QString &folder, const QString &search, 
                                                    unreadOnly, anonymousOnly))
         result << listRow(mailbox_, m, names, nicks);
     return result;
+}
+QVariantList Session::starredPage(int offset, int limit) const {
+    QVariantList result;
+    if (!mailboxOpen())
+        return result;
+    const auto names = this->names();
+    const auto nicks = nicks_->nicknames();
+    for (const auto &m : mailbox_.starredSummaries(offset, limit))
+        result << listRow(mailbox_, m, names, nicks);
+    return result;
+}
+void Session::setStarred(QString hash, bool starred) {
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        mailbox_.setStarred(hash, starred);
+        refresh();
+    });
 }
 QHash<QString, QVariantMap> Session::messageRows(const QStringList &hashes) const {
     QHash<QString, QVariantMap> result;
@@ -802,6 +820,7 @@ QVariantMap Session::message(QString id) const {
         {"state", out.state},
         {"deliveryError", out.error},
         {"unread", mailbox_.unread(m.hash)},
+        {"starred", mailbox_.starred(m.hash)},
         {"kind", out.kind.isEmpty() ? mailbox_.setting("draftkind:" + m.hash, "direct") : out.kind},
         {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))}};
 }

@@ -254,6 +254,12 @@ class Mailbox {
     // is given (the address a broadcast came from); how many were unread.
     int markAllRead(const QString &folder, const QString &recipient = {});
     bool unread(const QString &id) const;
+    // A reader's star on a message, kept by its hash (bmc::Mailbox::setStarred): starring a message
+    // that is gone throws; taking a star off never does.
+    void setStarred(const QString &hash, bool starred);
+    bool starred(const QString &hash) const;
+    // The starred messages that are not in Trash, the one starred last first.
+    QVector<Message> starredSummaries(int offset, int limit) const;
     // The letters not yet read in each folder that receives mail (Inbox, Channels, Broadcasts);
     // a folder with none is not listed. And those together.
     QMap<QString, int> unreadByFolder() const;
