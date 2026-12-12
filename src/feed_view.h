@@ -2,7 +2,7 @@
 // The Subscriptions page's feed: one sender's broadcasts, or every sender's (the Feed, kAll), or
 // the posts the reader kept with a star (Starred, kStarred), as a column of cards, newest on top,
 // read a page at a time as it scrolls. In the Feed and in Starred each card has a top line that
-// says who posted.
+// says who posted. The Feed starts with a box to write a post (PostBox), the head of its list.
 //
 // The feed is a virtual list. It keeps a row for every post it has read from the mailbox, however
 // many, and a few cards (FeedCard) for the rows that are on or near the screen: a card is bound to
@@ -23,6 +23,7 @@ class QTimer;
 class QToolButton;
 namespace bm {
 class FeedCard;
+class PostBox;
 class Session;
 // "just now", "5 min", "3 h", "Yesterday", then a date: how long ago a post
 // arrived, as a feed shows it.
@@ -99,6 +100,11 @@ class FeedView : public QWidget {
     bool showsSenders() const {
         return isCollection(address_);
     }
+    // Whether the list starts with the box to write a post: the Feed has one, a sender's view and
+    // Starred do not.
+    bool boxed() const {
+        return address_ == kAll;
+    }
     // Whether a post, as a letter or a list row gives it, is in this view: the Broadcasts folder's
     // for the Feed and for a sender; the starred ones that are not in the trash for Starred, where
     // an archived post stays.
@@ -113,6 +119,11 @@ class FeedView : public QWidget {
     bool realizeWindow();
     void placeShown();
     void updateHolder();
+    // The box on top takes the height it needs for the width of a card, and the rows start under
+    // it. Rows move when that changes, and the reader's place holds. True when the head changed.
+    bool fitHead();
+    // The box changed height by itself (it opened, closed or its text grew).
+    void headResized();
     bool syncWidth();
     void refitShown();
     Anchor anchorNow() const;
@@ -153,12 +164,13 @@ class FeedView : public QWidget {
 
     Session &session_;
     QString address_, label_;
-    bool dark_ = false, hasMore_ = false, placing_ = false, widthDirty_ = false;
+    bool dark_ = false, hasMore_ = false, placing_ = false, widthDirty_ = false, headDirty_ = false;
     QWidget *headerBar_; // whose feed this is: not shown for the Feed, which is everyone's
     QLabel *headerIcon_, *headerName_, *headerAddress_, *empty_;
     QToolButton *headerCopy_, *headerMessage_, *headerAsk_;
     QScrollArea *scroll_;
     QWidget *cardsHolder_;
+    PostBox *postBox_;
     QTimer *readTimer_;
     QStringList hashes_;                  // the rows, newest first
     QSet<QString> known_;                 // the same, to tell a row already read at once

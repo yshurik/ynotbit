@@ -18,6 +18,8 @@ extern "C" {
 #include "pybm_import_dialog.h"
 #include "rail_badge.h"
 #include "letter_document.h"
+#include "markdown_edit.h"
+#include "post_box.h"
 #include "pow.h"
 #include "i18n.h"
 #include "key_search.h"
@@ -5624,7 +5626,8 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
 // built-in contacts and subscriptions would add rows of their own: they are off while this lives.
 struct FeedWorld {
     FeedWorld(const QTemporaryDir &temp, const QString &name,
-              const std::function<void(bm::Mailbox &)> &fill)
+              const std::function<void(bm::Mailbox &)> &fill,
+              const std::function<void(bm::Vault &)> &setupVault = {})
         : contactsBefore(bm::updates::defaultContacts()),
           subscriptionsBefore(bm::updates::defaultSubscriptions()) {
         bm::updates::setDefaultContactsForTesting({});
@@ -5635,6 +5638,8 @@ struct FeedWorld {
             bm::Vault made;
             made.create(vaultFile, "test password");
             made.addIdentity("Mine");
+            if (setupVault)
+                setupVault(made);
             const auto key = made.addMailboxKey();
             bm::Mailbox box;
             box.create(boxFile, key, made.mailboxKey(key));
@@ -6028,6 +6033,630 @@ static void testFeedStarred(const QTemporaryDir &temp) {
                 "the last post let go on its card leaves the note");
     }
 }
+// The subject of a post is the first line of its text that says anything, as plain as it can be
+// made, and cut on a word when it is long.
+static void testPostSubject() {
+    const auto subject = [](const QString &body) { return bm::PostBox::subjectOf(body); };
+    const QChar ellipsis(0x2026);
+    require(subject("Hello world") == "Hello world", "a line is its own subject");
+    require(subject({}).isEmpty() && subject("   \n \t \n").isEmpty(), "no text, no subject");
+    require(subject("# Big news\n\nThe rest.") == "Big news" && subject("### Third") == "Third" &&
+                subject("#hashtag is no heading") == "#hashtag is no heading",
+            "a heading loses its marks (a # with no space after it is no heading)");
+    require(subject("- one\n- two") == "one" && subject("* one") == "one" &&
+                subject("+ one") == "one" && subject("12. twelve") == "twelve" &&
+                subject("3) three") == "three" && subject("- [ ] to do") == "to do",
+            "a list item loses its mark");
+    require(subject("> said somebody\n\nbut not me") == "said somebody" &&
+                subject("> > deeper") == "deeper" && subject("> - quoted item") == "quoted item",
+            "a quote loses its marks");
+    require(subject("-5 degrees") == "-5 degrees" &&
+                subject("**not a list** at all") == "not a list at all",
+            "a dash or a star with no space after it is no mark of a list");
+    require(subject("\n\n  \nthe first line that says something\nsecond") ==
+                "the first line that says something",
+            "empty lines before the first are skipped");
+    require(subject("some   spaced\t out words") == "some spaced out words",
+            "spaces, tabs and line separators are one space");
+    require(subject("**Bold** and _slanted_ and `code` and ~~gone~~ here") ==
+                "Bold and slanted and code and gone here",
+            "the marks round words are taken off");
+    require(subject("snake_case_name and 2*3*4") == "snake_case_name and 2*3*4",
+            "...but not those inside a word or a sum");
+    require(subject("see [the docs](https://example.com/x) now") == "see the docs now" &&
+                subject("see [the docs][1] now\n\n[1]: https://example.com") == "see the docs now",
+            "a link is its text");
+    require(subject("![holiday][img1]\n\n[img1]: data:image/png;base64,AAAA") == "holiday",
+            "a picture is its caption");
+    require(subject("[img1]: data:image/png;base64,AAAA").isEmpty(),
+            "a line that only defines a link says nothing");
+    require(subject("```cpp\nint x;\n```") == "int x;" && subject("---\ntext") == "text",
+            "a fence or a rule says nothing");
+    const QString words =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi "
+        "omicron pi rho sigma tau upsilon phi chi psi omega";
+    const auto cut = subject(words);
+    require(cut.endsWith(ellipsis) && cut.size() <= bm::PostBox::kSubjectChars + 1 &&
+                cut.size() > bm::PostBox::kSubjectChars / 2 && words.startsWith(cut.chopped(1)) &&
+                words.at(cut.size() - 1) == ' ',
+            "a long first line is cut on a word, with an ellipsis");
+    require(subject(QString(80, 'a')) == QString(80, 'a') &&
+                subject(QString(81, 'a')) == QString(80, 'a') + ellipsis,
+            "the limit is eighty characters");
+    require(subject(QString(80, 'b') + " tail") == QString(80, 'b') + ellipsis &&
+                subject(QString(79, 'b') + " tail more") == QString(79, 'b') + ellipsis,
+            "a word that ends at the limit is kept whole");
+    require(subject("abc " + QString(200, 'x')) == "abc " + QString(76, 'x') + ellipsis,
+            "a first word too long to cut on is cut at the limit");
+    const QString emoji = QString(79, 'c') + QString::fromUtf8("😀") + QString(20, 'd');
+    const auto part = subject(emoji);
+    require(part.endsWith(ellipsis) && part.chopped(1) == QString(79, 'c') &&
+                QString::fromUtf8(part.toUtf8()) == part,
+            "a character that is two code units is not cut in half");
+}
+// The Feed starts with a box to write a post: closed it is one line that invites, a click opens it
+// where it is, and the posts below it move to make room, the post being read staying where it is on
+// the screen. The box belongs to the Feed: a sender's view and Starred have none.
+static void testPostBox(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("postbox ann");
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    FeedWorld world(temp, "postbox", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        for (int i = 1; i <= 24; ++i) {
+            box.store(
+                id(i), ann, ann, QString("Post %1").arg(i),
+                QString("Text of post %1.\n\nA second paragraph, long enough to take room.").arg(i),
+                1800 + i, "Broadcasts");
+            box.markRead(id(i));
+        }
+    });
+    auto view = world.view;
+    world.settle();
+    auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && box->parentWidget() == scroll->widget() && box->isVisible() &&
+                box->pos() == QPoint(0, 0),
+            "the Feed has a box to write a post at the top of its list");
+    auto prompt = box->findChild<QPushButton *>("postPrompt");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    require(prompt && editor && !box->expanded() && prompt->isVisible() && prompt->isEnabled() &&
+                prompt->text() == bm::PostBox::tr("What's on your mind?") && !editor->isVisible(),
+            "...closed, it is one line that invites, and the editor is not shown");
+    require(view->shownHashes().mid(0, 2) == QStringList({id(24), id(23)}),
+            "test sanity: the newest posts are first");
+    const auto onScreen = [&](const QString &hash) { // where a card is in the viewport
+        auto card = view->card(hash);
+        return card ? card->mapTo(scroll->viewport(), QPoint(0, 0)).y() : -99999;
+    };
+    const auto cardY = [&](const QString &hash) { // where a card is in the list, or far off
+        auto card = view->card(hash);
+        return card ? card->y() : -99999;
+    };
+    require(view->card(id(23)) && view->card(id(24)), "test sanity: the newest posts have cards");
+    const int gap = cardY(id(23)) - (cardY(id(24)) + view->card(id(24))->height());
+    require(cardY(id(24)) == box->height() + gap && gap > 0 &&
+                box->width() == view->card(id(24))->width(),
+            "the posts start under the box, as far below it as they are from each other, and the "
+            "box is as wide as a post");
+    const int closed = box->height();
+
+    // A click opens it, and the editor is ready for typing.
+    QTest::mouseClick(prompt, Qt::LeftButton);
+    require(QTest::qWaitFor([&] { return box->expanded() && editor->isVisible(); }, 3000),
+            "a click on the prompt opens the box");
+    require(QTest::qWaitFor([&] { return editor->hasFocus(); }, 3000),
+            "...and the editor has the keys");
+    QTest::qWait(80);
+    require(!prompt->isVisible() && box->height() > closed,
+            qPrintable(QString("...the box is taller (%1 -> %2)").arg(closed).arg(box->height())));
+    require(
+        cardY(id(24)) == box->height() + gap,
+        qPrintable(QString("...the posts below moved down to make room (card at %1, box %2 + %3)")
+                       .arg(cardY(id(24)))
+                       .arg(box->height())
+                       .arg(gap)));
+    require(bar->value() == 0, "...and the screen is still at the top");
+    // Esc on an empty box closes it; with something written, it leaves the box alone.
+    QTest::keyClick(editor, Qt::Key_Escape);
+    require(QTest::qWaitFor([&] { return !box->expanded() && prompt->isVisible(); }, 3000),
+            "Esc in an empty box closes it");
+    QTest::qWait(80);
+    require(box->height() == closed && cardY(id(24)) == closed + gap,
+            "...and the posts come back up");
+    box->setExpanded(true);
+    QTest::keyClicks(editor, "A thought");
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QTest::qWait(80);
+    require(box->expanded() && editor->toPlainText() == "A thought",
+            "Esc with something written leaves the box open, with the text");
+    // The keys go elsewhere: a box with something written stays as it is, so that what was written
+    // is not put out of sight; an empty one closes by itself.
+    QLineEdit elsewhere(world.window.get());
+    elsewhere.setGeometry(0, 0, 40, 20);
+    elsewhere.show();
+    elsewhere.setFocus(Qt::MouseFocusReason);
+    QTest::qWait(100);
+    require(!editor->hasFocus() && box->expanded() && editor->toPlainText() == "A thought",
+            "with something written, the box stays open when the keys go elsewhere");
+    editor->clear();
+    editor->setFocus(Qt::MouseFocusReason);
+    elsewhere.setFocus(Qt::MouseFocusReason);
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000),
+            "...and an empty one closes by itself");
+    box->setExpanded(true);
+    editor->setPlainText("A thought");
+    QTest::qWait(60);
+
+    // The box grows with the text, up to a size, then the text scrolls inside it; the posts follow.
+    const int oneLine = box->height();
+    editor->setPlainText(QString("a line\n").repeated(12));
+    require(QTest::qWaitFor([&] { return box->height() > oneLine; }, 3000),
+            "the box grows with its text");
+    QTest::qWait(80);
+    require(cardY(id(24)) == box->height() + gap, "...and the posts follow it");
+    editor->setPlainText(QString("a line\n").repeated(60));
+    require(QTest::qWaitFor([&] { return editor->height() > 200; }, 3000),
+            "test sanity: tall text");
+    QTest::qWait(80);
+    const int tall = box->height();
+    editor->setPlainText(QString("a line\n").repeated(200));
+    QTest::qWait(150);
+    require(box->height() == tall && editor->height() < 400 && cardY(id(24)) == tall + gap,
+            "...but not past a size: longer text scrolls inside the editor");
+    editor->clear();
+    QTest::keyClick(editor, Qt::Key_Escape);
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000), "test sanity: closed again");
+    QTest::qWait(80);
+
+    // A reader below the box: opening it, growing it and closing it leave the post being read
+    // where it is on the screen. The box moves the posts, not the reader.
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(100);
+    QString read; // a post on the screen, well down the list
+    for (const auto &hash : view->shownHashes())
+        if (read.isEmpty() && onScreen(hash) >= 0)
+            read = hash;
+    require(!read.isEmpty() && bar->value() > closed, "test sanity: scrolled down the list");
+    const int reading = onScreen(read), value = bar->value();
+    box->setExpanded(true);
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000), "test sanity: opened");
+    QTest::qWait(100);
+    require(onScreen(read) == reading && bar->value() > value,
+            "a reader below the box keeps their place when it opens: the posts moved, the screen "
+            "moved with them");
+    editor->setPlainText(QString("a line\n").repeated(30));
+    QTest::qWait(150);
+    require(onScreen(read) == reading, "...when it grows with the text");
+    editor->clear();
+    box->setExpanded(false);
+    QTest::qWait(150);
+    require(onScreen(read) == reading && box->height() == closed && bar->value() == value,
+            "...and when it closes");
+    // A reader whose screen starts inside the box, scrolled a little: the box grows under the
+    // screen, which stays where it is.
+    bar->setValue(closed / 2);
+    QTest::qWait(100);
+    const int inside = bar->value();
+    require(inside > 0 && inside < closed, "test sanity: the screen starts inside the box");
+    box->setExpanded(true);
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000), "test sanity: opened");
+    QTest::qWait(100);
+    require(bar->value() == inside,
+            "a screen that starts inside the box stays where it is as the box opens");
+    box->setExpanded(false);
+    QTest::qWait(150);
+    require(bar->value() == inside, "...and as it closes");
+    bar->setValue(value);
+    QTest::qWait(100);
+    require(onScreen(read) == reading, "test sanity: back to reading the same post");
+    // The window gets narrower and wider.
+    box->setExpanded(true);
+    editor->setPlainText(QString("a line\n").repeated(30));
+    QTest::qWait(150);
+    const int beforeResize = onScreen(read);
+    world.window->resize(900, 780);
+    QTest::qWait(250);
+    require(onScreen(read) == beforeResize && box->width() == view->card(read)->width(),
+            "...and when the window is resized");
+    world.window->resize(1160, 780);
+    QTest::qWait(250);
+    editor->clear();
+    box->setExpanded(false);
+    QTest::qWait(100);
+    bar->setValue(0);
+    QTest::qWait(100);
+
+    // What is written stays as the feed goes to a sender and back.
+    box->setExpanded(true);
+    QTest::keyClicks(editor, "kept while away");
+    world.chip(ann)->click();
+    require(QTest::qWaitFor([&] { return view->source() == ann && !box->isVisible(); }, 5000),
+            "a sender's view has no box");
+    QTest::qWait(80);
+    require(view->card(id(24)) && cardY(id(24)) == 0 && bar->value() == 0,
+            "...its posts start at the top");
+    world.chip(bm::FeedView::kStarred)->click();
+    require(QTest::qWaitFor([&] { return view->source() == bm::FeedView::kStarred; }, 5000) &&
+                !box->isVisible(),
+            "Starred has no box either");
+    world.chip(bm::FeedView::kAll)->click();
+    require(QTest::qWaitFor(
+                [&] { return view->source() == bm::FeedView::kAll && box->isVisible(); }, 5000),
+            "the Feed has it again");
+    QTest::qWait(100);
+    require(box->expanded() && editor->toPlainText() == "kept while away" &&
+                cardY(id(24)) == box->height() + gap,
+            "...as it was left, with the text, and the posts under it");
+}
+// The identity a post goes from: with one the box names it, with several a menu lets the user
+// choose among the identities that are not chans, the default first; the one a post last went from
+// is the one the box starts with. With no identity to post from the box is off, and says why.
+static void testPostBoxIdentity(const QTemporaryDir &temp) {
+    // One identity: named, with nothing to choose.
+    {
+        FeedWorld world(temp, "postbox-one", [](bm::Mailbox &) {});
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        require(box, "test sanity: the Feed has the box");
+        box->setExpanded(true);
+        auto chip = box->findChild<QToolButton *>("postIdentity");
+        auto avatar = box->findChild<QLabel *>("postAvatar");
+        require(chip && chip->isVisible() && chip->text() == "Mine" && !chip->menu() && avatar &&
+                    avatar->isVisible() && !avatar->pixmap().isNull(),
+                "with one identity the box names it, and has no menu to choose from");
+    }
+    // Several, and a chan that is not one to post from.
+    QString second, mine;
+    {
+        FeedWorld world(
+            temp, "postbox-many", [](bm::Mailbox &) {},
+            [&](bm::Vault &made) {
+                second = made.addIdentity("Second");
+                made.addChannel("a phrase for a chan", "general");
+                made.setDefaultIdentity(second);
+            });
+        auto &s = *world.session;
+        for (const auto &identity : s.identities())
+            if (identity.toMap()["label"] == "Mine")
+                mine = identity.toMap()["address"].toString();
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        box->setExpanded(true);
+        auto chip = box->findChild<QToolButton *>("postIdentity");
+        require(chip && chip->menu() && chip->text() == "Second",
+                "with several the box starts with the default one, and has a menu");
+        QStringList names;
+        for (auto action : chip->menu()->actions())
+            names << action->text();
+        require(names == QStringList({"Second", "Mine"}),
+                qPrintable("the menu lists the identities to post from, the default first, and "
+                           "no chan: " +
+                           names.join(", ")));
+        // The default changes while the Feed is open, as on the Identities page: the menu follows.
+        const auto menuNames = [&] {
+            QStringList now;
+            for (auto action : chip->menu()->actions())
+                now << action->text();
+            return now;
+        };
+        s.setDefaultIdentity(mine);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Mine", "Second"}); }, 3000),
+            "the menu follows a change of the default identity");
+        require(chip->text() == "Second", "...and the box stays with the one it was on");
+        s.setDefaultIdentity(second);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Second", "Mine"}); }, 3000),
+            "test sanity: the default is back");
+        // The default changes while Starred is open, where there is no box to follow it: the box
+        // is as it should be when the reader comes back to the Feed.
+        world.chip(bm::FeedView::kStarred)->click();
+        require(
+            QTest::qWaitFor(
+                [&] { return world.view->source() == bm::FeedView::kStarred && !box->isVisible(); },
+                5000),
+            "test sanity: Starred is open, and has no box");
+        s.setDefaultIdentity(mine);
+        QTest::qWait(100);
+        world.chip(bm::FeedView::kAll)->click();
+        require(QTest::qWaitFor(
+                    [&] { return world.view->source() == bm::FeedView::kAll && box->isVisible(); },
+                    5000),
+                "test sanity: the Feed is back");
+        require(menuNames() == QStringList({"Mine", "Second"}),
+                qPrintable("a box that was away has the identities as they are when the Feed comes "
+                           "back: " +
+                           menuNames().join(", ")));
+        s.setDefaultIdentity(second);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Second", "Mine"}); }, 3000),
+            "test sanity: the default is back again");
+        // Choosing one shows it on the box and is kept once a post goes from it.
+        require(s.mailboxSetting("post:identity").isEmpty(),
+                "test sanity: nothing is remembered yet");
+        chip->menu()->actions()[1]->trigger();
+        require(chip->text() == "Mine", "choosing one from the menu shows it on the box");
+        auto editor = box->findChild<QTextEdit *>("postEditor");
+        QTest::keyClicks(editor, "From the other one");
+        auto post = box->findChild<QPushButton *>("postButton");
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+        QSignalSpy posted(box, &bm::PostBox::posted);
+        post->click();
+        require(posted.count() == 1, "test sanity: the post went");
+        const auto letter = s.message(posted.at(0).at(0).toString());
+        require(letter["from"].toString() == mine && letter["kind"].toString() == "broadcast",
+                "a post goes from the identity that was chosen");
+        require(s.mailboxSetting("post:identity") == mine,
+                "...and that one is kept as the last used");
+        bm::PostBox next(s); // a box made later, as after a restart
+        auto nextChip = next.findChild<QToolButton *>("postIdentity");
+        require(nextChip && nextChip->text() == "Mine",
+                "a new box starts with the identity the last post went from");
+        s.setMailboxSetting("post:identity", "BM-gone");
+        bm::PostBox other(s);
+        require(other.findChild<QToolButton *>("postIdentity")->text() == "Second",
+                "...unless it is no longer there: then the default is");
+    }
+    // Only a chan: nothing to post from.
+    {
+        FeedWorld world(
+            temp, "postbox-none", [](bm::Mailbox &) {},
+            [](bm::Vault &made) {
+                for (const auto &identity : made.identities())
+                    if (!identity.chan)
+                        made.deleteIdentity(identity.address);
+                made.addChannel("a phrase for a chan", "general");
+            });
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        auto prompt = box ? box->findChild<QPushButton *>("postPrompt") : nullptr;
+        require(
+            prompt && prompt->isVisible() && !prompt->isEnabled() &&
+                prompt->text() ==
+                    bm::PostBox::tr("No identity to post from. Add one on the Identities page."),
+            "with no identity to post from, the box is off and says what to do");
+        box->setExpanded(true);
+        QTest::qWait(60);
+        require(!box->expanded(), "...and it does not open");
+    }
+}
+// Post sends what is in the box as a broadcast from the chosen identity, saved and queued as a
+// letter is, and it is off while there is nothing to send or more than a letter carries.
+static void testPostBoxPost(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-post", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    require(editor && post, "test sanity: the box has an editor and a Post button");
+    QString mine;
+    for (const auto &identity : s.identities())
+        mine = identity.toMap()["address"].toString();
+    const auto ready = [&] { // the box looks at its text a moment after it changes
+        QTest::qWait(250);
+        return post->isEnabled();
+    };
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    box->setExpanded(true);
+    require(post->isVisible() && !post->isEnabled(), "Post is off in an empty box");
+    QTest::keyClicks(editor, "   ");
+    QTest::keyClick(editor, Qt::Key_Return);
+    require(!ready(), "...and when there are only spaces and lines in it");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    QTest::qWait(60);
+    require(posted.isEmpty() && s.messageHashes("Outbox").isEmpty(),
+            "...and its key sends nothing then");
+    editor->setPlainText("Hello from the box");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "Post is on with text");
+    editor->setPlainText(QString(bm::kMaxLetterText + 100, 'x'));
+    require(QTest::qWaitFor([&] { return !post->isEnabled(); }, 5000),
+            "Post is off when the text is more than a letter carries");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    QTest::qWait(100);
+    require(posted.isEmpty() && s.messageHashes("Outbox").isEmpty(),
+            "...and its key sends nothing");
+    editor->setPlainText("First line of the post\nSecond line");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 5000),
+            "...and on again when it fits");
+    const auto typed = bm::letterMarkdown(editor->document());
+
+    post->click();
+    require(posted.count() == 1, "Post sends the post, and says which letter it is");
+    const auto hash = posted.at(0).at(0).toString();
+    const auto letter = s.message(hash);
+    require(letter["kind"].toString() == "broadcast" && letter["from"].toString() == mine &&
+                letter["to"].toString().isEmpty() && letter["folder"].toString() == "Outbox",
+            "...a broadcast from the identity, queued in the Outbox");
+    require(letter["body"].toString() == typed && !typed.isEmpty() &&
+                letter["subject"].toString() == "First line of the post" &&
+                letter["subject"].toString() == bm::PostBox::subjectOf(typed) &&
+                !letter["body"].toString().contains("sent by"),
+            "...with the text as it was written, its first line as the subject, and no signature");
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000) &&
+                editor->toPlainText().isEmpty() && !post->isEnabled(),
+            "...and the box is empty and closed");
+    require(s.mailboxSetting("post:identity") == mine, "...and remembers the identity");
+
+    // The key does the same.
+    box->setExpanded(true);
+    editor->setPlainText("Sent with the keys");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post again");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    require(posted.count() == 2 && s.message(posted.at(1).at(0).toString())["subject"].toString() ==
+                                       "Sent with the keys",
+            "Ctrl+Enter (Cmd+Return on a Mac) posts too");
+    require(posted.at(1).at(0).toString() != hash && s.messageHashes("Outbox").size() == 2,
+            "...as another post");
+    // The Enter key of the number pad does the same.
+    box->setExpanded(true);
+    editor->setPlainText("Sent with the other key");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post once more");
+    QTest::keyClick(editor, Qt::Key_Enter, Qt::ControlModifier);
+    require(posted.count() == 3 && s.messageHashes("Outbox").size() == 3,
+            "...and so does Ctrl+Enter of the number pad");
+}
+// A post that cannot be saved keeps its text in the box, and the box says why.
+static void testPostBoxFailure(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-fails", [](bm::Mailbox &) {});
+    bm::PostBox box(*world.session); // on its own: the window has its own say when a mailbox closes
+    auto post = box.findChild<QPushButton *>("postButton");
+    auto editor = box.findChild<QTextEdit *>("postEditor");
+    auto status = box.findChild<QLabel *>("postStatus");
+    require(post && editor && status, "test sanity: the box has its parts");
+    QSignalSpy posted(&box, &bm::PostBox::posted);
+    box.setExpanded(true);
+    box.fitTo(600);
+    box.show();
+    require(box.expanded() && !status->isVisible(), "test sanity: open, and nothing to say");
+    editor->setPlainText("A post that will not go");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    world.session->closeMailbox();
+    post->click();
+    require(posted.isEmpty() && box.expanded() &&
+                editor->toPlainText() == "A post that will not go",
+            "a post that cannot be saved stays in the box, with its text");
+    require(status->isVisible() && !status->text().isEmpty(), "...and the box says why");
+}
+
+// A Feed with no posts yet has its box all the same, and the note that says there are none is
+// under it, wherever the box is as tall as it is.
+static void testPostBoxEmptyFeed(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "boxempty", [](bm::Mailbox &) {});
+    auto view = world.view;
+    require(view && view->source() == bm::FeedView::kAll,
+            "test sanity: the empty mailbox shows the Feed");
+    auto box = view->findChild<bm::PostBox *>("postBox");
+    auto note = view->findChild<QLabel *>("feedEmpty");
+    require(box && note, "test sanity: the Feed has its box and its note");
+    require(QTest::qWaitFor([&] { return note->isVisible(); }, 3000),
+            "test sanity: the note says there are no posts");
+    require(box->isVisible() && box->y() == 0, "an empty Feed has its box at the top");
+    require(note->y() >= box->y() + box->height(), "...with the note under it, not behind it");
+    box->setExpanded(true);
+    QTest::qWait(100);
+    require(box->expanded() && note->y() >= box->y() + box->height(),
+            "...and the note goes down as the box opens");
+    // A box taller than the list's window: the list is as tall as the box, so that all of it can
+    // be reached. (The main window does not get that small, a Feed of its own does.)
+    bm::FeedView small(*world.session);
+    small.resize(900, 300);
+    small.setSource(bm::FeedView::kAll, "Feed");
+    small.show();
+    QTest::qWait(100);
+    auto smallBox = small.findChild<bm::PostBox *>("postBox");
+    require(smallBox, "test sanity: the small Feed has a box");
+    smallBox->setExpanded(true);
+    smallBox->findChild<QTextEdit *>("postEditor")->setPlainText(QString("a line\n").repeated(40));
+    QTest::qWait(250);
+    auto scroll = small.findChild<QScrollArea *>("feedScroll");
+    require(
+        scroll && smallBox->height() > scroll->viewport()->height(),
+        qPrintable(QString("test sanity: the box (%1 px) is taller than the list's window (%2 px)")
+                       .arg(smallBox->height())
+                       .arg(scroll ? scroll->viewport()->height() : -1)));
+    require(scroll->widget()->height() >= smallBox->y() + smallBox->height(),
+            "...and the list is as tall as the box, so that all of it can be reached");
+}
+// The box is drawn in the window's own colours in both themes: its prompt and its buttons are lit
+// as the buttons on the left are, and Post is in the accent colour when it can be used. The box is
+// told the theme before it has drawn anything, as the window does when it opens, and Qt keeps the
+// style sheet a widget had when it was polished before that changed (the cards had the trap): each
+// theme is tried on a new box, in the Feed and on its own with a child polished early, and then on
+// one that follows the window to the other theme and back.
+static void testPostBoxColours(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "boxcolours", [](bm::Mailbox &) {});
+    struct Theme {
+        bool dark;
+        const char *name, *border, *hover;
+    };
+    const Theme light{false, "light", "#dbe3e8", "#ffffff"},
+        dark{true, "dark", "#354553", "#1b2530"};
+    const auto pixel = [](QWidget *w, QPoint at) { return w->grab().toImage().pixelColor(at); };
+    // How the closed and then the open box draw themselves now. The box starts closed and ends so.
+    const auto look = [&](bm::PostBox *box, const Theme &theme, const QString &when) {
+        require(box && !box->expanded(), "test sanity: there is a box, closed");
+        auto prompt = box->findChild<QPushButton *>("postPrompt");
+        auto post = box->findChild<QPushButton *>("postButton");
+        auto bold = box->findChild<QToolButton *>("postBold");
+        auto editor = box->findChild<QTextEdit *>("postEditor");
+        require(prompt && post && bold && editor, "test sanity: the box has its parts");
+        const auto expect = [&](QColor got, QColor want, const char *what) {
+            require(got.rgb() == want.rgb(),
+                    QString("%1 theme, %2: %3: %4 against %5")
+                        .arg(theme.name, when, what, got.name(), want.name())
+                        .toUtf8()
+                        .constData());
+        };
+        // The straight top edge of the line: bordered as the window's buttons are. (A push button
+        // does not take Qt::WA_UnderMouse for its hover when it is grabbed, as a tool button does,
+        // so the prompt's hover colour is not looked at here.)
+        expect(pixel(prompt, {prompt->width() / 2, 0}), QColor(theme.border),
+               "the prompt is bordered as the window's buttons are");
+
+        box->setExpanded(true);
+        box->fitTo(box->width());
+        QTest::qWait(60);
+        // The formatting buttons have their icons in the colour of the theme.
+        require(bold->icon().pixmap(16, 16).toImage() ==
+                    bm::materialIcon("bold", bm::iconColor(theme.dark)).pixmap(16, 16).toImage(),
+                qPrintable(QString("%1 theme, %2: the formatting buttons have the theme's icons")
+                               .arg(theme.name, when)));
+        // Inside the round end of Post, left of its text.
+        const QPoint inPost{6, post->height() / 2};
+        expect(pixel(post, inPost), QColor(theme.border),
+               "Post, with nothing to post, is in the border colour");
+        bold->setAttribute(Qt::WA_UnderMouse, true);
+        const auto litBold = pixel(bold, {2, bold->height() / 2});
+        bold->setAttribute(Qt::WA_UnderMouse, false);
+        expect(litBold, QColor(theme.hover),
+               "a formatting button under the mouse is lit the same way");
+        editor->setPlainText("Something to say");
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+                "test sanity: Post can be used with some text");
+        expect(pixel(post, inPost), bm::accentColor(theme.dark),
+               "Post that can be used is in the accent");
+        editor->clear();
+        require(QTest::qWaitFor([&] { return !post->isEnabled(); }, 3000),
+                "test sanity: Post is off again without text");
+        box->setExpanded(false);
+        box->fitTo(box->width());
+    };
+    for (const Theme &theme : {light, dark}) {
+        const Theme &other = theme.dark ? light : dark;
+        {
+            bm::FeedView feed(*world.session);
+            feed.setDark(theme.dark); // before the first draw, as the window does
+            feed.resize(900, 700);
+            feed.setSource(bm::FeedView::kAll, "Feed");
+            feed.show();
+            QTest::qWait(80);
+            auto box = feed.findChild<bm::PostBox *>("postBox");
+            look(box, theme, "new Feed");
+            feed.setDark(other.dark);
+            look(box, other, "Feed turned from " + QString(theme.name));
+            feed.setDark(theme.dark);
+            look(box, theme, "Feed turned back");
+        }
+        {
+            bm::PostBox box(*world.session);
+            // A child polished before the box is told the theme: the shape of the trap the cards
+            // had, which the Feed's own box is not in, as the Feed polishes it as it is made.
+            box.findChild<QPushButton *>("postPrompt")->ensurePolished();
+            box.setDark(theme.dark);
+            box.fitTo(600);
+            box.show();
+            QTest::qWait(60);
+            look(&box, theme, "new box on its own");
+            box.setDark(other.dark);
+            look(&box, other, "box turned from " + QString(theme.name));
+            box.setDark(theme.dark);
+            look(&box, theme, "box turned back");
+        }
+    }
+}
+
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
 // post brings its top back to the top of the screen; and what was opened stays open as the card
@@ -8320,6 +8949,13 @@ int main(int argc, char **argv) {
         testFeedTopLine(temp);
         testFeedStars(temp);
         testFeedStarred(temp);
+        testPostSubject();
+        testPostBox(temp);
+        testPostBoxIdentity(temp);
+        testPostBoxPost(temp);
+        testPostBoxFailure(temp);
+        testPostBoxEmptyFeed(temp);
+        testPostBoxColours(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

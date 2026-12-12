@@ -782,6 +782,15 @@ QVariantList Session::starredPage(int offset, int limit) const {
         result << listRow(mailbox_, m, names, nicks);
     return result;
 }
+QString Session::mailboxSetting(const QString &name, const QString &fallback) const {
+    return mailboxOpen() ? mailbox_.setting(name, fallback) : fallback;
+}
+void Session::setMailboxSetting(const QString &name, const QString &value) {
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        mailbox_.setSetting(name, value);
+    });
+}
 void Session::setStarred(QString hash, bool starred) {
     attempt([&] {
         check(mailboxOpen(), tr("Open a mailbox first"));

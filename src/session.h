@@ -275,6 +275,10 @@ class Session : public QObject {
     Q_INVOKABLE void restoreLetter(QString id);
     Q_INVOKABLE void deleteLetter(QString id);
     Q_INVOKABLE void readLetter(QString id);
+    // A value kept with the open mailbox under a name (the mailbox's settings): the fallback when
+    // there is none, or no mailbox is open.
+    QString mailboxSetting(const QString &name, const QString &fallback = {}) const;
+    void setMailboxSetting(const QString &name, const QString &value);
     // A reader's star on a message (a post of the Feed), kept in the mailbox by its hash: it stays
     // through Archive, Trash and restore. Starring a message that is gone is an error.
     Q_INVOKABLE void setStarred(QString hash, bool starred);

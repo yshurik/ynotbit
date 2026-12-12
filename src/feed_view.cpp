@@ -3,6 +3,7 @@
 #include "feed_card.h"
 #include "letter_render.h"
 #include "nick_client.h"
+#include "post_box.h"
 #include "session.h"
 #include <QtWidgets>
 #include <algorithm>
@@ -163,6 +164,10 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     empty_->setAlignment(Qt::AlignCenter);
     empty_->setStyleSheet("color:palette(mid);padding:40px;");
     empty_->hide();
+    // The head of the Feed's list: the box to write a post. It is shown for the Feed only.
+    postBox_ = new PostBox(session_, cardsHolder_);
+    postBox_->hide();
+    connect(postBox_, &PostBox::heightChanged, this, &FeedView::headResized);
     scroll_->setWidget(cardsHolder_);
     outer->addWidget(scroll_, 1);
     scroll_->viewport()->installEventFilter(this);
@@ -183,6 +188,7 @@ void FeedView::setDark(bool dark) {
     headerCopy_->setIcon(materialIcon("copy", iconColor(dark_)));
     headerMessage_->setIcon(materialIcon("compose", iconColor(dark_)));
     headerAsk_->setIcon(materialIcon("question", iconColor(dark_)));
+    postBox_->setDark(dark_);
     for (auto card : std::as_const(shown_)) // the cards' icons follow the theme
         card->setDark(dark_);
     for (auto card : std::as_const(spare_))
@@ -313,6 +319,9 @@ void FeedView::setSource(const QString &address, const QString &label) {
     pendingAnchor_ = {};
     hasMore_ = !address_.isEmpty();
     updateHeader();
+    postBox_->setVisible(boxed());
+    if (boxed())
+        postBox_->refresh(); // the identities may have changed while another source was open
     if (address_ == kAll)
         empty_->setText(tr("No posts yet. Broadcasts stay on the network for up to 28 days."));
     else if (address_ == kStarred)
@@ -346,11 +355,16 @@ void FeedView::loadMore() {
     heights_.append(int(added.size()));
 }
 
-// Where the reader is: the row at the top of the screen, and how far into it the screen starts.
+// Where the reader is: the row at the top of the screen, and how far into it the screen starts; no
+// row when the screen starts at the top of the list or in the box above the first row.
 FeedView::Anchor FeedView::anchorNow() const {
     if (heights_.empty())
         return {};
     const int value = scroll_->verticalScrollBar()->value();
+    // At the top, or with the top of the screen in the box on top of the list: the screen is
+    // where it is whatever the rows below do, and no row is the one being read.
+    if (value <= 0 || value < heights_.head())
+        return {};
     const int row = heights_.indexAt(value);
     return {row, value - heights_.top(row)};
 }
@@ -366,7 +380,8 @@ void FeedView::restoreAnchor(const Anchor &anchor) {
 void FeedView::updateHolder() {
     const auto viewport = scroll_->viewport();
     const int wide = std::max(1, viewport->width());
-    const int rows = heights_.empty() ? 0 : heights_.total() - kGap + kBottom;
+    // The box above the first row is part of the list, rows or none.
+    const int rows = heights_.empty() ? heights_.head() : heights_.total() - kGap + kBottom;
     const QSize size(wide, std::max(viewport->height(), rows));
     if (cardsHolder_->size() != size)
         cardsHolder_->resize(size);
@@ -374,8 +389,34 @@ void FeedView::updateHolder() {
     empty_->setVisible(note);
     if (note) {
         const int room = std::max(1, wide - kRight);
-        empty_->setGeometry(0, 0, room, empty_->heightForWidth(room));
+        empty_->setGeometry(0, heights_.head(), room, empty_->heightForWidth(room));
     }
+}
+// The box on top of the list, if this source has one, is as wide as a card and as tall as it needs
+// for that, and the rows start under it. A change of its height moves every row: the reader whose
+// screen starts below the box stays on the post being read, and one whose screen starts in the box
+// stays where the screen is (anchorNow).
+bool FeedView::fitHead() {
+    int want = 0;
+    if (boxed()) {
+        if (width_ <= 0)
+            return false; // not laid out yet: the first pass fits it
+        want = postBox_->fitTo(width_) + kGap;
+    }
+    if (want == heights_.head())
+        return false;
+    const auto anchor = anchorNow();
+    heights_.setHead(want);
+    restoreAnchor(anchor);
+    return true;
+}
+void FeedView::headResized() {
+    if (placing_) {
+        headDirty_ = true; // the pass that is running fits it again
+        return;
+    }
+    if (fitHead())
+        placeCards();
 }
 // The cards are as wide as the viewport, less a margin. A change makes every height out of date.
 bool FeedView::syncWidth() {
@@ -499,6 +540,8 @@ bool FeedView::realizeWindow() {
     return moved;
 }
 void FeedView::placeShown() {
+    if (boxed())
+        postBox_->setGeometry(0, 0, width_, postBox_->height());
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it) {
         auto card = it.value();
         card->move(0, heights_.top(it.key()));
@@ -514,14 +557,16 @@ void FeedView::placeCards() {
     const auto bar = scroll_->verticalScrollBar();
     bool settled = false;
     for (int round = 0; round < kRounds && !settled; ++round) {
+        headDirty_ = false;
         syncWidth();
         if (widthDirty_)
             refitShown();
+        fitHead(); // the box first: the rows are placed under it
         bool moved = true;
         for (int pass = 0; pass < kPasses && moved; ++pass)
             moved = realizeWindow();
         placeShown();
-        settled = !moved;
+        settled = !moved && !headDirty_;
         // The next page is read before the end is reached.
         if (hasMore_ && !heights_.empty()) {
             const int last =
@@ -647,6 +692,8 @@ void FeedView::cardResized(FeedCard *card) {
 void FeedView::refresh() {
     if (address_.isEmpty())
         return;
+    if (boxed())
+        postBox_->refresh(); // an identity came or went
     updateAsk(); // a nickname came, or a question went unanswered
     QStringList newest;
     for (const auto &row : page(0, kPageSize))
@@ -663,9 +710,8 @@ void FeedView::refresh() {
             setSource(address_, label_);
         return;
     }
-    const auto bar = scroll_->verticalScrollBar();
     // At the top the new posts show; below it the post being read stays where it is on screen.
-    Anchor anchor = bar->value() > 0 ? anchorNow() : Anchor{};
+    Anchor anchor = anchorNow();
     bool changed = false;
     for (int row = int(hashes_.indexOf(newest[join])) - 1; row >= 0; --row) {
         removeRow(row, &anchor); // archived, deleted or otherwise gone
@@ -699,7 +745,7 @@ void FeedView::refresh() {
     }
     if (!gone.isEmpty()) {
         std::sort(gone.begin(), gone.end(), std::greater<int>());
-        anchor = bar->value() > 0 ? anchorNow() : Anchor{};
+        anchor = anchorNow();
         for (int row : gone)
             removeRow(row, &anchor);
         restoreAnchor(anchor);

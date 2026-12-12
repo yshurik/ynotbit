@@ -2969,4 +2969,31 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1 сообщает: %2 — это %3</translation>
     </message>
 </context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>О чём вы думаете?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Нет идентичности, от имени которой можно публиковать. Добавьте её на странице «Идентичности».</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>Идентичность, от имени которой уйдёт этот пост</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опубликовать</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Опубликовать (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>В этом посте не осталось места для этого изображения.</translation>
+    </message>
+</context>
 </TS>

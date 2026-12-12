@@ -2969,4 +2969,31 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1 說 %2 是 %3</translation>
     </message>
 </context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>你在想什麼？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>沒有可用於發文的身分。請在「身分」頁面新增。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>發文所用的身分</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>發佈</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>發佈 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>這則貼文已沒有空間放下那張圖片。</translation>
+    </message>
+</context>
 </TS>

@@ -404,35 +404,22 @@ class Composer : public QDialog {
     // A picture from a file, into the letter at the cursor as a data: URL
     // (see imageDataUrl): shrunk to the room the letter has left.
     void insertPicture(const QString &path) {
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        const auto image = reader.read();
         const auto fail = [this](const QString &text) {
             status_->setText(text);
             status_->show();
         };
-        if (image.isNull()) {
-            fail(DesktopWindow::tr("That file is not a picture ynotbit can read."));
-            return;
-        }
         // Room for the reference and its definition line besides the URL.
         const int room = kMaxLetterText - letterTextBytes(subject_->text(), bodyText()) - 64;
-        const auto url = imageDataUrl(image, qMin(room, kMaxLetterPicture));
-        if (url.isEmpty()) {
+        switch (insertPictureFile(body_, path, room)) {
+        case PictureResult::Unreadable:
+            fail(DesktopWindow::tr("That file is not a picture ynotbit can read."));
+            return;
+        case PictureResult::NoRoom:
             fail(DesktopWindow::tr("No room left in this letter for that picture."));
             return;
+        case PictureResult::Inserted:
+            break;
         }
-        QTextImageFormat format;
-        format.setName(url);
-        format.setProperty(QTextFormat::ImageAltText, QFileInfo(path).completeBaseName());
-        auto cursor = body_->textCursor();
-        cursor.beginEditBlock();
-        if (!cursor.block().text().isEmpty())
-            cursor.insertBlock();
-        cursor.insertImage(format);
-        cursor.insertBlock();
-        cursor.endEditBlock();
-        body_->setTextCursor(cursor);
         body_->setFocus();
         status_->hide();
         measure();

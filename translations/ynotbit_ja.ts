@@ -2969,4 +2969,31 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1 によると、%2 は %3 です</translation>
     </message>
 </context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>いま何を考えていますか？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>投稿に使えるIDがありません。IDのページで追加してください。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>この投稿の送信元のID</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>投稿 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>この投稿には、その画像を入れる余裕がありません。</translation>
+    </message>
+</context>
 </TS>

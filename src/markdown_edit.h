@@ -37,6 +37,12 @@ void toggleInlineCode(QTextEdit *edit);
 void insertLink(QTextEdit *edit, QWidget *parent);
 void clearFormatting(QTextEdit *edit);
 
+enum class PictureResult { Inserted, Unreadable, NoRoom };
+// A picture from a file, into the text at the cursor as the data: URL a letter carries (see
+// imageDataUrl): redrawn and shrunk to fit `room` bytes, and to kMaxLetterPicture. The caller says
+// what went wrong in its own words.
+PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room);
+
 class MarkdownEdit : public QTextEdit {
   public:
     explicit MarkdownEdit(QWidget *parent = nullptr);

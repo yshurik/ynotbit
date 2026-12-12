@@ -2,7 +2,8 @@
 // The row index of the Subscriptions feed's virtual list: one row for every post that has been
 // read from the mailbox, however many cards exist. It knows how tall each row is, where each
 // starts and which row holds a y, so the view can place the few cards that are on screen and size
-// the scroll bar for all of them.
+// the scroll bar for all of them. A head, a height above the first row, holds what comes before
+// the rows (the Feed's box to write a post).
 //
 // A row's height is known only once its card has been laid out. Until then it counts as the
 // estimate, the mean of the rows measured so far, so the scroll bar is about right from the start
@@ -16,6 +17,16 @@ class FeedHeights {
   public:
     // What an unmeasured row counts as, until enough rows have been measured to say.
     static constexpr int kInitialEstimate = 150;
+
+    // Room above the first row, for what the list shows before its rows (the box to write a
+    // post). The rows start under it: top() and total() count it, and a y inside it is the first
+    // row's. It is not a row's: clear() leaves it, and removing every row does too.
+    void setHead(int head) {
+        head_ = std::max(0, head);
+    }
+    int head() const {
+        return head_;
+    }
 
     int count() const {
         return int(heights_.size());
@@ -89,22 +100,24 @@ class FeedHeights {
     int height(int row) const {
         return heights_[size_t(row)] > 0 ? heights_[size_t(row)] : estimate_;
     }
-    // Where the row starts. `row` may be count(): the end of the last.
+    // Where the row starts. `row` may be count(): the end of the last. With no rows it is the
+    // head's end.
     int top(int row) const {
         rebuild();
-        return tops_[size_t(row)];
+        return tops_[size_t(row)] + head_;
     }
     int total() const {
         return top(count());
     }
-    // The row that holds the y (0 is the top of the first row). Before the start it is the first
-    // row, past the end the last; -1 when there are no rows.
+    // The row that holds the y (0 is the top of the list: the head's, then the first row's). Before
+    // the first row, the head included, it is the first row, past the end the last; -1 when there
+    // are no rows.
     int indexAt(int y) const {
         if (heights_.empty())
             return -1;
         rebuild();
         const auto end = tops_.begin() + count() + 1;
-        const auto after = std::upper_bound(tops_.begin(), end, y);
+        const auto after = std::upper_bound(tops_.begin(), end, y - head_);
         return std::clamp(int(after - tops_.begin()) - 1, 0, count() - 1);
     }
     // What a row that is not measured counts as.
@@ -131,6 +144,7 @@ class FeedHeights {
         valid_ = n;
     }
 
+    int head_ = 0;
     std::vector<int> heights_;           // 0: not measured
     mutable std::vector<int> tops_{0};   // count() + 1 offsets, valid up to index valid_
     mutable int valid_ = 0;

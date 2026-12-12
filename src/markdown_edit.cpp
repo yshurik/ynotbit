@@ -5,6 +5,8 @@
 #include "letter_render.h"
 #include <QAbstractTextDocumentLayout>
 #include <QContextMenuEvent>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -189,6 +191,28 @@ void clearFormatting(QTextEdit *edit) {
         c.setCharFormat(QTextCharFormat());
     else
         edit->setCurrentCharFormat(QTextCharFormat());
+}
+PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const auto image = reader.read();
+    if (image.isNull())
+        return PictureResult::Unreadable;
+    const auto url = imageDataUrl(image, qMin(room, kMaxLetterPicture));
+    if (url.isEmpty())
+        return PictureResult::NoRoom;
+    QTextImageFormat format;
+    format.setName(url);
+    format.setProperty(QTextFormat::ImageAltText, QFileInfo(path).completeBaseName());
+    auto cursor = edit->textCursor();
+    cursor.beginEditBlock();
+    if (!cursor.block().text().isEmpty())
+        cursor.insertBlock();
+    cursor.insertImage(format);
+    cursor.insertBlock();
+    cursor.endEditBlock();
+    edit->setTextCursor(cursor);
+    return PictureResult::Inserted;
 }
 
 MarkdownEdit::MarkdownEdit(QWidget *parent) : QTextEdit(parent) {

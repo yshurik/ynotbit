@@ -2969,4 +2969,31 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1에 따르면 %2은(는) %3입니다</translation>
     </message>
 </context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>무슨 생각을 하고 계신가요?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>게시물을 올릴 신원이 없습니다. 신원 페이지에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>이 게시물을 보내는 신원</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>게시</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>게시 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>이 게시물에는 그 그림을 넣을 공간이 없습니다.</translation>
+    </message>
+</context>
 </TS>
