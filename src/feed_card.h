@@ -114,11 +114,11 @@ class FeedCard : public QFrame {
     int fitTo(int width);
 
   signals:
-    void replyRequested(const QVariantMap &letter);
-    void forwardRequested(const QVariantMap &letter);
     void openRequested(const QVariantMap &letter);
     void moveRequested(const QString &hash, const QString &folder); // "Archive" or "Trash"
     void copyAddressRequested(const QString &address);
+    // A letter to the sender of the post: the message button beside the address.
+    void messageRequested(const QString &address);
     void askRequested(const QString &address);
     // The button for the rest of a long post was pressed: `expanded` is what the reader wants now.
     void expandRequested(const QString &hash, bool expanded);
@@ -141,10 +141,10 @@ class FeedCard : public QFrame {
         innerLeft_ = 0, innerWidth_ = 0;
     QLabel *icon_, *name_, *title_, *dot_, *time_;
     EllipsisLabel *address_;
-    QToolButton *topCopy_, *topAsk_, *more_;
+    QToolButton *topCopy_, *topMessage_, *topAsk_, *more_;
     FeedBody *body_;
     QWidget *actions_;
     QGridLayout *grid_;
-    QList<QToolButton *> buttons_; // reply, forward, copy, open, archive, trash
+    QList<QToolButton *> buttons_; // copy, open, archive, trash: what is done to the post itself
 };
 } // namespace bm

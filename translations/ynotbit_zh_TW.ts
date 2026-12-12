@@ -1370,6 +1370,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>複製地址</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>寫信</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1 尚無貼文。廣播在網路上最多保留 28 天。</translation>
     </message>
@@ -1386,10 +1390,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</source>
         <translation>在瀏覽器中開啟此連結？
 %1</translation>
-    </message>
-    <message>
-        <source>Reply privately</source>
-        <translation>私下回覆</translation>
     </message>
     <message>
         <source>Show more</source>
@@ -1418,10 +1418,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unread</source>
         <translation>未讀</translation>
-    </message>
-    <message>
-        <source>Forward</source>
-        <translation>轉寄</translation>
     </message>
 </context>
 <context>

@@ -122,6 +122,16 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     headerCopy_->setIconSize(QSize(14, 14));
     connect(headerCopy_, &QToolButton::clicked, this, [this] { session_.copyAddress(address_); });
     header->addWidget(headerCopy_, 0, Qt::AlignTop);
+    // A letter to the sender: the posts of one sender have no top line of their own, and this is
+    // where the one on a post in the Feed has its message button.
+    headerMessage_ = actionButton("feedHeaderMessage", "compose", tr("Write a letter"), dark_);
+    headerMessage_->setProperty("addressAction", true);
+    headerMessage_->setFixedSize(22, 22);
+    headerMessage_->setIconSize(QSize(14, 14));
+    headerMessage_->setAccessibleName(headerMessage_->toolTip());
+    connect(headerMessage_, &QToolButton::clicked, this,
+            [this] { emit messageRequested(address_); });
+    header->addWidget(headerMessage_, 0, Qt::AlignTop);
     // For a sender with no nickname: the default nickbot is asked, and the answer, which takes
     // minutes, is kept with the sender (as the "?" beside an address in a letter does).
     headerAsk_ = actionButton("feedHeaderAsk", "question", ChatsPane::askNicknameTip(false), dark_);
@@ -171,6 +181,7 @@ void FeedView::setDark(bool dark) {
         return;
     dark_ = dark;
     headerCopy_->setIcon(materialIcon("copy", iconColor(dark_)));
+    headerMessage_->setIcon(materialIcon("compose", iconColor(dark_)));
     headerAsk_->setIcon(materialIcon("question", iconColor(dark_)));
     for (auto card : std::as_const(shown_)) // the cards' icons follow the theme
         card->setDark(dark_);
@@ -184,6 +195,7 @@ void FeedView::updateHeader() {
     headerName_->setVisible(any);
     headerAddress_->setVisible(any);
     headerCopy_->setVisible(any);
+    headerMessage_->setVisible(any);
     updateAsk();
     if (!any)
         return;
@@ -380,8 +392,7 @@ FeedCard *FeedView::takeCard() {
         return spare_.takeLast();
     auto card = new FeedCard(cardsHolder_);
     card->hide();
-    connect(card, &FeedCard::replyRequested, this, &FeedView::replyRequested);
-    connect(card, &FeedCard::forwardRequested, this, &FeedView::forwardRequested);
+    connect(card, &FeedCard::messageRequested, this, &FeedView::messageRequested);
     connect(card, &FeedCard::openRequested, this, &FeedView::openRequested);
     // By value: the card may be bound to another post before this returns.
     connect(card, &FeedCard::moveRequested, this,

@@ -97,7 +97,8 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     setObjectName("feedCard");
     setStyleSheet("QFrame#feedCard{border:1px solid palette(midlight);border-radius:10px;}");
 
-    // The top line of the Feed: who posted, and the buttons that act on the address.
+    // The top line of the Feed: who posted, and the buttons that act on the address: copy it, write
+    // to it, ask a nickbot who it is.
     icon_ = new QLabel(this);
     icon_->setObjectName("feedTopIcon");
     icon_->setFixedSize(kIdenticon, kIdenticon);
@@ -109,20 +110,24 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     address_->setFont(addressFont());
     address_->setStyleSheet("color:palette(mid);font-size:11px;");
     topCopy_ = actionButton("feedTopCopy", "copy", FeedView::tr("Copy address"), dark_);
+    topMessage_ = actionButton("feedTopMessage", "compose", FeedView::tr("Write a letter"), dark_);
     topAsk_ = actionButton("feedTopAsk", "question", ChatsPane::askNicknameTip(false), dark_);
-    for (auto b : {topCopy_, topAsk_}) {
+    for (auto b : {topCopy_, topMessage_, topAsk_}) {
         b->setParent(this);
         b->setProperty("addressAction", true); // drawn as the window's address buttons
         b->setFixedSize(kSmallButton, kSmallButton);
         b->setIconSize(QSize(14, 14));
     }
+    topMessage_->setAccessibleName(topMessage_->toolTip());
     topAsk_->setAccessibleName(topAsk_->toolTip());
     for (auto w : {static_cast<QWidget *>(icon_), static_cast<QWidget *>(name_),
                    static_cast<QWidget *>(address_), static_cast<QWidget *>(topCopy_),
-                   static_cast<QWidget *>(topAsk_)})
+                   static_cast<QWidget *>(topMessage_), static_cast<QWidget *>(topAsk_)})
         w->hide();
     connect(topCopy_, &QToolButton::clicked, this,
             [this] { emit copyAddressRequested(sender_.address); });
+    connect(topMessage_, &QToolButton::clicked, this,
+            [this] { emit messageRequested(sender_.address); });
     connect(topAsk_, &QToolButton::clicked, this, [this] { emit askRequested(sender_.address); });
 
     title_ = new QLabel(this);
@@ -175,10 +180,7 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     grid_ = new QGridLayout(actions_);
     grid_->setContentsMargins(0, 0, 0, 0);
     grid_->setSpacing(0);
-    auto reply = actionButton("feedReply", "reply", FeedView::tr("Reply privately"), dark_);
-    connect(reply, &QToolButton::clicked, this, [this] { emit replyRequested(letter_); });
-    auto forward = actionButton("feedForward", "forward", FeedView::tr("Forward"), dark_);
-    connect(forward, &QToolButton::clicked, this, [this] { emit forwardRequested(letter_); });
+    // What is done to the post itself; writing to its sender is up on the top line.
     auto copy = actionButton("feedCopy", "copy", FeedView::tr("Copy text"), dark_);
     connect(copy, &QToolButton::clicked, this, [this] {
         const auto subject = letter_["subject"].toString(), text = letter_["body"].toString();
@@ -192,7 +194,7 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     for (auto [button, folder] : {std::pair{archive, QString("Archive")}, {trash, QString("Trash")}})
         connect(button, &QToolButton::clicked, this,
                 [this, folder] { emit moveRequested(hash_, folder); });
-    buttons_ = {reply, forward, copy, open, archive, trash};
+    buttons_ = {copy, open, archive, trash};
     for (auto b : buttons_)
         b->setParent(actions_);
     arrange(1);
@@ -217,10 +219,11 @@ void FeedCard::setDark(bool dark) {
         return;
     dark_ = dark;
     const auto color = iconColor(dark_);
-    const char *icons[] = {"reply", "forward", "copy", "openWindow", "archive", "delete"};
+    const char *icons[] = {"copy", "openWindow", "archive", "delete"};
     for (int i = 0; i < buttons_.size(); ++i)
         buttons_[i]->setIcon(materialIcon(icons[i], color));
     topCopy_->setIcon(materialIcon("copy", color));
+    topMessage_->setIcon(materialIcon("compose", color));
     topAsk_->setIcon(materialIcon("question", color));
     styleActionGroup(actions_, dark_);
 }
@@ -306,7 +309,8 @@ void FeedCard::placeByline() {
     const bool ask = sender_.askable;
     const int limit = dot_->x() - kSpacing; // the room ends before the dot
     int x = innerLeft_ + kIdenticon + kSpacing;
-    const int buttons = kSmallButton + (ask ? kBetweenButtons + kSmallButton : 0);
+    const int buttons =
+        2 * kSmallButton + kBetweenButtons + (ask ? kBetweenButtons + kSmallButton : 0);
     const int room = std::max(0, limit - x - (buttons + kAfterAddress));
     const int gap = named ? kSpacing : 0;
     const int nameNatural = named ? name_->sizeHint().width() : 0;
@@ -335,6 +339,10 @@ void FeedCard::placeByline() {
     topCopy_->move(x, centred(kSmallButton));
     topCopy_->show();
     x += kSmallButton + kBetweenButtons;
+    topMessage_->move(x, centred(kSmallButton));
+    topMessage_->show();
+    x += kSmallButton + kBetweenButtons;
+    // The query last: it comes and goes, and what is always there stays where it is.
     topAsk_->move(x, centred(kSmallButton));
     topAsk_->setVisible(ask);
 }
@@ -368,7 +376,7 @@ int FeedCard::fitTo(int width) {
     } else {
         for (auto w : {static_cast<QWidget *>(icon_), static_cast<QWidget *>(name_),
                        static_cast<QWidget *>(address_), static_cast<QWidget *>(topCopy_),
-                       static_cast<QWidget *>(topAsk_)})
+                       static_cast<QWidget *>(topMessage_), static_cast<QWidget *>(topAsk_)})
             w->hide();
         // [subject][dot][time], the dot's room kept whether it shows or not: a post turning read
         // must not let the subject wrap another way.
@@ -405,7 +413,7 @@ int FeedCard::fitTo(int width) {
     const int oneColumnText = collapsible_ && !expanded_ ? cut.height : wholeHeight;
     const int rows = collapsible_ ? int(buttons_.size())
                                   : std::clamp(oneColumnText / rowHeight, 1, int(buttons_.size()));
-    const int columns = (int(buttons_.size()) + rows - 1) / rows; // 1, 2, 3 or 6: full grids
+    const int columns = (int(buttons_.size()) + rows - 1) / rows; // 1, 2 or 4: full grids
     if (columns != columns_)
         arrange(columns);
     const auto group = actions_->sizeHint();

@@ -71,8 +71,9 @@ class FeedView : public QWidget {
     void refresh();
 
   signals:
-    void replyRequested(const QVariantMap &letter);
-    void forwardRequested(const QVariantMap &letter);
+    // A letter to this sender: the message button beside an address, on the top line of a post in
+    // the Feed or in the header of one sender's view.
+    void messageRequested(const QString &address);
     void openRequested(const QVariantMap &letter);
     void addContactRequested(const QString &address);
 
@@ -134,7 +135,7 @@ class FeedView : public QWidget {
     bool dark_ = false, hasMore_ = false, placing_ = false, widthDirty_ = false;
     QWidget *headerBar_; // whose feed this is: not shown for the Feed, which is everyone's
     QLabel *headerIcon_, *headerName_, *headerAddress_, *empty_;
-    QToolButton *headerCopy_, *headerAsk_;
+    QToolButton *headerCopy_, *headerMessage_, *headerAsk_;
     QScrollArea *scroll_;
     QWidget *cardsHolder_;
     QTimer *readTimer_;

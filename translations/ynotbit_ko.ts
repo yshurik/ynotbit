@@ -1370,6 +1370,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>주소 복사</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>편지 쓰기</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1의 게시물이 아직 없습니다. 브로드캐스트는 네트워크에 최대 28일간 보관됩니다.</translation>
     </message>
@@ -1386,10 +1390,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</source>
         <translation>브라우저에서 이 링크를 여시겠습니까?
 %1</translation>
-    </message>
-    <message>
-        <source>Reply privately</source>
-        <translation>개인적으로 답장</translation>
     </message>
     <message>
         <source>Show more</source>
@@ -1418,10 +1418,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unread</source>
         <translation>읽지 않음</translation>
-    </message>
-    <message>
-        <source>Forward</source>
-        <translation>전달</translation>
     </message>
 </context>
 <context>

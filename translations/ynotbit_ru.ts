@@ -1370,6 +1370,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Копировать адрес</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>Написать письмо</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>От %1 пока нет публикаций. Рассылки хранятся в сети до 28 дней.</translation>
     </message>
@@ -1386,10 +1390,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</source>
         <translation>Открыть эту ссылку в браузере?
 %1</translation>
-    </message>
-    <message>
-        <source>Reply privately</source>
-        <translation>Ответить лично</translation>
     </message>
     <message>
         <source>Show more</source>
@@ -1418,10 +1418,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Unread</source>
         <translation>Не прочитано</translation>
-    </message>
-    <message>
-        <source>Forward</source>
-        <translation>Переслать</translation>
     </message>
 </context>
 <context>

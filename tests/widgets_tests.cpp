@@ -4028,8 +4028,8 @@ static void testFeedCard() {
     holder.resize(1000, 900);
     bm::FeedCard card(&holder);
     const auto child = [&](const char *name) { return card.findChild<QWidget *>(name); };
-    const auto buttonNames = {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive",
-                              "feedTrash"};
+    // What is done to the post itself; writing to its sender is on the top line.
+    const auto buttonNames = {"feedCopy", "feedOpen", "feedArchive", "feedTrash"};
     const auto columnsOf = [&] {
         QSet<int> xs;
         for (auto name : buttonNames)
@@ -4046,6 +4046,11 @@ static void testFeedCard() {
         holder.show();
         QTest::qWait(60);
     };
+    require(
+        !child("feedReply") && !child("feedForward") &&
+            card.findChildren<QToolButton *>(QRegularExpression("^feed(Copy|Open|Archive|Trash)$"))
+                    .size() == 4,
+        "a post has no Reply and no Forward: four buttons, Copy text, Open, Archive and Trash");
 
     // A short post: the buttons flow into columns beside it, so the card is as tall as its text.
     card.bind(feedLetter("short", sender, "A subject", "One short line."), nullptr, false);
@@ -4058,7 +4063,7 @@ static void testFeedCard() {
     const auto bodyBox = child("feedBody")->geometry(), groupBox = child("feedActions")->geometry();
     require(columnsOf() > 1 && bodyBox.top() == groupBox.top(),
             "beside a short post the buttons flow into columns, level with the text");
-    require(groupBox.height() < 3 * card.findChild<QToolButton *>("feedReply")->height(),
+    require(groupBox.height() < 2 * card.findChild<QToolButton *>("feedCopy")->height(),
             "...so the group is shorter than a column of the buttons");
     require(card.height() - qMax(bodyBox.bottom() + 1, groupBox.bottom() + 1) ==
                 bm::FeedCard::kMarginBottom + card.frameWidth(),
@@ -4087,9 +4092,11 @@ static void testFeedCard() {
     require(card.fitTo(600) == shortHeight && columnsOf() > 1,
             "the same card holds a short post again, as tall as before");
 
-    // A narrower card is taller or as tall; a subject that wraps adds its lines.
-    card.bind(feedLetter("wide", sender, "", lines(8, 40)), nullptr, false);
+    // A narrower card is taller or as tall; a subject that wraps adds its lines. (Not a post that
+    // the narrow card cuts: that is as tall as the buttons, whatever its width.)
+    card.bind(feedLetter("wide", sender, "", lines(4, 40)), nullptr, false);
     const int wide = card.fitTo(900), narrow = card.fitTo(420);
+    require(!card.collapsible(), "test sanity: the post is whole at the narrow width");
     require(narrow > wide, qPrintable(QString("a narrow card is taller: %1 against %2").arg(narrow).arg(wide)));
     card.bind(feedLetter("title", sender, "One word", "Text"), nullptr, false);
     const int oneLine = card.fitTo(500);
@@ -4134,20 +4141,32 @@ static void testFeedCard() {
                 card.height() == unreadHeight && child("feedTime")->geometry() == timeBox,
             "a read post hides its dot, and nothing moves");
 
-    // The top line: who posted, with Copy and a query beside the address.
+    // The top line: who posted, with Copy, a letter to them and a query beside the address.
     bm::FeedCard::Sender top{sender, bm::ShownName{"Ann", "@ann", 0, "nickbot"}, true, false};
     card.bind(feedLetter("top", sender, "", "A post with no subject."), &top, false);
     const int withTop = card.fitTo(800);
     settle();
-    auto icon = child("feedTopIcon"), name = child("feedTopName"), address = child("feedTopAddress"),
-         copy = child("feedTopCopy"), ask = child("feedTopAsk");
-    require(icon->isVisible() && name->isVisible() && address->isVisible() && copy->isVisible() &&
-                ask->isVisible() && ask->isEnabled() && !child("feedSubject")->isVisible(),
-            "a card in the Feed has its sender on top: icon, name, address, copy, query; no subject row");
-    require(icon->x() == card.frameWidth() + bm::FeedCard::kMarginLeft && name->x() > icon->geometry().right() &&
-                address->x() > name->geometry().right() && copy->x() >= address->geometry().right() &&
-                ask->x() > copy->geometry().right(),
-            "...in that order, from the left");
+    auto icon = child("feedTopIcon"), name = child("feedTopName"),
+         address = child("feedTopAddress"), copy = child("feedTopCopy"),
+         message = child("feedTopMessage"), ask = child("feedTopAsk");
+    require(message, "test sanity: a card has a message button on its top line");
+    require(
+        icon->isVisible() && name->isVisible() && address->isVisible() && copy->isVisible() &&
+            message->isVisible() && ask->isVisible() && ask->isEnabled() &&
+            !child("feedSubject")->isVisible(),
+        "a card in the Feed has its sender on top: icon, name, address, copy, message, query; no "
+        "subject row");
+    require(icon->x() == card.frameWidth() + bm::FeedCard::kMarginLeft &&
+                name->x() > icon->geometry().right() && address->x() > name->geometry().right() &&
+                copy->x() >= address->geometry().right() &&
+                message->x() > copy->geometry().right() && ask->x() > message->geometry().right(),
+            "...in that order, from the left: the query, which comes and goes, is the last");
+    require(qobject_cast<QToolButton *>(message)->toolTip() == bm::FeedView::tr("Write a letter") &&
+                qobject_cast<QToolButton *>(message)->accessibleName() ==
+                    qobject_cast<QToolButton *>(message)->toolTip() &&
+                message->size() == copy->size() && message->property("addressAction").toBool(),
+            "the message button says what it does (to a screen reader too), and is drawn like the "
+            "other address buttons");
     require(child("feedTime")->y() < icon->geometry().bottom() && child("feedUnreadDot")->y() < icon->geometry().bottom() &&
                 child("feedTime")->geometry().right() + 1 ==
                     800 - card.frameWidth() - bm::FeedCard::kMarginRight,
@@ -4157,10 +4176,14 @@ static void testFeedCard() {
             "the name shows with its nickname, the address whole");
     require(withTop > bm::FeedCard::kMarginTop + 22 + 8 + bm::FeedCard::kMarginBottom,
             "the top line takes its own row");
-    // Nothing to ask: no button, and the row has the room.
+    // Nothing to ask: no button, and the row has the room. The buttons before it stay where they
+    // are as the query comes and goes.
+    const QPoint messageAt = message->pos(), copyAt = copy->pos();
     top.askable = false;
     card.setSender(top);
-    require(!ask->isVisible() && card.height() == withTop, "no query button when there is nothing to ask");
+    require(!ask->isVisible() && message->isVisible() && message->pos() == messageAt &&
+                copy->pos() == copyAt && card.height() == withTop,
+            "no query button when there is nothing to ask, and the others stay where they are");
     top.askable = true;
     top.asking = true;
     card.setSender(top);
@@ -4169,41 +4192,65 @@ static void testFeedCard() {
     card.setSender(top);
     require(!name->isVisible() && address->x() <= icon->geometry().right() + 12,
             "no name: the address follows the icon");
-    // A narrow card gives its text up as "…" and keeps both buttons.
+    // A narrow card gives its text up as "…" and keeps all three buttons.
     top.name = bm::ShownName{"A name that is rather long", "@long_nickname", 1, "nickbot"};
     card.setSender(top);
     card.fitTo(330);
-    require(copy->isVisible() && ask->isVisible() && ask->geometry().right() + 1 <= child("feedUnreadDot")->x(),
+    require(copy->isVisible() && message->isVisible() && ask->isVisible() &&
+                ask->geometry().right() + 1 <= child("feedUnreadDot")->x(),
             "on a narrow card the buttons stay clear of the time");
     require(address->width() < QFontMetrics(address->font()).horizontalAdvance(sender),
             "...and the address gives way (to a …), not the buttons");
     // The signals.
-    QSignalSpy copied(&card, &bm::FeedCard::copyAddressRequested), asked(&card, &bm::FeedCard::askRequested),
-        replied(&card, &bm::FeedCard::replyRequested), moved(&card, &bm::FeedCard::moveRequested);
+    QSignalSpy copied(&card, &bm::FeedCard::copyAddressRequested),
+        asked(&card, &bm::FeedCard::askRequested), messaged(&card, &bm::FeedCard::messageRequested),
+        moved(&card, &bm::FeedCard::moveRequested);
     top.asking = false;
     card.setSender(top);
     qobject_cast<QToolButton *>(copy)->click();
+    qobject_cast<QToolButton *>(message)->click();
     qobject_cast<QToolButton *>(ask)->click();
-    card.findChild<QToolButton *>("feedReply")->click();
     card.findChild<QToolButton *>("feedArchive")->click();
     card.findChild<QToolButton *>("feedTrash")->click();
-    require(copied.size() == 1 && copied[0][0].toString() == sender && asked.size() == 1 &&
-                asked[0][0].toString() == sender && replied.size() == 1 &&
-                replied[0][0].toMap()["hash"].toString() == "top" && moved.size() == 2 &&
+    require(copied.size() == 1 && copied[0][0].toString() == sender && messaged.size() == 1 &&
+                messaged[0][0].toString() == sender && asked.size() == 1 &&
+                asked[0][0].toString() == sender && moved.size() == 2 &&
                 moved[0][0].toString() == "top" && moved[0][1].toString() == "Archive" &&
                 moved[1][1].toString() == "Trash",
-            "the buttons say what was asked of which post");
+            "the buttons say what was asked of which post, or of which sender");
 
     // Back to a card with no top line: its time is in the subject row again.
     card.bind(feedLetter("plain", sender, "A subject", "Text"), nullptr, false);
     card.fitTo(600);
-    require(!child("feedTopIcon")->isVisible() && !child("feedTopAsk")->isVisible() &&
-                child("feedSubject")->isVisible() && child("feedTime")->y() == child("feedSubject")->y(),
+    require(!child("feedTopIcon")->isVisible() && !child("feedTopMessage")->isVisible() &&
+                !child("feedTopAsk")->isVisible() && child("feedSubject")->isVisible() &&
+                child("feedTime")->y() == child("feedSubject")->y(),
             "without a sender the top line is gone, and the time is level with the subject");
     // The theme: the buttons are redrawn for it, and nothing moves.
     const int light = card.height();
     card.setDark(true);
     require(card.height() == light && card.fitTo(600) == light, "the dark theme changes no size");
+    // ...and each button has the icon of its job in the colour of the theme, the top line's too
+    // (which a card keeps while it shows a post that has none).
+    const struct {
+        const char *button, *icon;
+    } jobs[] = {{"feedTopCopy", "copy"}, {"feedTopMessage", "compose"}, {"feedTopAsk", "question"},
+                {"feedCopy", "copy"},    {"feedOpen", "openWindow"},    {"feedArchive", "archive"},
+                {"feedTrash", "delete"}};
+    for (const bool dark : {true, false}) {
+        card.setDark(dark);
+        for (const auto &job : jobs) {
+            auto button = card.findChild<QToolButton *>(job.button);
+            require(
+                button &&
+                    button->icon().pixmap(20, 20).toImage() ==
+                        bm::materialIcon(job.icon, bm::iconColor(dark)).pixmap(20, 20).toImage(),
+                QString("%1 shows the %2 icon, in the %3 theme")
+                    .arg(job.button, job.icon, dark ? "dark" : "light")
+                    .toUtf8()
+                    .constData());
+        }
+    }
 }
 // A long post shows its first lines, as tall as the column of buttons beside them, and a button for
 // the rest under them: the feed scrolls over a post, not through it. The cut falls between two
@@ -4230,8 +4277,7 @@ static void testFeedCardCut() {
     };
     const auto columnsOf = [&] {
         QSet<int> xs;
-        for (auto name :
-             {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive", "feedTrash"})
+        for (auto name : {"feedCopy", "feedOpen", "feedArchive", "feedTrash"})
             xs << card.findChild<QToolButton *>(name)->x();
         return int(xs.size());
     };
@@ -4276,7 +4322,7 @@ static void testFeedCardCut() {
                     "that reaches it: %2")
                 .arg(actions->height())
                 .arg(body->height())));
-    require(columnsOf() == 1, "...so the six buttons are in one column");
+    require(columnsOf() == 1, "...so the four buttons are in one column");
     require(cutHeight < all / 2, "...and the card is a fraction of the post");
     require(more->x() == body->x() && more->y() > body->geometry().bottom() &&
                 card.height() ==
@@ -4428,8 +4474,8 @@ static void testFeedCardColours() {
     const auto look = [&](bm::FeedCard &card, const Theme &theme, const QString &when,
                           bool column) {
         auto group = card.findChild<QWidget *>("feedActions");
-        auto reply = card.findChild<QToolButton *>("feedReply");
-        require(group && reply, "test sanity: the card has its buttons");
+        auto first = card.findChild<QToolButton *>("feedCopy");
+        require(group && first, "test sanity: the card has its buttons");
         const QColor border(theme.border), hover(theme.hover);
         const auto expect = [&](QColor got, QColor want, const char *what) {
             require(got.rgb() == want.rgb(),
@@ -4439,25 +4485,25 @@ static void testFeedCardColours() {
                         .constData());
         };
         // The group's left edge, level with the middle of the first button: no divider is there.
-        expect(pixel(group, {0, reply->height() / 2}), border,
+        expect(pixel(group, {0, first->height() / 2}), border,
                "the buttons are bordered as the window's own buttons are");
         // Under the first button of a column, at the right of the first one of a row.
-        expect(pixel(reply, column ? QPoint(reply->width() / 2, reply->height() - 1)
-                                   : QPoint(reply->width() - 1, reply->height() / 2)),
+        expect(pixel(first, column ? QPoint(first->width() / 2, first->height() - 1)
+                                   : QPoint(first->width() - 1, first->height() / 2)),
                border, "and divided in the same colour");
         // One pixel inside the button, left of its icon.
-        const QPoint beside{2, reply->height() / 2};
-        require(pixel(reply, beside).rgb() != hover.rgb(),
+        const QPoint beside{2, first->height() / 2};
+        require(pixel(first, beside).rgb() != hover.rgb(),
                 "test sanity: a button at rest is not lit");
         // The mouse over a button lights it as it lights the window's buttons.
-        reply->setAttribute(Qt::WA_UnderMouse, true);
-        const auto lit = pixel(reply, beside);
-        reply->setAttribute(Qt::WA_UnderMouse, false);
+        first->setAttribute(Qt::WA_UnderMouse, true);
+        const auto lit = pixel(first, beside);
+        first->setAttribute(Qt::WA_UnderMouse, false);
         expect(lit, hover, "a button under the mouse is lit as the window's own buttons are");
     };
     for (const Theme &theme : {light, dark}) {
         const Theme &other = theme.dark ? light : dark;
-        // Opened, a long post has one column of six buttons: each but the last has a divider
+        // Opened, a long post has one column of four buttons: each but the last has a divider
         // under it. Beside a short post the buttons flow into columns: each but the last has a
         // divider at its right.
         for (const bool column : {true, false}) {
@@ -4472,9 +4518,9 @@ static void testFeedCardColours() {
             card.fitTo(600);
             holder.show();
             QTest::qWait(60);
-            auto reply = card.findChild<QToolButton *>("feedReply");
+            auto first = card.findChild<QToolButton *>("feedCopy");
             auto trash = card.findChild<QToolButton *>("feedTrash");
-            require(reply && trash && (reply->x() == trash->x()) == column,
+            require(first && trash && (first->x() == trash->x()) == column,
                     "test sanity: the buttons are in the columns the post gives them");
             const QString layout = column ? "one column" : "columns";
             look(card, theme, "new card, " + layout, column);
@@ -5156,10 +5202,14 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
                     qPrintable(QString("%1: %2 has the sender's address").arg(what, hash)));
             require(copy && copy->isVisible() && copy->isEnabled(),
                     qPrintable(QString("%1: %2 has a copy button").arg(what, hash)));
+            auto message = button(hash, "feedTopMessage");
+            require(message && message->isVisible() && message->isEnabled() &&
+                        message->toolTip() == bm::FeedView::tr("Write a letter"),
+                    qPrintable(QString("%1: %2 has a message button").arg(what, hash)));
         }
     };
 
-    // The top line: the identicon, the name if there is one, the address, copy and query.
+    // The top line: the identicon, the name if there is one, the address, copy, message and query.
     topLines("in the Feed");
     require(label("named-1", "feedTopName")->isVisible() &&
                 label("named-1", "feedTopName")->text().contains("Newsroom"),
@@ -5180,6 +5230,42 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
     require(QApplication::clipboard()->text() == named, "copy puts the sender's address on the clipboard");
     button("plain-2", "feedTopCopy")->click();
     require(QApplication::clipboard()->text() == plain, "...whichever post it is on");
+
+    // Message: a blank personal letter to that post's sender. compose() does not block: the
+    // composer the click opens is there once the click returns, so it is looked at and closed
+    // here, not from a timer that a busy thread may not run in time.
+    const auto writtenBy = [&](QToolButton *write) {
+        require(write, "test sanity: there is a message button to press");
+        write->click();
+        auto composer = window.findChild<QDialog *>("composer");
+        QString what = "no composer";
+        if (composer) {
+            what = composer->findChild<QLineEdit *>("recipientField")->text();
+            if (!composer->findChild<QPushButton *>("modePrivateButton")->isChecked())
+                what += " (public)";
+            // Blank: no subject, and nothing in the body but the signature a new letter starts with
+            // (as the editor shows it, with its Markdown marks taken out).
+            const auto subject = composer->findChild<QLineEdit *>("subjectField")->text(),
+                       body =
+                           composer->findChild<QTextEdit *>("bodyField")->toPlainText().trimmed();
+            if (!subject.isEmpty() || body != "-- sent by ynotbit")
+                what += " (not blank: subject \"" + subject + "\", body \"" + body + "\")";
+            composer->reject();
+        }
+        waitComposerGone(window);
+        return what;
+    };
+    const auto toNamed = writtenBy(button("named-1", "feedTopMessage"));
+    require(toNamed == named, QString("message on a post opens a blank personal letter to its "
+                                      "sender: %1 against %2")
+                                  .arg(toNamed, named)
+                                  .toUtf8()
+                                  .constData());
+    const auto toPlain = writtenBy(button("plain-2", "feedTopMessage"));
+    require(toPlain == plain, QString("...whichever post it is on: %1 against %2")
+                                  .arg(toPlain, plain)
+                                  .toUtf8()
+                                  .constData());
 
     // Query: one question, and every post of that sender waits for its answer.
     button("plain-2", "feedTopAsk")->click();
@@ -5231,6 +5317,9 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
     nick.setEnabled(false);
     require(QTest::qWaitFor([&] { return !button("named-1", "feedTopAsk")->isVisible(); }, 3000),
             "with nickbots off there is no one to ask: the query is gone from every post");
+    require(button("named-1", "feedTopMessage")->isVisible() &&
+                button("named-1", "feedTopMessage")->isEnabled(),
+            "...and a letter to the sender can still be written: it needs no nickbot");
     nick.setEnabled(true);
     require(QTest::qWaitFor(
                 [&] {
@@ -5287,13 +5376,13 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
         // The border of the buttons beside the post "named-1", as drawn.
         const auto border = [&](const char *where) {
             auto card = darkFeed.card("named-1");
-            auto reply = card ? card->findChild<QToolButton *>("feedReply") : nullptr;
+            auto first = card ? card->findChild<QToolButton *>("feedCopy") : nullptr;
             auto group = card ? card->findChild<QWidget *>("feedActions") : nullptr;
-            require(reply && group, QString("test sanity: a post in %1 has its buttons")
+            require(first && group, QString("test sanity: a post in %1 has its buttons")
                                         .arg(where)
                                         .toUtf8()
                                         .constData());
-            return group->grab().toImage().pixelColor(0, reply->height() / 2);
+            return group->grab().toImage().pixelColor(0, first->height() / 2);
         };
         darkFeed.setSource(bm::FeedView::kAll, "Feed");
         QTest::qWait(80);
@@ -5303,20 +5392,50 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
         QTest::qWait(80);
         require(border("one sender's view").rgb() == QColor("#354553").rgb(),
                 "the posts of one sender, in the dark theme, have them too");
+        // The header's message button has its icon in the colour of the theme, and follows it.
+        auto write = darkFeed.findChild<QToolButton *>("feedHeaderMessage");
+        const auto drawn = [&](bool dark) {
+            return write->icon().pixmap(20, 20).toImage() ==
+                   bm::materialIcon("compose", bm::iconColor(dark)).pixmap(20, 20).toImage();
+        };
+        require(write && drawn(true), "the header's message button has the dark theme's icon");
+        darkFeed.setDark(false);
+        require(drawn(false), "...and the light theme's after the theme turns");
     }
 
     // One sender's own view: the header says whose the posts are, and the posts have no top line.
+    // The header has what the top line has beside an address: a letter to the sender is written
+    // from it, as the posts had Reply to do.
+    auto headerMessage = window.findChild<QToolButton *>("feedHeaderMessage");
+    require(headerMessage && !headerMessage->isVisible(),
+            "test sanity: the Feed has no header, so no message button in it");
     chipFor(named)->click();
     QTest::qWait(80);
     require(view->source() == named && view->card("named-1") &&
                 !label("named-1", "feedTopAddress")->isVisible() &&
                 !label("named-1", "feedTopIcon")->isVisible() &&
                 !button("named-1", "feedTopCopy")->isVisible() &&
+                !button("named-1", "feedTopMessage")->isVisible() &&
                 !button("named-1", "feedTopAsk")->isVisible(),
             "in a sender's own view the posts have no top line");
+    require(headerMessage->isVisible() && headerMessage->isEnabled() &&
+                headerMessage->toolTip() == bm::FeedView::tr("Write a letter") &&
+                headerMessage->accessibleName() == headerMessage->toolTip() &&
+                headerMessage->property("addressAction").toBool(),
+            "the header of a sender's view has the message button");
+    {
+        auto headerCopy = window.findChild<QToolButton *>("feedHeaderCopy");
+        require(headerCopy && headerCopy->geometry().right() < headerMessage->geometry().left() &&
+                    headerMessage->y() == headerCopy->y() &&
+                    headerMessage->size() == headerCopy->size(),
+                "...beside the copy button, after it, the same size");
+    }
+    require(writtenBy(headerMessage) == named,
+            "message in the header opens a blank personal letter to the sender");
     chipFor(bm::FeedView::kAll)->click();
     QTest::qWait(80);
     topLines("back in the Feed");
+    require(!headerMessage->isVisible(), "back in the Feed, the header is gone again");
 }
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
@@ -11298,9 +11417,11 @@ int main(int argc, char **argv) {
                 // The buttons flow into columns beside a short post, so the card is
                 // no taller than its text needs; a long post keeps one column.
                 QList<QToolButton *> buttons;
-                for (auto name : {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive",
-                                  "feedTrash"})
+                for (auto name : {"feedCopy", "feedOpen", "feedArchive", "feedTrash"})
                     buttons << card->findChild<QToolButton *>(name);
+                require(!card->findChild<QToolButton *>("feedReply") &&
+                            !card->findChild<QToolButton *>("feedForward"),
+                        "a post has no Reply and no Forward");
                 const auto columns = [&] {
                     QSet<int> xs;
                     for (auto b : buttons)
@@ -11308,7 +11429,7 @@ int main(int argc, char **argv) {
                     return xs.size();
                 };
                 require(columns() > 1, "beside a short post the buttons flow into columns");
-                require(actions->height() < 3 * buttons.first()->height(),
+                require(actions->height() < 2 * buttons.first()->height(),
                         "...so the card is shorter than a column of buttons");
                 auto ordered = buttons;
                 std::sort(ordered.begin(), ordered.end(), [](QToolButton *a, QToolButton *b) {
@@ -11322,7 +11443,7 @@ int main(int argc, char **argv) {
             {
                 // A card's pill is the feed's action group: buttons of the same
                 // size, the same border round them and dividers between them.
-                auto feedButton = feedCard("bc-1")->findChild<QToolButton *>("feedReply");
+                auto feedButton = feedCard("bc-1")->findChild<QToolButton *>("feedCopy");
                 auto feedLast = feedCard("bc-1")->findChild<QToolButton *>("feedTrash");
                 auto feedGroup = feedButton->parentWidget();
                 const auto pixel = [](QWidget *w, int x, int y) {
@@ -11397,19 +11518,26 @@ int main(int argc, char **argv) {
                     "...and its dot goes away");
             QTest::qWait(30);
             require(!chipNamed(other)->font().bold(), "...and its sender's bold in the rail clears");
-            // Reply privately: a personal letter to the sender, quoting the post. compose() does
-            // not block: the composer the click opens is there once the click returns, so it is
-            // looked at and closed here, not from a timer that a busy thread may not run in time.
-            feedCard("bc-2")->findChild<QToolButton *>("feedReply")->click();
-            auto replyComposer = window.findChild<QDialog *>("composer");
-            const bool replied =
-                replyComposer &&
-                replyComposer->findChild<QLineEdit *>("recipientField")->text() == other &&
-                replyComposer->findChild<QPushButton *>("modePrivateButton")->isChecked();
-            if (replyComposer)
-                replyComposer->reject();
+            // The message button in the header of the sender's view: a personal letter to the
+            // sender, blank (a post has no Reply to quote it). compose() does not block: the
+            // composer the click opens is there once the click returns, so it is looked at and
+            // closed here, not from a timer that a busy thread may not run in time.
+            auto writeToSender = window.findChild<QToolButton *>("feedHeaderMessage");
+            require(writeToSender && writeToSender->isVisible(),
+                    "test sanity: the header of a sender's view has the message button");
+            writeToSender->click();
+            auto writeComposer = window.findChild<QDialog *>("composer");
+            const bool written =
+                writeComposer &&
+                writeComposer->findChild<QLineEdit *>("recipientField")->text() == other &&
+                writeComposer->findChild<QPushButton *>("modePrivateButton")->isChecked() &&
+                writeComposer->findChild<QLineEdit *>("subjectField")->text().isEmpty() &&
+                writeComposer->findChild<QTextEdit *>("bodyField")->toPlainText().trimmed() ==
+                    "-- sent by ynotbit"; // nothing but the signature of a new letter
+            if (writeComposer)
+                writeComposer->reject();
             waitComposerGone(window);
-            require(replied, "Reply privately writes a personal letter to the sender");
+            require(written, "the message button writes a blank personal letter to the sender");
             require(window.findChild<QPushButton *>("writeButton")->toolTip() == "Write a broadcast",
                     "Write on the Subscriptions page writes a broadcast");
             // Right-click a subscription: Unsubscribe. Its letters stay, under the address.

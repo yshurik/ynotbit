@@ -2857,10 +2857,9 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     feed_ = new FeedView(session_);
     feed_->hide();
     read->addWidget(feed_, 1);
-    connect(feed_, &FeedView::replyRequested, this,
-            [this](const QVariantMap &letter) { compose(letter, true, false); });
-    connect(feed_, &FeedView::forwardRequested, this,
-            [this](const QVariantMap &letter) { compose(letter, false, true); });
+    // A letter to the sender of a post, blank: the way Write a letter on a contact opens one.
+    connect(feed_, &FeedView::messageRequested, this,
+            [this](const QString &address) { compose({{"to", address}}); });
     connect(feed_, &FeedView::openRequested, this, [this](const QVariantMap &letter) {
         (new MessageWindow(session_, letter, appearance_.dark(), this))->show();
     });

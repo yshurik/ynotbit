@@ -74,7 +74,9 @@ as `@ben` that a nickbot looks up for you (its answer takes a few minutes); thei
 as a feed. New
 mailboxes already follow the Bitmessage digest, and ynotbit's own update notices. The page
 opens on **Feed**, every followed sender's posts in one list, newest first, each with its
-sender on top; choose a sender to see only theirs, and right-click a sender (or the Feed) for
+sender on top and, beside the address, buttons to copy it, to write the sender a letter and to ask
+a nickbot for their nickname; choose a sender to see only theirs (the same buttons are in the
+header), and right-click a sender (or the Feed) for
 **Mark all as read**. A long post shows its first lines, as many as the column of buttons beside
 it is tall, with **Show more** under them; **Show less** closes it again.
 
@@ -160,8 +162,9 @@ minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickb
   acknowledgment, and show the recorded delivery timeline: prepared, key
   available, sent to peers, acknowledged, or received in the mailbox.
 - Broadcast publishing (v4/v5 objects) and **Subscriptions**: followed senders in a
-  rail like the chan list, and each sender's posts as a feed of cards with Reply
-  privately, Forward, Copy text, Open in window, Archive and Trash. New mailboxes
+  rail like the chan list, and each sender's posts as a feed of cards with Copy text,
+  Open in window, Archive and Trash, and a button beside the sender's address to write
+  them a letter. New mailboxes
   follow the Bitmessage digest. Shared chans, folder search that runs in the
   background, read state, archive, trash/restore, and explicit permanent deletion.
 - **Chats**: one-to-one conversations on a page of the main window. The list shows each
