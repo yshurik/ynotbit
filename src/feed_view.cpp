@@ -44,6 +44,11 @@ void styleActionGroup(QWidget *group, bool dark) {
     // The window's own border and hover colours (DesktopWindow::updateTheme), those of the buttons
     // on the left, so that a group looks like them and not like a control of its own.
     const QString border = dark ? "#354553" : "#dbe3e8", hover = dark ? "#1b2530" : "#ffffff";
+    // Qt restyles a widget whose style sheet changes only once the widget is polished: before that
+    // it goes on with the sheet it parsed for the old one, which the group's buttons have asked
+    // for already (placeInActionGroup polishes them). A card is styled when it is made and told
+    // its theme with its first post, before it is drawn once, and would stay in the wrong one.
+    group->ensurePolished();
     // Dividers and rounded corners follow each button's place in the grid (see
     // placeInActionGroup), so the buttons read as one control in any shape.
     group->setStyleSheet(

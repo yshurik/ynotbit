@@ -4407,68 +4407,83 @@ static void testFeedCardCut() {
 }
 // The buttons beside a post are drawn in the window's own colours, the border and the hover of the
 // buttons on the left (DesktopWindow::updateTheme), not in a gray of their own, which was too
-// bright on the dark theme.
+// bright on the dark theme. A card is made once and is told the window's theme with its first
+// post, before it has been drawn once: Qt keeps the style sheet a widget had when it is changed
+// before that, so each theme is tried on a new card, and then on one that follows the window to
+// the other theme and back.
 static void testFeedCardColours() {
     const auto sender = bm::Protocol::identity("feed card colours sender").address;
-    QWidget holder;
-    holder.resize(1000, 900);
-    bm::FeedCard card(&holder);
     QString text;
     for (int i = 0; i < 40; ++i)
         text += "Line " + QString::number(i) + " of a post\n";
-    auto group = card.findChild<QWidget *>("feedActions");
-    auto reply = card.findChild<QToolButton *>("feedReply");
-    auto trash = card.findChild<QToolButton *>("feedTrash");
-    require(group && reply && trash, "test sanity: the card has its buttons");
     const auto pixel = [](QWidget *w, QPoint at) { return w->grab().toImage().pixelColor(at); };
-    const struct {
+    struct Theme {
         bool dark;
         const char *name, *border, *hover;
-    } themes[] = {{false, "light", "#dbe3e8", "#ffffff"}, {true, "dark", "#354553", "#1b2530"}};
-    // The colours of the group's border, of the divider at the first button's edge, and of the
-    // first button lit by the mouse, in both themes.
-    const auto look = [&](const char *layout, QPoint dividerAt) {
-        for (const auto &theme : themes) {
-            card.setDark(theme.dark);
-            const QColor border(theme.border), hover(theme.hover);
-            const auto expect = [&](QColor got, QColor want, const char *what) {
-                require(got.rgb() == want.rgb(),
-                        QString("%1 theme, %2: %3: %4 against %5")
-                            .arg(theme.name, layout, what, got.name(), want.name())
-                            .toUtf8()
-                            .constData());
-            };
-            // The group's left edge, level with the middle of the first button: no divider is
-            // there.
-            expect(pixel(group, {0, reply->height() / 2}), border,
-                   "the buttons are bordered as the window's own buttons are");
-            expect(pixel(reply, dividerAt), border, "and divided in the same colour");
-            // One pixel inside the button, left of its icon.
-            const QPoint beside{2, reply->height() / 2};
-            require(pixel(reply, beside).rgb() != hover.rgb(),
-                    "test sanity: a button at rest is not lit");
-            // The mouse over a button lights it as it lights the window's buttons.
-            reply->setAttribute(Qt::WA_UnderMouse, true);
-            const auto lit = pixel(reply, beside);
-            reply->setAttribute(Qt::WA_UnderMouse, false);
-            expect(lit, hover, "a button under the mouse is lit as the window's own buttons are");
-        }
     };
-    // Opened, a long post has one column of six buttons: each but the last has a divider under it.
-    card.bind(feedLetter("colours-long", sender, "", text), nullptr, false, true);
-    card.fitTo(600);
-    holder.show();
-    QTest::qWait(60);
-    require(reply->x() == trash->x() && reply->y() < trash->y(),
-            "test sanity: a long post has one column of buttons");
-    look("one column", {reply->width() / 2, reply->height() - 1});
-    // Beside a short post the buttons flow into columns: each but the last has a divider at its
-    // right.
-    card.bind(feedLetter("colours-short", sender, "A subject", "One short line."), nullptr, false);
-    card.fitTo(600);
-    QTest::qWait(60);
-    require(reply->x() != trash->x(), "test sanity: a short post has its buttons in columns");
-    look("columns", {reply->width() - 1, reply->height() / 2});
+    const Theme light{false, "light", "#dbe3e8", "#ffffff"},
+        dark{true, "dark", "#354553", "#1b2530"};
+    // How the card draws its buttons now: the group's border, the divider at the first button's
+    // edge, and the first button lit by the mouse.
+    const auto look = [&](bm::FeedCard &card, const Theme &theme, const QString &when,
+                          bool column) {
+        auto group = card.findChild<QWidget *>("feedActions");
+        auto reply = card.findChild<QToolButton *>("feedReply");
+        require(group && reply, "test sanity: the card has its buttons");
+        const QColor border(theme.border), hover(theme.hover);
+        const auto expect = [&](QColor got, QColor want, const char *what) {
+            require(got.rgb() == want.rgb(),
+                    QString("%1 theme, %2: %3: %4 against %5")
+                        .arg(theme.name, when, what, got.name(), want.name())
+                        .toUtf8()
+                        .constData());
+        };
+        // The group's left edge, level with the middle of the first button: no divider is there.
+        expect(pixel(group, {0, reply->height() / 2}), border,
+               "the buttons are bordered as the window's own buttons are");
+        // Under the first button of a column, at the right of the first one of a row.
+        expect(pixel(reply, column ? QPoint(reply->width() / 2, reply->height() - 1)
+                                   : QPoint(reply->width() - 1, reply->height() / 2)),
+               border, "and divided in the same colour");
+        // One pixel inside the button, left of its icon.
+        const QPoint beside{2, reply->height() / 2};
+        require(pixel(reply, beside).rgb() != hover.rgb(),
+                "test sanity: a button at rest is not lit");
+        // The mouse over a button lights it as it lights the window's buttons.
+        reply->setAttribute(Qt::WA_UnderMouse, true);
+        const auto lit = pixel(reply, beside);
+        reply->setAttribute(Qt::WA_UnderMouse, false);
+        expect(lit, hover, "a button under the mouse is lit as the window's own buttons are");
+    };
+    for (const Theme &theme : {light, dark}) {
+        const Theme &other = theme.dark ? light : dark;
+        // Opened, a long post has one column of six buttons: each but the last has a divider
+        // under it. Beside a short post the buttons flow into columns: each but the last has a
+        // divider at its right.
+        for (const bool column : {true, false}) {
+            QWidget holder;
+            holder.resize(1000, 900);
+            bm::FeedCard card(&holder);
+            if (column)
+                card.bind(feedLetter("colours-long", sender, "", text), nullptr, theme.dark, true);
+            else
+                card.bind(feedLetter("colours-short", sender, "A subject", "One short line."),
+                          nullptr, theme.dark);
+            card.fitTo(600);
+            holder.show();
+            QTest::qWait(60);
+            auto reply = card.findChild<QToolButton *>("feedReply");
+            auto trash = card.findChild<QToolButton *>("feedTrash");
+            require(reply && trash && (reply->x() == trash->x()) == column,
+                    "test sanity: the buttons are in the columns the post gives them");
+            const QString layout = column ? "one column" : "columns";
+            look(card, theme, "new card, " + layout, column);
+            card.setDark(other.dark);
+            look(card, other, "card turned from " + QString(theme.name) + ", " + layout, column);
+            card.setDark(theme.dark);
+            look(card, theme, "card turned back, " + layout, column);
+        }
+    }
 }
 // The feed holds as many posts as the mailbox has and as many cards as fit near the screen: the
 // rest of the list is a row index that sizes the scroll bar. Posts are read a page at a time, the
@@ -5259,6 +5274,35 @@ static void testFeedTopLine(const QTemporaryDir &temp) {
                     },
                     3000),
                 "a question that ended unanswered: the timer brings the query back");
+    }
+
+    // A Feed is told the window's theme before its first post, as the window does when it opens:
+    // the cards it makes are in that theme, in the Feed and in one sender's view. The buttons
+    // beside a post took the light theme's colours, the card's own at first, on the dark one.
+    {
+        bm::FeedView darkFeed(s);
+        darkFeed.setDark(true);
+        darkFeed.resize(900, 700);
+        darkFeed.show();
+        // The border of the buttons beside the post "named-1", as drawn.
+        const auto border = [&](const char *where) {
+            auto card = darkFeed.card("named-1");
+            auto reply = card ? card->findChild<QToolButton *>("feedReply") : nullptr;
+            auto group = card ? card->findChild<QWidget *>("feedActions") : nullptr;
+            require(reply && group, QString("test sanity: a post in %1 has its buttons")
+                                        .arg(where)
+                                        .toUtf8()
+                                        .constData());
+            return group->grab().toImage().pixelColor(0, reply->height() / 2);
+        };
+        darkFeed.setSource(bm::FeedView::kAll, "Feed");
+        QTest::qWait(80);
+        require(border("the Feed").rgb() == QColor("#354553").rgb(),
+                "the posts of a Feed in the dark theme have the window's dark buttons");
+        darkFeed.setSource(named, "Named");
+        QTest::qWait(80);
+        require(border("one sender's view").rgb() == QColor("#354553").rgb(),
+                "the posts of one sender, in the dark theme, have them too");
     }
 
     // One sender's own view: the header says whose the posts are, and the posts have no top line.
