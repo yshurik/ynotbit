@@ -287,20 +287,21 @@ QJsonObject ApiOps::chat(const QString &identity, const QString &peer, int limit
     requireMailbox();
     bool more = false;
     QJsonArray out;
-    for (const auto &v :
-         session_.chatMessages(identity, peer, qBound(1, limit, kMaxPage), &more)) {
-        const auto m = v.toMap();
-        QJsonObject item{{"id", m.value("id").toString()},
-                         {"body", m.value("body").toString()},
-                         {"outgoing", m.value("outgoing").toBool()},
-                         {"state", orNull(m.value("state").toString())},
-                         {"time", orNull(isoTime(m.value("received").toLongLong()))},
-                         {"expires_at", orNull(isoTime(m.value("expires").toLongLong()))}};
-        if (m.contains("json"))
-            item["json"] = m.value("json").toString();
-        out << item;
-    }
+    for (const auto &v : session_.chatMessages(identity, peer, qBound(1, limit, kMaxPage), &more))
+        out << chatMessage(v.toMap());
     return {{"identity", identity}, {"peer", peer}, {"messages", out}, {"more", more}};
+}
+QJsonObject ApiOps::chatMessage(const QVariantMap &m) {
+    QJsonObject item{{"id", m.value("id").toString()},
+                     {"body", m.value("body").toString()},
+                     {"outgoing", m.value("outgoing").toBool()},
+                     {"state", orNull(m.value("state").toString())},
+                     {"time", orNull(isoTime(m.value("received").toLongLong()))},
+                     {"expires_at", orNull(isoTime(m.value("expires").toLongLong()))}};
+    // A bot's line for programs, which the pane does not show.
+    if (m.contains("json"))
+        item["json"] = m.value("json").toString();
+    return item;
 }
 QJsonArray ApiOps::subscriptions() const {
     requireMailbox();

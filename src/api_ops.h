@@ -99,6 +99,12 @@ class ApiOps : public QObject {
     QJsonObject lookup(const QString &kind, const QString &value);
     QJsonObject registerNickname(const QString &identity, const QString &nickname);
 
+    // --- shapes the event stream shares -----------------------------------------------------------
+    // A letter as lists give it (Session::messagePage's row), and a chat message
+    // (Session::chatMessages' item).
+    QJsonObject row(const QVariantMap &row) const;
+    static QJsonObject chatMessage(const QVariantMap &message);
+
     // --- names and checks ------------------------------------------------------------------------
     // A folder as the API names it (inbox, sent, ..., subscriptions for Broadcasts) and back; an
     // unknown name is a 400.
@@ -116,7 +122,6 @@ class ApiOps : public QObject {
   private:
     Session &session_;
     QList<QJsonObject> lookups_;
-    QJsonObject row(const QVariantMap &row) const;
     QJsonObject letter(const QString &id) const;
     QJsonObject rowOf(const QString &id) const;
     QString body(const QString &id) const;

@@ -5,6 +5,7 @@
 // A request from a web page (an Origin that is not this server) or for a host name that is not
 // this computer (DNS rebinding) is refused.
 #include "api_access.h"
+#include "api_events.h"
 #include "api_ops.h"
 #include "http_server.h"
 #include <QHash>
@@ -28,6 +29,9 @@ class LocalApi : public QObject {
     }
     ApiOps &ops() {
         return ops_;
+    }
+    ApiEvents &events() {
+        return events_;
     }
     // Listens, or stops, as the settings say: it listens while the REST API or MCP is on.
     void apply();
@@ -69,6 +73,7 @@ class LocalApi : public QObject {
     Session &session_;
     ApiAccess access_;
     ApiOps ops_;
+    ApiEvents events_;
     HttpServer server_;
     QString problem_;
     std::vector<Route> routes_;
@@ -77,6 +82,7 @@ class LocalApi : public QObject {
     void addRoutes();
     void handle(HttpExchange *exchange);
     void rest(HttpExchange *exchange);
+    void listen(HttpExchange *exchange, const ApiKey &key);
     bool allowed(const HttpRequest &request) const;
     void finish(HttpExchange *exchange, const QString &client, const Answer &answer);
 };

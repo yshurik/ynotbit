@@ -2,6 +2,7 @@
 // to the settings page: each part against real sockets on the loopback interface, and the
 // operations against a real Session (offline) on a vault and a mailbox made here.
 #include "api_access.h"
+#include "api_events.h"
 #include "api_ops.h"
 #include "http_server.h"
 #include "letter_document.h"
@@ -26,12 +27,14 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QFile>
+#include <QFileInfo>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -652,6 +655,7 @@ static void accessActivity(const QTemporaryDir &temp) {
 struct World {
     QTemporaryDir dir;
     QString me, vaultFile, boxFile;
+    bm::Secret boxKey; // to open the mailbox a second time, as the node does to store mail
     std::unique_ptr<bm::Session> session;
     explicit World(
         const std::function<void(bm::Vault &, bm::Mailbox &, const QString &)> &fill = {}) {
@@ -662,8 +666,11 @@ struct World {
             made.create(vaultFile, "test password");
             me = made.addIdentity("Alice");
             const auto key = made.addMailboxKey();
+            const auto &secret = made.mailboxKey(key);
+            boxKey = bm::Secret(secret.size());
+            std::memcpy(boxKey.data(), secret.data(), secret.size());
             bm::Mailbox box;
-            box.create(boxFile, key, made.mailboxKey(key));
+            box.create(boxFile, key, secret);
             if (fill)
                 fill(made, box, me);
             made.lock();
@@ -1576,6 +1583,286 @@ static void restOffAndOn() {
     passed("restOffAndOn");
 }
 
+// --- Task 8: events -----------------------------------------------------------------------------
+
+// The mailbox opened a second time, as the node opens it to store what comes in.
+struct Network {
+    bm::Mailbox box;
+    explicit Network(World &w) {
+        box.open(w.boxFile, w.boxKey);
+    }
+};
+// Every event an ApiEvents publishes.
+struct Heard {
+    QList<QJsonObject> events;
+    explicit Heard(bm::ApiEvents &source) {
+        QObject::connect(&source, &bm::ApiEvents::published, &source,
+                         [this](const QJsonObject &event) { events << event; });
+    }
+    QStringList types() const {
+        QStringList out;
+        for (const auto &e : events)
+            out << e["type"].toString();
+        return out;
+    }
+    QJsonObject data(int i) const {
+        return events.value(i)["data"].toObject();
+    }
+};
+static QJsonObject eventFrom(WsClient &ws) {
+    const auto frame = ws.frame();
+    return frame.opcode == bm::ws::Text ? QJsonDocument::fromJson(frame.payload).object()
+                                        : QJsonObject();
+}
+// The events a client has read off an event stream, in order.
+static QList<QJsonObject> sseEvents(const Client &client) {
+    QList<QJsonObject> out;
+    const auto start = client.buffer.indexOf("\r\n\r\n");
+    if (start < 0)
+        return out;
+    for (const auto &block : client.buffer.mid(start + 4).split('\n'))
+        if (block.startsWith("data: "))
+            out << QJsonDocument::fromJson(block.mid(6)).object();
+    return out;
+}
+static QStringList typesOf(const QList<QJsonObject> &events) {
+    QStringList out;
+    for (const auto &e : events)
+        out << e["type"].toString();
+    return out;
+}
+
+static void eventsArrivals() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    bm::ApiEvents events(w.s(), ops);
+    events.setActive(true);
+    Heard heard(events);
+    events.check();
+    require(heard.events.isEmpty(), "what the mailbox held when the events started is no arrival");
+    Network net(w);
+    net.box.store("new-1", kBob, w.me, QString::fromUtf8("Свежее"), "Fresh body", -1);
+    events.check();
+    require(heard.types() == QStringList{"message.received"} && heard.data(0)["id"] == "new-1" &&
+                heard.data(0)["folder"] == "inbox" && heard.data(0)["from"] == kBob &&
+                heard.data(0)["subject"] == QString::fromUtf8("Свежее") &&
+                heard.events[0]["id"].toInteger() == events.lastId() &&
+                isIso(heard.events[0]["time"]),
+            "a letter stored in the mailbox: one message.received, with the letter's row");
+    events.check();
+    require(heard.events.size() == 1, "and a second look finds nothing new");
+    net.box.store("chan-2", kBob, kChan, "In the chan again", "x", -1, "Channels");
+    net.box.store("post-2", kCarol, kCarol, "More news", "x", -1, "Broadcasts");
+    net.box.store("mine-1", w.me, kBob, "Mine", "x", -1, "Sent");
+    events.check();
+    require(heard.events.size() == 3 && heard.data(1)["folder"] == "channels" &&
+                heard.data(2)["folder"] == "subscriptions",
+            "a chan's letter and a post arrive in their order; a letter in Sent does not");
+    net.box.storeChat("chat-2", kBob, w.me, 2, "hello again",
+                      QDateTime::currentSecsSinceEpoch() + 86400);
+    events.check();
+    require(heard.events.size() == 4 && heard.types().last() == "chat.received" &&
+                heard.data(3)["id"] == "chat-2" && heard.data(3)["identity"] == w.me &&
+                heard.data(3)["peer"] == kBob && heard.data(3)["body"] == "hello again" &&
+                heard.events[3]["id"].toInteger() > heard.events[0]["id"].toInteger(),
+            "a chat: chat.received, with who it is between, its id after the others");
+    events.setActive(false);
+    net.box.store("new-2", kBob, w.me, "While off", "x", -1);
+    events.check();
+    events.setActive(true);
+    events.check();
+    require(heard.events.size() == 4, "off, nothing is told, and on again what came is no news");
+    passed("eventsArrivals");
+}
+
+static void eventsStates() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    bm::ApiEvents events(w.s(), ops);
+    events.setActive(true);
+    Heard heard(events);
+    bm::LetterInput in;
+    in.to = kBob;
+    in.body = "Follow me";
+    const auto id = ops.sendLetter(in)["id"].toString();
+    events.track(id, false);
+    events.check();
+    require(heard.events.isEmpty(), "a letter just queued: no event yet");
+    Network net(w);
+    net.box.setDelivery(id, "calculating_message");
+    events.check();
+    require(heard.types() == QStringList{"message.state"} && heard.data(0)["id"] == id &&
+                heard.data(0)["state"] == "calculating_message" &&
+                heard.data(0)["previous_state"] == "queued",
+            "its proof of work begins: message.state, with the state before");
+    net.box.setDelivery(id, "failed", "no route");
+    events.check();
+    require(heard.data(1)["state"] == "failed" && heard.data(1)["delivery_error"] == "no route",
+            "a failure comes with its reason");
+    ops.retryMessage(id);
+    events.check();
+    require(heard.data(2)["state"] == "queued" && heard.data(2)["previous_state"] == "failed",
+            "tried again: queued");
+    net.box.setDelivery(id, "acknowledged");
+    events.check();
+    require(heard.data(3)["state"] == "acknowledged" && heard.data(3)["folder"] == "sent",
+            "acknowledged: the letter is in Sent");
+    QString other;
+    w.s().forProgram([&] {
+        other = w.s().saveLetter({}, w.me, kBob, "From the window", "x", "direct");
+        w.s().sendLetter(other);
+    });
+    events.check();
+    net.box.setDelivery(other, "awaiting_pubkey");
+    events.check();
+    require(heard.events.size() == 5 && heard.data(4)["id"] == other &&
+                heard.data(4)["state"] == "awaiting_pubkey",
+            "a letter sent from the window is followed as well");
+    const auto chat = ops.sendChat(w.me, kBob, "ping")["id"].toString();
+    events.track(chat, true, w.me, kBob);
+    events.check();
+    net.box.setDelivery(chat, "awaiting_ack");
+    events.check();
+    const auto last = heard.events.last()["data"].toObject();
+    require(heard.types().last() == "chat.state" && last["id"] == chat &&
+                last["state"] == "awaiting_ack" && last["previous_state"] == "queued" &&
+                last["identity"] == w.me && last["peer"] == kBob,
+            "a chat's delivery: chat.state");
+    passed("eventsStates");
+}
+
+static void eventsReplay() {
+    Rest rest;
+    auto &events = rest.api.events();
+    const auto first = events.publish("nickname.lookup", {{"n", 1}});
+    events.publish("nickname.lookup", {{"n", 2}});
+    events.publish("nickname.lookup", {{"n", 3}});
+    const QByteArray token = "token=" + rest.reader.toUtf8();
+    WsClient ws(rest.port(), "/v1/events?" + token + "&since=" + QByteArray::number(first));
+    require(ws.handshake().status == 101,
+            "a reader's key opens the event stream as a WebSocket, given as ?token=");
+    auto hello = eventFrom(ws);
+    require(hello["type"] == "hello" && hello["id"].toInteger() == events.lastId() &&
+                hello["data"].toObject()["replayed"].toInt() == 2 && !hello["data"].toObject()["missed"].toBool(),
+            "hello first: how many come again, and that none were lost");
+    require(eventFrom(ws)["data"].toObject()["n"].toInt() == 2 && eventFrom(ws)["data"].toObject()["n"].toInt() == 3,
+            "then the events after since, in order");
+    events.publish("nickname.lookup", {{"n", 4}});
+    require(eventFrom(ws)["data"].toObject()["n"].toInt() == 4, "then the new ones as they happen");
+    for (int n = 0; n < bm::ApiEvents::kKept; ++n)
+        events.publish("nickname.lookup", {{"n", 10 + n}});
+    WsClient late(rest.port(), "/v1/events?" + token + "&since=" + QByteArray::number(first));
+    require(late.handshake().status == 101, "upgraded");
+    hello = eventFrom(late);
+    require(hello["data"].toObject()["missed"].toBool() &&
+                hello["data"].toObject()["replayed"].toInt() == bm::ApiEvents::kKept,
+            "since older than what is kept: missed, and all that is kept comes again");
+    WsClient fresh(rest.port(), "/v1/events?" + token);
+    require(fresh.handshake().status == 101, "upgraded");
+    hello = eventFrom(fresh);
+    require(hello["data"].toObject()["replayed"].toInt() == 0 && !hello["data"].toObject()["missed"].toBool(),
+            "no since: only what happens from now");
+    WsClient future(rest.port(), "/v1/events?" + token + "&since=" +
+                                     QByteArray::number(events.lastId() + 1000));
+    require(future.handshake().status == 101 && eventFrom(future)["data"].toObject()["missed"].toBool(),
+            "a since this app never gave (another run's): missed");
+    Client bad(rest.port());
+    const auto r = bad.request("GET", "/v1/events?since=abc", {}, {bearer(rest.reader)});
+    require(r.status == 400 && r.errorCode() == "bad_request", "since that is no number: 400");
+    passed("eventsReplay");
+}
+
+static void eventsFilter() {
+    Rest rest;
+    auto &events = rest.api.events();
+    WsClient ws(rest.port(), "/v1/events?types=message.received,chat.received&token=" +
+                                 rest.reader.toUtf8());
+    require(ws.handshake().status == 101, "upgraded");
+    const auto hello = eventFrom(ws);
+    require(hello["data"].toObject()["types"].toArray() == QJsonArray({"message.received", "chat.received"}),
+            "hello names the types asked for");
+    events.publish("vault.locked", {});
+    events.publish("chat.received", {{"id", "c"}});
+    require(eventFrom(ws)["type"] == "chat.received", "only the types asked for come");
+    Client bad(rest.port());
+    auto r = bad.request("GET", "/v1/events?types=message.received,bogus", {}, {bearer(rest.reader)});
+    require(r.status == 400 && r.errorCode() == "bad_request" &&
+                r.json()["error"].toObject()["message"].toString().contains("bogus"),
+            "an unknown type: 400, naming it");
+    const auto writer = rest.api.access().createKey("Writer", {"messages"});
+    r = bad.request("GET", "/v1/events", {}, {bearer(writer)});
+    require(r.status == 403 && r.errorCode() == "insufficient_scope", "a key without read: 403");
+    r = bad.request("POST", "/v1/events", {}, {bearer(rest.reader)});
+    require(r.status == 405 && r.headers.value("allow") == "GET", "only GET");
+    passed("eventsFilter");
+}
+
+static void eventsLockAndUnlock() {
+    Rest rest;
+    Client stream(rest.port());
+    stream.send("GET /v1/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n" +
+                bearer(rest.reader) + "\r\n\r\n");
+    const auto has = [&](const QString &type) { return typesOf(sseEvents(stream)).contains(type); };
+    require(stream.waitFor([&] { return has("hello"); }), "the stream starts with hello");
+    rest.w.s().lock();
+    require(stream.waitFor([&] { return has("vault.locked"); }), "locking the vault: vault.locked");
+    {
+        Client c(rest.port());
+        const auto r = c.request("GET", "/v1/messages", {}, {bearer(rest.reader)});
+        require(r.status == 423 && r.errorCode() == "locked", "and the next request: 423 locked");
+    }
+    rest.w.s().beginVaultUnlock();
+    rest.w.s().submitVaultPassword("test password");
+    require(stream.waitFor([&] { return has("mailbox.opened"); }), "unlocked: mailbox.opened");
+    require(typesOf(sseEvents(stream)) == QStringList({"hello", "mailbox.closed", "vault.locked",
+                                                       "vault.unlocked", "mailbox.opened"}),
+            "in the order they happened, the stream open throughout");
+    require(sseEvents(stream).last()["data"].toObject()["name"] ==
+                QFileInfo(rest.w.boxFile).fileName(),
+            "the mailbox named by its file");
+    passed("eventsLockAndUnlock");
+}
+
+static void eventsOverSse() {
+    Rest rest;
+    Client stream(rest.port());
+    stream.send("GET /v1/events?token=" + rest.reader.toUtf8() +
+                " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    require(stream.waitFor([&] { return !sseEvents(stream).isEmpty(); }) &&
+                stream.buffer.contains("Content-Type: text/event-stream"),
+            "no upgrade asked: an event stream, ?token= working for it too");
+    const auto hello = sseEvents(stream).first();
+    require(hello["type"] == "hello", "hello first");
+    Network net(rest.w);
+    net.box.store("new-1", kBob, rest.w.me, "By the wire", "x", -1);
+    require(stream.waitFor([&] { return sseEvents(stream).size() == 2; }, 6000),
+            "a letter stored is told within moments, nobody asking");
+    const auto event = sseEvents(stream).last();
+    require(event["type"] == "message.received" && event["data"].toObject()["id"] == "new-1" &&
+                stream.buffer.contains("id: " + QByteArray::number(event["id"].toInteger()) + "\n"),
+            "with its id as the stream's event id");
+    // While the app's own ticks are held up (a dialog of the window waits), the stream's own
+    // looks still find what comes.
+    rest.w.s().blockSignals(true);
+    net.box.store("new-2", kBob, rest.w.me, "While held up", "x", -1);
+    require(stream.waitFor([&] { return sseEvents(stream).size() == 3; }, 6000),
+            "a listener's own looks find a letter while the app is held up");
+    rest.w.s().blockSignals(false);
+    Client again(rest.port());
+    again.send("GET /v1/events HTTP/1.1\r\nHost: 127.0.0.1\r\nLast-Event-ID: " +
+               QByteArray::number(hello["id"].toInteger()) + "\r\n" + bearer(rest.reader) +
+               "\r\n\r\n");
+    require(again.waitFor([&] { return sseEvents(again).size() == 3; }) &&
+                sseEvents(again)[0]["data"].toObject()["replayed"].toInt() == 2 &&
+                sseEvents(again)[1]["data"].toObject()["id"] == "new-1",
+            "a reconnect with Last-Event-ID gets what it missed");
+    Client bad(rest.port());
+    require(bad.request("GET", "/v1/events?token=ynb_nope").status == 401, "a bad ?token=: 401");
+    for (const auto &a : rest.api.access().activity())
+        require(!a.action.contains("token"), "the activity never shows a token");
+    passed("eventsOverSse");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -1623,6 +1910,12 @@ int main(int argc, char **argv) {
         restBadInput();
         restIdempotency();
         restOffAndOn();
+        eventsArrivals();
+        eventsStates();
+        eventsReplay();
+        eventsFilter();
+        eventsLockAndUnlock();
+        eventsOverSse();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

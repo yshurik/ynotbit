@@ -106,7 +106,7 @@ QJsonObject LocalApi::Call::body() const {
 
 LocalApi::LocalApi(Session &session, QObject *parent)
     : QObject(parent), session_(session), access_(session.dataRoot() + "/desktop.ini"),
-      ops_(session) {
+      ops_(session), events_(session, ops_) {
     connect(&server_, &HttpServer::request, this, &LocalApi::handle);
     connect(&access_, &ApiAccess::changed, this, &LocalApi::apply);
     addRoutes();
@@ -134,6 +134,8 @@ void LocalApi::apply() {
                        ? QString()
                        : tr("Port %1 cannot be used: %2").arg(access_.port()).arg(why);
     }
+    // Events are part of the REST API: looked for only while a program can listen.
+    events_.setActive(server_.isListening() && access_.restEnabled());
     if (before != std::make_pair(server_.port(), problem_))
         emit stateChanged();
 }
@@ -181,11 +183,16 @@ void LocalApi::handle(HttpExchange *exchange) {
 void LocalApi::rest(HttpExchange *exchange) {
     const auto &request = exchange->request();
     static const QString nobody = QString::fromUtf8("—");
+    const bool events = request.path.mid(1) == QStringList{"events"};
     auto token = request.header("authorization").trimmed();
     if (token.toLower().startsWith("bearer "))
         token = token.mid(7).trimmed();
     else
         token.clear();
+    // A browser's EventSource and WebSocket cannot send headers: the event stream also takes the
+    // key in its query. (The activity notes paths only, never queries.)
+    if (token.isEmpty() && events)
+        token = param(request.query, "token").toUtf8();
     const auto key = access_.keyFor(token);
     if (!key)
         return finish(exchange, nobody,
@@ -195,6 +202,8 @@ void LocalApi::rest(HttpExchange *exchange) {
                        HttpExchange::kJson,
                        {{"WWW-Authenticate", "Bearer realm=\"ynotbit\""}}});
     access_.markUsed(key->id);
+    if (events)
+        return listen(exchange, *key);
     const Call call{request, request.path.mid(1), *key};
     const QByteArray method = request.method == "HEAD" ? QByteArray("GET") : request.method;
     const Route *route = nullptr;
@@ -262,6 +271,45 @@ void LocalApi::rest(HttpExchange *exchange) {
         rememberedOrder_ << remember;
     }
     finish(exchange, key->name, answer);
+}
+
+// GET /v1/events: a WebSocket when the request asks to upgrade, else an event stream.
+void LocalApi::listen(HttpExchange *exchange, const ApiKey &key) {
+    const auto &request = exchange->request();
+    if (request.method != "GET")
+        return finish(exchange, key.name,
+                      {405, failureBody("method_not_allowed", "Use GET"), HttpExchange::kJson,
+                       {{"Allow", "GET"}}});
+    if (!key.scopes.contains("read"))
+        return finish(exchange, key.name,
+                      {403, failureBody("insufficient_scope",
+                                        "This key may not do this: it needs the scope \"read\"")});
+    QStringList types;
+    qint64 since = -1;
+    try {
+        types = ApiEvents::parseTypes(param(request.query, "types"));
+        // An event stream that reconnects says where it was in Last-Event-ID.
+        auto from = QString::fromLatin1(request.header("last-event-id")).trimmed();
+        if (from.isEmpty())
+            from = param(request.query, "since").trimmed();
+        if (!from.isEmpty()) {
+            bool ok = false;
+            since = from.toLongLong(&ok);
+            if (!ok || since < 0)
+                throw ApiFailure(400, "bad_request", "\"since\" must be an event's id");
+        }
+    } catch (const ApiFailure &failure) {
+        return finish(exchange, key.name, {failure.status, compact(failure.json())});
+    }
+    if (!request.header("upgrade").isEmpty()) {
+        const auto socket = exchange->acceptWebSocket(); // a broken upgrade is answered 400
+        access_.record(key.name, "GET /v1/events", socket ? 101 : 400);
+        if (socket)
+            events_.addWebSocket(socket, types, since);
+        return;
+    }
+    access_.record(key.name, "GET /v1/events", 200);
+    events_.addStream(exchange, types, since);
 }
 
 void LocalApi::addRoutes() {
@@ -335,7 +383,9 @@ void LocalApi::addRoutes() {
     add(
         "POST", "messages", "messages",
         [this, json](const Call &c) {
-            return json(202, ops_.sendLetter(ApiOps::parseLetter(c.body(), false)));
+            const auto sent = ops_.sendLetter(ApiOps::parseLetter(c.body(), false));
+            events_.track(sent["id"].toString(), false);
+            return json(202, sent);
         },
         true);
     add("GET", "messages/*", "read", [this, json](const Call &c) {
@@ -362,7 +412,9 @@ void LocalApi::addRoutes() {
         return json(200, ops_.cancelMessage(c.path[1]));
     });
     add("POST", "messages/*/retry", "messages", [this, json](const Call &c) {
-        return json(200, ops_.retryMessage(c.path[1]));
+        const auto row = ops_.retryMessage(c.path[1]);
+        events_.track(c.path[1], false);
+        return json(200, row);
     });
     // Chats.
     add("GET", "chats", "read", [this, json](const Call &) { return json(200, ops_.chats()); });
@@ -372,7 +424,9 @@ void LocalApi::addRoutes() {
     add(
         "POST", "chats/*/*", "messages",
         [this, json](const Call &c) {
-            return json(202, ops_.sendChat(c.path[1], c.path[2], text(c.body(), "body", true)));
+            const auto sent = ops_.sendChat(c.path[1], c.path[2], text(c.body(), "body", true));
+            events_.track(sent["id"].toString(), true, c.path[1], c.path[2]);
+            return json(202, sent);
         },
         true);
     add("POST", "chats/*/*/read", "messages", [this, json](const Call &c) {
@@ -404,7 +458,9 @@ void LocalApi::addRoutes() {
     add(
         "POST", "posts", "posts",
         [this, json](const Call &c) {
-            return json(202, ops_.publishPost(ApiOps::parseLetter(c.body(), true)));
+            const auto sent = ops_.publishPost(ApiOps::parseLetter(c.body(), true));
+            events_.track(sent["id"].toString(), false);
+            return json(202, sent);
         },
         true);
     // Nicknames.

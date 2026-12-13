@@ -276,6 +276,15 @@ void Session::attempt(const std::function<void()> &f) {
     busy_ = false;
     emit changed();
 }
+std::pair<quint64, qint64> Session::mailboxStamp() const {
+    if (!mailboxOpen())
+        return {};
+    try {
+        return {mailbox_.messageRevision(), mailbox_.dataVersion()};
+    } catch (const std::exception &) {
+        return {};
+    }
+}
 QString Session::forProgram(const std::function<void()> &f) {
     const auto shown = error_;
     // The window's action that is waiting (busy_) is not this one: attempt() would refuse it.

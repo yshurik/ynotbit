@@ -116,6 +116,9 @@ class Session : public QObject {
     // empty on success. It runs even while an action of the window waits on a dialog, whose
     // nested event loop is where the program's request is answered.
     QString forProgram(const std::function<void()> &f);
+    // Changes whenever the open mailbox does, by this app or by another connection to its file
+    // (the node): a cheap way to know that looking at it again can find nothing new.
+    std::pair<quint64, qint64> mailboxStamp() const;
     bool unlocked() const {
         return vault_.unlocked();
     }
