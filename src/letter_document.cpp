@@ -736,6 +736,78 @@ QString withoutFiles(const QString &markdown) {
                                 return QString::fromUtf8("📎 ") + label;
                             });
 }
+QString withoutData(const QString &markdown, QList<LetterData> *data) {
+    QList<LetterData> found;
+    QSet<QString> used; // the labels there are, as references match them
+    QStringList kept;
+    for (const auto &line : markdown.split('\n')) {
+        int length = 0;
+        quoteLevel(line, &length);
+        if (const auto match = dataDefinition().match(line.mid(length));
+            match.hasMatch() && isFileUrl(match.captured(2))) {
+            found << LetterData{match.captured(1), match.captured(2), false};
+            used.insert(referenceLabel(match.captured(1)));
+            continue;
+        }
+        kept << line;
+    }
+    // The definitions end a letter: the blank lines before them go with them.
+    while (kept.size() < markdown.count('\n') + 1 && !kept.isEmpty() &&
+           kept.last().trimmed().isEmpty())
+        kept.removeLast();
+    auto text = kept.join('\n');
+    int next = 0;
+    const auto newLabel = [&] {
+        QString label;
+        do
+            label = "data" + QString::number(++next);
+        while (used.contains(label));
+        used.insert(label);
+        return label;
+    };
+    const auto replaceAll = [&](const QRegularExpression &pattern,
+                                const std::function<QString(const QRegularExpressionMatch &)> &make) {
+        QString out;
+        qsizetype done = 0;
+        for (auto it = pattern.globalMatch(text); it.hasNext();) {
+            const auto match = it.next();
+            const auto replacement = make(match);
+            if (replacement.isNull())
+                continue;
+            out += text.mid(done, match.capturedStart() - done) + replacement;
+            done = match.capturedEnd();
+        }
+        text = out + text.mid(done);
+    };
+    // "[text](data:...)" and "![alt](data:...)".
+    static const QRegularExpression inlined(
+        "(?<!\\\\)(!?)\\[((?:\\\\.|[^\\\\\\[\\]\\n])*)\\]\\((data:[^)\\s]+)\\)");
+    replaceAll(inlined, [&](const QRegularExpressionMatch &match) {
+        if (!isFileUrl(match.captured(3)))
+            return QString();
+        const auto label = newLabel();
+        found << LetterData{label, match.captured(3), !match.captured(1).isEmpty()};
+        return match.captured(1) + '[' + match.captured(2) + "][" + label + ']';
+    });
+    static const QRegularExpression html(
+        "<img\\b[^>]*?\\bsrc\\s*=\\s*[\"'](data:[^\"']+)[\"'][^>]*>",
+        QRegularExpression::CaseInsensitiveOption);
+    replaceAll(html, [&](const QRegularExpressionMatch &match) {
+        auto url = match.captured(1);
+        url.remove(QRegularExpression("\\s"));
+        if (!isFileUrl(url))
+            return QString();
+        const auto label = newLabel();
+        found << LetterData{label, url, true};
+        return "![image][" + label + ']';
+    });
+    const auto pictures = pictureLabels(text);
+    for (auto &d : found)
+        d.picture = d.picture || pictures.contains(referenceLabel(d.label));
+    if (data)
+        *data = std::move(found);
+    return text;
+}
 QString filesAsNames(const QString &text) {
     static const QRegularExpression file(R"((?<![!\\])\[((?:\\.|[^\\\[\]\n])*)\]\[file\d+\])",
                                          QRegularExpression::CaseInsensitiveOption);

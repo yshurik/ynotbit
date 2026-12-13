@@ -2,9 +2,19 @@
 // to the settings page: each part against real sockets on the loopback interface, and the
 // operations against a real Session (offline) on a vault and a mailbox made here.
 #include "api_access.h"
+#include "api_ops.h"
 #include "http_server.h"
+#include "letter_document.h"
+#include "protocol.h"
+#include "session.h"
+#include "storage.h"
 #include "websocket.h"
 #include <QApplication>
+#include <QBuffer>
+#include <QImage>
+#include <QDir>
+#include <QInputDialog>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -633,6 +643,369 @@ static void accessActivity(const QTemporaryDir &temp) {
     passed("accessActivity");
 }
 
+// --- Task 4: the Session's actions for programs -----------------------------------------------
+
+// A vault with Alice's identity and a mailbox, opened in an offline Session as the app opens them.
+struct World {
+    QTemporaryDir dir;
+    QString me, vaultFile, boxFile;
+    std::unique_ptr<bm::Session> session;
+    explicit World(
+        const std::function<void(bm::Vault &, bm::Mailbox &, const QString &)> &fill = {}) {
+        vaultFile = dir.filePath("api.bmvault");
+        boxFile = dir.filePath("api.bmmail");
+        {
+            bm::Vault made;
+            made.create(vaultFile, "test password");
+            me = made.addIdentity("Alice");
+            const auto key = made.addMailboxKey();
+            bm::Mailbox box;
+            box.create(boxFile, key, made.mailboxKey(key));
+            if (fill)
+                fill(made, box, me);
+            made.lock();
+        }
+        QDir().mkpath(dir.filePath("node"));
+        {
+            QSettings config(dir.filePath("node/desktop.ini"), QSettings::IniFormat);
+            config.setValue("vault", vaultFile);
+            config.setValue("mailbox", boxFile);
+        }
+        session = std::make_unique<bm::Session>(dir.filePath("node"), true);
+        session->beginVaultUnlock();
+        session->submitVaultPassword("test password");
+        require(session->unlocked() && session->mailboxOpen(), "test sanity: the session is open");
+    }
+    bm::Session &s() {
+        return *session;
+    }
+};
+static const QString kBob = bm::Protocol::identity("api bob").address;
+static const QString kCarol = bm::Protocol::identity("api carol").address;
+
+// Answers the modal dialog that comes up next with `act`, once.
+static void whenDialog(const std::function<void(QWidget *)> &act) {
+    auto timer = new QTimer;
+    QObject::connect(timer, &QTimer::timeout, [timer, act] {
+        if (auto modal = QApplication::activeModalWidget()) {
+            timer->stop();
+            timer->deleteLater();
+            act(modal);
+        }
+    });
+    timer->start(5);
+}
+
+static void sessionForProgram() {
+    World w;
+    require(w.s().dataRoot() == w.dir.filePath("node"), "the session says where its node folder is");
+    auto failure = w.s().forProgram([&] { w.s().subscribe("not an address", "x"); });
+    require(failure == "Invalid Bitmessage address", "a program's failure is returned to it");
+    require(w.s().error().isEmpty(), "and is not shown in the window's error line");
+    failure = w.s().forProgram([&] { w.s().subscribe(kBob, "Bob"); });
+    require(failure.isEmpty(), "a success returns nothing");
+    const auto subscribed = [&](const QString &address) {
+        for (const auto &v : w.s().subscriptions())
+            if (v.toMap().value("address") == address)
+                return true;
+        return false;
+    };
+    require(subscribed(kBob), "and did what it was asked");
+    require(w.s().forProgram([] { throw std::runtime_error("Broken"); }) == "Broken",
+            "what a program's action throws is returned too");
+    w.s().subscribe("nonsense", "x"); // the window's own action fails, and its line says so
+    require(w.s().error() == "Invalid Bitmessage address", "test sanity: the window's line");
+    require(w.s().forProgram([&] { w.s().relabelIdentity(kBob, "x"); }) == "Identity not found" &&
+                w.s().forProgram([&] { w.s().subscribe(kBob, "Bob"); }).isEmpty(),
+            "test sanity: a program fails and succeeds");
+    require(w.s().error() == "Invalid Bitmessage address",
+            "the window's error line stays as the window's action left it");
+    // The window's action waits on its dialog; a program's action runs meanwhile.
+    QString during = "not run", duringFailure = "not run";
+    whenDialog([&](QWidget *dialog) {
+        during = w.s().forProgram([&] { w.s().subscribe(kCarol, "Carol"); });
+        duringFailure = w.s().forProgram([&] { w.s().subscribe("nonsense", "x"); });
+        static_cast<QDialog *>(dialog)->reject();
+    });
+    w.s().renameIdentity(w.me); // opens its prompt
+    require(during.isEmpty() && subscribed(kCarol),
+            "a program's action runs while the window's waits on a dialog");
+    require(duringFailure == "Invalid Bitmessage address", "and its failure comes back too");
+    require(w.s().error().isEmpty(), "the window's own action then ends as it would have");
+    passed("sessionForProgram");
+}
+
+static void sessionIdentityActions() {
+    World w;
+    const auto label = QString::fromUtf8("Alice 🌍 second");
+    QString address;
+    auto failure = w.s().forProgram([&] { address = w.s().createRandomIdentity(label); });
+    require(failure.isEmpty() && address.startsWith("BM-"), "a random identity is made");
+    const auto labelOf = [&](const QString &a) {
+        for (const auto &v : w.s().identities())
+            if (v.toMap().value("address") == a)
+                return v.toMap().value("label").toString();
+        return QString("<none>");
+    };
+    require(labelOf(address) == label, "with its label, emoji and all");
+    failure = w.s().forProgram([&] { w.s().relabelIdentity(address, "Work"); });
+    require(failure.isEmpty() && labelOf(address) == "Work", "an identity is relabelled");
+    failure = w.s().forProgram([&] { w.s().relabelIdentity(kBob, "Not mine"); });
+    require(failure == "Identity not found", "another's address is not relabelled");
+    const QString imported = "BM-2cSsZnHbLbJr5A2RCrCMQo7vwGBi7CKNfz";
+    QFile keys(w.dir.filePath("import-keys.dat"));
+    require(keys.open(QIODevice::WriteOnly), "write a keys.dat to import");
+    keys.write("[BM-2cSsZnHbLbJr5A2RCrCMQo7vwGBi7CKNfz]\nlabel = Imported key\n"
+               "enabled = true\ndecoy = false\n"
+               "privsigningkey = 5JCLH7eb8Hd3CNMLfP8sBTE8AYLUeLbb6K7dqJdrp5bgzYpnAvX\n"
+               "privencryptionkey = 5JXWzkqmfv6MxZ8Uq18byihHYSQPCN5GV6j9GsC2ZD1BSmRjQn6\n");
+    keys.close();
+    QStringList added;
+    failure = w.s().forProgram([&] { added = w.s().importIdentitiesFrom(keys.fileName()); });
+    require(failure.isEmpty() && added == QStringList({imported}) &&
+                labelOf(imported) == "Imported key",
+            "a keys.dat is imported, and the new addresses are named");
+    failure = w.s().forProgram([&] { added = w.s().importIdentitiesFrom(keys.fileName()); });
+    require(failure == "No new private identities found in this file" && added.isEmpty(),
+            "imported again, it says nothing was new, as the window does");
+    failure = w.s().forProgram(
+        [&] { added = w.s().importIdentitiesFrom(w.dir.filePath("missing.dat")); });
+    require(!failure.isEmpty() && added.isEmpty(), "a file that is not there fails");
+    passed("sessionIdentityActions");
+}
+
+static void sessionStoredAt() {
+    const qint64 before = QDateTime::currentSecsSinceEpoch();
+    World w([](bm::Vault &, bm::Mailbox &box, const QString &me) {
+        box.store("letter-1", kBob, me, "Hello", "body", -1);
+    });
+    const qint64 after = QDateTime::currentSecsSinceEpoch();
+    const auto rows = w.s().messagePage("Inbox", {}, 0, 10);
+    require(rows.size() == 1, "test sanity: one letter");
+    const auto storedAt = rows[0].toMap().value("storedAt").toLongLong();
+    require(storedAt >= before && storedAt <= after, "a list row says when the letter was stored");
+    require(w.s().messageRows({"letter-1"}).value("letter-1").value("storedAt").toLongLong() ==
+                storedAt,
+            "so does a row looked up by id");
+    w.s().setStarred("letter-1", true);
+    require(w.s().starredPage(0, 10).value(0).toMap().value("storedAt").toLongLong() == storedAt,
+            "and a starred one");
+    passed("sessionStoredAt");
+}
+
+// --- Task 5: operations that read -------------------------------------------------------------
+
+static QByteArray pngBytes() {
+    QImage image(2, 2, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
+static const QByteArray kPdf = "%PDF-1.4 a small report\n%%EOF\n";
+static QString kChan;
+// Alice's world as a program sees it: Bob in the address book and writing to her, a chan, Carol's
+// posts followed, a chat from Bob, and a letter with a file and a picture.
+static void fillWorld(bm::Vault &vault, bm::Mailbox &box, const QString &me) {
+    kChan = vault.addChannel("api test chan", "General", {});
+    box.saveContact(kBob, "Bob");
+    box.subscribe(kCarol, "Carol");
+    box.store("hello", kBob, me, QString::fromUtf8("Привет, Alice"), "Hi Alice, how are you?", -1);
+    const auto body = QString("See the report: [report.pdf][file1]\n\n![a dot][img1]\n\n"
+                              "[file1]: %1\n[img1]: data:image/png;base64,%2")
+                          .arg(bm::fileDataUrl("report.pdf", "application/pdf", kPdf),
+                               QString::fromLatin1(pngBytes().toBase64()));
+    box.store("files", kBob, me, "Report", body, -1);
+    box.store("inline", kBob, me, "Inline", "Take [x.txt](data:text/plain;name=x.txt;base64,aGk=).",
+              -1, "Archive");
+    box.store("chan-1", kBob, kChan, "In the chan", "chan body", -1, "Channels");
+    box.store("post-1", kCarol, kCarol, "Carol's news", "Carol's news\n\nMore words.", -1,
+              "Broadcasts");
+    box.storeChat("chat-1", kBob, me, 1, "hi there", QDateTime::currentSecsSinceEpoch() + 86400,
+                  false);
+}
+static bool isIso(const QJsonValue &v) {
+    static const QRegularExpression iso("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$");
+    return iso.match(v.toString()).hasMatch();
+}
+// The failure an operation throws: its status and code, or 0 and "" when it did not throw.
+static std::pair<int, QString> failureOf(const std::function<void()> &f) {
+    try {
+        f();
+    } catch (const bm::ApiFailure &e) {
+        return {e.status, e.code};
+    }
+    return {0, {}};
+}
+
+static void opsReadShapes() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    const auto status = ops.status();
+    require(status["vault"].toObject()["unlocked"].toBool() &&
+                status["mailbox"].toObject()["open"].toBool() &&
+                status["mailbox"].toObject()["name"].toString() == "api.bmmail",
+            "status: the vault is unlocked and the mailbox open");
+    const auto unread = status["unread"].toObject();
+    require(unread["inbox"].toInt() == 2 && unread["channels"].toInt() == 1 &&
+                unread["subscriptions"].toInt() == 1 && unread["chats"].toInt() == 1 &&
+                unread["total"].toInt() == 5,
+            "status: the unread counts of each page");
+    require(status["app"].toObject()["name"].toString() == "ynotbit", "status: the app");
+    const auto identities = ops.identities();
+    require(identities.size() == 1 && identities[0].toObject()["address"].toString() == w.me &&
+                identities[0].toObject()["label"].toString() == "Alice" &&
+                identities[0].toObject()["default"].toBool(),
+            "identities: Alice's, and not the chan");
+    const auto chans = ops.chans();
+    require(chans.size() == 1 && chans[0].toObject()["address"].toString() == kChan &&
+                chans[0].toObject()["unread"].toInt() == 1,
+            "chans: the chan, with its unread letters");
+    // The address book starts with the app's own bots (seedContacts), then the user's.
+    bool bob = false;
+    for (const auto &v : ops.contacts())
+        bob = bob || (v.toObject()["address"].toString() == kBob &&
+                      v.toObject()["label"].toString() == "Bob" &&
+                      v.toObject()["nickname"].isNull());
+    require(bob, "contacts: Bob");
+    bm::MessageQuery inbox;
+    const auto page = ops.messages(inbox);
+    const auto rows = page["messages"].toArray();
+    require(page["total"].toInt() == 2 && rows.size() == 2, "messages: the Inbox's two letters");
+    QJsonObject hello;
+    for (const auto &row : rows)
+        if (row.toObject()["id"].toString() == "hello")
+            hello = row.toObject();
+    require(hello["from"].toString() == kBob && hello["from_name"].toString() == "Bob" &&
+                hello["to"].toString() == w.me &&
+                hello["subject"].toString() == QString::fromUtf8("Привет, Alice") &&
+                hello["folder"].toString() == "inbox" && hello["unread"].toBool() &&
+                !hello["starred"].toBool() && hello["kind"].toString() == "direct" &&
+                isIso(hello["received_at"]) &&
+                hello["preview"].toString() == "Hi Alice, how are you?",
+            "messages: a row's shape");
+    const auto chats = ops.chats();
+    require(chats.size() == 1 && chats[0].toObject()["identity"].toString() == w.me &&
+                chats[0].toObject()["peer"].toString() == kBob &&
+                chats[0].toObject()["unread"].toInt() == 1,
+            "chats: Bob's chat with Alice");
+    const auto chat = ops.chat(w.me, kBob, 10);
+    const auto said = chat["messages"].toArray();
+    require(said.size() == 1 && said[0].toObject()["body"].toString() == "hi there" &&
+                !said[0].toObject()["outgoing"].toBool() && isIso(said[0].toObject()["time"]) &&
+                !chat["more"].toBool(),
+            "chat: its messages");
+    const auto subscriptions = ops.subscriptions();
+    bool carol = false;
+    for (const auto &v : subscriptions)
+        carol = carol || (v.toObject()["address"].toString() == kCarol &&
+                          isIso(v.toObject()["last_post"]));
+    require(carol, "subscriptions: Carol's, with her last post");
+    const auto posts = ops.posts({}, 10, 0);
+    require(posts["total"].toInt() == 1 &&
+                posts["posts"].toArray()[0].toObject()["text"].toString() ==
+                    "Carol's news\n\nMore words.",
+            "posts: Carol's, whole");
+    require(ops.posts(kBob, 10, 0)["total"].toInt() == 0, "posts of one sender only");
+    require(ops.nickbots()["nickbots"].isArray(), "nickbots: the list");
+    require(ops.registration(w.me)["state"].toString() == "none", "registration: none yet");
+    passed("opsReadShapes");
+}
+
+static void opsLetterAttachments() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    const auto letter = ops.message("files");
+    const auto text = letter["text"].toString();
+    require(!text.contains("base64") && !text.contains("data:"), "a letter's text has no data");
+    require(text.contains("[report.pdf][file1]") && text.contains("![a dot][img1]"),
+            "but keeps where its file and its picture are");
+    const auto files = letter["attachments"].toArray();
+    require(files.size() == 2, "both are listed");
+    const auto pdf = files[0].toObject(), png = files[1].toObject();
+    require(pdf["id"].toString() == "file1" && pdf["name"].toString() == "report.pdf" &&
+                pdf["type"].toString() == "application/pdf" && pdf["size"].toInt() == kPdf.size() &&
+                !pdf["image"].toBool(),
+            "a file: its id, name, type and size");
+    require(png["id"].toString() == "img1" && png["name"].toString() == "img1.png" &&
+                png["type"].toString() == "image/png" && png["image"].toBool(),
+            "a picture: named for its id when it has no name");
+    const auto file = ops.attachment("files", "file1");
+    require(file.bytes == kPdf && file.name == "report.pdf" && file.type == "application/pdf",
+            "a file's bytes come back as they went");
+    require(ops.attachment("files", "IMG1").bytes == pngBytes(),
+            "a reference is found in any case, as Markdown finds it");
+    require(failureOf([&] { ops.attachment("files", "nope"); }) ==
+                std::pair<int, QString>(404, "not_found"),
+            "an unknown attachment: 404");
+    require(failureOf([&] { ops.message("missing"); }) == std::pair<int, QString>(404, "not_found"),
+            "an unknown letter: 404");
+    const auto inlined = ops.message("inline");
+    require(inlined["text"].toString() == "Take [x.txt][data1]." &&
+                inlined["attachments"].toArray()[0].toObject()["id"].toString() == "data1" &&
+                ops.attachment("inline", "data1").bytes == "hi",
+            "a file inline in the text becomes a reference too");
+    passed("opsLetterAttachments");
+}
+
+static void opsLockedAndNoMailbox() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    w.s().lock();
+    require(failureOf([&] { ops.messages({}); }) == std::pair<int, QString>(423, "locked") &&
+                failureOf([&] { ops.identities(); }) == std::pair<int, QString>(423, "locked"),
+            "with the vault locked: 423 locked");
+    require(!ops.status()["vault"].toObject()["unlocked"].toBool(), "status still answers");
+    w.s().beginVaultUnlock();
+    w.s().submitVaultPassword("test password");
+    w.s().closeMailbox();
+    require(failureOf([&] { ops.messages({}); }) == std::pair<int, QString>(423, "no_mailbox"),
+            "with no mailbox open: 423 no_mailbox");
+    require(ops.identities().size() == 1, "identities need only the vault");
+    passed("opsLockedAndNoMailbox");
+}
+
+static void opsFolders() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    for (const auto &name : {"inbox", "sent", "outbox", "drafts", "channels", "subscriptions",
+                             "archive", "trash"})
+        require(bm::ApiOps::folderName(bm::ApiOps::folderKey(name)) == name,
+                "each folder's name goes both ways");
+    require(bm::ApiOps::folderKey("subscriptions") == "Broadcasts", "subscriptions are Broadcasts");
+    require(failureOf([] { bm::ApiOps::folderKey("bogus"); }) ==
+                std::pair<int, QString>(400, "bad_request"),
+            "an unknown folder: 400");
+    bm::MessageQuery query;
+    query.folder = "archive";
+    require(ops.messages(query)["total"].toInt() == 1, "the Archive");
+    query.folder = "channels";
+    query.source = kChan;
+    require(ops.messages(query)["total"].toInt() == 1, "a chan's letters");
+    query = {};
+    query.search = "report";
+    require(ops.messages(query)["total"].toInt() == 1, "a search");
+    w.s().setStarred("hello", true);
+    query = {};
+    query.folder = "starred";
+    const auto starred = ops.messages(query);
+    require(starred["total"].toInt() == 1 &&
+                starred["messages"].toArray()[0].toObject()["id"].toString() == "hello",
+            "Starred");
+    query = {};
+    query.limit = 1;
+    query.offset = 1;
+    const auto second = ops.messages(query);
+    require(second["messages"].toArray().size() == 1 && second["total"].toInt() == 2 &&
+                second["offset"].toInt() == 1 && second["limit"].toInt() == 1,
+            "a page of a list");
+    query.limit = 100000;
+    require(ops.messages(query)["limit"].toInt() == 500, "at most 500 at a time");
+    passed("opsFolders");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -656,6 +1029,13 @@ int main(int argc, char **argv) {
         accessMcpToken(temp);
         accessLastUsed(temp);
         accessActivity(temp);
+        sessionForProgram();
+        sessionIdentityActions();
+        sessionStoredAt();
+        opsReadShapes();
+        opsLetterAttachments();
+        opsLockedAndNoMailbox();
+        opsFolders();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

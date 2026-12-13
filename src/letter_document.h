@@ -93,4 +93,15 @@ QString withoutFiles(const QString &markdown);
 // it, "📎 report.pdf". The definitions may be cut off there; the reference's
 // name says it is a file.
 QString filesAsNames(const QString &text);
+// A letter for a program (the local API): its text without data: URLs, and what they carried.
+// Each definition "[label]: data:..." of a file or a picture is taken out; a data: URL inline in
+// the text ("[x](data:...)", "![x](data:...)", PyBitmessage's <img src="data:...">) becomes a
+// reference to a label of its own, "data1", "data2"... The files and pictures in `data`, the
+// defined ones in the order of their definitions, then the inline ones.
+struct LetterData {
+    QString label; // as the text refers to it
+    QString url;   // its data: URL
+    bool picture = false; // shown as a picture ("![...]"), not as a file
+};
+QString withoutData(const QString &markdown, QList<LetterData> *data);
 } // namespace bm

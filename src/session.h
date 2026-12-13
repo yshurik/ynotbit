@@ -107,6 +107,15 @@ class Session : public QObject {
   public:
     Session(QString dataRoot, bool offline = false, QObject *parent = nullptr);
     ~Session();
+    // The node folder: desktop.ini and the node's data live there.
+    QString dataRoot() const {
+        return root_;
+    }
+    // Runs an action for a program (the local API, an assistant): its failure, in the user's
+    // language, is returned rather than shown in the window's error line, which stays as it was;
+    // empty on success. It runs even while an action of the window waits on a dialog, whose
+    // nested event loop is where the program's request is answered.
+    QString forProgram(const std::function<void()> &f);
     bool unlocked() const {
         return vault_.unlocked();
     }
@@ -446,6 +455,13 @@ class Session : public QObject {
                                QString nickbot = {});
     Q_INVOKABLE void unsubscribe(QString address);
     Q_INVOKABLE void renameIdentity(QString address);
+    // The window's identity actions without their dialogs, for programs (see forProgram()).
+    void relabelIdentity(QString address, QString label);
+    // A new identity with random keys: its address, or empty when it failed.
+    QString createRandomIdentity(QString label);
+    // The identities of a notbit or PyBitmessage keys.dat: the addresses that were not in the
+    // vault before.
+    QStringList importIdentitiesFrom(QString path);
     Q_INVOKABLE void deleteIdentity(QString address);
     Q_INVOKABLE void setDefaultIdentity(QString address);
     Q_INVOKABLE void copyAddress(QString address);
