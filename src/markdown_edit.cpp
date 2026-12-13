@@ -4,8 +4,12 @@
 #include "letter_document.h"
 #include "letter_render.h"
 #include <QAbstractTextDocumentLayout>
+#include <QAction>
 #include <QContextMenuEvent>
 #include <QFileInfo>
+#include <QFocusEvent>
+#include <QHBoxLayout>
+#include <QHideEvent>
 #include <QImageReader>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -19,6 +23,7 @@
 #include <QTextDocument>
 #include <QTextDocumentFragment>
 #include <QTextList>
+#include <QToolButton>
 #include <QUrl>
 #include <memory>
 
@@ -527,6 +532,118 @@ QTextBlock HeadingGutter::blockAt(qreal y) const {
             return block;
     }
     return {};
+}
+
+MarkdownPane::MarkdownPane(bool dark, QWidget *parent) : QWidget(parent) {
+    edit_ = new MarkdownEdit;
+    edit_->setAcceptRichText(false);
+    auto doc = new SafeDocument(edit_);
+    edit_->setDocument(doc);
+    new AddressHighlighter(doc);
+    // After the document: the gutter follows the one the editor has when the gutter is made.
+    gutter_ = new HeadingGutter(edit_);
+    gutter_->setObjectName("headingGutter");
+    row_ = new QHBoxLayout(this);
+    row_->setContentsMargins(0, 0, 0, 0);
+    row_->setSpacing(4);
+    row_->addWidget(gutter_);
+    row_->addWidget(edit_, 1);
+    // Formatting lives on the toolbar that floats over a selection; the actions sit on the editor
+    // so that their keys work without it.
+    const struct {
+        const char *icon, *action, *button;
+        QString tip;
+        QKeySequence keys;
+        std::function<void()> act;
+    } formats[] = {
+        {"bold", "boldAction", "floatBoldButton", DesktopWindow::tr("Bold"),
+         QKeySequence(QKeySequence::Bold), [this] { toggleBold(edit_); }},
+        {"italic", "italicAction", "floatItalicButton", DesktopWindow::tr("Italic"),
+         QKeySequence(QKeySequence::Italic), [this] { toggleItalic(edit_); }},
+        {"strike", "strikeAction", "floatStrikeButton", DesktopWindow::tr("Strikethrough"),
+         QKeySequence(), [this] { toggleStrikeOut(edit_); }},
+        {"code", "codeAction", "floatCodeButton", DesktopWindow::tr("Inline code"), QKeySequence(),
+         [this] { toggleInlineCode(edit_); }},
+        {"link", "linkAction", "floatLinkButton", DesktopWindow::tr("Link"), QKeySequence(),
+         [this] { insertLink(edit_, this); }},
+        {"eraser", "clearFormatAction", "floatClearButton", DesktopWindow::tr("Clear formatting"),
+         QKeySequence(), [this] { clearFormatting(edit_); }},
+    };
+    toolbar_ = new QWidget(this, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+    toolbar_->setObjectName("floatingToolbar");
+    toolbar_->setAttribute(Qt::WA_ShowWithoutActivating);
+    auto buttons = new QHBoxLayout(toolbar_);
+    buttons->setContentsMargins(4, 4, 4, 4);
+    buttons->setSpacing(2);
+    for (const auto &format : formats) {
+        auto action = new QAction(materialIcon(format.icon, iconColor(dark)), format.tip, edit_);
+        action->setObjectName(format.action);
+        action->setProperty("iconName", format.icon); // to draw it again in the other theme
+        action->setShortcut(format.keys);
+        action->setShortcutContext(Qt::WidgetShortcut);
+        edit_->addAction(action);
+        connect(action, &QAction::triggered, this, [this, act = format.act] {
+            act();
+            edit_->setFocus();
+        });
+        auto button = new QToolButton;
+        button->setObjectName(format.button);
+        button->setDefaultAction(action);
+        button->setIconSize(QSize(20, 20));
+        buttons->addWidget(button);
+    }
+    toolbar_->hide();
+    connect(edit_, &QTextEdit::selectionChanged, this, [this] {
+        if (edit_->textCursor().hasSelection())
+            showToolbar();
+        else
+            toolbar_->hide();
+    });
+    edit_->installEventFilter(this);
+}
+void MarkdownPane::setGutterSpacing(int spacing) {
+    row_->setSpacing(spacing);
+}
+void MarkdownPane::setDark(bool dark) {
+    for (auto action : edit_->actions()) {
+        const auto name = action->property("iconName").toString();
+        if (!name.isEmpty())
+            action->setIcon(materialIcon(name, iconColor(dark)));
+    }
+}
+void MarkdownPane::spaceParagraphs() {
+    for (auto block = edit_->document()->begin(); block.isValid(); block = block.next()) {
+        auto format = block.blockFormat();
+        format.setBottomMargin(block.textList() ? 2 : 8);
+        QTextCursor(block).setBlockFormat(format);
+    }
+}
+void MarkdownPane::hideToolbar() {
+    toolbar_->hide();
+}
+void MarkdownPane::showToolbar() {
+    if (!isVisible())
+        return;
+    auto cursor = edit_->textCursor();
+    cursor.setPosition(qMin(cursor.anchor(), cursor.position()));
+    const auto point = edit_->viewport()->mapToGlobal(edit_->cursorRect(cursor).topLeft());
+    toolbar_->adjustSize();
+    toolbar_->move(point.x(), point.y() - toolbar_->height() - 6);
+    toolbar_->show();
+}
+void MarkdownPane::hideEvent(QHideEvent *event) {
+    QWidget::hideEvent(event);
+    toolbar_->hide();
+}
+bool MarkdownPane::eventFilter(QObject *watched, QEvent *event) {
+    // The reader moved on to another widget. A menu opening (the paragraph menu) or another window
+    // coming to the front (the box that asks for a link, the toolbar itself) is not that.
+    if (watched == edit_ && event->type() == QEvent::FocusOut) {
+        const auto reason = static_cast<QFocusEvent *>(event)->reason();
+        if (reason != Qt::PopupFocusReason && reason != Qt::ActiveWindowFocusReason)
+            toolbar_->hide();
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 } // namespace bm

@@ -389,7 +389,6 @@ class Composer : public QDialog {
     QComboBox *sender_;
     QLineEdit *to_, *subject_;
     QPushButton *modePrivate_, *modePublic_;
-    QWidget *floatingToolbar_;
     MarkdownEdit *body_;
     QLabel *status_, *sizeLabel_;
     QProgressBar *sizeBar_;
@@ -634,9 +633,10 @@ class Composer : public QDialog {
         subject_->setText(subject);
         fields->addWidget(fieldLabel(DesktopWindow::tr("Subject:"), subject_), 2, 0);
         fields->addWidget(subject_, 2, 1);
-        body_ = new MarkdownEdit;
+        // The editor, whole (see MarkdownPane): its gutter, its keys, the toolbar over a selection.
+        auto pane = new MarkdownPane(dark);
+        body_ = pane->edit();
         body_->setObjectName("bodyField");
-        body_->setAcceptRichText(false);
         body_->onInsertImageRequested = [this](const QString &path) {
             if (path.isEmpty()) {
                 QFileDialog::Options options;
@@ -651,9 +651,7 @@ class Composer : public QDialog {
                 insertPicture(path);
             }
         };
-        auto doc = new SafeDocument(body_);
-        body_->setDocument(doc);
-        new AddressHighlighter(doc);
+        auto doc = body_->document();
         original_ = (reply || forward) ? QString() : letter["body"].toString();
         const bool freshLetter = (reply || forward) || letter["hash"].toString().isEmpty();
         if (freshLetter)
@@ -677,11 +675,7 @@ class Composer : public QDialog {
         loadLetter(doc, original_, true);
         // Paragraphs are blocks, not blank lines: give them room to breathe,
         // as the reader does. New paragraphs inherit it.
-        for (auto block = doc->begin(); block.isValid(); block = block.next()) {
-            auto format = block.blockFormat();
-            format.setBottomMargin(block.textList() ? 2 : 8);
-            QTextCursor(block).setBlockFormat(format);
-        }
+        pane->spaceParagraphs();
         if (freshLetter) {
             // Leading blank lines in the markdown source get collapsed by the
             // parser, so the separator has to be inserted as real blocks instead.
@@ -695,72 +689,7 @@ class Composer : public QDialog {
         body_->moveCursor(QTextCursor::Start);
         body_->setCurrentCharFormat(QTextCharFormat());
         body_->setPlaceholderText(DesktopWindow::tr("Take your time. Write something worth sending."));
-        auto bodyRow = new QHBoxLayout;
-        bodyRow->setContentsMargins(0, 0, 0, 0);
-        bodyRow->setSpacing(4);
-        auto gutter = new HeadingGutter(body_);
-        gutter->setObjectName("headingGutter");
-        bodyRow->addWidget(gutter);
-        bodyRow->addWidget(body_, 1);
-        layout->addLayout(bodyRow, 1);
-        auto icon = [dark](QString name) { return materialIcon(name, iconColor(dark)); };
-        // Formatting lives on the toolbar that floats over a selection; the
-        // actions sit on the editor so their shortcuts work without it.
-        auto format = [&](QString iconName, QString objName, QString tip,
-                          std::function<void()> fn) {
-            auto a = new QAction(icon(iconName), tip, body_);
-            a->setObjectName(objName);
-            a->setShortcutContext(Qt::WidgetShortcut);
-            body_->addAction(a);
-            connect(a, &QAction::triggered, this, [this, fn] {
-                fn();
-                body_->setFocus();
-            });
-            return a;
-        };
-        auto bold =
-            format("bold", "boldAction", DesktopWindow::tr("Bold"), [this] { toggleBold(body_); });
-        bold->setShortcut(QKeySequence::Bold);
-        auto italic = format("italic", "italicAction", DesktopWindow::tr("Italic"),
-                             [this] { toggleItalic(body_); });
-        italic->setShortcut(QKeySequence::Italic);
-        auto strike = format("strike", "strikeAction", DesktopWindow::tr("Strikethrough"),
-                             [this] { toggleStrikeOut(body_); });
-        auto code = format("code", "codeAction", DesktopWindow::tr("Inline code"),
-                           [this] { toggleInlineCode(body_); });
-        auto link = format("link", "linkAction", DesktopWindow::tr("Link"),
-                           [this] { insertLink(body_, this); });
-        auto clear = format("eraser", "clearFormatAction", DesktopWindow::tr("Clear formatting"),
-                            [this] { clearFormatting(body_); });
-        floatingToolbar_ = new QWidget(this, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
-        floatingToolbar_->setObjectName("floatingToolbar");
-        floatingToolbar_->setAttribute(Qt::WA_ShowWithoutActivating);
-        auto floatLayout = new QHBoxLayout(floatingToolbar_);
-        floatLayout->setContentsMargins(4, 4, 4, 4);
-        floatLayout->setSpacing(2);
-        for (auto [action, name] : {std::pair{bold, "floatBoldButton"}, {italic, "floatItalicButton"},
-                                    {strike, "floatStrikeButton"}, {code, "floatCodeButton"},
-                                    {link, "floatLinkButton"}, {clear, "floatClearButton"}}) {
-            auto b = new QToolButton;
-            b->setObjectName(name);
-            b->setDefaultAction(action);
-            b->setIconSize(QSize(20, 20));
-            floatLayout->addWidget(b);
-        }
-        floatingToolbar_->hide();
-        connect(body_, &QTextEdit::selectionChanged, this, [this] {
-            if (!body_->textCursor().hasSelection()) {
-                floatingToolbar_->hide();
-                return;
-            }
-            auto cursor = body_->textCursor();
-            cursor.setPosition(qMin(cursor.anchor(), cursor.position()));
-            auto rect = body_->cursorRect(cursor);
-            auto point = body_->viewport()->mapToGlobal(rect.topLeft());
-            floatingToolbar_->adjustSize();
-            floatingToolbar_->move(point.x(), point.y() - floatingToolbar_->height() - 6);
-            floatingToolbar_->show();
-        });
+        layout->addWidget(pane, 1);
         status_ = new QLabel;
         status_->setWordWrap(true);
         status_->hide();

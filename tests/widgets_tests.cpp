@@ -6033,6 +6033,104 @@ static void testFeedStarred(const QTemporaryDir &temp) {
                 "the last post let go on its card leaves the note");
     }
 }
+// The composer's editor, whole, as the composer and the Feed's post box both use it: the paragraph
+// gutter on the left of the text, the formatting keys, the toolbar that floats over a selection
+// (gone when the selection goes, the reader moves on to another widget, or the pane hides), room
+// between paragraphs, and icons drawn again for the other theme.
+static void testMarkdownPane() {
+    QWidget window;
+    auto rows = new QVBoxLayout(&window);
+    auto pane = new bm::MarkdownPane(false);
+    auto elsewhere = new QLineEdit;
+    rows->addWidget(pane, 1);
+    rows->addWidget(elsewhere);
+    window.resize(600, 400);
+    window.show();
+    window.activateWindow();
+    QTest::qWait(30);
+    auto edit = pane->edit();
+    auto gutter = pane->gutter();
+    require(edit && gutter && gutter->objectName() == "headingGutter",
+            "the pane has its text and the paragraph gutter");
+    require(gutter->geometry().right() < edit->geometry().left() &&
+                gutter->geometry().top() == edit->geometry().top() &&
+                gutter->height() == edit->height(),
+            "the gutter is on the left of the text, as tall as it");
+    pane->setGutterSpacing(12);
+    QApplication::processEvents();
+    require(edit->geometry().left() - gutter->geometry().right() - 1 == 12,
+            "the owner sets the room between the gutter and the text");
+
+    edit->setFocus(Qt::MouseFocusReason);
+    edit->setPlainText("make this bold");
+    edit->selectAll();
+    QTest::keyClick(edit, Qt::Key_B, Qt::ControlModifier);
+    require(edit->textCursor().charFormat().fontWeight() == QFont::Bold,
+            "Ctrl+B bolds the selection");
+    QTest::keyClick(edit, Qt::Key_I, Qt::ControlModifier);
+    require(edit->textCursor().charFormat().fontItalic(), "Ctrl+I makes it italic");
+    auto toolbar = pane->toolbar();
+    require(toolbar && toolbar->objectName() == "floatingToolbar" && toolbar->isVisible(),
+            "a selection shows the floating toolbar");
+    for (const auto &name : {"floatBoldButton", "floatItalicButton", "floatStrikeButton",
+                             "floatCodeButton", "floatLinkButton", "floatClearButton"})
+        require(toolbar->findChild<QToolButton *>(name),
+                qPrintable(QString("the toolbar has %1").arg(name)));
+    auto cursor = edit->textCursor();
+    cursor.clearSelection();
+    edit->setTextCursor(cursor);
+    require(!toolbar->isVisible(), "no selection, no toolbar");
+    edit->selectAll();
+    require(toolbar->isVisible(), "test sanity: selected again, the toolbar is back");
+    elsewhere->setFocus(Qt::MouseFocusReason);
+    QApplication::processEvents();
+    require(!toolbar->isVisible(), "the reader moving on to another widget hides the toolbar");
+    edit->setFocus(Qt::MouseFocusReason);
+    edit->setTextCursor(QTextCursor(edit->document())); // the old selection goes: a new one comes
+    edit->selectAll();
+    require(toolbar->isVisible(), "test sanity: and back with a selection");
+    pane->hideToolbar();
+    require(!toolbar->isVisible(), "the owner can put the toolbar away (its place went stale)");
+    edit->selectAll();
+    pane->hide();
+    require(!toolbar->isVisible(), "a hidden pane has no toolbar");
+    pane->show();
+
+    // Room between paragraphs, as the reader shows them; a new paragraph has it too.
+    edit->setPlainText("One\nTwo\nThree");
+    {
+        QTextCursor third(edit->document()->findBlockByNumber(2));
+        bm::setParagraphType(third, bm::ParagraphType::BulletList);
+    }
+    pane->spaceParagraphs();
+    const auto doc = edit->document();
+    require(doc->findBlockByNumber(0).blockFormat().bottomMargin() == 8 &&
+                doc->findBlockByNumber(1).blockFormat().bottomMargin() == 8,
+            "8 px under a paragraph");
+    require(doc->findBlockByNumber(2).blockFormat().bottomMargin() == 2, "2 px under a list item");
+    auto end = edit->textCursor();
+    end.setPosition(doc->findBlockByNumber(1).position() + 3);
+    edit->setTextCursor(end);
+    QTest::keyClick(edit, Qt::Key_Return);
+    require(edit->textCursor().block().blockFormat().bottomMargin() == 8,
+            "a new paragraph has the room too");
+
+    // The icons of the actions are drawn again in the other theme's colour.
+    auto bold = pane->findChild<QAction *>("boldAction");
+    require(bold && bold->shortcut() == QKeySequence(QKeySequence::Bold),
+            "the bold action carries the key");
+    const auto ink = [&] {
+        const auto image = bold->icon().pixmap(QSize(20, 20)).toImage();
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (image.pixelColor(x, y).alpha() > 200)
+                    return image.pixelColor(x, y).rgb();
+        return QRgb(0);
+    };
+    const auto light = ink();
+    pane->setDark(true);
+    require(light != 0 && ink() != light, "the dark theme draws the icons in its colour");
+}
 // The subject of a post is the first line of its text that says anything, as plain as it can be
 // made, and cut on a word when it is long.
 static void testPostSubject() {
@@ -9650,6 +9748,7 @@ int main(int argc, char **argv) {
         testFeedTopLine(temp);
         testFeedStars(temp);
         testFeedStarred(temp);
+        testMarkdownPane();
         testPostSubject();
         testPostBox(temp);
         testPostBoxIdentity(temp);

@@ -12,6 +12,7 @@
 #include <QTextEdit>
 #include <QWidget>
 #include <functional>
+class QHBoxLayout;
 class QMenu;
 namespace bm {
 // Paragraph types, as MarkText's "Turn into" menu offers them.
@@ -90,5 +91,47 @@ class HeadingGutter : public QWidget {
     QTextBlock blockAt(qreal y) const;
     MarkdownEdit *editor_;
     QTextBlock hovered_;
+};
+
+// The composer's editor, whole: the Markdown editor with its document (SafeDocument, addresses
+// marked), the paragraph gutter on its left, the formatting actions with their keys, and the
+// toolbar that floats over a selection. The composer writes letters in it and the Feed's post box
+// writes posts; the owner names the editor and fills it.
+class MarkdownPane : public QWidget {
+  public:
+    explicit MarkdownPane(bool dark, QWidget *parent = nullptr);
+    MarkdownEdit *edit() const {
+        return edit_;
+    }
+    HeadingGutter *gutter() const {
+        return gutter_;
+    }
+    // The toolbar that shows over a selection: a window of its own, so that it floats over the
+    // rest.
+    QWidget *toolbar() const {
+        return toolbar_;
+    }
+    // The room between the gutter and the text (4 px unless the owner says otherwise).
+    void setGutterSpacing(int spacing);
+    // Draws the icons of the formatting actions in this theme's colour.
+    void setDark(bool dark);
+    // Room between paragraphs, as the reader shows them: 8 px under a paragraph, 2 px under a list
+    // item. For the text there now: a new paragraph takes it from the one it is made from, so the
+    // owner calls this again after it replaced the text (loaded it, cleared it).
+    void spaceParagraphs();
+    // Puts the toolbar away: what it floats over moved (its place is stale), or it is not wanted.
+    void hideToolbar();
+
+  protected:
+    void hideEvent(QHideEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+  private:
+    // Over the start of the selection, a little above its line.
+    void showToolbar();
+    MarkdownEdit *edit_;
+    HeadingGutter *gutter_;
+    QWidget *toolbar_;
+    QHBoxLayout *row_;
 };
 } // namespace bm
