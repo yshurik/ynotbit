@@ -4120,10 +4120,15 @@ static void testFeedCard() {
     card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
     auto body = card.findChild<QTextBrowser *>("feedBody");
     body->setHtml("<pre>x</pre>");
-    const int plain = card.fitTo(500);
+    const int plain = card.fitTo(500), plainBody = body->height();
     body->setHtml("<pre>" + QString(400, 'x') + "</pre>");
-    require(card.height() > plain,
-            "a body that turns wider than its room is as tall as it needs, with no call to fitTo");
+    // The text, not the card: beside one line the row of buttons can be taller than the line and
+    // its bar together (with Linux's fonts it is), and the card keeps the buttons' height.
+    require(body->height() > plainBody && card.height() >= plain,
+            qPrintable(QString("a body that turns wider than its room is as tall as it needs, with "
+                               "no call to fitTo (body %1, was %2)")
+                           .arg(body->height())
+                           .arg(plainBody)));
     require(card.fitTo(500) == card.height() &&
                 body->height() >= int(body->document()->size().height()) + body->horizontalScrollBar()->sizeHint().height(),
             "...with the room for its bar");
