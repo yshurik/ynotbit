@@ -2,13 +2,29 @@
 // shows them, kept at the screen's resolution, and bounded in memory. Runs at
 // a device pixel ratio of 2 (QT_SCALE_FACTOR=2), as on a Retina screen.
 #include "letter_render.h"
+#include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QBuffer>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QMimeData>
 #include <QPainter>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTextBlock>
+#include <QTextLayout>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
+#ifdef Q_OS_MACOS
+#include <sys/xattr.h>
+#endif
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 static void require(bool ok, const char *message) {
     if (!ok)
@@ -168,6 +184,101 @@ int main(int argc, char **argv) {
         many.paint();
         require(bm::pictureDecodes() == decodes + 61,
                 "a picture shown long ago is decoded again: they are not all kept");
+        {
+            // Files: one character of the letter, drawn as a chip that links to the file.
+            const QByteArray pdf("%PDF-1.4 a small report\n");
+            const auto pdfUrl = bm::fileDataUrl("Q3 report.pdf", "application/pdf", pdf);
+            const QString withFile = "The report:\n\n[Q3 report.pdf][file1]\n\n[file1]: " + pdfUrl;
+            require(bm::detectBodyView("Report", withFile) == bm::BodyView::Markdown &&
+                        bm::detectBodyView("x", "a\n\n[file1]: " + pdfUrl) == bm::BodyView::Markdown,
+                    "a letter with a file opens as Markdown");
+            View files(600);
+            files.show(withFile);
+            const auto doc = files.view.document();
+            QTextCharFormat chip;
+            QTextBlock chipBlock;
+            for (auto block = doc->begin(); block.isValid(); block = block.next())
+                for (auto it = block.begin(); !it.atEnd(); ++it)
+                    if (bm::isFileFormat(it.fragment().charFormat())) {
+                        chip = it.fragment().charFormat();
+                        chipBlock = block;
+                    }
+            require(chipBlock.isValid() && chip.isAnchor() &&
+                        bm::isFileLink(QUrl(chip.anchorHref())) &&
+                        chip.toolTip().contains("Q3 report.pdf"),
+                    "the reader shows a file as a link to it, its name in the tip");
+            require(!files.view.toPlainText().contains("data:") &&
+                        !files.view.toPlainText().contains("[file1]"),
+                    "...not its base64, nor the reference");
+            const auto box = doc->documentLayout()->blockBoundingRect(chipBlock);
+            const auto line = chipBlock.layout()->lineAt(0);
+            require(line.height() >= 24 && line.height() <= 60 && line.naturalTextWidth() > 100 &&
+                        line.naturalTextWidth() < 600,
+                    qPrintable(QString("the file is a chip a line tall, as wide as its name "
+                                       "(%1 x %2)")
+                                   .arg(line.naturalTextWidth())
+                                   .arg(line.height())));
+            const auto drawn = files.view.grab().toImage();
+            QSet<QRgb> colours;
+            const QRect chipArea =
+                QRectF(box.left() + line.x(), box.top() + line.y(), line.naturalTextWidth(),
+                       line.height())
+                    .toRect()
+                    .translated(files.view.viewport()->pos());
+            for (int y = chipArea.top() * 2; y < chipArea.bottom() * 2; ++y)
+                for (int x = chipArea.left() * 2; x < chipArea.right() * 2; ++x)
+                    if (drawn.valid(x, y))
+                        colours.insert(drawn.pixel(x, y));
+            require(colours.size() > 3, "...and something is drawn there");
+
+            bm::LetterFile linked;
+            require(bm::linkedFile(doc, QUrl(chip.anchorHref()), &linked) && linked.bytes == pdf &&
+                        linked.name == "Q3 report.pdf" && linked.type == "application/pdf",
+                    "the link gives the file, whole, under its name");
+            require(!bm::linkedFile(doc, QUrl("ynotbit-file:7"), &linked) &&
+                        !bm::linkedFile(doc, QUrl("https://example.com/a.pdf"), &linked),
+                    "...and nothing for a link to no file");
+
+            const auto named = [](const QString &name, const QString &label, const QString &type) {
+                bm::LetterFile file;
+                file.name = name;
+                file.type = type;
+                return bm::savedFileName(file, label);
+            };
+            require(named("../../etc/passwd", "", "") == "passwd" &&
+                        named("a/b\\c.txt", "", "text/plain") == "c.txt" &&
+                        named(".profile.txt", "", "text/plain") == "profile.txt" &&
+                        named("CON", "", "") == "_CON" &&
+                        named("nul.tar", "", "application/x-tar") == "_nul.tar" &&
+                        named(QString::fromLatin1("a:b*c?\x01.txt"), "", "text/plain") == "a_b_c_.txt",
+                    "a saved file's name: no folders, no hidden or reserved names");
+            require(named("", "the notes", "application/pdf") == "the notes.pdf" &&
+                        named("", "", "application/zip") == "file.zip" &&
+                        named("archive.tar.gz", "x", "application/gzip") == "archive.tar.gz",
+                    "...never empty, the label when the letter names none, an extension from the "
+                    "type when it has none");
+
+            std::unique_ptr<QMimeData> drag(bm::fileDragData(linked));
+            require(drag && drag->urls().size() == 1 && drag->urls()[0].isLocalFile() &&
+                        QFileInfo(drag->urls()[0].toLocalFile()).fileName() == "Q3 report.pdf",
+                    "dragging a file out gives the one file, under its name");
+            const auto dragged = drag->urls()[0].toLocalFile();
+            QFile copy(dragged);
+            require(copy.open(QIODevice::ReadOnly) && copy.readAll() == pdf, "...with its bytes");
+#ifdef Q_OS_MACOS
+            require(getxattr(QFile::encodeName(dragged).constData(), "com.apple.quarantine", nullptr,
+                             0, 0, 0) > 0,
+                    "...marked as from the Internet");
+#endif
+#ifdef Q_OS_WIN
+            const auto stream = QDir::toNativeSeparators(dragged) + ":Zone.Identifier";
+            const HANDLE mark = CreateFileW(reinterpret_cast<const wchar_t *>(stream.utf16()),
+                                            GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                            FILE_ATTRIBUTE_NORMAL, nullptr);
+            require(mark != INVALID_HANDLE_VALUE, "...marked as from the Internet");
+            CloseHandle(mark);
+#endif
+        }
         std::cout << "PASS: pictures are sized up front, decoded once, kept at screen resolution\n";
         return 0;
     } catch (const std::exception &e) {

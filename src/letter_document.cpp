@@ -692,6 +692,10 @@ QTextCharFormat fileFormat(const QString &url, const QString &label) {
     format.setObjectType(kFileObject);
     format.setProperty(kFileUrlProperty, url);
     format.setProperty(kFileLabelProperty, label);
+    LetterFile file;
+    format.setProperty(kFileSizeProperty, parseFileDataUrl(url, &file, false) ? file.size : 0);
+    // Centred on the line, among words.
+    format.setVerticalAlignment(QTextCharFormat::AlignMiddle);
     return format;
 }
 bool isFileFormat(const QTextFormat &format) {
