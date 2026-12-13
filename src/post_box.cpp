@@ -7,12 +7,14 @@
 #include "session.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QDropEvent>
 #include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMimeData>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -211,6 +213,12 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         if (!chosen.isEmpty())
             insertPicture(chosen);
     };
+    editor_->onAttachFilesRequested = [this](const QStringList &paths) {
+        const auto chosen = paths.isEmpty() ? chooseAttachments(this) : paths;
+        if (!chosen.isEmpty())
+            attach(chosen);
+    };
+    setAcceptDrops(true);
     connect(doc->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, this,
             [this] { growEditor(); });
     connect(editor_, &QTextEdit::textChanged, this, [this] {
@@ -245,6 +253,20 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         editor_->setFocus();
     });
     toolRow->addWidget(picture);
+    // Beside it, a paperclip: files of any kind.
+    auto paperclip =
+        actionButton("postAttach", "attach", DesktopWindow::tr("Attach files..."), dark_);
+    paperclip->setProperty("postFormat", true);
+    paperclip->setProperty("iconName", "attach");
+    paperclip->setFixedSize(kToolButton, kToolButton);
+    paperclip->setIconSize(QSize(kToolIcon, kToolIcon));
+    paperclip->setFocusPolicy(Qt::NoFocus);
+    paperclip->setAccessibleName(DesktopWindow::tr("Attach files..."));
+    connect(paperclip, &QToolButton::clicked, this, [this] {
+        editor_->onAttachFilesRequested({});
+        editor_->setFocus();
+    });
+    toolRow->addWidget(paperclip);
     toolRow->addStretch();
     // How much of a letter the text takes, from half full on, as the composer shows it.
     meter_ = new QWidget;
@@ -720,6 +742,36 @@ void PostBox::insertPicture(const QString &path) {
     say({});
     editor_->setFocus();
     measure();
+}
+
+void PostBox::attach(const QStringList &paths) {
+    const auto failures = attachFiles(editor_, paths, [this] {
+        const auto body = bodyText();
+        return int(kMaxLetterText - letterTextBytes(subjectOf(body), body) - 64);
+    });
+    say(failures.join('\n'));
+    editor_->setFocus();
+    measure();
+}
+
+void PostBox::dragEnterEvent(QDragEnterEvent *event) {
+    if (hasLocalFiles(event->mimeData()) && !choices_.isEmpty())
+        event->acceptProposedAction();
+}
+
+void PostBox::dragMoveEvent(QDragMoveEvent *event) {
+    if (hasLocalFiles(event->mimeData()) && !choices_.isEmpty())
+        event->acceptProposedAction();
+}
+
+void PostBox::dropEvent(QDropEvent *event) {
+    if (!hasLocalFiles(event->mimeData()))
+        return;
+    const auto urls = event->mimeData()->urls();
+    event->acceptProposedAction();
+    open(true, true);
+    if (expanded_)
+        editor_->dropFiles(urls);
 }
 
 bool PostBox::subscribed(const QString &address) const {

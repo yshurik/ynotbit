@@ -104,7 +104,11 @@ sender who posted last at the top. A mailbox from before is caught up once, and 
 PyBitmessage import brings.
 
 To add a picture to a letter, use the **+** button in the composer, the
-right-click menu, or drop image files on the letter.
+right-click menu, or drop image files on the letter. Files of any other kind are attached the same
+way (**Attach files...** in the **+** menu, the paperclip of the Feed's post box, or a drop anywhere
+on the composer) and show as a chip with their name and size. Click a file in a letter to save it,
+or drag it to a folder; a saved file carries the system's mark of a download, so the system asks
+before it runs a program someone sent.
 
 Closing the window does not end ynotbit. It goes on in the notification area (the menu bar on
 macOS), still receiving, and the icon's menu has **Show ynotbit** or **Hide ynotbit**, **New letter**,
@@ -224,7 +228,11 @@ minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickb
   forwarded.
 - Pictures travel inside the letter as standard Markdown `data:` URLs, shrunk to
   fit one letter, since Bitmessage has no attachments. The reader shows them, and
-  PyBitmessage's inline pictures too; only PNG, JPEG, GIF and WebP load.
+  PyBitmessage's inline pictures too; only PNG, JPEG, GIF and WebP load. Other
+  files travel whole the same way, as a reference link whose `data:` URL names the
+  file (`[report.pdf][file1]` and `[file1]: data:application/pdf;name=report.pdf;base64,...`),
+  so one letter holds about 190 KB of file. A reply names the files of the letter
+  it answers; a forward carries them on.
   Rendered messages use a safe Markdown document that does not fetch local files
   or remote images. Appearance follows the system color scheme by default and can
   be set to light or dark.

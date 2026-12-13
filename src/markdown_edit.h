@@ -5,7 +5,9 @@
 // has MarkText's paragraph keys. The gutter beside it shows each paragraph's type and opens the
 // paragraph menu; the free functions are what a toolbar over a selection calls.
 #include <QKeySequence>
+#include <QList>
 #include <QString>
+#include <QStringList>
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextCursor>
@@ -14,6 +16,8 @@
 #include <functional>
 class QHBoxLayout;
 class QMenu;
+class QMimeData;
+class QUrl;
 namespace bm {
 // Paragraph types, as MarkText's "Turn into" menu offers them.
 enum class ParagraphType { Paragraph, H1, H2, H3, H4, H5, H6, BulletList, NumberedList, Code };
@@ -47,6 +51,24 @@ PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room);
 // there is none). Empty when the user cancels.
 QString choosePicture(QWidget *parent);
 
+enum class FileResult { Attached, Unreadable, Folder, NoRoom };
+// A file of any kind, into the text at the cursor as a chip on a line of its own (see fileFormat),
+// whole: its bytes, its name and its type travel in the letter. `room` is what the letter's text
+// may still grow by, in bytes; a file that does not fit in it is not attached (NoRoom).
+FileResult attachFile(QTextEdit *edit, const QString &path, int room);
+// Attaches the files one after the other while there is room (`room` says how much there is now);
+// the sentences say why the others were not, one for each.
+QStringList attachFiles(QTextEdit *edit, const QStringList &paths, const std::function<int()> &room);
+// Why a file was not attached, in the reader's words; `room` as attachFile had it.
+QString attachFailure(FileResult result, const QString &path, int room);
+// Asks for files to attach, several at once, in a dialog that starts in the folder the last ones
+// came from (this session), else Documents, else home. Empty when the user cancels.
+QStringList chooseAttachments(QWidget *parent);
+// Whether a drag or a paste brings files from this computer.
+bool hasLocalFiles(const QMimeData *mime);
+// Whether a file is a picture the editor shows as one (and shrinks to fit), not a file to attach.
+bool isPictureFile(const QString &path);
+
 class MarkdownEdit : public QTextEdit {
   public:
     explicit MarkdownEdit(QWidget *parent = nullptr);
@@ -60,13 +82,24 @@ class MarkdownEdit : public QTextEdit {
     // What the owner does with a picture (its path) or with the request for one (an empty path):
     // from the context menu, the paragraph menu, or a file dropped or pasted on the editor.
     std::function<void(const QString &)> onInsertImageRequested;
+    // What the owner does with files to attach (their paths) or with the request for some (none):
+    // from the context menu, the paragraph menu, or files dropped or pasted on the editor.
+    std::function<void(const QStringList &)> onAttachFilesRequested;
+    // Files dropped or pasted, on the editor or round it: each picture goes in as a picture, the
+    // other files are attached.
+    void dropFiles(const QList<QUrl> &urls);
 
   protected:
     void contextMenuEvent(QContextMenuEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    bool canInsertFromMimeData(const QMimeData *source) const override;
     void insertFromMimeData(const QMimeData *source) override;
+    // A copy (or a drag) of the text carries it as the letter writes it, so that a file or a
+    // picture pasted back, or dropped further on, is one again; other programs get the text, a
+    // file in it as its name.
+    QMimeData *createMimeDataFromSelection() const override;
 
   private:
     void shortcut(const QKeySequence &keys, std::function<void()> fn);

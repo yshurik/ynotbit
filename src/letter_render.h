@@ -11,6 +11,7 @@
 #include <QTextBrowser>
 #include <QTextDocument>
 class QBoxLayout;
+class QMimeData;
 class QTextEdit;
 namespace bm {
 bool looksCryptic(const QString &text);
@@ -28,10 +29,10 @@ class AddressHighlighter : public QSyntaxHighlighter {
     void highlightBlock(const QString &text) override;
 };
 // A letter's document: it shows the pictures the letter carries (data: URLs,
-// see letterImage) and never fetches anything.
+// see letterImage) and never fetches anything, and draws its files as chips.
 class SafeDocument : public QTextDocument {
   public:
-    using QTextDocument::QTextDocument;
+    explicit SafeDocument(QObject *parent = nullptr);
     QVariant loadResource(int type, const QUrl &name) override;
     // The next letter: the last one's pictures are forgotten.
     void clear() override {
@@ -59,10 +60,37 @@ class SafeDocument : public QTextDocument {
 };
 // How many pictures have been decoded for showing so far.
 int pictureDecodes();
-// A letter view: a text browser that draws quote bars.
+
+// The files a letter carries (see LetterFile), as a letter view shows them: a
+// chip that links to its file ("ynotbit-file:N", the N-th file of the letter).
+bool isFileLink(const QUrl &url);
+// The file a chip's link stands for in a view's document, its bytes decoded and
+// its name the one to save it as (savedFileName). False when it names none.
+bool linkedFile(const QTextDocument *doc, const QUrl &url, LetterFile *file);
+// The name to save a file under: the name the letter gives it, else its label;
+// no folders, nothing a file system refuses, not hidden, never empty; an
+// extension from its type when it has none.
+QString savedFileName(const LetterFile &file, const QString &label);
+// The name a file in a document shows under: the one it is saved under, so that what a click
+// saves is what the reader saw (a letter may label a file as one thing and name it another).
+QString fileShownName(const QTextFormat &format);
+// Asks where to save the file (in the folder used last, else Downloads, its
+// name proposed), saves it and marks it as downloaded. False when the reader
+// cancelled, or it could not be saved (a box says why).
+bool saveLetterFile(QWidget *parent, const LetterFile &file);
+// The system's mark of a file that came from the Internet (macOS quarantine,
+// Windows Zone.Identifier): the system asks before it runs a program in it.
+void markDownloaded(const QString &path);
+// A file dragged out of a letter: written into a private temporary folder that
+// goes when the app quits, and marked as downloaded. Null when it cannot be.
+QMimeData *fileDragData(const LetterFile &file);
+
+// A letter view: a text browser that draws quote bars and offers the files a
+// letter carries: a click saves one, the context menu too, and one can be
+// dragged out to a folder.
 class LetterView : public QTextBrowser {
   public:
-    using QTextBrowser::QTextBrowser;
+    explicit LetterView(QWidget *parent = nullptr);
 
   protected:
     void paintEvent(QPaintEvent *event) override {
@@ -74,6 +102,14 @@ class LetterView : public QTextBrowser {
         if (auto doc = dynamic_cast<SafeDocument *>(document()))
             doc->fitPictures();
     }
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
+
+  private:
+    QString pressedFile_; // the link of the file a press started on: it may be dragged out
+    QPoint pressedAt_;
 };
 // How a letter's body is shown. Detected per message, overridable per message
 // from the reader's view switch.

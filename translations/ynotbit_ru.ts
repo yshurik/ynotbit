@@ -1127,6 +1127,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Starred</source>
         <translation>Избранное</translation>
     </message>
+    <message>
+        <source>Attach files...</source>
+        <translation>Прикрепить файлы...</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>Прикрепить файлы</translation>
+    </message>
+    <message>
+        <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
+        <translation>«%1» — это папка. Прикрепите файлы из неё или её zip-архив.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be read.</source>
+        <translation>Не удалось прочитать «%1».</translation>
+    </message>
+    <message>
+        <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
+        <translation>«%1» весит %2, а места осталось на %3: один объект Bitmessage вмещает не более %4.</translation>
+    </message>
+    <message>
+        <source>Save attachment</source>
+        <translation>Сохранить вложение</translation>
+    </message>
+    <message>
+        <source>“%1” could not be saved: %2</source>
+        <translation>Не удалось сохранить «%1»: %2</translation>
+    </message>
+    <message>
+        <source>Save “%1”...</source>
+        <translation>Сохранить «%1»...</translation>
+    </message>
+    <message>
+        <source>Save “%1” (%2)</source>
+        <translation>Сохранить «%1» (%2)</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>

@@ -1,4 +1,5 @@
 #include "quoting.h"
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace bm {
@@ -72,13 +73,23 @@ QString quoteForReply(const QString &body, const QString &attribution) {
     auto lines = normalizeQuotes(body).split('\n');
     // Drop the sender's own signature: from a "-- " line, or ynotbit's one-line
     // signature, at the letter's own level up to where quoted history resumes.
+    // What ynotbit writes after it stays: the pictures and files the letter
+    // carries, defined at its end ("[img1]: data:...").
+    static const QRegularExpression carried("^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*<?data:",
+                                            QRegularExpression::CaseInsensitiveOption);
     for (int i = 0; i < lines.size(); ++i) {
         if (quoteLevel(lines[i]) == 0 &&
             (lines[i] == "-- " || lines[i] == "--" || lines[i] == kSignature)) {
             int end = i;
-            while (end < lines.size() && quoteLevel(lines[end]) == 0)
-                ++end;
+            QStringList kept;
+            for (; end < lines.size() && quoteLevel(lines[end]) == 0; ++end)
+                if (carried.match(lines[end]).hasMatch())
+                    kept << lines[end];
             lines.erase(lines.begin() + i, lines.begin() + end);
+            if (!kept.isEmpty() && i > 0 && !lines[i - 1].trimmed().isEmpty())
+                kept.prepend(QString());
+            for (int k = 0; k < kept.size(); ++k)
+                lines.insert(i + k, kept[k]);
             break;
         }
     }

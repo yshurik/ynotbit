@@ -240,7 +240,8 @@ class LetterDelegate : public QStyledItemDelegate {
         const bool cryptic = looksCryptic(i.data(Qt::UserRole + 4).toString(), preview);
         const auto subject = cryptic ? crypticLabel(i.data(Qt::UserRole + 1).toString())
                                      : i.data(Qt::UserRole + 4).toString();
-        const auto previewLine = cryptic ? QString() : preview;
+        // A letter's files as the reader sees them, "📎 report.pdf"; one line of it shows.
+        const auto previewLine = cryptic ? QString() : filesAsNames(preview.left(2000));
         if (density_ == "compact") {
             text(3, subject, unread, pal.text().color());
         } else if (density_ == "cozy") {
@@ -421,6 +422,17 @@ class Composer : public QDialog {
         }
         body_->setFocus();
         status_->hide();
+        measure();
+    }
+    // Files of any kind, attached at the cursor while the letter has room; the status line says
+    // why one was not.
+    void attach(const QStringList &paths) {
+        const auto failures = attachFiles(body_, paths, [this] {
+            return int(kMaxLetterText - letterTextBytes(subject_->text(), bodyText()) - 64);
+        });
+        status_->setText(failures.join('\n'));
+        status_->setVisible(!failures.isEmpty());
+        body_->setFocus();
         measure();
     }
     // The letter's size against the most one Bitmessage object carries; a
@@ -642,6 +654,14 @@ class Composer : public QDialog {
             if (!chosen.isEmpty())
                 insertPicture(chosen);
         };
+        body_->onAttachFilesRequested = [this](const QStringList &paths) {
+            const auto chosen = paths.isEmpty() ? chooseAttachments(this) : paths;
+            if (!chosen.isEmpty())
+                attach(chosen);
+        };
+        // Files dropped anywhere on the window are attached at the cursor (on the text, where
+        // they are dropped).
+        setAcceptDrops(true);
         auto doc = body_->document();
         original_ = (reply || forward) ? QString() : letter["body"].toString();
         const bool freshLetter = (reply || forward) || letter["hash"].toString().isEmpty();
@@ -655,8 +675,11 @@ class Composer : public QDialog {
             const auto from = letter["from"].toString();
             const auto name = session_.nameFor(from);
             const auto when = QDateTime::fromSecsSinceEpoch(letter["storedAt"].toLongLong());
+            // A reply names the files of the letter it answers (they would fill its room); a
+            // forward carries them on.
+            const auto quoted = letter["body"].toString();
             original_ += "\n\n" +
-                         quoteForReply(letter["body"].toString(),
+                         quoteForReply(forward ? quoted : withoutFiles(quoted),
                                        forward 
                                          ? DesktopWindow::tr("-------- Forwarded message --------\nFrom: %2\nDate: %1\n")
                                            .arg(formatDateTime(when), name.isEmpty() ? from : name)
@@ -682,6 +705,7 @@ class Composer : public QDialog {
         body_->setPlaceholderText(DesktopWindow::tr("Take your time. Write something worth sending."));
         layout->addWidget(pane, 1);
         status_ = new QLabel;
+        status_->setObjectName("composerStatus");
         status_->setWordWrap(true);
         status_->hide();
         layout->addWidget(status_);
@@ -730,6 +754,10 @@ class Composer : public QDialog {
             if (body_->onInsertImageRequested)
                 body_->onInsertImageRequested(QString());
         });
+        auto attachFileAction = addMenu->addAction(DesktopWindow::tr("Attach files..."));
+        attachFileAction->setObjectName("attachFileAction");
+        connect(attachFileAction, &QAction::triggered, this,
+                [this] { body_->onAttachFilesRequested({}); });
         addMenuBtn->setMenu(addMenu);
         actions->addWidget(addMenuBtn);
         button(DesktopWindow::tr("Save a draft"), actions, [this] {
@@ -806,6 +834,23 @@ class Composer : public QDialog {
             dirty_ = false;
             QDialog::reject();
         }
+    }
+
+  protected:
+    void dragEnterEvent(QDragEnterEvent *event) override {
+        if (hasLocalFiles(event->mimeData()))
+            event->acceptProposedAction();
+    }
+    void dragMoveEvent(QDragMoveEvent *event) override {
+        if (hasLocalFiles(event->mimeData()))
+            event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent *event) override {
+        if (!hasLocalFiles(event->mimeData()))
+            return;
+        const auto urls = event->mimeData()->urls();
+        event->acceptProposedAction();
+        body_->dropFiles(urls);
     }
 };
 // The plain / text / markdown / hex switch. Owns its buttons rather than

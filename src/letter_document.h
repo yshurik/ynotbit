@@ -1,7 +1,10 @@
 #pragma once
+#include <QByteArray>
 #include <QColor>
 #include <QImage>
 #include <QString>
+#include <QStringList>
+#include <QTextFormat>
 
 class QTextBlock;
 class QTextDocument;
@@ -49,5 +52,45 @@ QString imageDataUrl(const QImage &image, int budget);
 // Each quote level is parsed on its own, so a definition at the end of the
 // letter would otherwise not reach a picture in a quote. PyBitmessage's
 // <img src="data:..."> becomes a Markdown picture too.
-QString inlineImageReferences(const QString &markdown);
+// Given `files`, links to files (see below) become "[label](ynotbit-file:N)",
+// N indexing the data: URLs appended to `files`, and their definitions go too.
+QString inlineImageReferences(const QString &markdown, QStringList *files = nullptr);
+
+// Files of any kind travel the same way: "[report.pdf][file1]" where the file
+// is, and "[file1]: data:application/pdf;name=report.pdf;base64,..." at the
+// end. The link's text is what a reader sees; the URL's name parameter (RFC
+// 2397, percent-encoded) is the name to save the file as. Inline links to
+// data: URLs count too. In a document a file is one character, an object of
+// type kFileObject (see fileFormat) that the views draw as a chip.
+struct LetterFile {
+    QString name; // as the URL names it; empty when it names none
+    QString type; // MIME type, lower case
+    QByteArray bytes;
+    qint64 size = 0;
+};
+constexpr int kFileObject = QTextFormat::UserObject + 1;
+constexpr int kFileUrlProperty = QTextFormat::UserProperty + 1;
+constexpr int kFileLabelProperty = QTextFormat::UserProperty + 2;
+constexpr int kFileSizeProperty = QTextFormat::UserProperty + 3; // its bytes, for drawing
+constexpr int kFileNameProperty = QTextFormat::UserProperty + 4; // the name= of its URL
+constexpr int kFileTypeProperty = QTextFormat::UserProperty + 5; // the MIME type of its URL
+QString fileDataUrl(const QString &name, const QString &type, const QByteArray &bytes);
+// How long fileDataUrl's URL is for a file of `size` bytes, without making it.
+qsizetype fileDataUrlLength(const QString &name, const QString &type, qint64 size);
+// The file a base64 data: URL carries (its bytes only when `decode`); false for
+// anything else, or broken base64.
+bool parseFileDataUrl(const QString &url, LetterFile *file, bool decode = true);
+// A file in a document: its data: URL and the label it shows.
+QTextCharFormat fileFormat(const QString &url, const QString &label);
+bool isFileFormat(const QTextFormat &format);
+QString fileUrl(const QTextFormat &format);
+QString fileLabel(const QTextFormat &format);
+// The letter as a reply quotes it: each file is named, "📎 report.pdf", and
+// left out (a reply carries no attachments, as in mail). Pictures stay.
+QString withoutFiles(const QString &markdown);
+// The start of a letter as a list shows it under the subject: each reference to
+// a file, as ynotbit writes one ("[report.pdf][file1]"), named as the reader sees
+// it, "📎 report.pdf". The definitions may be cut off there; the reference's
+// name says it is a file.
+QString filesAsNames(const QString &text);
 } // namespace bm

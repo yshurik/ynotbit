@@ -18,6 +18,7 @@ extern "C" {
 #include "pybm_import_dialog.h"
 #include "rail_badge.h"
 #include "letter_document.h"
+#include "letter_render.h"
 #include "markdown_edit.h"
 #include "post_box.h"
 #include "pow.h"
@@ -56,6 +57,7 @@ extern "C" {
 #include <thread>
 #ifdef Q_OS_MACOS
 #include <mach/mach.h>
+#include <sys/xattr.h>
 #endif
 static void footprint(const char *stage) {
 #ifdef Q_OS_MACOS
@@ -85,6 +87,21 @@ static void chooseFile(QFileDialog *d, const QString &path) {
         focused->clearFocus();
     d->selectFile(path);
     static_cast<QDialog *>(d)->accept(); // QFileDialog's own accept() is protected
+}
+// Drags files over a widget and drops them there, as the system does: the widget that takes them
+// is the first, from this one up, that says it does.
+static void dropOn(QWidget *target, const QList<QUrl> &urls, QPoint at = {}) {
+    QMimeData mime;
+    mime.setUrls(urls);
+    if (at.isNull())
+        at = target->rect().center();
+    QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &enter);
+    QDragMoveEvent move(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &move);
+    QDropEvent drop(QPointF(at), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(target, &drop);
+    QCoreApplication::processEvents();
 }
 // Stands in for the system when a link is opened: keeps the URL, launches nothing.
 class UrlRecorder : public QObject {
@@ -7722,6 +7739,313 @@ static void testPictureDialogFolder(const QTemporaryDir &temp) {
                            .arg(expected, fromComposer)));
     composer->close();
 }
+// Files in letters and posts: attached from a menu or a button, dropped on the text or round it,
+// refused with a reason when they cannot go, and saved from a letter by a click on them.
+static void testAttachments(const QTemporaryDir &temp) {
+    const QDir files(temp.filePath("attach-files"));
+    require(QDir().mkpath(files.filePath("a folder")) && QDir().mkpath(files.filePath("saved")),
+            "test sanity: folders for the files");
+    const auto write = [&](const QString &name, const QByteArray &bytes) {
+        QFile out(files.filePath(name));
+        require(out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size(),
+                "test sanity: write a file to attach");
+        return out.fileName();
+    };
+    const QByteArray pdf("%PDF-1.4\n% a small report\n");
+    const auto pdfPath = write("report v2.pdf", pdf);
+    const auto notesPath = write("notes.txt", "Notes, in a text file.\n");
+    const auto bigPath = write("big.bin", QByteArray(300 * 1024, 'x'));
+    const auto emptyPath = write("empty.txt", {});
+    const auto picturePath = files.filePath("sky.png");
+    {
+        QImage sky(64, 48, QImage::Format_RGB32);
+        sky.fill(QColor("#4a90d9"));
+        require(sky.save(picturePath), "test sanity: write a picture");
+    }
+    const auto chips = [](const QTextDocument *doc) {
+        QStringList labels;
+        for (auto block = doc->begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                if (bm::isFileFormat(it.fragment().charFormat()))
+                    labels << bm::fileLabel(it.fragment().charFormat());
+        return labels;
+    };
+    const auto pictureCount = [](const QTextDocument *doc) {
+        int n = 0;
+        for (auto block = doc->begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                n += it.fragment().charFormat().isImageFormat() ? 1 : 0;
+        return n;
+    };
+    // Answers the next file dialog with `path`, and keeps the folder it opened in.
+    QString startedIn;
+    const auto answer = [&startedIn](QObject *owner, const QString &path) {
+        auto pick = new QTimer(owner);
+        QObject::connect(pick, &QTimer::timeout, owner, [pick, path, &startedIn] {
+            if (auto d = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+                pick->stop();
+                pick->deleteLater();
+                startedIn = QDir(d->directory().absolutePath()).canonicalPath();
+                chooseFile(d, path);
+            }
+        });
+        pick->start(10);
+    };
+
+    const auto sender = bm::Protocol::identity("attachments sender").address;
+    const QString carrying = "Here it is:\n\n[report v2.pdf][file1]\n\n" + bm::kSignature +
+                             "\n\n[file1]: " +
+                             bm::fileDataUrl("report v2.pdf", "application/pdf", pdf);
+    FeedWorld world(temp, "attachments", [&](bm::Mailbox &box) {
+        box.store("with-file", sender, sender, "A file", carrying, 1900, "Inbox");
+    });
+    auto &session = *world.session;
+
+    // A reply names the files of the letter it answers; a forward carries them on.
+    {
+        const auto letter = session.message("with-file");
+        require(letter["body"].toString() == carrying, "test sanity: a letter with a file");
+        world.window->compose(letter, true, false);
+        auto reply = world.window->findChild<QDialog *>("composer");
+        auto text = reply->findChild<QTextEdit *>("bodyField");
+        require(chips(text->document()).isEmpty() &&
+                    text->toPlainText().contains(QString::fromUtf8("📎 report v2.pdf")),
+                qPrintable("a reply quotes the file's name, not the file:\n" + text->toPlainText()));
+        reply->close();
+        waitComposerGone(*world.window);
+        world.window->compose(letter, false, true);
+        auto forward = world.window->findChild<QDialog *>("composer");
+        text = forward->findChild<QTextEdit *>("bodyField");
+        require(chips(text->document()) == QStringList{"report v2.pdf"},
+                qPrintable("a forward carries the file on:\n" + text->toPlainText()));
+        forward->close();
+        waitComposerGone(*world.window);
+    }
+    // A post with a file, in the Feed: the card shows it as a link to the file, whole.
+    {
+        QWidget holder;
+        holder.resize(700, 600);
+        bm::FeedCard card(&holder);
+        card.bind(feedLetter("post-with-file", sender, "A file", carrying), nullptr, false);
+        card.fitTo(600);
+        holder.show();
+        QTest::qWait(30);
+        auto cardBody = card.findChild<QTextBrowser *>("feedBody");
+        QString href;
+        for (auto block = cardBody->document()->begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                if (bm::isFileFormat(it.fragment().charFormat()))
+                    href = it.fragment().charFormat().anchorHref();
+        bm::LetterFile linked;
+        require(bm::linkedFile(cardBody->document(), QUrl(href), &linked) && linked.bytes == pdf &&
+                    linked.name == "report v2.pdf" && !cardBody->toPlainText().contains("data:"),
+                "a post's file shows in the Feed as a link to it, whole");
+    }
+
+    world.window->compose();
+    auto composer = world.window->findChild<QDialog *>("composer");
+    auto body = composer ? dynamic_cast<bm::MarkdownEdit *>(
+                               composer->findChild<QTextEdit *>("bodyField"))
+                         : nullptr;
+    auto status = composer ? composer->findChild<QLabel *>("composerStatus") : nullptr;
+    require(body && status, "test sanity: a composer, with its editor and its status line");
+    QTest::keyClicks(body, "The report:");
+
+    // From the + menu, in a dialog that starts in Documents.
+    QAction *attach = nullptr;
+    for (auto action : composer->findChild<QPushButton *>("addMenuButton")->menu()->actions())
+        if (action->objectName() == "attachFileAction")
+            attach = action;
+    require(attach, "the composer's + menu offers Attach files");
+    answer(composer, pdfPath);
+    attach->trigger();
+    require(chips(body->document()) == QStringList{"report v2.pdf"} && status->isHidden(),
+            "...which attaches the file chosen, a chip with its name");
+    {
+        QTextBlock chipBlock;
+        for (auto block = body->document()->begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                if (bm::isFileFormat(it.fragment().charFormat()))
+                    chipBlock = block;
+        QTest::qWait(20);
+        require(chipBlock.isValid() && chipBlock.layout()->lineCount() == 1 &&
+                    chipBlock.layout()->lineAt(0).naturalTextWidth() > 100,
+                "...drawn in the editor as the reader draws it, on a line of its own");
+    }
+    auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (documents.isEmpty() || !QFileInfo(documents).isDir())
+        documents = QDir::homePath();
+    require(startedIn == QDir(documents).canonicalPath(),
+            qPrintable("...in a dialog that starts in Documents (it started in " + startedIn + ")"));
+    auto markdown = bm::letterMarkdown(body->document());
+    require(markdown.startsWith("The report:\n\n[report v2.pdf][file1]") &&
+                markdown.contains("\n[file1]: data:application/pdf;name=report%20v2.pdf;base64,"),
+            qPrintable("the letter carries it by reference, with its name and type:\n" +
+                       markdown.left(300)));
+    bm::LetterFile carried;
+    require(bm::parseFileDataUrl(markdown.section("[file1]: ", 1).section('\n', 0, 0).trimmed(),
+                                 &carried) &&
+                carried.bytes == pdf,
+            "...whole");
+    QTest::keyClicks(body, "More below.");
+    require(bm::letterMarkdown(body->document()).contains("[report v2.pdf][file1]\n\nMore below."),
+            "the caret waits on a line of its own under the file, for the text that goes on");
+
+    // Dropped on the text: a picture goes in as a picture, another file as a file, where they are
+    // dropped (after "More below.").
+    auto dropPlace = body->document()->find("More below.");
+    dropPlace.setPosition(dropPlace.selectionEnd());
+    dropOn(body->viewport(), {QUrl::fromLocalFile(picturePath), QUrl::fromLocalFile(notesPath)},
+           body->cursorRect(dropPlace).center());
+    require(pictureCount(body->document()) == 1 &&
+                chips(body->document()) == (QStringList{"report v2.pdf", "notes.txt"}) &&
+                status->isHidden() &&
+                bm::letterMarkdown(body->document())
+                    .contains("More below.\n\n![sky][img1]\n\n[notes.txt][file2]"),
+            qPrintable("files dropped on the text: the picture as a picture, the other as a file, "
+                       "where dropped:\n" +
+                       bm::letterMarkdown(body->document()).left(300)));
+    // Dropped on the rest of the window: attached at the caret.
+    dropOn(composer->findChild<QLineEdit *>("subjectField"), {QUrl::fromLocalFile(pdfPath)});
+    require(chips(body->document()).size() == 3,
+            "a file dropped on the rest of the composer is attached at the caret");
+    // A folder, and a file larger than the room left: refused, and the composer says why.
+    dropOn(composer, {QUrl::fromLocalFile(files.filePath("a folder"))});
+    require(chips(body->document()).size() == 3 && status->isVisible() &&
+                status->text().contains("a folder"),
+            qPrintable("a folder is not attached, and the composer says why: " + status->text()));
+    body->onAttachFilesRequested({bigPath});
+    require(chips(body->document()).size() == 3 && status->isVisible() &&
+                status->text().contains("big.bin"),
+            qPrintable("...nor a file larger than the room the letter has: " + status->text()));
+    body->onAttachFilesRequested({emptyPath});
+    require(chips(body->document()).size() == 4 && chips(body->document()).contains("empty.txt") &&
+                status->isHidden(),
+            qPrintable("an empty file is attached like any other: " + status->text()));
+    {
+        auto gutter =
+            dynamic_cast<bm::HeadingGutter *>(composer->findChild<QWidget *>("headingGutter"));
+        require(gutter, "test sanity: the composer's paragraph gutter");
+        std::unique_ptr<QMenu> menu(gutter->menuFor(body->textCursor().block()));
+        require(menu->findChild<QAction *>("attachFile"), "the paragraph menu offers Attach files");
+    }
+    composer->findChild<QLineEdit *>("subjectField")->setText("Files");
+    composer->findChild<QPushButton *>("saveDraftButton")->click();
+    waitComposerGone(*world.window);
+    QString saved;
+    for (const auto &m : session.messagePage("Drafts", {}, 0, 100))
+        if (m.toMap()["subject"].toString() == "Files")
+            saved = session.message(m.toMap()["hash"].toString())["body"].toString();
+    require(saved.contains("\n[file1]: data:application/pdf;name=report%20v2.pdf;base64,") &&
+                saved.contains("\n[file2]: data:text/plain;name=notes.txt;base64,") &&
+                saved.contains(";name=empty.txt;base64,") &&
+                saved.count("[file1]: ") == 1 && saved.contains("[img1]: data:image/"),
+            qPrintable("the draft keeps the files, one definition for the same file twice:\n" +
+                       saved.left(400)));
+
+    // The post box: a paperclip beside the picture button.
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    box->setExpanded(true);
+    QTest::qWait(30);
+    auto paperclip = box->findChild<QToolButton *>("postAttach");
+    auto postEditor = box->findChild<QTextEdit *>("postEditor");
+    require(paperclip && paperclip->isVisible() && paperclip->property("iconName") == "attach" &&
+                !paperclip->toolTip().isEmpty(),
+            "the open post box has a paperclip");
+    answer(box, notesPath);
+    paperclip->click();
+    require(chips(postEditor->document()) == QStringList{"notes.txt"},
+            "...which attaches a file to the post");
+    require(startedIn == files.canonicalPath(),
+            qPrintable("...in a dialog that starts where the last file came from (it started in " +
+                       startedIn + ")"));
+    box->setExpanded(false);
+    QTest::qWait(30);
+    dropOn(box->findChild<QPushButton *>("postPrompt"), {QUrl::fromLocalFile(pdfPath)});
+    require(box->expanded() && chips(postEditor->document()).size() == 2,
+            "a file dropped on the closed box opens it, the file in it");
+    // Copied and pasted, as a drag inside the text also does, a file is still a file.
+    {
+        QTextCursor chip(postEditor->document());
+        for (auto it = postEditor->document()->begin().begin(); !it.atEnd(); ++it)
+            if (bm::isFileFormat(it.fragment().charFormat())) {
+                chip.setPosition(it.fragment().position());
+                chip.setPosition(it.fragment().position() + 1, QTextCursor::KeepAnchor);
+                break;
+            }
+        require(chip.hasSelection(), "test sanity: the post's first file, selected");
+        postEditor->setTextCursor(chip);
+        postEditor->copy();
+        require(QApplication::clipboard()->text() == QString::fromUtf8("📎 notes.txt"),
+                qPrintable("a file copied reads as its name to other programs: " +
+                           QApplication::clipboard()->text()));
+        postEditor->moveCursor(QTextCursor::End);
+        postEditor->paste();
+        require(chips(postEditor->document()) ==
+                    (QStringList{"notes.txt", "report v2.pdf", "notes.txt"}),
+                qPrintable("...and pasted, it is a file again: " +
+                           chips(postEditor->document()).join(", ")));
+    }
+
+    // A letter's file: a click saves it, under its name, marked as from the Internet; the
+    // context menu saves it too.
+    bm::LetterView view;
+    view.setDocument(new bm::SafeDocument(&view));
+    view.resize(520, 320);
+    view.show();
+    bm::renderBody(&view,
+                   "The report:\n\n[report v2.pdf][file1]\n\n[file1]: " +
+                       bm::fileDataUrl("report v2.pdf", "application/pdf", pdf),
+                   bm::BodyView::Markdown);
+    QTest::qWait(30);
+    QPoint at;
+    for (auto block = view.document()->begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it)
+            if (bm::isFileFormat(it.fragment().charFormat())) {
+                const int offset = it.fragment().position() - block.position();
+                const auto box = view.document()->documentLayout()->blockBoundingRect(block);
+                const auto line = block.layout()->lineForTextPosition(offset);
+                at = QPointF(box.left() + line.cursorToX(offset) + 24,
+                             box.top() + line.y() + line.height() / 2)
+                         .toPoint() -
+                     QPoint(view.horizontalScrollBar()->value(), view.verticalScrollBar()->value());
+            }
+    require(!at.isNull() && view.anchorAt(at).startsWith("ynotbit-file:"),
+            "test sanity: the letter shows its file as a link");
+    const auto saveAs = files.filePath("saved/report v2.pdf");
+    answer(&view, saveAs);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, at);
+    QFile savedFile(saveAs);
+    require(savedFile.open(QIODevice::ReadOnly) && savedFile.readAll() == pdf,
+            "a click on a letter's file saves it, whole, where the reader says");
+    require(QFileInfo(startedIn + "/report v2.pdf").fileName() == "report v2.pdf",
+            "test sanity: the save dialog opened");
+#ifdef Q_OS_MACOS
+    require(getxattr(QFile::encodeName(saveAs).constData(), "com.apple.quarantine", nullptr, 0, 0,
+                     0) > 0,
+            "...marked as from the Internet");
+#endif
+    const auto saveAgain = files.filePath("saved/again.pdf");
+    bool offered = false;
+    QTimer::singleShot(80, &view, [&] {
+        auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        auto save = menu ? menu->findChild<QAction *>("saveFileAction") : nullptr;
+        offered = save && save->text().contains("report v2.pdf");
+        if (!save) {
+            if (menu)
+                menu->close();
+            return;
+        }
+        answer(&view, saveAgain);
+        menu->setActiveAction(save);
+        QTest::keyClick(menu, Qt::Key_Return);
+    });
+    QContextMenuEvent context(QContextMenuEvent::Mouse, at, view.viewport()->mapToGlobal(at));
+    QApplication::sendEvent(view.viewport(), &context);
+    require(offered && QFileInfo(saveAgain).size() == pdf.size(),
+            "the file's context menu offers to save it, by name, and saves it");
+    std::cout << "PASS files attached from menus, buttons and drops, and saved from a letter\n";
+}
 static void testPostBoxRoom(const QTemporaryDir &temp) {
     const auto ann = bm::Protocol::identity("postroom ann").address;
     FeedWorld world(temp, "postbox-room", [&](bm::Mailbox &box) {
@@ -10135,12 +10459,13 @@ int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
-    // A modal dialog nobody answers blocks until ctest's 480 s timeout, without
-    // a clue: before that, name the windows still open, then fail.
+    // A modal dialog nobody answers blocks until ctest's 630 s timeout, without
+    // a clue: before that, name the windows still open, then fail. (The whole run
+    // takes about 460 s on the Windows runner, 345 s on Linux, 270 s on macOS.)
     QTimer watchdog;
     watchdog.setSingleShot(true);
     QObject::connect(&watchdog, &QTimer::timeout, [] {
-        std::cerr << "HUNG: still running after 450 s; open windows:\n";
+        std::cerr << "HUNG: still running after 600 s; open windows:\n";
         for (auto w : QApplication::topLevelWidgets())
             if (w->isVisible())
                 std::cerr << "  " << w->metaObject()->className() << " \""
@@ -10150,7 +10475,7 @@ int main(int argc, char **argv) {
                           << '\n';
         std::_Exit(3);
     });
-    watchdog.start(450000);
+    watchdog.start(600000);
     app.setOrganizationName("YnotbitTests");
     app.setApplicationName("Widgets");
     // No window of these tests finds a PyBitmessage that is on the machine they run on.
@@ -10212,6 +10537,7 @@ int main(int argc, char **argv) {
         testPostBoxRoom(temp);
         testPostBoxClickInside(temp);
         testPictureDialogFolder(temp);
+        testAttachments(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

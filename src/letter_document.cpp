@@ -3,7 +3,9 @@
 #include <QBuffer>
 #include <QImageReader>
 #include <QPainter>
+#include <QHash>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -11,6 +13,7 @@
 #include <QTextDocumentFragment>
 #include <QTextList>
 #include <QUrl>
+#include <functional>
 
 namespace bm {
 namespace {
@@ -125,12 +128,27 @@ bool isSignatureDelimiter(const QTextBlock &block) {
            (text.trimmed() == "--" || text.startsWith("--" + QString(kLineBreak)) ||
             text.startsWith("-- " + QString(kLineBreak)));
 }
+const QString kFileScheme = QStringLiteral("ynotbit-file:");
+// Text as the text of a Markdown link: one line, Markdown's own characters
+// escaped, so that the reader gets back exactly this text.
+QString linkText(QString text) {
+    text.replace(kLineBreak, ' ').replace('\n', ' ');
+    QString out;
+    out.reserve(text.size() + 8);
+    for (const QChar c : std::as_const(text)) {
+        if (QStringView(u"\\`*_[]<>&~!").contains(c))
+            out += '\\';
+        out += c;
+    }
+    return out;
+}
 // Inline formatting as Markdown. Spaces at a fragment's edges stay outside
 // the markers ("** bold **" would not parse).
-// Pictures become references ("![alt][img2]"); images collects their data:
-// URLs, written as definitions at the end of the letter.
+// Pictures become references ("![alt][img2]") and files too ("[name][file1]");
+// images and files collect their data: URLs, written as definitions at the end
+// of the letter.
 QString inlineMarkdown(const QTextBlock &block, const QString &continuation,
-                       QStringList &images) {
+                       QStringList &images, QStringList &files) {
     const bool heading = block.blockFormat().headingLevel() > 0;
     QString out;
     for (auto it = block.begin(); !it.atEnd(); ++it) {
@@ -139,6 +157,25 @@ QString inlineMarkdown(const QTextBlock &block, const QString &continuation,
             continue;
         auto text = fragment.text();
         const auto format = fragment.charFormat();
+        if (isFileFormat(format)) {
+            const auto url = fileUrl(format);
+            if (!url.startsWith("data:", Qt::CaseInsensitive))
+                continue;
+            auto label = fileLabel(format).simplified();
+            if (label.isEmpty()) {
+                LetterFile file;
+                parseFileDataUrl(url, &file, false);
+                label = file.name.isEmpty() ? QStringLiteral("file") : file.name;
+            }
+            if (!files.contains(url))
+                files << url;
+            const auto reference =
+                '[' + linkText(label) + "][file" + QString::number(files.indexOf(url) + 1) + ']';
+            // Identical files side by side share one fragment.
+            for (int i = 0; i < text.size(); ++i)
+                out += reference;
+            continue;
+        }
         if (format.isImageFormat()) {
             const auto image = format.toImageFormat();
             const auto url = image.name();
@@ -171,12 +208,56 @@ QString inlineMarkdown(const QTextBlock &block, const QString &continuation,
                 core = '*' + core + '*';
             if (!heading && format.fontWeight() >= QFont::Bold)
                 core = "**" + core + "**";
-            if (format.isAnchor() && !format.anchorHref().isEmpty())
+            // A reader's link to a file it shows is not the letter's.
+            if (format.isAnchor() && !format.anchorHref().isEmpty() &&
+                !format.anchorHref().startsWith(kFileScheme))
                 core = '[' + core + "](" + format.anchorHref() + ')';
         }
         out += text.left(lead) + core + text.right(trail);
     }
     return out.replace(kLineBreak, '\n' + continuation);
+}
+// The links inlineImageReferences made for files ("ynotbit-file:N"), each
+// turned into the one character of its file.
+void makeFileObjects(QTextDocument *doc, const QStringList &urls) {
+    struct Link {
+        int start, end;
+        QString href, label;
+    };
+    QList<Link> links;
+    for (auto block = doc->begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto fragment = it.fragment();
+            const auto format = fragment.charFormat();
+            const auto href = format.anchorHref();
+            if (!fragment.isValid() || !format.isAnchor() || !href.startsWith(kFileScheme))
+                continue;
+            // A label in several formats is several fragments of one link.
+            if (!links.isEmpty() && links.last().href == href &&
+                links.last().end == fragment.position()) {
+                links.last().end += fragment.length();
+                links.last().label += fragment.text();
+            } else {
+                links << Link{fragment.position(), fragment.position() + fragment.length(), href,
+                              fragment.text()};
+            }
+        }
+    QTextCursor cursor(doc);
+    for (auto link = links.crbegin(); link != links.crend(); ++link) {
+        bool ok = false;
+        const int index = link->href.mid(kFileScheme.size()).toInt(&ok);
+        if (!ok || index < 0 || index >= urls.size())
+            continue;
+        auto label = QString(link->label).replace(kLineBreak, ' ').simplified();
+        if (label.isEmpty()) {
+            LetterFile file;
+            parseFileDataUrl(urls[index], &file, false);
+            label = file.name.isEmpty() ? QStringLiteral("file") : file.name;
+        }
+        cursor.setPosition(link->start);
+        cursor.setPosition(link->end, QTextCursor::KeepAnchor);
+        cursor.insertText(QString(QChar::ObjectReplacementCharacter), fileFormat(urls[index], label));
+    }
 }
 } // namespace
 
@@ -211,7 +292,8 @@ void loadLetter(QTextDocument *doc, const QString &body, bool markdown) {
             insertRun(doc, cursor, first, runLevel, run.join('\n'), markdown);
         run.clear();
     };
-    const auto source = markdown ? inlineImageReferences(normalizeQuotes(body))
+    QStringList files;
+    const auto source = markdown ? inlineImageReferences(normalizeQuotes(body), &files)
                                  : normalizeQuotes(body);
     for (const auto &line : source.split('\n')) {
         int length = 0;
@@ -228,10 +310,12 @@ void loadLetter(QTextDocument *doc, const QString &body, bool markdown) {
         run << line.mid(length);
     }
     flush();
+    if (!files.isEmpty())
+        makeFileObjects(doc, files);
     doc->clearUndoRedoStacks();
 }
 QString letterMarkdown(const QTextDocument *doc) {
-    QStringList out, images;
+    QStringList out, images, files;
     QTextBlock previous;
     bool fenced = false;
     for (auto block = doc->begin(); block.isValid(); block = block.next()) {
@@ -289,7 +373,7 @@ QString letterMarkdown(const QTextDocument *doc) {
                 prefix += indent + marker;
                 continuation += indent + QString(marker.size(), ' ');
             }
-            auto text = inlineMarkdown(block, continuation, images);
+            auto text = inlineMarkdown(block, continuation, images, files);
             // A paragraph that happens to start like Markdown syntax.
             static const QRegularExpression looksLikeSyntax("^(#{1,6}\\s|>|[-*+]\\s|\\d+[.)]\\s)");
             if (prefix == quote && looksLikeSyntax.match(text).hasMatch())
@@ -302,10 +386,12 @@ QString letterMarkdown(const QTextDocument *doc) {
         out << QString(blockQuoteLevel(previous), '>') + (blockQuoteLevel(previous) ? " " : "") + "```";
     while (!out.isEmpty() && out.last().trimmed().isEmpty())
         out.removeLast();
-    if (!images.isEmpty()) {
+    if (!images.isEmpty() || !files.isEmpty()) {
         out << QString();
         for (int i = 0; i < images.size(); ++i)
             out << "[img" + QString::number(i + 1) + "]: " + images[i];
+        for (int i = 0; i < files.size(); ++i)
+            out << "[file" + QString::number(i + 1) + "]: " + files[i];
     }
     return out.join('\n');
 }
@@ -411,18 +497,92 @@ QString imageDataUrl(const QImage &source, int budget) {
     }
     return {};
 }
-QString inlineImageReferences(const QString &markdown) {
+namespace {
+// "[label]: data:..." on a line of its own, at any quote level.
+const QRegularExpression &dataDefinition() {
+    static const QRegularExpression definition(
+        "^ {0,3}\\[([^\\]\\n]+)\\]:[ \\t]*<?(data:[^\\s>]+)>?[ \\t]*$");
+    return definition;
+}
+// A link to a file by reference: "[text][label]", "[text][]" or "[text]" (its
+// text the label), the text Markdown-escaped. Not a picture's "![", nor an
+// escaped "\[", nor the label part of a reference ("![alt][label]"), nor an
+// inline link's "[text](", nor a definition's "[label]:".
+const QRegularExpression &fileReference() {
+    static const QRegularExpression reference(
+        "(?<![!\\\\\\]])\\[((?:\\\\.|[^\\\\\\[\\]\\n])*)\\](?:\\[([^\\]\\n]*)\\])?(?![(:])");
+    return reference;
+}
+// An inline link to a data: URL: "[text](data:...)".
+const QRegularExpression &inlineFileLink() {
+    static const QRegularExpression link(
+        "(?<![!\\\\])\\[((?:\\\\.|[^\\\\\\[\\]\\n])*)\\]\\((data:[^)\\s]+)\\)");
+    return link;
+}
+// The labels pictures are referenced by: "![alt][label]", "![alt][]", "![alt]".
+QSet<QString> pictureLabels(const QString &text) {
+    static const QRegularExpression reference("!\\[([^\\]\\n]*)\\](?:\\[([^\\]\\n]*)\\])?(?!\\()");
+    QSet<QString> labels;
+    for (auto it = reference.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        labels.insert(referenceLabel(match.captured(2).isEmpty() ? match.captured(1)
+                                                                 : match.captured(2)));
+    }
+    return labels;
+}
+bool isFileUrl(const QString &url) {
+    LetterFile file;
+    return parseFileDataUrl(url, &file, false);
+}
+// Each link to a file, replaced by what `replace` makes of its text and URL.
+QString replaceFileLinks(const QString &text, const QHash<QString, QString> &definitions,
+                         const std::function<QString(const QString &, const QString &)> &replace) {
+    const auto pass = [&](const QString &in, const QRegularExpression &pattern, bool inlined) {
+        QString out;
+        qsizetype done = 0;
+        for (auto it = pattern.globalMatch(in); it.hasNext();) {
+            const auto match = it.next();
+            QString url;
+            if (inlined) {
+                url = match.captured(2);
+                if (!isFileUrl(url))
+                    continue;
+            } else {
+                const auto label = match.captured(2).isEmpty() ? match.captured(1) : match.captured(2);
+                url = definitions.value(referenceLabel(label));
+                if (url.isEmpty())
+                    continue;
+            }
+            out += in.mid(done, match.capturedStart() - done);
+            out += replace(match.captured(1), url);
+            done = match.capturedEnd();
+        }
+        return out + in.mid(done);
+    };
+    auto out = text.contains("](data:", Qt::CaseInsensitive) ? pass(text, inlineFileLink(), true) : text;
+    return definitions.isEmpty() ? out : pass(out, fileReference(), false);
+}
+} // namespace
+QString inlineImageReferences(const QString &markdown, QStringList *files) {
     static const QRegularExpression definition(
         "^ {0,3}\\[([^\\]\\n]+)\\]:[ \\t]*<?(data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+)>?"
         "[ \\t]*$");
-    QHash<QString, QString> urls;
+    QHash<QString, QString> urls, fileUrls;
     QStringList kept;
     for (const auto &line : markdown.split('\n')) {
         int length = 0;
         quoteLevel(line, &length);
-        if (const auto match = definition.match(line.mid(length)); match.hasMatch()) {
+        const auto rest = line.mid(length);
+        if (const auto match = definition.match(rest); match.hasMatch()) {
             urls.insert(referenceLabel(match.captured(1)), match.captured(2));
             continue;
+        }
+        if (files) {
+            if (const auto match = dataDefinition().match(rest);
+                match.hasMatch() && isFileUrl(match.captured(2))) {
+                fileUrls.insert(referenceLabel(match.captured(1)), match.captured(2));
+                continue;
+            }
         }
         kept << line;
     }
@@ -441,6 +601,11 @@ QString inlineImageReferences(const QString &markdown) {
     // Qt's Markdown import drops a picture with no alt text.
     static const QRegularExpression noAlt("!\\[\\]\\(");
     text.replace(noAlt, "![image](");
+    if (files)
+        text = replaceFileLinks(text, fileUrls, [files](const QString &label, const QString &url) {
+            *files << url;
+            return '[' + label + "](" + kFileScheme + QString::number(files->size() - 1) + ')';
+        });
     if (urls.isEmpty())
         return text;
     // ![alt][label], ![alt][] and ![alt]; not ![alt](inline).
@@ -456,6 +621,131 @@ QString inlineImageReferences(const QString &markdown) {
         out += text.mid(done, match.capturedStart() - done);
         const auto alt = match.captured(1).isEmpty() ? QStringLiteral("image") : match.captured(1);
         out += "![" + alt + "](" + url + ')';
+        done = match.capturedEnd();
+    }
+    return out + text.mid(done);
+}
+namespace {
+// A MIME type as a data: URL may carry it, or the type of any bytes.
+QString cleanType(const QString &type) {
+    static const QRegularExpression token("^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$");
+    const auto lower = type.trimmed().toLower();
+    return token.match(lower).hasMatch() ? lower : QStringLiteral("application/octet-stream");
+}
+QString fileUrlHead(const QString &name, const QString &type) {
+    auto head = "data:" + cleanType(type);
+    if (!name.isEmpty())
+        head += ";name=" + QString::fromLatin1(QUrl::toPercentEncoding(name));
+    return head + ";base64,";
+}
+} // namespace
+QString fileDataUrl(const QString &name, const QString &type, const QByteArray &bytes) {
+    return fileUrlHead(name, type) + QString::fromLatin1(bytes.toBase64());
+}
+qsizetype fileDataUrlLength(const QString &name, const QString &type, qint64 size) {
+    return fileUrlHead(name, type).size() + qsizetype((size + 2) / 3 * 4);
+}
+bool parseFileDataUrl(const QString &url, LetterFile *file, bool decode) {
+    if (!url.startsWith("data:", Qt::CaseInsensitive))
+        return false;
+    const auto comma = url.indexOf(',');
+    if (comma < 0)
+        return false;
+    const auto params = url.mid(5, comma - 5).split(';');
+    if (params.size() < 2 || params.last().trimmed().compare("base64", Qt::CaseInsensitive) != 0)
+        return false;
+    LetterFile found;
+    found.type = params.first().trimmed().toLower();
+    if (found.type.isEmpty())
+        found.type = QStringLiteral("text/plain"); // RFC 2397's default
+    for (qsizetype i = 1; i + 1 < params.size(); ++i) {
+        const auto param = params[i].trimmed();
+        if (param.startsWith("name=", Qt::CaseInsensitive))
+            found.name = QUrl::fromPercentEncoding(param.mid(5).toUtf8());
+    }
+    const auto data = QStringView(url).mid(comma + 1);
+    qsizetype padding = 0;
+    for (qsizetype i = 0; i < data.size(); ++i) {
+        const auto c = data[i].unicode();
+        const bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '+' || c == '/';
+        if (c == '=' && i >= data.size() - 2)
+            ++padding;
+        else if (!letter || padding)
+            return false;
+    }
+    if (decode) {
+        auto bytes = QByteArray::fromBase64Encoding(data.toLatin1(),
+                                                    QByteArray::AbortOnBase64DecodingErrors);
+        if (!bytes)
+            return false;
+        found.bytes = std::move(*bytes);
+        found.size = found.bytes.size();
+    } else {
+        found.size = data.size() % 4 == 0 ? data.size() / 4 * 3 - padding : data.size() * 3 / 4;
+    }
+    *file = std::move(found);
+    return true;
+}
+QTextCharFormat fileFormat(const QString &url, const QString &label) {
+    QTextCharFormat format;
+    format.setObjectType(kFileObject);
+    format.setProperty(kFileUrlProperty, url);
+    format.setProperty(kFileLabelProperty, label);
+    LetterFile file;
+    parseFileDataUrl(url, &file, false);
+    format.setProperty(kFileSizeProperty, file.size);
+    format.setProperty(kFileNameProperty, file.name);
+    format.setProperty(kFileTypeProperty, file.type);
+    // Centred on the line, among words.
+    format.setVerticalAlignment(QTextCharFormat::AlignMiddle);
+    return format;
+}
+bool isFileFormat(const QTextFormat &format) {
+    return format.objectType() == kFileObject;
+}
+QString fileUrl(const QTextFormat &format) {
+    return format.stringProperty(kFileUrlProperty);
+}
+QString fileLabel(const QTextFormat &format) {
+    return format.stringProperty(kFileLabelProperty);
+}
+QString withoutFiles(const QString &markdown) {
+    auto lines = markdown.split('\n');
+    QHash<QString, QString> definitions;
+    QList<QPair<qsizetype, QString>> definitionLines; // where each file's definition is, its label
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        int length = 0;
+        quoteLevel(lines[i], &length);
+        if (const auto match = dataDefinition().match(lines[i].mid(length));
+            match.hasMatch() && isFileUrl(match.captured(2))) {
+            const auto label = referenceLabel(match.captured(1));
+            definitions.insert(label, match.captured(2));
+            definitionLines << qMakePair(i, label);
+        }
+    }
+    if (definitions.isEmpty() && !markdown.contains("](data:", Qt::CaseInsensitive))
+        return markdown;
+    const auto pictures = pictureLabels(markdown);
+    // A definition only a picture uses stays: the picture still shows in the quote.
+    for (auto it = definitionLines.crbegin(); it != definitionLines.crend(); ++it)
+        if (!pictures.contains(it->second))
+            lines.removeAt(it->first);
+    return replaceFileLinks(lines.join('\n'), definitions,
+                            [](const QString &label, const QString &) {
+                                return QString::fromUtf8("📎 ") + label;
+                            });
+}
+QString filesAsNames(const QString &text) {
+    static const QRegularExpression file(R"((?<![!\\])\[((?:\\.|[^\\\[\]\n])*)\]\[file\d+\])",
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression escaped(R"(\\([\\`*_\[\]<>&~!]))");
+    QString out;
+    qsizetype done = 0;
+    for (auto it = file.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        out += text.mid(done, match.capturedStart() - done);
+        out += QString::fromUtf8("📎 ") + match.captured(1).replace(escaped, "\\1");
         done = match.capturedEnd();
     }
     return out + text.mid(done);

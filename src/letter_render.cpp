@@ -3,8 +3,303 @@
 #include "letter_document.h"
 #include <QCryptographicHash>
 #include <QtWidgets>
+#include <cmath>
+#ifdef Q_OS_MACOS
+#include <sys/xattr.h>
+#endif
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace bm {
+namespace {
+const QString kFileLinkScheme = QStringLiteral("ynotbit-file");
+QString fileSize(qint64 bytes) {
+    return QLocale().formattedDataSize(bytes, 0, QLocale::DataSizeTraditionalFormat);
+}
+QIcon cachedIcon(const QString &name, const QColor &color) {
+    static QHash<QString, QIcon> icons;
+    const auto key = name + color.name(QColor::HexArgb);
+    auto it = icons.constFind(key);
+    if (it == icons.cend())
+        it = icons.insert(key, materialIcon(name, color));
+    return *it;
+}
+// A file in a letter's document, as it is drawn: a file icon, its name (cut in
+// the middle, so that its extension stays), its size in grey, on a rounded
+// tint; in a letter view, where it is a link, an arrow that says a click saves
+// it. As wide as that, never wider than the text.
+struct Chip {
+    static constexpr qreal kPadX = 9, kPadY = 5, kIcon = 18, kGap = 7, kArrow = 14, kRadius = 7,
+                           kLongestName = 300;
+    QFont nameFont, sizeFont;
+    QString name, size;
+    qreal nameWidth = 0, sizeWidth = 0;
+    bool link = false;
+    QSizeF box;
+    Chip(const QTextDocument *doc, const QTextFormat &format)
+        : nameFont(doc->defaultFont()), sizeFont(doc->defaultFont()),
+          size(fileSize(format.property(kFileSizeProperty).toLongLong())),
+          link(format.toCharFormat().isAnchor()) {
+        nameFont.setWeight(QFont::DemiBold);
+        if (sizeFont.pixelSize() > 0)
+            sizeFont.setPixelSize(qMax(9, qRound(sizeFont.pixelSize() * 0.9)));
+        else if (sizeFont.pointSizeF() > 0)
+            sizeFont.setPointSizeF(sizeFont.pointSizeF() * 0.9);
+        const QFontMetricsF names(nameFont), sizes(sizeFont);
+        sizeWidth = sizes.horizontalAdvance(size);
+        const qreal fixed = 2 * kPadX + kIcon + 2 * kGap + sizeWidth + (link ? kGap + kArrow : 0);
+        qreal room = kLongestName;
+        if (doc->textWidth() > 0)
+            room = qBound<qreal>(24, doc->textWidth() - 2 * doc->documentMargin() - fixed - 2,
+                                 kLongestName);
+        name = names.elidedText(fileShownName(format), Qt::ElideMiddle, room);
+        nameWidth = names.horizontalAdvance(name);
+        box = QSizeF(std::ceil(fixed + nameWidth), std::ceil(qMax(kIcon, names.height()) + 2 * kPadY));
+    }
+    void draw(QPainter *p, const QRectF &rect) const {
+        const auto palette = QGuiApplication::palette();
+        const auto accent = palette.color(QPalette::Link);
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        auto border = palette.color(QPalette::Text);
+        border.setAlphaF(0.2);
+        auto tint = accent;
+        tint.setAlphaF(0.08);
+        p->setPen(QPen(border, 1));
+        p->setBrush(tint);
+        p->drawRoundedRect(QRectF(rect.topLeft(), box).adjusted(0.5, 0.5, -0.5, -0.5), kRadius, kRadius);
+        const qreal middle = rect.top() + box.height() / 2;
+        qreal x = rect.left() + kPadX;
+        cachedIcon("file", accent).paint(p, QRectF(x, middle - kIcon / 2, kIcon, kIcon).toRect());
+        x += kIcon + kGap;
+        p->setFont(nameFont);
+        p->setPen(palette.color(QPalette::Text));
+        p->drawText(QRectF(x, rect.top(), nameWidth + 1, box.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                    name);
+        x += nameWidth + kGap;
+        p->setFont(sizeFont);
+        p->setPen(palette.color(QPalette::PlaceholderText));
+        p->drawText(QRectF(x, rect.top(), sizeWidth + 1, box.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                    size);
+        if (link)
+            cachedIcon("download", accent)
+                .paint(p, QRectF(x + sizeWidth + kGap, middle - kArrow / 2, kArrow, kArrow).toRect());
+        p->restore();
+    }
+};
+} // namespace
+// The handler every letter document has for its files (see Chip).
+class FileObject : public QObject, public QTextObjectInterface {
+    Q_OBJECT
+    Q_INTERFACES(QTextObjectInterface)
+  public:
+    QSizeF intrinsicSize(QTextDocument *doc, int, const QTextFormat &format) override {
+        return Chip(doc, format).box;
+    }
+    void drawObject(QPainter *painter, const QRectF &rect, QTextDocument *doc, int,
+                    const QTextFormat &format) override {
+        Chip(doc, format).draw(painter, rect);
+    }
+};
+SafeDocument::SafeDocument(QObject *parent) : QTextDocument(parent) {
+    static FileObject files;
+    documentLayout()->registerHandler(kFileObject, &files);
+}
+bool isFileLink(const QUrl &url) {
+    return url.scheme() == kFileLinkScheme;
+}
+bool linkedFile(const QTextDocument *doc, const QUrl &url, LetterFile *file) {
+    if (!doc || !isFileLink(url))
+        return false;
+    const auto href = url.toString();
+    for (auto block = doc->begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto format = it.fragment().charFormat();
+            if (!isFileFormat(format) || format.anchorHref() != href)
+                continue;
+            LetterFile found;
+            if (!parseFileDataUrl(fileUrl(format), &found))
+                return false;
+            found.name = savedFileName(found, fileLabel(format));
+            *file = std::move(found);
+            return true;
+        }
+    return false;
+}
+QString savedFileName(const LetterFile &file, const QString &label) {
+    auto name = file.name.trimmed().isEmpty() ? label : file.name;
+    name.replace('\\', '/');
+    name = name.split('/', Qt::SkipEmptyParts).value(name.split('/', Qt::SkipEmptyParts).size() - 1);
+    QString clean;
+    for (const QChar c : std::as_const(name)) {
+        // Control characters, line breaks, and the invisible marks that turn text round (a name
+        // that ends in "fdp.exe" turned round reads ".pdf") or hide in it; not the joiners that
+        // emoji and some scripts are written with, which move nothing.
+        const bool joiner = c.unicode() == 0x200C || c.unicode() == 0x200D;
+        if (c.unicode() < 0x20 || c.unicode() == 0x7f || c.category() == QChar::Separator_Line ||
+            c.category() == QChar::Separator_Paragraph ||
+            (c.category() == QChar::Other_Format && !joiner))
+            continue;
+        clean += QStringView(u"<>:\"|?*").contains(c) ? QChar('_') : c;
+    }
+    // Not hidden, and nothing Windows refuses at either end.
+    while (!clean.isEmpty() && (clean.front() == '.' || clean.front().isSpace()))
+        clean.remove(0, 1);
+    while (!clean.isEmpty() && (clean.back() == '.' || clean.back().isSpace()))
+        clean.chop(1);
+    if (clean.isEmpty())
+        clean = QStringLiteral("file");
+    static const QRegularExpression reserved("^(con|prn|aux|nul|com[0-9]|lpt[0-9])$",
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (reserved.match(clean.section('.', 0, 0)).hasMatch())
+        clean.prepend('_');
+    if (!clean.contains('.') && !file.type.isEmpty() && file.type != "application/octet-stream") {
+        const auto suffix = QMimeDatabase().mimeTypeForName(file.type).preferredSuffix();
+        if (!suffix.isEmpty())
+            clean += '.' + suffix;
+    }
+    // A long name keeps its end, where the extension is.
+    if (clean.size() > 200) {
+        const auto dot = clean.lastIndexOf('.');
+        const auto extension = dot > 0 && clean.size() - dot <= 16 ? clean.mid(dot) : QString();
+        clean = clean.left(200 - extension.size()) + extension;
+    }
+    return clean;
+}
+QString fileShownName(const QTextFormat &format) {
+    LetterFile file;
+    file.name = format.property(kFileNameProperty).toString();
+    file.type = format.property(kFileTypeProperty).toString();
+    return savedFileName(file, fileLabel(format));
+}
+void markDownloaded(const QString &path) {
+#ifdef Q_OS_MACOS
+    const auto value = QString("0081;%1;ynotbit;")
+                           .arg(QDateTime::currentSecsSinceEpoch(), 8, 16, QChar('0'))
+                           .toLatin1();
+    setxattr(QFile::encodeName(path).constData(), "com.apple.quarantine", value.constData(),
+             size_t(value.size()), 0, 0);
+#elif defined(Q_OS_WIN)
+    const auto stream = QDir::toNativeSeparators(path) + ":Zone.Identifier";
+    const HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t *>(stream.utf16()), GENERIC_WRITE,
+                                      0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        static const char zone[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
+        DWORD written = 0;
+        WriteFile(handle, zone, DWORD(sizeof(zone) - 1), &written, nullptr);
+        CloseHandle(handle);
+    }
+#else
+    Q_UNUSED(path);
+#endif
+}
+bool saveLetterFile(QWidget *parent, const LetterFile &file) {
+    static QString lastFolder; // where the reader saved the last one, this session
+    auto folder = lastFolder;
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        folder = QDir::homePath();
+    QFileDialog::Options options;
+    if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
+        options |= QFileDialog::DontUseNativeDialog;
+    const auto title = QCoreApplication::translate("bm::DesktopWindow", "Save attachment");
+    const auto path = QFileDialog::getSaveFileName(parent, title, QDir(folder).filePath(file.name),
+                                                   QString(), nullptr, options);
+    if (path.isEmpty())
+        return false;
+    lastFolder = QFileInfo(path).absolutePath();
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(file.bytes) != file.bytes.size() ||
+        !out.commit()) {
+        QMessageBox::warning(parent, title,
+                             QCoreApplication::translate("bm::DesktopWindow",
+                                                         "“%1” could not be saved: %2")
+                                 .arg(QDir::toNativeSeparators(path), out.errorString()));
+        return false;
+    }
+    markDownloaded(path);
+    return true;
+}
+QMimeData *fileDragData(const LetterFile &file) {
+    static QTemporaryDir folder(QDir::tempPath() + "/ynotbit-files-XXXXXX");
+    static int drags = 0;
+    if (!folder.isValid())
+        return nullptr;
+    // A folder for each, so that every file keeps its own name.
+    const QDir dir(folder.filePath(QString::number(++drags)));
+    if (!dir.mkpath("."))
+        return nullptr;
+    const auto path = dir.filePath(file.name.isEmpty() ? QStringLiteral("file") : file.name);
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(file.bytes) != file.bytes.size() ||
+        !out.commit())
+        return nullptr;
+    markDownloaded(path);
+    auto mime = new QMimeData;
+    mime->setUrls({QUrl::fromLocalFile(path)});
+    return mime;
+}
+LetterView::LetterView(QWidget *parent) : QTextBrowser(parent) {
+    // A letter view never goes anywhere: its owner says what a link does, and a
+    // file's chip saves the file.
+    setOpenLinks(false);
+    connect(this, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
+        LetterFile file;
+        if (linkedFile(document(), url, &file))
+            saveLetterFile(this, file);
+    });
+}
+void LetterView::mousePressEvent(QMouseEvent *event) {
+    const auto href = anchorAt(event->position().toPoint());
+    pressedFile_ = event->button() == Qt::LeftButton && isFileLink(QUrl(href)) ? href : QString();
+    pressedAt_ = event->position().toPoint();
+    QTextBrowser::mousePressEvent(event);
+}
+void LetterView::mouseMoveEvent(QMouseEvent *event) {
+    if (!pressedFile_.isEmpty() && (event->buttons() & Qt::LeftButton) &&
+        (event->position().toPoint() - pressedAt_).manhattanLength() >=
+            QApplication::startDragDistance()) {
+        const auto href = std::exchange(pressedFile_, QString());
+        LetterFile file;
+        if (!linkedFile(document(), QUrl(href), &file))
+            return;
+        auto mime = fileDragData(file);
+        if (!mime)
+            return;
+        auto drag = new QDrag(this);
+        drag->setMimeData(mime);
+        drag->setPixmap(cachedIcon("file", palette().color(QPalette::Link)).pixmap(QSize(32, 32)));
+        drag->exec(Qt::CopyAction);
+        return;
+    }
+    QTextBrowser::mouseMoveEvent(event);
+}
+void LetterView::mouseReleaseEvent(QMouseEvent *event) {
+    pressedFile_.clear();
+    QTextBrowser::mouseReleaseEvent(event);
+}
+void LetterView::contextMenuEvent(QContextMenuEvent *event) {
+    LetterFile file;
+    if (!linkedFile(document(), QUrl(anchorAt(event->pos())), &file)) {
+        QTextBrowser::contextMenuEvent(event);
+        return;
+    }
+    QMenu menu(this);
+    menu.setObjectName("fileMenu");
+    auto save = menu.addAction(
+        QCoreApplication::translate("bm::DesktopWindow", "Save “%1”...").arg(file.name));
+    save->setObjectName("saveFileAction");
+    if (menu.exec(event->globalPos()) == save)
+        saveLetterFile(this, file);
+}
 void AddressHighlighter::highlightBlock(const QString &text) {
     // Raw ">" quoting (the Plain view) in its level's colour.
     if (const int level = quoteLevel(text)) {
@@ -312,6 +607,29 @@ void renderMarkdown(QTextBrowser *body, const QString &text) {
         format.setBottomMargin(block.textList() ? 3 : 10);
         blockCursor.setBlockFormat(format);
     }
+    // Each file a link to itself, which the view saves (see LetterView).
+    struct File {
+        int position;
+        QTextCharFormat format;
+    };
+    QList<File> files;
+    for (auto block = doc->begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it)
+            if (const auto format = it.fragment().charFormat(); isFileFormat(format))
+                for (int i = 0; i < it.fragment().length(); ++i)
+                    files << File{it.fragment().position() + i, format};
+    QTextCursor files_(doc);
+    for (int i = 0; i < files.size(); ++i) {
+        auto format = files[i].format;
+        format.setAnchor(true);
+        format.setAnchorHref(kFileLinkScheme + ':' + QString::number(i));
+        format.setToolTip(QCoreApplication::translate("bm::DesktopWindow", "Save “%1” (%2)")
+                              .arg(fileShownName(format),
+                                   fileSize(format.property(kFileSizeProperty).toLongLong())));
+        files_.setPosition(files[i].position);
+        files_.setPosition(files[i].position + 1, QTextCursor::KeepAnchor);
+        files_.setCharFormat(format);
+    }
     if (auto safe = dynamic_cast<SafeDocument *>(doc))
         safe->fitPictures();
     doc->setLayoutEnabled(true);
@@ -335,9 +653,14 @@ bool looksLikeMarkdown(const QString &source) {
                                           QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression signature("^" + QRegularExpression::escape(kSignature) + "$",
                                               QRegularExpression::MultilineOption);
+    // What a letter carries, defined at its end: "[file1]: data:...".
+    static const QRegularExpression carried(
+        "^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*<?data:",
+        QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
     return heading.match(text).hasMatch() || bold.match(text).hasMatch() ||
            code.match(text).hasMatch() || link.match(text).hasMatch() ||
-           image.match(text).hasMatch() || signature.match(text).hasMatch();
+           image.match(text).hasMatch() || signature.match(text).hasMatch() ||
+           carried.match(text).hasMatch();
 }
 BodyView detectBodyView(const QString &subject, const QString &text) {
     if (looksCryptic(subject, text))
@@ -823,6 +1146,40 @@ QIcon materialIcon(const QString &name, QColor color) {
         // A magnifying glass: the lens and its handle.
         p.drawEllipse(QPointF(18, 18), 9.5, 9.5);
         p.drawLine(QPointF(25, 25), QPointF(33.5, 33.5));
+    } else if (name == "file") {
+        // A page with its corner folded.
+        QPainterPath page;
+        page.moveTo(11, 7);
+        page.lineTo(23, 7);
+        page.lineTo(30, 14);
+        page.lineTo(30, 33);
+        page.lineTo(11, 33);
+        page.closeSubpath();
+        p.drawPath(page);
+        QPainterPath fold;
+        fold.moveTo(23, 7);
+        fold.lineTo(23, 14);
+        fold.lineTo(30, 14);
+        p.drawPath(fold);
+    } else if (name == "download") {
+        // An arrow down onto a tray.
+        p.drawLine(QPointF(20, 8), QPointF(20, 25));
+        p.drawLine(QPointF(13, 18), QPointF(20, 25));
+        p.drawLine(QPointF(27, 18), QPointF(20, 25));
+        p.drawLine(QPointF(9, 32), QPointF(31, 32));
+    } else if (name == "attach") {
+        // A paperclip, leaning: an outer loop round an inner one.
+        p.translate(20, 20);
+        p.rotate(40);
+        p.translate(-20, -20);
+        QPainterPath clip;
+        clip.moveTo(14, 13);
+        clip.lineTo(14, 27);
+        clip.arcTo(QRectF(14, 21, 12, 12), 180, 180);
+        clip.lineTo(26, 11);
+        clip.arcTo(QRectF(19, 7.5, 7, 7), 0, 180);
+        clip.lineTo(19, 25);
+        p.drawPath(clip);
     } else if (name == "eye" || name == "eyeOff") {
         // An eye round its pupil; struck through for the one that hides.
         QPainterPath eye;
@@ -847,3 +1204,4 @@ QIcon dotIcon(const QColor &color) {
     return QIcon(pixmap);
 }
 } // namespace bm
+#include "letter_render.moc"
