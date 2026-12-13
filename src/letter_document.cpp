@@ -736,4 +736,18 @@ QString withoutFiles(const QString &markdown) {
                                 return QString::fromUtf8("📎 ") + label;
                             });
 }
+QString filesAsNames(const QString &text) {
+    static const QRegularExpression file(R"((?<![!\\])\[((?:\\.|[^\\\[\]\n])*)\]\[file\d+\])",
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression escaped(R"(\\([\\`*_\[\]<>&~!]))");
+    QString out;
+    qsizetype done = 0;
+    for (auto it = file.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        out += text.mid(done, match.capturedStart() - done);
+        out += QString::fromUtf8("📎 ") + match.captured(1).replace(escaped, "\\1");
+        done = match.capturedEnd();
+    }
+    return out + text.mid(done);
+}
 } // namespace bm

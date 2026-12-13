@@ -1127,6 +1127,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Starred</source>
         <translation>スター付き</translation>
     </message>
+    <message>
+        <source>Attach files...</source>
+        <translation>ファイルを添付...</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>ファイルを添付</translation>
+    </message>
+    <message>
+        <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
+        <translation>「%1」はフォルダです。中のファイルか、その ZIP を添付してください。</translation>
+    </message>
+    <message>
+        <source>“%1” could not be read.</source>
+        <translation>「%1」を読み込めませんでした。</translation>
+    </message>
+    <message>
+        <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
+        <translation>「%1」は %2 ですが、残りの余裕は %3 です。Bitmessage のオブジェクト 1 つで送れるのは最大 %4 です。</translation>
+    </message>
+    <message>
+        <source>Save attachment</source>
+        <translation>添付ファイルを保存</translation>
+    </message>
+    <message>
+        <source>“%1” could not be saved: %2</source>
+        <translation>「%1」を保存できませんでした：%2</translation>
+    </message>
+    <message>
+        <source>Save “%1”...</source>
+        <translation>「%1」を保存...</translation>
+    </message>
+    <message>
+        <source>Save “%1” (%2)</source>
+        <translation>「%1」を保存（%2）</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>

@@ -1127,6 +1127,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Starred</source>
         <translation>已加星號</translation>
     </message>
+    <message>
+        <source>Attach files...</source>
+        <translation>附加檔案...</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>附加檔案</translation>
+    </message>
+    <message>
+        <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
+        <translation>“%1”是一個資料夾。請附加其中的檔案，或它的 zip 壓縮檔。</translation>
+    </message>
+    <message>
+        <source>“%1” could not be read.</source>
+        <translation>無法讀取“%1”。</translation>
+    </message>
+    <message>
+        <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
+        <translation>“%1”大小為 %2，而剩餘空間只有 %3：一個 Bitmessage 物件最多傳送 %4。</translation>
+    </message>
+    <message>
+        <source>Save attachment</source>
+        <translation>儲存附件</translation>
+    </message>
+    <message>
+        <source>“%1” could not be saved: %2</source>
+        <translation>無法儲存“%1”：%2</translation>
+    </message>
+    <message>
+        <source>Save “%1”...</source>
+        <translation>儲存“%1”...</translation>
+    </message>
+    <message>
+        <source>Save “%1” (%2)</source>
+        <translation>儲存“%1”（%2）</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>

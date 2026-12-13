@@ -76,6 +76,10 @@ class PostBox : public QFrame {
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    // Files dropped on the box, open or closed: it opens, and they go into the post.
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
   private:
     // An identity to post from: not a chan, whose posts are anonymous and stay in the composer.
@@ -132,6 +136,9 @@ class PostBox : public QFrame {
     // The line under the box follows the letter of the post that went last.
     void trackProgress();
     void insertPicture(const QString &path);
+    // Files of any kind, attached at the cursor while the post has room; the box says why one was
+    // not.
+    void attach(const QStringList &paths);
     void say(const QString &text);
     void applyStyle();
 

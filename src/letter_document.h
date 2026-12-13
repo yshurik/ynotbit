@@ -88,4 +88,9 @@ QString fileLabel(const QTextFormat &format);
 // The letter as a reply quotes it: each file is named, "📎 report.pdf", and
 // left out (a reply carries no attachments, as in mail). Pictures stay.
 QString withoutFiles(const QString &markdown);
+// The start of a letter as a list shows it under the subject: each reference to
+// a file, as ynotbit writes one ("[report.pdf][file1]"), named as the reader sees
+// it, "📎 report.pdf". The definitions may be cut off there; the reference's
+// name says it is a file.
+QString filesAsNames(const QString &text);
 } // namespace bm

@@ -19,7 +19,8 @@ def placeholders(text):
 
 
 LITERALS = r'("(?:[^"\\]|\\.)*"(?:\s*"(?:[^"\\]|\\.)*")*)'
-MARKED = re.compile(r'(?:\btr\(|QT_TRANSLATE_NOOP3?\("[^"]*",)\s*' + LITERALS, re.S)
+MARKED = re.compile(r'(?:\btr\(|(?:QT_TRANSLATE_NOOP3?|\btranslate)\("[^"]*",)\s*' + LITERALS,
+                    re.S)
 
 
 def source_strings():
@@ -28,7 +29,8 @@ def source_strings():
     for name in ("desktop_window.cpp", "session.cpp", "feed_view.cpp", "feed_card.cpp", "updates.cpp",
                  "new_vault_dialog.cpp", "pybm_import_dialog.cpp", "nick_client.cpp",
                  "nickbots_page.cpp", "nickname_dialog.cpp", "find_people_dialog.cpp",
-                 "subscribe_dialog.cpp", "markdown_edit.cpp", "post_box.cpp"):
+                 "subscribe_dialog.cpp", "markdown_edit.cpp", "post_box.cpp",
+                 "letter_render.cpp"):
         text = (ROOT / "src" / name).read_text(encoding="utf-8")
         for match in MARKED.finditer(text):
             parts = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))

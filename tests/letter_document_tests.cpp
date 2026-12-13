@@ -269,6 +269,32 @@ int main(int argc, char **argv) {
             require(files(doc) == QStringList{marks + '|' + zip},
                     qPrintable("a label with Markdown characters round trips: " + files(doc).join(", ")));
 
+            // A name with a line break in it (a file may have one) stays one file, on one line.
+            const auto broken = bm::fileDataUrl("two\nlines.txt", "text/plain", "hi");
+            QTextDocument lines;
+            QTextCursor(&lines).insertText(QString(QChar::ObjectReplacementCharacter),
+                                           bm::fileFormat(broken, "two\nlines.txt"));
+            bm::loadLetter(&doc, bm::letterMarkdown(&lines), true);
+            require(files(doc) == QStringList{"two lines.txt|" + broken},
+                    qPrintable("a label with a line break comes back on one line: " +
+                               bm::letterMarkdown(&lines).left(80)));
+            lines.clear();
+            QTextCursor(&lines).insertText(QString(QChar::ObjectReplacementCharacter),
+                                           bm::fileFormat(broken, QString()));
+            bm::loadLetter(&doc, bm::letterMarkdown(&lines), true);
+            require(files(doc).size() == 1 && !doc.toPlainText().contains("[file1]"),
+                    qPrintable("...and so does a file with no label, named by its URL: " +
+                               bm::letterMarkdown(&lines).left(80)));
+
+            // An empty file is a file too.
+            bm::LetterFile empty;
+            require(bm::parseFileDataUrl(bm::fileDataUrl("empty.txt", "text/plain", {}), &empty) &&
+                        empty.bytes.isEmpty() && empty.size == 0 && empty.name == "empty.txt",
+                    "an empty file is carried, and read back empty");
+            bm::loadLetter(&doc, "[empty.txt][file1]\n\n[file1]: " +
+                                     bm::fileDataUrl("empty.txt", "text/plain", {}), true);
+            require(files(doc).size() == 1, "...and shows as a file");
+
             // A reply names the files and leaves their bytes out; pictures stay.
             const auto reply = bm::withoutFiles("See [report.pdf][file1], [x](" + zip + ") and ![sky][img1]"
                                                 "\n\n> [old.pdf][file2]\n\n[img1]: " + dot +
@@ -280,6 +306,17 @@ int main(int argc, char **argv) {
                         reply.contains("[img1]: " + dot) && !reply.contains("[file1]") &&
                         !reply.contains("[file2]") && !reply.contains("application/"),
                     qPrintable("a reply names the files, without them: " + reply.left(200)));
+
+            // The line under a subject in a list: the start of the letter, its definitions maybe
+            // cut off. A reference to a file, as ynotbit writes one, is named all the same.
+            require(bm::filesAsNames("See [report v2.pdf][file1] and [a\\_b \\[1\\].txt][FILE12], "
+                                     "[the site][1], ![sky][img1], \\[x][file3]") ==
+                        QString::fromUtf8("See 📎 report v2.pdf and 📎 a_b [1].txt, [the site][1], "
+                                          "![sky][img1], \\[x][file3]"),
+                    qPrintable("a preview names the files: " +
+                               bm::filesAsNames("See [report v2.pdf][file1] and [a\\_b \\[1\\].txt]"
+                                                "[FILE12], [the site][1], ![sky][img1], "
+                                                "\\[x][file3]")));
         }
         std::cout << "PASS: letter document round trips (plain, quoted Markdown, nesting, lists, code)\n";
         return 0;

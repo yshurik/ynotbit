@@ -3,6 +3,7 @@
 #include "desktop_window.h"
 #include "letter_document.h"
 #include "letter_render.h"
+#include "storage.h"
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QApplication>
@@ -17,8 +18,10 @@
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -30,6 +33,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QWheelEvent>
+#include <algorithm>
 #include <memory>
 
 namespace bm {
@@ -239,6 +243,114 @@ PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room) 
     return PictureResult::Inserted;
 }
 
+namespace {
+QString fileType(const QString &path) {
+    return QMimeDatabase().mimeTypeForFile(path).name();
+}
+// What a file of this many bytes adds to a letter's text: its data: URL, the reference to it (the
+// label, Markdown-escaped, at most twice its length) and the lines round them.
+qint64 fileCost(const QString &name, const QString &type, qint64 size) {
+    return fileDataUrlLength(name, type, size) + 2 * name.toUtf8().size() + 32;
+}
+QString amount(qint64 bytes) {
+    return QLocale().formattedDataSize(bytes, 0, QLocale::DataSizeTraditionalFormat);
+}
+} // namespace
+
+FileResult attachFile(QTextEdit *edit, const QString &path, int room) {
+    const QFileInfo info(path);
+    if (info.isDir())
+        return FileResult::Folder;
+    if (!info.isFile() || !info.isReadable())
+        return FileResult::Unreadable;
+    const auto name = info.fileName(), type = fileType(path);
+    if (fileCost(name, type, info.size()) > room)
+        return FileResult::NoRoom;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return FileResult::Unreadable;
+    const auto bytes = file.read(info.size() + 1); // a byte more: one that grew is measured again
+    if (file.error() != QFileDevice::NoError)
+        return FileResult::Unreadable;
+    if (fileCost(name, type, bytes.size()) > room)
+        return FileResult::NoRoom;
+    auto cursor = edit->textCursor();
+    cursor.beginEditBlock();
+    if (!cursor.block().text().isEmpty())
+        cursor.insertBlock();
+    cursor.insertText(QString(QChar::ObjectReplacementCharacter),
+                      fileFormat(fileDataUrl(name, type, bytes), name));
+    // The text that goes on under it takes nothing of the file's format.
+    cursor.insertBlock(cursor.blockFormat(), QTextCharFormat());
+    cursor.endEditBlock();
+    edit->setTextCursor(cursor);
+    edit->setCurrentCharFormat(QTextCharFormat());
+    return FileResult::Attached;
+}
+
+QStringList attachFiles(QTextEdit *edit, const QStringList &paths, const std::function<int()> &room) {
+    QStringList failures;
+    for (const auto &path : paths) {
+        const int left = room();
+        const auto result = attachFile(edit, path, left);
+        if (result != FileResult::Attached)
+            failures << attachFailure(result, path, left);
+    }
+    return failures;
+}
+
+QString attachFailure(FileResult result, const QString &path, int room) {
+    const QFileInfo info(path);
+    const auto name = info.fileName().isEmpty() ? QDir::toNativeSeparators(path) : info.fileName();
+    switch (result) {
+    case FileResult::Folder:
+        return DesktopWindow::tr("“%1” is a folder. Attach the files in it, or a zip of it.").arg(name);
+    case FileResult::Unreadable:
+        return DesktopWindow::tr("“%1” could not be read.").arg(name);
+    case FileResult::NoRoom: {
+        const auto type = fileType(path);
+        const qint64 left = std::max<qint64>(0, room - fileCost(name, type, 0)) / 4 * 3;
+        return DesktopWindow::tr("“%1” is %2, and there is room for %3 more: one Bitmessage object "
+                                 "carries at most %4.")
+            .arg(name, amount(info.size()), amount(left), amount(kMaxLetterText));
+    }
+    case FileResult::Attached:
+        break;
+    }
+    return {};
+}
+
+QStringList chooseAttachments(QWidget *parent) {
+    static QString lastFolder; // where the last files came from, this session
+    auto folder = lastFolder;
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        folder = QDir::homePath();
+    QFileDialog::Options options;
+    if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
+        options |= QFileDialog::DontUseNativeDialog;
+    const auto paths = QFileDialog::getOpenFileNames(parent, DesktopWindow::tr("Attach files"),
+                                                     folder, QString(), nullptr, options);
+    if (!paths.isEmpty())
+        lastFolder = QFileInfo(paths.first()).absolutePath();
+    return paths;
+}
+
+bool hasLocalFiles(const QMimeData *mime) {
+    if (!mime || !mime->hasUrls())
+        return false;
+    const auto urls = mime->urls();
+    return std::any_of(urls.cbegin(), urls.cend(), [](const QUrl &url) { return url.isLocalFile(); });
+}
+
+bool isPictureFile(const QString &path) {
+    // By what the file is, not by what a reader of pictures makes of any bytes; drawings (SVG) stay
+    // files, as drawn.
+    const auto type = fileType(path);
+    return type.startsWith("image/") && type != "image/svg+xml" && QImageReader(path).canRead();
+}
+
 MarkdownEdit::MarkdownEdit(QWidget *parent) : QTextEdit(parent) {
     for (auto type : {ParagraphType::Paragraph, ParagraphType::H1, ParagraphType::H2,
                       ParagraphType::H3, ParagraphType::H4, ParagraphType::H5, ParagraphType::H6,
@@ -247,6 +359,34 @@ MarkdownEdit::MarkdownEdit(QWidget *parent) : QTextEdit(parent) {
     shortcut(QKeySequence("Ctrl+Shift+E"), [this] { duplicateParagraph(); });
     shortcut(QKeySequence("Ctrl+Shift+N"), [this] { newParagraph(); });
     shortcut(QKeySequence("Ctrl+Shift+D"), [this] { deleteParagraph(); });
+    // Text typed next to a file is text: Qt would give it the file's format (its data: URL among
+    // it) less the object.
+    connect(this, &QTextEdit::cursorPositionChanged, this, [this] {
+        if (textCursor().hasSelection()) // setting the format would change the selected text
+            return;
+        auto format = currentCharFormat();
+        if (!format.hasProperty(kFileUrlProperty))
+            return;
+        for (int property :
+             {int(QTextFormat::ObjectType), kFileUrlProperty, kFileLabelProperty, kFileSizeProperty,
+              kFileNameProperty, kFileTypeProperty, int(QTextFormat::TextVerticalAlignment)})
+            format.clearProperty(property);
+        setCurrentCharFormat(format);
+    });
+}
+void MarkdownEdit::dropFiles(const QList<QUrl> &urls) {
+    QStringList files;
+    for (const auto &url : urls) {
+        if (!url.isLocalFile())
+            continue;
+        const auto path = url.toLocalFile();
+        if (onInsertImageRequested && (isPictureFile(path) || !onAttachFilesRequested))
+            onInsertImageRequested(path);
+        else
+            files << path;
+    }
+    if (!files.isEmpty() && onAttachFilesRequested)
+        onAttachFilesRequested(files);
 }
 void MarkdownEdit::turnInto(ParagraphType type) {
     setParagraphType(textCursor(), type);
@@ -304,6 +444,11 @@ void MarkdownEdit::contextMenuEvent(QContextMenuEvent *event) {
         if (onInsertImageRequested)
             onInsertImageRequested(QString());
     });
+    if (onAttachFilesRequested) {
+        auto attach = menu->addAction(DesktopWindow::tr("Attach files..."));
+        attach->setObjectName("attachFile");
+        connect(attach, &QAction::triggered, this, [this] { onAttachFilesRequested({}); });
+    }
     menu->exec(event->globalPos());
 }
 void MarkdownEdit::paintEvent(QPaintEvent *event) {
@@ -324,18 +469,54 @@ void MarkdownEdit::wheelEvent(QWheelEvent *event) {
     if (verticalScrollBar()->maximum() > 0)
         event->accept();
 }
-void MarkdownEdit::insertFromMimeData(const QMimeData *source) {
-    if (source->hasUrls()) {
-        bool handled = false;
-        for (const auto &url : source->urls()) {
-            if (url.isLocalFile()) {
-                if (onInsertImageRequested)
-                    onInsertImageRequested(url.toLocalFile());
-                handled = true;
-            }
+namespace {
+// The text a copy carries for the editor itself: the selection as a letter writes it.
+const QString kMarkdownMime = QStringLiteral("application/x-ynotbit-markdown");
+} // namespace
+bool MarkdownEdit::canInsertFromMimeData(const QMimeData *source) const {
+    // Files from the Finder or the Explorer come as their addresses alone.
+    return hasLocalFiles(source) || source->hasFormat(kMarkdownMime) ||
+           QTextEdit::canInsertFromMimeData(source);
+}
+QMimeData *MarkdownEdit::createMimeDataFromSelection() const {
+    const auto selection = textCursor().selection();
+    QTextDocument copy;
+    QTextCursor cursor(&copy);
+    cursor.insertFragment(selection);
+    auto mime = new QMimeData;
+    mime->setData(kMarkdownMime, letterMarkdown(&copy).toUtf8());
+    mime->setHtml(selection.toHtml());
+    // For other programs: a file is its name after a paperclip, a picture is left out. From the
+    // end, so that the places of the ones before stay.
+    struct Object {
+        int position;
+        QString text;
+    };
+    QList<Object> objects;
+    for (auto block = copy.begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto format = it.fragment().charFormat();
+            if (isFileFormat(format) || format.isImageFormat())
+                for (int i = 0; i < it.fragment().length(); ++i)
+                    objects.prepend({it.fragment().position() + i,
+                                     isFileFormat(format) ? "📎 " + fileLabel(format) : QString()});
         }
-        if (handled)
-            return;
+    for (const auto &object : std::as_const(objects)) {
+        cursor.setPosition(object.position);
+        cursor.setPosition(object.position + 1, QTextCursor::KeepAnchor);
+        cursor.insertText(object.text, QTextCharFormat());
+    }
+    mime->setText(copy.toPlainText());
+    return mime;
+}
+void MarkdownEdit::insertFromMimeData(const QMimeData *source) {
+    if (source->hasFormat(kMarkdownMime)) {
+        insertMarkdown(QString::fromUtf8(source->data(kMarkdownMime)));
+        return;
+    }
+    if (hasLocalFiles(source)) {
+        dropFiles(source->urls());
+        return;
     }
     if (source->hasText() && looksLikeMarkdown(source->text())) {
         insertMarkdown(source->text());
@@ -474,6 +655,11 @@ QMenu *HeadingGutter::menuFor(QTextBlock block) {
             editor_->onInsertImageRequested(QString());
     });
     insertImageAction->setObjectName("insertImage");
+    if (editor_->onAttachFilesRequested)
+        menu->addAction(DesktopWindow::tr("Attach files..."), editor_, [this] {
+                if (editor_->onAttachFilesRequested)
+                    editor_->onAttachFilesRequested({});
+            })->setObjectName("attachFile");
     menu->addSeparator();
     const struct {
         QString name, text;

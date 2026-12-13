@@ -1127,6 +1127,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Starred</source>
         <translation>별표 표시</translation>
     </message>
+    <message>
+        <source>Attach files...</source>
+        <translation>파일 첨부...</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>파일 첨부</translation>
+    </message>
+    <message>
+        <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
+        <translation>“%1”은(는) 폴더입니다. 안의 파일이나 그 폴더의 zip 파일을 첨부하세요.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be read.</source>
+        <translation>“%1”을(를) 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
+        <translation>“%1”은(는) %2인데, 남은 공간은 %3입니다. Bitmessage 객체 하나는 최대 %4까지 전송합니다.</translation>
+    </message>
+    <message>
+        <source>Save attachment</source>
+        <translation>첨부 파일 저장</translation>
+    </message>
+    <message>
+        <source>“%1” could not be saved: %2</source>
+        <translation>“%1”을(를) 저장할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>Save “%1”...</source>
+        <translation>“%1” 저장...</translation>
+    </message>
+    <message>
+        <source>Save “%1” (%2)</source>
+        <translation>“%1” 저장 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
