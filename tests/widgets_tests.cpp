@@ -10459,12 +10459,13 @@ int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
-    // A modal dialog nobody answers blocks until ctest's 480 s timeout, without
-    // a clue: before that, name the windows still open, then fail.
+    // A modal dialog nobody answers blocks until ctest's 630 s timeout, without
+    // a clue: before that, name the windows still open, then fail. (The whole run
+    // takes about 460 s on the Windows runner, 345 s on Linux, 270 s on macOS.)
     QTimer watchdog;
     watchdog.setSingleShot(true);
     QObject::connect(&watchdog, &QTimer::timeout, [] {
-        std::cerr << "HUNG: still running after 450 s; open windows:\n";
+        std::cerr << "HUNG: still running after 600 s; open windows:\n";
         for (auto w : QApplication::topLevelWidgets())
             if (w->isVisible())
                 std::cerr << "  " << w->metaObject()->className() << " \""
@@ -10474,7 +10475,7 @@ int main(int argc, char **argv) {
                           << '\n';
         std::_Exit(3);
     });
-    watchdog.start(450000);
+    watchdog.start(600000);
     app.setOrganizationName("YnotbitTests");
     app.setApplicationName("Widgets");
     // No window of these tests finds a PyBitmessage that is on the machine they run on.
