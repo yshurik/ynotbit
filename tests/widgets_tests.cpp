@@ -7562,6 +7562,98 @@ static void testPostBoxEditor(const QTemporaryDir &temp) {
 // while the reader types; a wheel over a text that scrolls stays in it (one thing scrolls at a
 // time), and over a text all in sight it scrolls the Feed; the toolbar over a selection goes when
 // the Feed scrolls.
+// A click inside the open box keeps it open, with the keys in its editor, even with no text yet:
+// on the identity chip (whose menu is how an identity is chosen), on the avatar, on a margin, on
+// Post while it cannot be used, on the paragraph gutter. Those take no keys themselves, and Qt
+// gives a click's keys to the first parent that takes them, the Feed's scroll area, outside the
+// box: the box closed as if the reader had gone elsewhere. A click on a post is elsewhere, and an
+// empty box closes.
+static void testPostBoxClickInside(const QTemporaryDir &temp) {
+    const auto ann = bm::Protocol::identity("postclick ann").address;
+    QString second;
+    FeedWorld world(
+        temp, "postbox-click",
+        [&](bm::Mailbox &box) {
+            box.subscribe(ann, "Ann");
+            for (int i = 1; i <= 3; ++i) {
+                const auto id = QString("c-%1").arg(i);
+                box.store(id, ann, ann, QString("Post %1").arg(i), "Text of a post.", 1800 + i,
+                          "Broadcasts");
+                box.markRead(id);
+            }
+        },
+        [&](bm::Vault &made) { second = made.addIdentity("Second"); });
+    world.settle();
+    world.window->activateWindow();
+    QTest::qWait(50);
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    auto editor = box ? box->findChild<QTextEdit *>("postEditor") : nullptr;
+    auto chip = box ? box->findChild<QToolButton *>("postIdentity") : nullptr;
+    auto avatar = box ? box->findChild<QLabel *>("postAvatar") : nullptr;
+    auto post = box ? box->findChild<QPushButton *>("postButton") : nullptr;
+    auto gutter = box ? box->findChild<QWidget *>("headingGutter") : nullptr;
+    require(box && editor && chip && avatar && post && gutter,
+            "test sanity: the box and its parts");
+    box->setExpanded(true);
+    editor->setFocus();
+    QTest::qWait(80);
+    require(box->expanded() && editor->hasFocus() && editor->toPlainText().isEmpty() &&
+                chip->menu() && !post->isEnabled(),
+            "test sanity: the box is open and empty, the editor has the keys, the chip a menu");
+    // A click that may open a menu (the chip's, the gutter's): the menu is closed a moment later,
+    // after `pick`, if given, chose one of its entries.
+    bool openWhileMenu = false;
+    QMenu *seen = nullptr;
+    const auto click = [&](QWidget *widget, QPoint at, std::function<void(QMenu *)> pick) {
+        seen = nullptr;
+        QTimer::singleShot(250, [&, pick] {
+            if (auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                seen = menu;
+                openWhileMenu = box->expanded();
+                if (pick)
+                    pick(menu);
+                menu->close();
+            }
+        });
+        QTest::mouseClick(widget, Qt::LeftButton, {}, at);
+        QTest::qWait(300);
+    };
+    // Where the window's keys are: the widget that has them while the window is active. (Offscreen,
+    // a menu is a window that becomes the active one, and leaves none active when it closes.)
+    const auto kept = [&](const char *what) {
+        const auto keys = world.window->focusWidget();
+        require(box->expanded() && keys == editor,
+                qPrintable(QString("a click on %1 keeps the empty box open, the keys in its editor "
+                                   "(open %2, keys with %3)")
+                               .arg(what)
+                               .arg(box->expanded())
+                               .arg(keys ? keys->objectName() : QString("nobody"))));
+        world.window->activateWindow();
+        QTest::qWait(50);
+    };
+    click(chip, chip->rect().center(), [&](QMenu *menu) {
+        for (auto action : menu->actions())
+            if (action->data().toString() == second || action->text() == "Second")
+                action->trigger();
+    });
+    require(seen && openWhileMenu, "the chip's menu shows, with the box open under it");
+    kept("the identity chip");
+    require(chip->text() == "Second", "...and the identity chosen in its menu is the one shown");
+    click(avatar, avatar->rect().center(), nullptr);
+    kept("the avatar");
+    click(box, QPoint(box->width() - 3, box->height() - 3), nullptr);
+    kept("the box's margin");
+    click(post, post->rect().center(), nullptr);
+    kept("Post while it cannot be used");
+    click(gutter, QPoint(gutter->width() / 2, 6), nullptr);
+    kept("the paragraph gutter");
+    // Elsewhere: a post. The empty box closes, as it did.
+    auto card = world.view->card(world.view->shownHashes().value(0));
+    require(card, "test sanity: the newest post has a card");
+    QTest::mouseClick(card, Qt::LeftButton, {}, QPoint(4, 4));
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 2000),
+            "a click on a post, elsewhere, closes the empty box as before");
+}
 static void testPostBoxRoom(const QTemporaryDir &temp) {
     const auto ann = bm::Protocol::identity("postroom ann").address;
     FeedWorld world(temp, "postbox-room", [&](bm::Mailbox &box) {
@@ -10050,6 +10142,7 @@ int main(int argc, char **argv) {
         testPostBoxChipArrow(temp);
         testPostBoxEditor(temp);
         testPostBoxRoom(temp);
+        testPostBoxClickInside(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

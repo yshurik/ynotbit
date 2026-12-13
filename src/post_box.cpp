@@ -201,6 +201,12 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     doc->clearUndoRedoStacks();
     editor_->setFixedHeight(minEditor());
     editor_->installEventFilter(this);
+    // A click on a part of the box that takes no keys (the identity chip, the avatar, a margin, the
+    // gutter) leaves them in the editor. Qt gives a click's keys to the first parent that takes
+    // them, and stops at one whose focus proxy has them already: without that, they went to the
+    // Feed's scroll area, outside the box, and an empty box closed as if the reader had gone
+    // elsewhere.
+    setFocusProxy(editor_);
     editor_->onInsertImageRequested = [this](const QString &path) {
         if (!path.isEmpty()) {
             insertPicture(path);
