@@ -19,6 +19,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QShortcut>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -453,6 +454,12 @@ void PostBox::applyStyle() {
                 "QToolButton#postIdentity{border:1px solid %1;border-radius:6px;padding:3px 8px;"
                 "background:transparent;font-weight:600;} "
                 "QToolButton#postIdentity:hover{background:%2;} "
+                // With a menu the arrow has room of its own, to the right of the name and at the
+                // middle of the chip's height (by default it is drawn over the end of the name,
+                // down at the bottom edge).
+                "QToolButton#postIdentity[several=\"true\"]{padding-right:26px;} "
+                "QToolButton#postIdentity::menu-indicator{subcontrol-origin:padding;"
+                "subcontrol-position:center right;right:8px;width:10px;height:10px;} "
                 "QToolButton[postFormat=\"true\"]{border:0;border-radius:6px;padding:0;"
                 "background:transparent;} "
                 "QToolButton[postFormat=\"true\"]:hover{background:%2;} "
@@ -546,10 +553,17 @@ void PostBox::updateState() {
     prompt_->setEnabled(any);
     prompt_->setText(any ? tr("What's on your mind?")
                          : tr("No identity to post from. Add one on the Identities page."));
-    identity_->setMenu(choices_.size() > 1 ? menu_ : nullptr);
-    identity_->setPopupMode(choices_.size() > 1 ? QToolButton::InstantPopup
-                                                : QToolButton::DelayedPopup);
-    identity_->setCursor(choices_.size() > 1 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const bool several = choices_.size() > 1;
+    identity_->setMenu(several ? menu_ : nullptr);
+    identity_->setPopupMode(several ? QToolButton::InstantPopup : QToolButton::DelayedPopup);
+    identity_->setCursor(several ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    // The style sheet leaves room for the arrow when there is one; a property it reads is not read
+    // again until the widget is polished again.
+    if (identity_->property("several").toBool() != several) {
+        identity_->setProperty("several", several);
+        identity_->style()->unpolish(identity_);
+        identity_->style()->polish(identity_);
+    }
     if (!any && expanded_)
         setExpanded(false);
     measure();

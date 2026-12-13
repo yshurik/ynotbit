@@ -7288,6 +7288,76 @@ static void testPostBoxToolIcons(const QTemporaryDir &temp) {
                            .arg(composer.height())));
 }
 
+// With several identities the chip that names the one to post from has an arrow that opens the
+// list. The name stays clear of it: in the real app (the macOS style) the arrow was drawn over the
+// last letters of a name, down at the chip's bottom edge. The chip is drawn with its name and
+// without, with its menu and without (always the size the name needs): the arrow is what the menu
+// adds, the name is what the text adds, and the name has room between it and the arrow. The chip
+// starts with one identity and no arrow, is drawn, and then a second identity comes: the room for
+// the arrow is made when the chip has been drawn already.
+static void testPostBoxChipArrow(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-chip", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    box->fitTo(box->width());
+    QTest::qWait(100);
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(chip && !chip->menu(), "test sanity: with one identity the chip has no menu");
+    chip->grab(); // drawn: its style is worked out
+    require(s.addIdentity(bm::Protocol::identity("Another")),
+            "test sanity: a second identity comes");
+    require(QTest::qWaitFor([&] { return chip->menu() != nullptr; }, 3000),
+            "test sanity: with two the chip has a menu to choose from");
+    const QString name = "Yshurik, a name of some length";
+    const auto menu = chip->menu();
+    chip->setText(name);
+    chip->setFixedSize(chip->sizeHint());
+    const auto look = [&](const QString &text, bool arrow) {
+        chip->setText(text);
+        chip->setMenu(arrow ? menu : nullptr);
+        return chip->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    };
+    const auto withName = look(name, true), noName = look({}, true), frame = look({}, false);
+    // The box round the pixels that the two drawings do not share.
+    const auto between = [](const QImage &a, const QImage &b) {
+        int left = a.width(), top = a.height(), right = -1, bottom = -1;
+        for (int y = 0; y < a.height(); ++y)
+            for (int x = 0; x < a.width(); ++x) {
+                const auto p = a.pixelColor(x, y), q = b.pixelColor(x, y);
+                if (std::abs(p.red() - q.red()) + std::abs(p.green() - q.green()) +
+                        std::abs(p.blue() - q.blue()) + std::abs(p.alpha() - q.alpha()) <
+                    60)
+                    continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        return right < 0 ? QRect() : QRect(left, top, right - left + 1, bottom - top + 1);
+    };
+    const auto arrow = between(noName, frame), text = between(withName, noName);
+    require(!arrow.isNull() && !text.isNull(), "test sanity: the chip draws an arrow, and a name");
+    require(
+        !text.intersects(arrow.adjusted(-4, -4, 4, 4)),
+        qPrintable(
+            QString("the name does not run under the arrow (name %1,%2 %3x%4, arrow %5,%6 %7x%8)")
+                .arg(text.x())
+                .arg(text.y())
+                .arg(text.width())
+                .arg(text.height())
+                .arg(arrow.x())
+                .arg(arrow.y())
+                .arg(arrow.width())
+                .arg(arrow.height())));
+    require(std::abs(arrow.center().y() - chip->height() / 2) <= 3,
+            qPrintable(QString("...and the arrow is at the middle of the chip's height, not at its "
+                               "bottom edge (%1 of %2)")
+                           .arg(arrow.center().y())
+                           .arg(chip->height())));
+}
+
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
 // post brings its top back to the top of the screen; and what was opened stays open as the card
@@ -9596,6 +9666,7 @@ int main(int argc, char **argv) {
         testPostBoxEmptyFeed(temp);
         testPostBoxColours(temp);
         testPostBoxToolIcons(temp);
+        testPostBoxChipArrow(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
