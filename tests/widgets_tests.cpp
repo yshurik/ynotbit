@@ -6369,15 +6369,31 @@ static void testPostBox(const QTemporaryDir &temp) {
     bar->setValue(value);
     QTest::qWait(100);
     require(onScreen(read) == reading, "test sanity: back to reading the same post");
-    // The window gets narrower and wider.
+    // The window gets narrower and wider. The post at the top of the screen stays there, as far
+    // into it as it was. (Not always the one read above, under it: where the narrower cards wrap
+    // their lines again, as wide letters make them, the posts under the top one move with it.)
     box->setExpanded(true);
     editor->setPlainText(QString("a line\n").repeated(30));
     QTest::qWait(150);
-    const int beforeResize = onScreen(read);
+    QString top;
+    for (const auto &hash : view->shownHashes()) {
+        const auto card = view->card(hash);
+        if (top.isEmpty() && card && onScreen(hash) <= 0 &&
+            onScreen(hash) + card->height() + gap > 0)
+            top = hash;
+    }
+    require(!top.isEmpty(), "test sanity: a post is at the top of the screen");
+    const int beforeResize = onScreen(top);
     world.window->resize(900, 780);
     QTest::qWait(250);
-    require(onScreen(read) == beforeResize && box->width() == view->card(read)->width(),
-            "...and when the window is resized");
+    const auto topCard = view->card(top);
+    require(onScreen(top) == beforeResize && topCard && box->width() == topCard->width(),
+            qPrintable(QString("...and when the window is resized (the top post at %1, was %2; "
+                               "box %3 wide, the post %4)")
+                           .arg(onScreen(top))
+                           .arg(beforeResize)
+                           .arg(box->width())
+                           .arg(topCard ? topCard->width() : -1)));
     world.window->resize(1160, 780);
     QTest::qWait(250);
     editor->clear();
