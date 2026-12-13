@@ -445,6 +445,72 @@ TEST(a_broadcast_already_passed_is_found_by_the_catch_up) {
     CHECK_EQ(b.mailbox.checkpoint(), int64_t(1));
 }
 
+// A post of the user's own comes back from the node's store as anyone's does, when the identity is
+// subscribed to, and it is read: the user wrote it, and a count on the icon for it would be news
+// of nothing. A post of another sender, found the same way, stays unread.
+TEST(an_own_broadcast_is_stored_read_and_another_senders_is_not) {
+    Side a("alice", "Alice"), b("bob", "Bob");
+    a.mailbox.subscribe(a.identity, "Alice");
+    a.mailbox.subscribe(b.identity, "Bob");
+    fake::cacheObject(a.root, bmc::Wire::encodeBroadcast(a.vault.identities()[0], "Mine",
+                                                         "Said by me", kNow() + 3600));
+    fake::cacheObject(a.root, bmc::Wire::encodeBroadcast(b.vault.identities()[0], "Bobs",
+                                                         "Said by Bob", kNow() + 3600));
+
+    a.delivery->scan(*a.cache, a.mailbox, a.vault, kNow());
+    std::map<std::string, std::string> held; // subject -> id
+    for (const auto &m : a.mailbox.messages())
+        if (m.folder == "Broadcasts")
+            held[m.subject] = m.hash;
+    CHECK_EQ(held.size(), size_t(2));
+    CHECK(!a.mailbox.unread(held["Mine"]));
+    CHECK(a.mailbox.unread(held["Bobs"]));
+    // What the icon counts is Bob's post alone.
+    CHECK_EQ(a.mailbox.unreadByFolder().at("Broadcasts"), 1);
+}
+
+// The same when the posts were in the store before the subscriptions: the pass that reads the kept
+// broadcasts again stores the user's own read, and another sender's as it did, unread.
+TEST(an_own_broadcast_found_by_the_catch_up_is_read) {
+    Side a("alice", "Alice"), b("bob", "Bob");
+    fake::cacheObject(a.root, bmc::Wire::encodeBroadcast(a.vault.identities()[0], "Late post",
+                                                         "Said by me", kNow() + 3600));
+    fake::cacheObject(a.root, bmc::Wire::encodeBroadcast(b.vault.identities()[0], "Late Bob",
+                                                         "Said by Bob", kNow() + 3600));
+    // Without the subscriptions the scan reads the objects and passes over them.
+    a.delivery->scan(*a.cache, a.mailbox, a.vault, kNow());
+    CHECK_EQ(a.mailbox.messages().size(), size_t(0));
+
+    a.mailbox.subscribe(a.identity, "Alice");
+    a.mailbox.subscribe(b.identity, "Bob");
+    a.delivery->scan(*a.cache, a.mailbox, a.vault, kNow());
+    std::map<std::string, std::string> held; // subject -> id
+    for (const auto &m : a.mailbox.messages())
+        if (m.folder == "Broadcasts")
+            held[m.subject] = m.hash;
+    CHECK_EQ(held.size(), size_t(2));
+    CHECK(!a.mailbox.unread(held["Late post"]));
+    CHECK(a.mailbox.unread(held["Late Bob"]));
+    CHECK_EQ(a.mailbox.unreadByFolder().at("Broadcasts"), 1);
+}
+
+// Only a person's post is the user's own: a chan's address is an identity of the vault too, but
+// what is posted under it is the chan's, and is not read for the user.
+TEST(a_post_under_a_chan_address_is_not_read_for_the_user) {
+    Side a("alice", "Alice");
+    const auto chan = a.vault.addChannel("the chan of the own post test", "", "");
+    a.mailbox.subscribe(chan, "The chan as a source");
+    for (const auto &i : a.vault.identities())
+        if (i.address == chan)
+            fake::cacheObject(a.root, bmc::Wire::encodeBroadcast(i, "From the chan", "Said by all",
+                                                                 kNow() + 3600));
+    a.delivery->scan(*a.cache, a.mailbox, a.vault, kNow());
+    const auto messages = a.mailbox.messages();
+    CHECK_EQ(messages.size(), size_t(1));
+    CHECK_EQ(messages[0].folder, std::string("Broadcasts"));
+    CHECK(a.mailbox.unread(messages[0].hash));
+}
+
 // A pending subscription listens without being listed: the first broadcast of its address is what
 // makes it a subscription the user sees.
 TEST(the_first_broadcast_of_a_pending_subscription_is_stored_and_lists_it) {

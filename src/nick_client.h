@@ -174,6 +174,9 @@ class NickClient : public QObject {
     void apply(const bmc::nickbot::Reply &reply, const QString &bot);
     bool learn(const QString &address, const QString &nick, const QString &bot);
     bool forget(const QString &address, const QString &bot);
+    // Whether an answer about the address is kept: a contact, an identity of the vault, or a
+    // sender the Subscriptions page lists. Any other answer is dropped, so the mailbox keeps no
+    // setting for an address nobody has dealt with.
     bool known(const QString &address) const;
     void checkRegistrations();
     // A check of the addresses `whom` gives (called only when a check can be made): to the default

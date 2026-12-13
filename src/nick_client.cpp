@@ -378,7 +378,8 @@ void NickClient::processService() {
 }
 
 bool NickClient::known(const QString &address) const {
-    if (session_.isContact(address))
+    // Contacts, and the senders the Subscriptions page lists: it asks about those from the feed.
+    if (session_.isContact(address) || session_.isBroadcastSource(address))
         return true;
     for (const auto &i : session_.coreVault().identities())
         if (q(i.address) == address)

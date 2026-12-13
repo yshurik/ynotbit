@@ -1119,6 +1119,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>與此機器人聊天</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>動態</translation>
+    </message>
+    <message>
+        <source>Starred</source>
+        <translation>已加星號</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1366,8 +1374,16 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>複製地址</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>寫信</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1 尚無貼文。廣播在網路上最多保留 28 天。</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>尚無貼文。廣播在網路上最多保留 28 天。</translation>
     </message>
     <message>
         <source>Open link</source>
@@ -1380,8 +1396,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</translation>
     </message>
     <message>
-        <source>Reply privately</source>
-        <translation>私下回覆</translation>
+        <source>Show more</source>
+        <translation>顯示更多</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>收合</translation>
     </message>
     <message>
         <source>Copy text</source>
@@ -1404,8 +1424,20 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>未讀</translation>
     </message>
     <message>
-        <source>Forward</source>
-        <translation>轉寄</translation>
+        <source>Star</source>
+        <translation>加星號</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>取消星號</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>還沒有加星號的貼文。為貼文加上星號，它就會保存在這裡。</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>已封存</translation>
     </message>
 </context>
 <context>
@@ -2195,20 +2227,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>聯絡人已儲存。</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>訂閱廣播</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>釋出者的 BM 地址</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>無效的 Bitmessage 地址</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>訂閱名稱</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2880,6 +2900,132 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># 僅用於頻道。個人請以 @ 開頭，機器人請以 / 開頭。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>訂閱一個地址，即可閱讀它發送的廣播：新聞、個人的貼文、公告。它們會出現在「訂閱」頁面。</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM 地址或 @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>貼上地址，或輸入以 @ 開頭的暱稱。暱稱由暱稱機器人查詢，回覆需要幾分鐘。</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>尋找</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>釋出者</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>選填</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>「訂閱」頁面清單中顯示的名稱。留空則顯示暱稱，沒有暱稱則顯示地址。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>訂閱</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>只能訂閱以 @ 開頭的暱稱</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>請輸入 BM- 地址，或以 @ 開頭的暱稱</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>暱稱是 @ 加 3 至 32 個字元：先是一個字母，然後是字母、數字、_ 或 -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 是 %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>你已訂閱此地址。</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>點擊「尋找」以取得其地址</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 說 %2 是 %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>你在想什麼？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>沒有可用於發文的身分。請在「身分」頁面新增。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>發文所用的身分</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>發佈</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>發佈 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>這則貼文已沒有空間放下那張圖片。</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>在寫信視窗中開啟</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>貼文大小，相對於單一 Bitmessage 物件可承載的上限。貼文越大，準備（工作量證明）所需時間也越長。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>太大，無法傳送：Bitmessage 每則貼文最多傳送 %1。請縮短內容。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>正在準備貼文（工作量證明）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>正在傳送貼文…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>已傳送。從網路返回後，它會顯示在動態中。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>無法傳送貼文。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>無法傳送貼文：%1</translation>
     </message>
 </context>
 </TS>

@@ -1119,6 +1119,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>이 봇과 채팅</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>피드</translation>
+    </message>
+    <message>
+        <source>Starred</source>
+        <translation>별표 표시</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1366,8 +1374,16 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>주소 복사</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>편지 쓰기</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1의 게시물이 아직 없습니다. 브로드캐스트는 네트워크에 최대 28일간 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>게시물이 아직 없습니다. 브로드캐스트는 네트워크에 최대 28일간 보관됩니다.</translation>
     </message>
     <message>
         <source>Open link</source>
@@ -1380,8 +1396,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</translation>
     </message>
     <message>
-        <source>Reply privately</source>
-        <translation>개인적으로 답장</translation>
+        <source>Show more</source>
+        <translation>더 보기</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>접기</translation>
     </message>
     <message>
         <source>Copy text</source>
@@ -1404,8 +1424,20 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>읽지 않음</translation>
     </message>
     <message>
-        <source>Forward</source>
-        <translation>전달</translation>
+        <source>Star</source>
+        <translation>별표 추가</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>별표 해제</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>별표 표시한 글이 아직 없습니다. 글에 별표를 표시하면 여기에 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>이미 보관됨</translation>
     </message>
 </context>
 <context>
@@ -2195,20 +2227,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>연락처를 저장했습니다.</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>브로드캐스트 구독</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>발행자 BM 주소</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>잘못된 Bitmessage 주소</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>구독 이름</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2880,6 +2900,132 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation>#는 채널 전용입니다. 사람은 @, 봇은 /로 시작하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>주소를 구독하면 그 주소가 보내는 브로드캐스트(뉴스, 개인의 게시물, 공지)를 읽을 수 있습니다. ‘구독’ 페이지에 도착합니다.</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM 주소 또는 @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>주소를 붙여 넣거나 @로 시작하는 별명을 입력하세요. 별명은 닉봇이 찾아 주며, 응답에는 몇 분이 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>찾기</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>발행자</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>선택 사항</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>‘구독’ 페이지 목록에 표시될 이름입니다. 비워 두면 별명이, 별명이 없으면 주소가 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>구독</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>@로 시작하는 별명만 구독할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>BM- 주소 또는 @로 시작하는 별명을 입력하세요</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>별명은 @ 뒤에 3~32자가 옵니다. 첫 글자는 영문자, 이후에는 영문자, 숫자, _ 또는 -를 쓸 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1은(는) %2입니다</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>이미 이 주소를 구독하고 있습니다.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>‘찾기’를 누르면 주소를 알 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1에 따르면 %2은(는) %3입니다</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>무슨 생각을 하고 계신가요?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>게시물을 올릴 신원이 없습니다. 신원 페이지에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>이 게시물을 보내는 신원</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>게시</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>게시 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>이 게시물에는 그 그림을 넣을 공간이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>작성 창에서 열기</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 게시물 크기입니다. 게시물이 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>너무 커서 보낼 수 없습니다: Bitmessage는 게시물 하나에 최대 %1까지 전송합니다. 내용을 줄이세요.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>게시물 준비 중(작업 증명)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>게시물을 보내는 중…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>보냈습니다. 네트워크에서 돌아오면 피드에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>게시물을 보내지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>게시물을 보내지 못했습니다: %1</translation>
     </message>
 </context>
 </TS>

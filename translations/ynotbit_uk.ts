@@ -1119,6 +1119,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>Чат із цим ботом</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>Стрічка</translation>
+    </message>
+    <message>
+        <source>Starred</source>
+        <translation>Обране</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1366,8 +1374,16 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Копіювати адресу</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>Написати листа</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>Від %1 поки немає публікацій. Розсилки зберігаються в мережі до 28 днів.</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>Поки немає публікацій. Розсилки зберігаються в мережі до 28 днів.</translation>
     </message>
     <message>
         <source>Open link</source>
@@ -1380,8 +1396,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</translation>
     </message>
     <message>
-        <source>Reply privately</source>
-        <translation>Відповісти особисто</translation>
+        <source>Show more</source>
+        <translation>Показати повністю</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>Згорнути</translation>
     </message>
     <message>
         <source>Copy text</source>
@@ -1404,8 +1424,20 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Не прочитано</translation>
     </message>
     <message>
-        <source>Forward</source>
-        <translation>Переслати</translation>
+        <source>Star</source>
+        <translation>До обраного</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>Прибрати з обраного</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>В обраному поки нічого немає. Позначте пост зірочкою, і він залишиться тут.</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>Вже в архіві</translation>
     </message>
 </context>
 <context>
@@ -2195,20 +2227,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Контакт збережено.</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>Підписка на розсилки</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>BM-адреса автора розсилки</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>Неправильна адреса Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>Назва підписки</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2880,6 +2900,132 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># — лише для каналів. Почніть з @ для людини або з / для бота.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>Підпишіться на адресу, щоб читати її розсилки: новини, записи людини, оголошення. Вони надходять на сторінку «Підписки».</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM-адреса або @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>Вставте адресу або введіть псевдонім, що починається з @. Псевдонім шукає нікбот, відповідь надходить за кілька хвилин.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>Знайти</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>Автор розсилки</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необов&apos;язково</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>Як сторінка «Підписки» назве його в списку. Якщо залишити порожнім, буде показано псевдонім або, якщо його немає, адресу.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Ім&apos;я</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>Підписатися</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>Підписатися можна лише на псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>Введіть адресу BM- або псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>Псевдонім — це @ і від 3 до 32 символів: літера, потім літери, цифри, _ або -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 — це %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>Ви вже підписані на цю адресу.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>Натисніть «Знайти», щоб дізнатися його адресу</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 повідомляє: %2 — це %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>Про що ви думаєте?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Немає ідентичності, від імені якої можна публікувати. Додайте її на сторінці «Ідентичності».</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>Ідентичність, від імені якої піде цей пост</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Опублікувати (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>У цьому пості не залишилося місця для цього зображення.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Відкрити в редакторі листів</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Розмір посту відносно максимуму одного об'єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Завеликий для надсилання: Bitmessage передає не більше %1 на пост. Скоротіть його.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Підготовка посту (доказ роботи)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Надсилання посту…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Надіслано. Пост з'явиться у стрічці, коли повернеться з мережі.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>Не вдалося надіслати пост.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>Не вдалося надіслати пост: %1</translation>
     </message>
 </context>
 </TS>

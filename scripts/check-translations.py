@@ -25,9 +25,10 @@ MARKED = re.compile(r'(?:\btr\(|QT_TRANSLATE_NOOP3?\("[^"]*",)\s*' + LITERALS, r
 def source_strings():
     """Every string the UI sources mark for translation."""
     found = set()
-    for name in ("desktop_window.cpp", "session.cpp", "feed_view.cpp", "updates.cpp",
+    for name in ("desktop_window.cpp", "session.cpp", "feed_view.cpp", "feed_card.cpp", "updates.cpp",
                  "new_vault_dialog.cpp", "pybm_import_dialog.cpp", "nick_client.cpp",
-                 "nickbots_page.cpp", "nickname_dialog.cpp", "find_people_dialog.cpp"):
+                 "nickbots_page.cpp", "nickname_dialog.cpp", "find_people_dialog.cpp",
+                 "subscribe_dialog.cpp", "markdown_edit.cpp", "post_box.cpp"):
         text = (ROOT / "src" / name).read_text(encoding="utf-8")
         for match in MARKED.finditer(text):
             parts = re.findall(r'"((?:[^"\\]|\\.)*)"', match.group(1))

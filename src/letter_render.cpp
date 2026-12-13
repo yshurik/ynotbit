@@ -419,6 +419,9 @@ void setSubject(QTextEdit *subject, const QString &text, BodyView mode) {
 QColor iconColor(bool dark) {
     return dark ? QColor("#c1cdd7") : QColor("#435867");
 }
+QColor accentColor(bool dark) {
+    return dark ? QColor("#73d8c7") : QColor("#126d65");
+}
 QIcon materialIcon(const QString &name, QColor color) {
     const int size = 80;
     QPixmap pixmap(size, size);
@@ -780,8 +783,9 @@ QIcon materialIcon(const QString &name, QColor color) {
         gear.closeSubpath();
         p.drawPath(gear);
         p.drawEllipse(QPointF(20, 20), 4.5, 4.5);
-    } else if (name == "star") {
-        // A five-pointed star, for what is the default.
+    } else if (name == "star" || name == "starFilled") {
+        // A five-pointed star: the outline for what is the default, and for a post that can be
+        // kept; filled for a post that is.
         QPainterPath star;
         for (int point = 0; point < 10; ++point) {
             const double radius = point % 2 == 0 ? 13.0 : 5.6;
@@ -793,6 +797,8 @@ QIcon materialIcon(const QString &name, QColor color) {
                 star.lineTo(at);
         }
         star.closeSubpath();
+        if (name == "starFilled")
+            p.setBrush(color);
         p.drawPath(star);
     } else if (name == "nickname") {
         // An @, which is what a nickname starts with.
@@ -808,6 +814,11 @@ QIcon materialIcon(const QString &name, QColor color) {
         font.setWeight(QFont::DemiBold);
         p.setFont(font);
         p.drawText(QRectF(0, -1, 40, 40), Qt::AlignCenter, "?");
+    } else if (name == "feed") {
+        // Three posts one above the other: a stream.
+        p.drawRoundedRect(QRectF(8, 8, 24, 6.5), 2.5, 2.5);
+        p.drawRoundedRect(QRectF(8, 16.75, 24, 6.5), 2.5, 2.5);
+        p.drawRoundedRect(QRectF(8, 25.5, 24, 6.5), 2.5, 2.5);
     } else if (name == "search") {
         // A magnifying glass: the lens and its handle.
         p.drawEllipse(QPointF(18, 18), 9.5, 9.5);

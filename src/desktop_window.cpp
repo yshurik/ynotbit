@@ -13,12 +13,14 @@
 #include "i18n.h"
 #include "quoting.h"
 #include "letter_document.h"
+#include "markdown_edit.h"
 #include "letter_render.h"
 #include "feed_view.h"
 #include "find_people_dialog.h"
 #include "chats_pane.h"
 #include "new_chat_dialog.h"
 #include "join_channel_dialog.h"
+#include "subscribe_dialog.h"
 #include "nick_client.h"
 #include "tray_icon.h"
 #include "mac_integration.h"
@@ -348,447 +350,6 @@ QString folderTitle(const QString &key) {
         return DesktopWindow::tr("Subscriptions");
     return DesktopWindow::tr(key.toUtf8().constData());
 }
-// Paragraph types, as MarkText's "Turn into" menu offers them.
-enum class ParagraphType { Paragraph, H1, H2, H3, H4, H5, H6, BulletList, NumberedList, Code };
-ParagraphType paragraphType(const QTextBlock &block) {
-    const auto format = block.blockFormat();
-    if (format.hasProperty(QTextFormat::BlockCodeFence) ||
-        format.hasProperty(QTextFormat::BlockCodeLanguage))
-        return ParagraphType::Code;
-    if (const int heading = format.headingLevel())
-        return ParagraphType(qBound(1, heading, 6));
-    if (auto list = block.textList())
-        return list->format().style() == QTextListFormat::ListDecimal ? ParagraphType::NumberedList
-                                                                      : ParagraphType::BulletList;
-    return ParagraphType::Paragraph;
-}
-// The gutter mark for a type: ¶ for a paragraph, like MarkText.
-QString paragraphSymbol(ParagraphType type) {
-    switch (type) {
-    case ParagraphType::Paragraph: return QString::fromUtf8("¶");
-    case ParagraphType::BulletList: return QString::fromUtf8("•");
-    case ParagraphType::NumberedList: return "1.";
-    case ParagraphType::Code: return "</>";
-    default: return "H" + QString::number(int(type));
-    }
-}
-QString paragraphTypeName(ParagraphType type) {
-    switch (type) {
-    case ParagraphType::Paragraph: return DesktopWindow::tr("Paragraph");
-    case ParagraphType::BulletList: return DesktopWindow::tr("Bullet list");
-    case ParagraphType::NumberedList: return DesktopWindow::tr("Numbered list");
-    case ParagraphType::Code: return DesktopWindow::tr("Code block");
-    default: return DesktopWindow::tr("Heading %1").arg(int(type));
-    }
-}
-// MarkText's keys (Linux/Windows): Ctrl+Shift+0..6, Ctrl+H, Ctrl+G, Ctrl+Shift+K.
-QKeySequence paragraphShortcut(ParagraphType type) {
-    switch (type) {
-    case ParagraphType::Paragraph: return QKeySequence("Ctrl+Shift+0");
-    case ParagraphType::BulletList: return QKeySequence("Ctrl+H");
-    case ParagraphType::NumberedList: return QKeySequence("Ctrl+G");
-    case ParagraphType::Code: return QKeySequence("Ctrl+Shift+K");
-    default: return QKeySequence("Ctrl+Shift+" + QString::number(int(type)));
-    }
-}
-QTextCharFormat headingCharFormat(int level) {
-    QTextCharFormat t;
-    t.setFontWeight(QFont::Bold);
-    t.setFontPointSize(level == 1 ? 22 : level == 2 ? 18 : 15);
-    return t;
-}
-// Turns the cursor's paragraph into another type. Its quote level stays: a
-// quoted paragraph can become a heading or a list item, but stays quoted.
-void setParagraphType(QTextCursor cursor, ParagraphType type) {
-    auto block = cursor.block();
-    const int level = blockQuoteLevel(block);
-    const auto was = paragraphType(block);
-    if (was == type)
-        return;
-    cursor.beginEditBlock();
-    if (auto list = block.textList()) {
-        list->remove(block);
-        auto format = cursor.blockFormat();
-        format.setIndent(0);
-        cursor.setBlockFormat(format);
-    }
-    auto format = cursor.blockFormat();
-    format.setHeadingLevel(0);
-    format.clearProperty(QTextFormat::BlockCodeFence);
-    format.clearProperty(QTextFormat::BlockCodeLanguage);
-    cursor.setBlockFormat(format);
-    QTextCursor text(block);
-    text.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-    const auto body = block.document()->defaultFont();
-    if (was >= ParagraphType::H1 && was <= ParagraphType::H6) {
-        QTextCharFormat plain;
-        plain.setFontWeight(QFont::Normal);
-        plain.setFontPointSize(body.pointSizeF() > 0 ? body.pointSizeF() : 10);
-        plain.setProperty(QTextFormat::FontSizeAdjustment, 0);
-        text.mergeCharFormat(plain);
-    } else if (was == ParagraphType::Code) {
-        QTextCharFormat plain;
-        plain.setFontFamilies(QStringList{body.family()});
-        plain.setFontFixedPitch(false);
-        text.mergeCharFormat(plain);
-    }
-    if (type >= ParagraphType::H1 && type <= ParagraphType::H6) {
-        format = cursor.blockFormat();
-        format.setHeadingLevel(int(type));
-        cursor.setBlockFormat(format);
-        text.mergeCharFormat(headingCharFormat(int(type)));
-    } else if (type == ParagraphType::BulletList || type == ParagraphType::NumberedList) {
-        QTextListFormat list;
-        list.setStyle(type == ParagraphType::BulletList ? QTextListFormat::ListDisc
-                                                        : QTextListFormat::ListDecimal);
-        cursor.createList(list);
-    } else if (type == ParagraphType::Code) {
-        format = cursor.blockFormat();
-        format.setProperty(QTextFormat::BlockCodeFence, QChar('`'));
-        cursor.setBlockFormat(format);
-        QTextCharFormat code;
-        code.setFontFamilies(addressFont().families());
-        code.setFontFixedPitch(true);
-        text.mergeCharFormat(code);
-    }
-    setQuoteLevel(cursor.block(), level);
-    cursor.endEditBlock();
-}
-class MarkdownEdit : public QTextEdit {
-  public:
-    explicit MarkdownEdit(QWidget *parent = nullptr) : QTextEdit(parent) {
-        for (auto type : {ParagraphType::Paragraph, ParagraphType::H1, ParagraphType::H2,
-                          ParagraphType::H3, ParagraphType::H4, ParagraphType::H5,
-                          ParagraphType::H6, ParagraphType::BulletList,
-                          ParagraphType::NumberedList, ParagraphType::Code})
-            shortcut(paragraphShortcut(type), [this, type] { turnInto(type); });
-        shortcut(QKeySequence("Ctrl+Shift+E"), [this] { duplicateParagraph(); });
-        shortcut(QKeySequence("Ctrl+Shift+N"), [this] { newParagraph(); });
-        shortcut(QKeySequence("Ctrl+Shift+D"), [this] { deleteParagraph(); });
-    }
-    void turnInto(ParagraphType type) {
-        setParagraphType(textCursor(), type);
-    }
-    void duplicateParagraph() {
-        const auto block = textCursor().block();
-        QTextCursor source(block);
-        source.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        const auto contents = source.selection();
-        QTextCursor c(block);
-        c.beginEditBlock();
-        c.movePosition(QTextCursor::EndOfBlock);
-        c.insertBlock(block.blockFormat(), block.charFormat());
-        c.insertFragment(contents);
-        if (auto list = block.textList())
-            list->add(c.block());
-        c.endEditBlock();
-        setTextCursor(c);
-    }
-    // A new, unquoted paragraph below this one: the way to answer inline,
-    // between quoted paragraphs.
-    void newParagraph() {
-        auto c = textCursor();
-        c.beginEditBlock();
-        c.movePosition(QTextCursor::EndOfBlock);
-        QTextBlockFormat plain;
-        plain.setBottomMargin(c.blockFormat().bottomMargin());
-        c.insertBlock(plain, QTextCharFormat());
-        setQuoteLevel(c.block(), 0);
-        c.endEditBlock();
-        setTextCursor(c);
-    }
-    void deleteParagraph() {
-        auto c = textCursor();
-        c.beginEditBlock();
-        c.movePosition(QTextCursor::StartOfBlock);
-        c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        if (!c.atEnd())
-            c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
-        else if (c.block().previous().isValid()) {
-            // The last paragraph: take the break before it instead.
-            c.movePosition(QTextCursor::StartOfBlock);
-            c.movePosition(QTextCursor::PreviousCharacter);
-            c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
-        }
-        c.removeSelectedText();
-        c.endEditBlock();
-        setTextCursor(c);
-    }
-
-    std::function<void(const QString &)> onInsertImageRequested;
-
-  protected:
-    void contextMenuEvent(QContextMenuEvent *event) override {
-        std::unique_ptr<QMenu> menu(createStandardContextMenu());
-        menu->addSeparator();
-        auto action = menu->addAction(DesktopWindow::tr("Insert image..."));
-        connect(action, &QAction::triggered, this, [this] {
-            if (onInsertImageRequested)
-                onInsertImageRequested(QString());
-        });
-        menu->exec(event->globalPos());
-    }
-    void paintEvent(QPaintEvent *event) override {
-        QTextEdit::paintEvent(event);
-        paintQuoteBars(this);
-    }
-    void keyPressEvent(QKeyEvent *event) override {
-        if (event->key() == Qt::Key_Space && tryAutoFormat())
-            return;
-        if (keepQuotes(event))
-            return;
-        QTextEdit::keyPressEvent(event);
-    }
-    void insertFromMimeData(const QMimeData *source) override {
-        if (source->hasUrls()) {
-            bool handled = false;
-            for (const auto &url : source->urls()) {
-                if (url.isLocalFile()) {
-                    if (onInsertImageRequested)
-                        onInsertImageRequested(url.toLocalFile());
-                    handled = true;
-                }
-            }
-            if (handled) return;
-        }
-        if (source->hasText() && looksLikeMarkdown(source->text())) {
-            insertMarkdown(source->text());
-            return;
-        }
-        QTextEdit::insertFromMimeData(source);
-    }
-
-  private:
-    void shortcut(const QKeySequence &keys, std::function<void()> fn) {
-        auto s = new QShortcut(keys, this);
-        s->setContext(Qt::WidgetShortcut);
-        connect(s, &QShortcut::activated, this, std::move(fn));
-    }
-    // Quoted paragraphs keep their quote: text can be edited or deleted, but
-    // a quoted paragraph never merges into an unquoted one (or the reverse),
-    // which is how Backspace or Delete at a boundary would drop the quote.
-    // Enter on an empty quoted line leaves the quote, to answer inline.
-    bool keepQuotes(QKeyEvent *event) {
-        auto c = textCursor();
-        if (c.hasSelection())
-            return false;
-        const auto block = c.block();
-        const int level = blockQuoteLevel(block);
-        const bool empty = block.text().isEmpty();
-        if (event->key() == Qt::Key_Backspace && c.atBlockStart()) {
-            const auto previous = block.previous();
-            if (previous.isValid() && blockQuoteLevel(previous) != level && !empty)
-                return true;
-        } else if (event->key() == Qt::Key_Delete && c.atBlockEnd()) {
-            const auto next = block.next();
-            if (next.isValid() && blockQuoteLevel(next) != level) {
-                if (!empty || next.text().isEmpty())
-                    return true;
-                // An empty line before a quote: remove it, not the quote.
-                c.beginEditBlock();
-                c.setBlockFormat(next.blockFormat());
-                c.deleteChar();
-                c.endEditBlock();
-                return true;
-            }
-        } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
-                   level > 0 && empty && !(event->modifiers() & Qt::ShiftModifier)) {
-            setQuoteLevel(block, 0);
-            return true;
-        }
-        return false;
-    }
-    void insertMarkdown(const QString &text) {
-        QTextDocument doc;
-        loadLetter(&doc, text, true);
-        // Match this app's own "# "-triggered heading sizes rather than Qt's
-        // markdown-parser defaults, so a pasted heading looks the same as one
-        // typed by hand.
-        for (auto block = doc.begin(); block.isValid(); block = block.next()) {
-            int level = block.blockFormat().headingLevel();
-            if (level <= 0)
-                continue;
-            QTextCursor c(block);
-            c.setPosition(block.position());
-            c.setPosition(block.position() + block.length() - 1, QTextCursor::KeepAnchor);
-            c.mergeCharFormat(headingCharFormat(level));
-        }
-        auto cursor = textCursor();
-        cursor.beginEditBlock();
-        if (cursor.hasSelection())
-            cursor.removeSelectedText();
-        QTextCursor docCursor(&doc);
-        docCursor.select(QTextCursor::Document);
-        cursor.insertFragment(docCursor.selection());
-        cursor.endEditBlock();
-        setTextCursor(cursor);
-    }
-    bool tryAutoFormat() {
-        auto cursor = textCursor();
-        if (cursor.hasSelection())
-            return false;
-        auto block = cursor.block();
-        auto prefix = block.text().left(cursor.position() - block.position());
-        auto apply = [&](const std::function<void(QTextCursor &)> &fn) {
-            cursor.beginEditBlock();
-            cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
-            cursor.removeSelectedText();
-            fn(cursor);
-            cursor.endEditBlock();
-            setTextCursor(cursor);
-            return true;
-        };
-        if (prefix == "#" || prefix == "##" || prefix == "###")
-            return apply([&](QTextCursor &c) { setParagraphType(c, ParagraphType(prefix.size())); });
-        if (prefix == "-" || prefix == "*")
-            return apply([](QTextCursor &c) { setParagraphType(c, ParagraphType::BulletList); });
-        if (prefix == "1.")
-            return apply([](QTextCursor &c) { setParagraphType(c, ParagraphType::NumberedList); });
-        if (prefix == ">")
-            return apply([](QTextCursor &c) { setQuoteLevel(c.block(), blockQuoteLevel(c.block()) + 1); });
-        return false;
-    }
-};
-// The paragraph gutter, after MarkText: the paragraph under the mouse (or
-// holding the cursor) shows its type -- ¶, H1..H6, a list or code mark --
-// and clicking it opens "Turn into" and the paragraph actions. Headings
-// always show their level.
-class HeadingGutter : public QWidget {
-  public:
-    explicit HeadingGutter(MarkdownEdit *editor) : editor_(editor) {
-        setFixedWidth(34);
-        setMouseTracking(true);
-        setToolTip(DesktopWindow::tr("Paragraph type"));
-        connect(editor_->document(), &QTextDocument::contentsChanged, this, [this] { update(); });
-        connect(editor_, &QTextEdit::cursorPositionChanged, this, [this] { update(); });
-        connect(editor_->verticalScrollBar(), &QScrollBar::valueChanged, this,
-                [this] { update(); });
-    }
-    // The menu for a paragraph, as the gutter shows it.
-    QMenu *menuFor(QTextBlock block) {
-        auto cursor = editor_->textCursor();
-        if (cursor.block() != block) {
-            cursor.setPosition(block.position());
-            editor_->setTextCursor(cursor);
-        }
-        auto menu = new QMenu(this);
-        menu->setObjectName("paragraphMenu");
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->addSection(DesktopWindow::tr("Turn into"));
-        const auto current = paragraphType(block);
-        for (auto type : {ParagraphType::Paragraph, ParagraphType::H1, ParagraphType::H2,
-                          ParagraphType::H3, ParagraphType::H4, ParagraphType::H5,
-                          ParagraphType::H6, ParagraphType::BulletList,
-                          ParagraphType::NumberedList, ParagraphType::Code}) {
-            auto action = menu->addAction(paragraphSymbol(type) + "   " + paragraphTypeName(type),
-                                          editor_, [this, type] { editor_->turnInto(type); });
-            action->setObjectName(QString("turnInto_%1").arg(int(type)));
-            // Only the current type carries a mark, as in MarkText.
-            action->setCheckable(type == current);
-            action->setChecked(type == current);
-            action->setShortcut(paragraphShortcut(type));
-            // Shown as a hint only: the editor owns the key itself.
-            action->setShortcutContext(Qt::WidgetShortcut);
-            action->setShortcutVisibleInContextMenu(true);
-        }
-        menu->addSeparator();
-        auto insertImageAction = menu->addAction(DesktopWindow::tr("Insert image..."), editor_, [this] {
-            if (editor_->onInsertImageRequested)
-                editor_->onInsertImageRequested(QString());
-        });
-        insertImageAction->setObjectName("insertImage");
-        menu->addSeparator();
-        const struct {
-            QString name, text;
-            QKeySequence keys;
-            void (MarkdownEdit::*act)();
-        } actions[] = {
-            {"duplicateParagraph", DesktopWindow::tr("Duplicate"), QKeySequence("Ctrl+Shift+E"),
-             &MarkdownEdit::duplicateParagraph},
-            {"newParagraph", DesktopWindow::tr("New paragraph below"), QKeySequence("Ctrl+Shift+N"),
-             &MarkdownEdit::newParagraph},
-            {"deleteParagraph", DesktopWindow::tr("Delete paragraph"), QKeySequence("Ctrl+Shift+D"),
-             &MarkdownEdit::deleteParagraph},
-        };
-        for (const auto &a : actions) {
-            auto action = menu->addAction(a.text, editor_, [this, act = a.act] { (editor_->*act)(); });
-            action->setObjectName(a.name);
-            action->setShortcut(a.keys);
-            action->setShortcutContext(Qt::WidgetShortcut);
-            action->setShortcutVisibleInContextMenu(true);
-        }
-        return menu;
-    }
-    QRect markRect(const QTextBlock &block) const {
-        const auto rect = editor_->document()->documentLayout()->blockBoundingRect(block);
-        const int top = int(rect.top()) - editor_->verticalScrollBar()->value() +
-                        editor_->viewport()->y();
-        return QRect(2, top, width() - 6, qMax(18, qMin(int(rect.height()), 26)));
-    }
-
-  protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        auto f = p.font();
-        f.setPointSize(9);
-        f.setBold(true);
-        p.setFont(f);
-        const auto current = editor_->textCursor().block();
-        auto doc = editor_->document();
-        for (auto block = doc->begin(); block.isValid(); block = block.next()) {
-            const auto rect = markRect(block);
-            if (rect.bottom() < 0 || rect.top() > height())
-                continue;
-            const bool active = block == current || block == hovered_;
-            const auto type = paragraphType(block);
-            if (!active && (type < ParagraphType::H1 || type > ParagraphType::H6))
-                continue;
-            if (block == hovered_) {
-                auto fill = palette().color(QPalette::Highlight);
-                fill.setAlpha(60);
-                p.setPen(Qt::NoPen);
-                p.setBrush(fill);
-                p.drawRoundedRect(rect, 4, 4);
-            }
-            p.setPen(palette().color(active ? QPalette::Text : QPalette::PlaceholderText));
-            p.drawText(rect, Qt::AlignCenter, paragraphSymbol(type));
-        }
-    }
-    void mouseMoveEvent(QMouseEvent *event) override {
-        const auto block = blockAt(event->position().y());
-        if (block != hovered_) {
-            hovered_ = block;
-            setCursor(block.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
-            update();
-        }
-    }
-    void leaveEvent(QEvent *) override {
-        hovered_ = QTextBlock();
-        update();
-    }
-    void mousePressEvent(QMouseEvent *event) override {
-        const auto block = blockAt(event->position().y());
-        if (!block.isValid())
-            return;
-        auto menu = menuFor(block);
-        menu->popup(mapToGlobal(markRect(block).bottomLeft()));
-    }
-
-  private:
-    QTextBlock blockAt(qreal y) const {
-        for (auto block = editor_->document()->begin(); block.isValid(); block = block.next()) {
-            const auto rect = editor_->document()->documentLayout()->blockBoundingRect(block);
-            const qreal top = rect.top() - editor_->verticalScrollBar()->value() +
-                              editor_->viewport()->y();
-            if (y >= top && y < top + rect.height())
-                return block;
-        }
-        return {};
-    }
-    MarkdownEdit *editor_;
-    QTextBlock hovered_;
-};
 class QrCodeView : public QWidget {
   public:
     explicit QrCodeView(const QString &text, QWidget *parent = nullptr)
@@ -828,7 +389,6 @@ class Composer : public QDialog {
     QComboBox *sender_;
     QLineEdit *to_, *subject_;
     QPushButton *modePrivate_, *modePublic_;
-    QWidget *floatingToolbar_;
     MarkdownEdit *body_;
     QLabel *status_, *sizeLabel_;
     QProgressBar *sizeBar_;
@@ -843,35 +403,22 @@ class Composer : public QDialog {
     // A picture from a file, into the letter at the cursor as a data: URL
     // (see imageDataUrl): shrunk to the room the letter has left.
     void insertPicture(const QString &path) {
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        const auto image = reader.read();
         const auto fail = [this](const QString &text) {
             status_->setText(text);
             status_->show();
         };
-        if (image.isNull()) {
-            fail(DesktopWindow::tr("That file is not a picture ynotbit can read."));
-            return;
-        }
         // Room for the reference and its definition line besides the URL.
         const int room = kMaxLetterText - letterTextBytes(subject_->text(), bodyText()) - 64;
-        const auto url = imageDataUrl(image, qMin(room, kMaxLetterPicture));
-        if (url.isEmpty()) {
+        switch (insertPictureFile(body_, path, room)) {
+        case PictureResult::Unreadable:
+            fail(DesktopWindow::tr("That file is not a picture ynotbit can read."));
+            return;
+        case PictureResult::NoRoom:
             fail(DesktopWindow::tr("No room left in this letter for that picture."));
             return;
+        case PictureResult::Inserted:
+            break;
         }
-        QTextImageFormat format;
-        format.setName(url);
-        format.setProperty(QTextFormat::ImageAltText, QFileInfo(path).completeBaseName());
-        auto cursor = body_->textCursor();
-        cursor.beginEditBlock();
-        if (!cursor.block().text().isEmpty())
-            cursor.insertBlock();
-        cursor.insertImage(format);
-        cursor.insertBlock();
-        cursor.endEditBlock();
-        body_->setTextCursor(cursor);
         body_->setFocus();
         status_->hide();
         measure();
@@ -1086,26 +633,16 @@ class Composer : public QDialog {
         subject_->setText(subject);
         fields->addWidget(fieldLabel(DesktopWindow::tr("Subject:"), subject_), 2, 0);
         fields->addWidget(subject_, 2, 1);
-        body_ = new MarkdownEdit;
+        // The editor, whole (see MarkdownPane): its gutter, its keys, the toolbar over a selection.
+        auto pane = new MarkdownPane(dark);
+        body_ = pane->edit();
         body_->setObjectName("bodyField");
-        body_->setAcceptRichText(false);
         body_->onInsertImageRequested = [this](const QString &path) {
-            if (path.isEmpty()) {
-                QFileDialog::Options options;
-                if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
-                    options |= QFileDialog::DontUseNativeDialog;
-                const auto selectedPath = QFileDialog::getOpenFileName(
-                    this, DesktopWindow::tr("Insert picture"), {},
-                    DesktopWindow::tr("Pictures (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"), nullptr, options);
-                if (!selectedPath.isEmpty())
-                    insertPicture(selectedPath);
-            } else {
-                insertPicture(path);
-            }
+            const auto chosen = path.isEmpty() ? choosePicture(this) : path;
+            if (!chosen.isEmpty())
+                insertPicture(chosen);
         };
-        auto doc = new SafeDocument(body_);
-        body_->setDocument(doc);
-        new AddressHighlighter(doc);
+        auto doc = body_->document();
         original_ = (reply || forward) ? QString() : letter["body"].toString();
         const bool freshLetter = (reply || forward) || letter["hash"].toString().isEmpty();
         if (freshLetter)
@@ -1129,11 +666,7 @@ class Composer : public QDialog {
         loadLetter(doc, original_, true);
         // Paragraphs are blocks, not blank lines: give them room to breathe,
         // as the reader does. New paragraphs inherit it.
-        for (auto block = doc->begin(); block.isValid(); block = block.next()) {
-            auto format = block.blockFormat();
-            format.setBottomMargin(block.textList() ? 2 : 8);
-            QTextCursor(block).setBlockFormat(format);
-        }
+        pane->spaceParagraphs();
         if (freshLetter) {
             // Leading blank lines in the markdown source get collapsed by the
             // parser, so the separator has to be inserted as real blocks instead.
@@ -1147,107 +680,7 @@ class Composer : public QDialog {
         body_->moveCursor(QTextCursor::Start);
         body_->setCurrentCharFormat(QTextCharFormat());
         body_->setPlaceholderText(DesktopWindow::tr("Take your time. Write something worth sending."));
-        auto bodyRow = new QHBoxLayout;
-        bodyRow->setContentsMargins(0, 0, 0, 0);
-        bodyRow->setSpacing(4);
-        auto gutter = new HeadingGutter(body_);
-        gutter->setObjectName("headingGutter");
-        bodyRow->addWidget(gutter);
-        bodyRow->addWidget(body_, 1);
-        layout->addLayout(bodyRow, 1);
-        auto icon = [dark](QString name) { return materialIcon(name, iconColor(dark)); };
-        // Formatting lives on the toolbar that floats over a selection; the
-        // actions sit on the editor so their shortcuts work without it.
-        auto format = [&](QString iconName, QString objName, QString tip,
-                          std::function<void()> fn) {
-            auto a = new QAction(icon(iconName), tip, body_);
-            a->setObjectName(objName);
-            a->setShortcutContext(Qt::WidgetShortcut);
-            body_->addAction(a);
-            connect(a, &QAction::triggered, this, [this, fn] {
-                fn();
-                body_->setFocus();
-            });
-            return a;
-        };
-        auto bold = format("bold", "boldAction", DesktopWindow::tr("Bold"), [this] {
-            QTextCharFormat f;
-            f.setFontWeight(body_->fontWeight() == QFont::Bold ? QFont::Normal : QFont::Bold);
-            body_->mergeCurrentCharFormat(f);
-        });
-        bold->setShortcut(QKeySequence::Bold);
-        auto italic = format("italic", "italicAction", DesktopWindow::tr("Italic"), [this] {
-            QTextCharFormat f;
-            f.setFontItalic(!body_->fontItalic());
-            body_->mergeCurrentCharFormat(f);
-        });
-        italic->setShortcut(QKeySequence::Italic);
-        auto strike = format("strike", "strikeAction", DesktopWindow::tr("Strikethrough"), [this] {
-            QTextCharFormat f;
-            f.setFontStrikeOut(!body_->currentCharFormat().fontStrikeOut());
-            body_->mergeCurrentCharFormat(f);
-        });
-        auto code = format("code", "codeAction", DesktopWindow::tr("Inline code"), [this] {
-            bool isCode = body_->currentCharFormat().fontFixedPitch();
-            QTextCharFormat f;
-            f.setFontFixedPitch(!isCode);
-            if (!isCode)
-                f.setFontFamilies({"monospace"});
-            body_->mergeCurrentCharFormat(f);
-        });
-        auto link = format("link", "linkAction", DesktopWindow::tr("Link"), [this] {
-            bool ok;
-            auto url = QInputDialog::getText(this, DesktopWindow::tr("Insert link"), DesktopWindow::tr("https:// address"),
-                                             QLineEdit::Normal, {}, &ok);
-            QUrl u(url);
-            if (!ok || u.scheme() != "https" || u.host().isEmpty())
-                return;
-            auto c = body_->textCursor();
-            QTextCharFormat f;
-            f.setAnchor(true);
-            f.setAnchorHref(url);
-            f.setFontUnderline(true);
-            if (c.hasSelection())
-                c.mergeCharFormat(f);
-            else
-                c.insertText(url, f);
-        });
-        auto clear = format("eraser", "clearFormatAction", DesktopWindow::tr("Clear formatting"), [this] {
-            auto c = body_->textCursor();
-            if (c.hasSelection())
-                c.setCharFormat(QTextCharFormat());
-            else
-                body_->setCurrentCharFormat(QTextCharFormat());
-        });
-        floatingToolbar_ = new QWidget(this, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
-        floatingToolbar_->setObjectName("floatingToolbar");
-        floatingToolbar_->setAttribute(Qt::WA_ShowWithoutActivating);
-        auto floatLayout = new QHBoxLayout(floatingToolbar_);
-        floatLayout->setContentsMargins(4, 4, 4, 4);
-        floatLayout->setSpacing(2);
-        for (auto [action, name] : {std::pair{bold, "floatBoldButton"}, {italic, "floatItalicButton"},
-                                    {strike, "floatStrikeButton"}, {code, "floatCodeButton"},
-                                    {link, "floatLinkButton"}, {clear, "floatClearButton"}}) {
-            auto b = new QToolButton;
-            b->setObjectName(name);
-            b->setDefaultAction(action);
-            b->setIconSize(QSize(20, 20));
-            floatLayout->addWidget(b);
-        }
-        floatingToolbar_->hide();
-        connect(body_, &QTextEdit::selectionChanged, this, [this] {
-            if (!body_->textCursor().hasSelection()) {
-                floatingToolbar_->hide();
-                return;
-            }
-            auto cursor = body_->textCursor();
-            cursor.setPosition(qMin(cursor.anchor(), cursor.position()));
-            auto rect = body_->cursorRect(cursor);
-            auto point = body_->viewport()->mapToGlobal(rect.topLeft());
-            floatingToolbar_->adjustSize();
-            floatingToolbar_->move(point.x(), point.y() - floatingToolbar_->height() - 6);
-            floatingToolbar_->show();
-        });
+        layout->addWidget(pane, 1);
         status_ = new QLabel;
         status_->setWordWrap(true);
         status_->hide();
@@ -2375,7 +1808,7 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
         if (folders_->currentRow() == 11)
             newChat();
         else if (folders_->currentRow() == 5)
-            session_.subscribe();
+            subscribe();
         else
             joinChannel();
         refreshChannels();
@@ -2856,13 +2289,15 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     feed_ = new FeedView(session_);
     feed_->hide();
     read->addWidget(feed_, 1);
-    connect(feed_, &FeedView::replyRequested, this,
-            [this](const QVariantMap &letter) { compose(letter, true, false); });
-    connect(feed_, &FeedView::forwardRequested, this,
-            [this](const QVariantMap &letter) { compose(letter, false, true); });
+    // A letter to the sender of a post, blank: the way Write a letter on a contact opens one.
+    connect(feed_, &FeedView::messageRequested, this,
+            [this](const QString &address) { compose({{"to", address}}); });
     connect(feed_, &FeedView::openRequested, this, [this](const QVariantMap &letter) {
         (new MessageWindow(session_, letter, appearance_.dark(), this))->show();
     });
+    // The box at the top of the Feed hands a post over to the composer, as a draft.
+    connect(feed_, &FeedView::composerRequested, this,
+            [this](const QVariantMap &draft) { compose(draft); });
     connect(feed_, &FeedView::addContactRequested, this, [this](const QString &address) {
         if (editContact(address))
             feed_->setSource(feed_->source(), feed_->label()); // names on every card
@@ -3064,7 +2499,7 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     createIdentityAction_->setObjectName("createIdentityAction");
     identity->addAction(tr("Join or create chan…"), this, &DesktopWindow::joinChannel);
     identity->addAction(tr("Import keys.dat…"), &session_, &Session::importIdentities);
-    identity->addAction(tr("Subscribe to broadcasts…"), &session_, &Session::subscribe);
+    identity->addAction(tr("Subscribe to broadcasts…"), this, &DesktopWindow::subscribe);
     identity->addAction(tr("Manage subscriptions…"), this, [this] {
         // Each by the name the Subscriptions page gives it, not by the one it was made under.
         QHash<QString, QString> shownAs;
@@ -3305,6 +2740,10 @@ void DesktopWindow::updateTheme() {
     for (const auto &[label, iconName] : kFolderIcons)
         findChild<QToolButton *>("folderIcon_" + label)->setIcon(materialIcon(iconName, color));
     updateRailBadges(true);
+    // The Feed's icon on the Subscriptions rail is drawn in the theme's colour (the senders'
+    // identicons are not), and the system's theme can turn with the page shown.
+    if (folders_->currentRow() == 5 && session_.mailboxOpen())
+        refreshChannels();
     // The contacts toolbar is made once: its icons and its pill follow the theme.
     contactWrite_->setIcon(materialIcon("compose", color));
     contactChat_->setIcon(materialIcon("chats", color));
@@ -3339,16 +2778,18 @@ void DesktopWindow::updateState() {
     if (session_.mailboxOpen())
         if (const auto folder = session_.takePyBitmessageOffer(); !folder.isEmpty())
             QTimer::singleShot(0, this, [this, folder] { offerPyBitmessageImport(folder); });
-    // A mailbox opens on Subscriptions with the digest selected (the first
-    // sender instead, if the digest was unsubscribed).
+    // A mailbox opens on Subscriptions with the Feed selected. (The session's welcome source, the
+    // digest, is only the sign that this is an opening.)
     if (session_.mailboxOpen())
         if (const auto welcome = session_.takeWelcomeSource(); !welcome.isEmpty()) {
-            activeBroadcastAddress_ = welcome;
-            if (folders_->currentRow() == 5)
-                refreshChannels();
-            else
+            activeBroadcastAddress_ = FeedView::kAll;
+            if (folders_->currentRow() != 5) {
                 folders_->setCurrentRow(5); // runs updateState again
-            return;
+                return;
+            }
+            // Already on the page, as when a mailbox is closed and opened there: the rest of this
+            // run shows the page again.
+            refreshChannels();
         }
     setWindowTitle(session_.document() + " — ynotbit");
     updateTray();
@@ -3578,6 +3019,19 @@ void DesktopWindow::refreshChannels() {
     auto entries = chats        ? chatEntries()
                    : broadcasts ? session_.broadcastSources()
                                 : session_.channels();
+    // Subscriptions starts with the Feed, every sender's posts in one stream, and Starred, the
+    // posts kept with a star. Neither is a source (the session's list is what the rail's change
+    // check compares), and neither has an address: their keys start with *.
+    if (broadcasts) {
+        entries.prepend(QVariantMap{{"address", FeedView::kStarred},
+                                    {"label", tr("Starred")},
+                                    {"subscribed", false},
+                                    {"updates", false}});
+        entries.prepend(QVariantMap{{"address", FeedView::kAll},
+                                    {"label", tr("Feed")},
+                                    {"subscribed", false},
+                                    {"updates", false}});
+    }
     auto &active = chats        ? activeChatKey_
                    : broadcasts ? activeBroadcastAddress_
                                 : activeChannelAddress_;
@@ -3612,15 +3066,27 @@ void DesktopWindow::refreshChannels() {
             return;
         }
         const auto &chipAddress = chipKey; // not a chat: its key is its address
-        const bool unread = !chats && (broadcasts ? session_.broadcastUnread(chipAddress)
-                                                  : session_.channelUnread(chipAddress));
+        const bool feed = broadcasts && chipAddress == FeedView::kAll;
+        const bool kept = broadcasts && chipAddress == FeedView::kStarred;
+        // (Starred has no unread of its own: no post is from it, and its posts are read where
+        // they are shown.)
+        const bool unread = !chats && (feed         ? session_.unreadCounts().broadcasts > 0
+                                       : broadcasts ? session_.broadcastUnread(chipAddress)
+                                                    : session_.channelUnread(chipAddress));
+        // What the chip draws: the sender's identicon, or the icon of the Feed or of Starred.
+        const auto picture = [&] {
+            return feed || kept
+                       ? materialIcon(feed ? "feed" : "star", iconColor(appearance_.dark()))
+                             .pixmap(18, 18)
+                       : identiconPixmap(chipAddress, 18);
+        };
         if (collapsed) {
             // No name to embolden when collapsed: unread mail is a dot on the
             // identicon's corner instead.
             QPixmap badge(24, 24);
             badge.fill(Qt::transparent);
             QPainter p(&badge);
-            p.drawPixmap(3, 3, identiconPixmap(chipAddress, 18));
+            p.drawPixmap(3, 3, picture());
             if (unread) {
                 p.setRenderHint(QPainter::Antialiasing);
                 // On the selected chip the background is the highlight colour
@@ -3636,7 +3102,7 @@ void DesktopWindow::refreshChannels() {
             chip->setIcon(QIcon(badge));
             chip->setIconSize(QSize(24, 24));
         } else {
-            chip->setIcon(QIcon(identiconPixmap(chipAddress, 18)));
+            chip->setIcon(QIcon(picture()));
             chip->setIconSize(QSize(18, 18));
         }
         auto f = chip->font();
@@ -3646,7 +3112,8 @@ void DesktopWindow::refreshChannels() {
     // The same chans as shown: only the selection and unread mail can have
     // changed, so the chips stay. Made anew, the rail painted empty for a
     // moment before they showed, a blink at every switch.
-    QString shown = QString("%1 %2 %3").arg(broadcasts).arg(chats).arg(collapsed);
+    QString shown =
+        QString("%1 %2 %3 %4").arg(broadcasts).arg(chats).arg(collapsed).arg(appearance_.dark());
     // A new message moves its conversation up the chat list: the rows are moved, not
     // made again, so the list is not told by its order.
     auto listed = entries;
@@ -3705,7 +3172,10 @@ void DesktopWindow::refreshChannels() {
                         "color:palette(highlighted-text);}")
                     .arg(collapsed ? "center" : "left", collapsed ? "5px 4px" : "8px 10px"));
             chip->setCursor(Qt::PointingHandCursor);
-            if (!chats) // a chat row words its own, with the identity
+            const bool collection = broadcasts && FeedView::isCollection(chipAddress);
+            if (collection) // not an address: only its name
+                chip->setToolTip("<b>" + label.toHtmlEscaped() + "</b>");
+            else if (!chats) // a chat row words its own, with the identity
                 chip->setToolTip(
                     (label != chipAddress ? "<b>" + label.toHtmlEscaped() + "</b>" : QString()) +
                     "<pre>" + chipAddress.toHtmlEscaped() + "</pre>");
@@ -3713,15 +3183,19 @@ void DesktopWindow::refreshChannels() {
                 (chats        ? activeChatKey_
                  : broadcasts ? activeBroadcastAddress_
                               : activeChannelAddress_) = chipKey;
-                if (!chats)
-                    session_.messageModel()->setChannel(chipKey);
+                if (!chats) // the Feed and Starred are many senders': no channel
+                    session_.messageModel()->setChannel(
+                        broadcasts && FeedView::isCollection(chipKey) ? QString() : chipKey);
                 updateState();
                 QTimer::singleShot(0, this, [this] { refreshChannels(); });
                 if (chats)
                     chats_->focusComposer(); // a chat is for writing in
             });
-            if (broadcasts) {
-                // Right-click: copy the address, or stop following this sender.
+            if (broadcasts && chipAddress != FeedView::kStarred) {
+                // Right-click: copy the address, read what it posted, or stop following this
+                // sender. The Feed has no address, and is no one to stop following: it only reads
+                // everything. Starred has no menu: it has no address, and nothing of its own to
+                // read or to stop.
                 const bool subscribed = item["subscribed"].toBool();
                 const bool updatesSource = item["updates"].toBool();
                 chip->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3730,7 +3204,14 @@ void DesktopWindow::refreshChannels() {
                     [this, chip, chipAddress, subscribed, updatesSource](const QPoint &at) {
                         QMenu menu(this);
                         menu.setObjectName("broadcastSourceMenu");
-                        menu.addAction(tr("Copy address"))->setObjectName("copySourceAddress");
+                        const bool feedChip = chipAddress == FeedView::kAll;
+                        if (!feedChip)
+                            menu.addAction(tr("Copy address"))->setObjectName("copySourceAddress");
+                        auto markRead = menu.addAction(tr("Mark all as read"));
+                        markRead->setObjectName("markSourceRead");
+                        markRead->setEnabled(feedChip ? session_.unreadCounts().broadcasts > 0
+                                                      : session_.broadcastUnread(chipAddress));
+                        // (The Feed is neither subscribed to nor a source of updates.)
                         if (updatesSource && session_.updateNotices())
                             menu.addAction(tr("Turn off update notices"))
                                 ->setObjectName("turnOffUpdates");
@@ -3742,6 +3223,8 @@ void DesktopWindow::refreshChannels() {
                         const auto what = chosen ? chosen->objectName() : QString();
                         if (what == "copySourceAddress")
                             session_.copyAddress(chipAddress);
+                        else if (what == "markSourceRead")
+                            session_.markBroadcastsRead(feedChip ? QString() : chipAddress);
                         else if (what == "turnOffUpdates")
                             session_.setUpdateNotices(false);
                         else if (what == "unsubscribeSource")
@@ -3768,7 +3251,8 @@ void DesktopWindow::refreshChannels() {
         chats_->setMessages(thread, older);
         shownChats_ = QVariantList{conversations, thread};
     } else {
-        session_.messageModel()->setChannel(active);
+        session_.messageModel()->setChannel(broadcasts && FeedView::isCollection(active) ? QString()
+                                                                                         : active);
     }
     if (broadcasts) {
         QString label;
@@ -4473,6 +3957,10 @@ void DesktopWindow::joinChannel() {
     JoinChannelDialog dialog(appearance_.dark(), this);
     if (dialog.exec() == QDialog::Accepted)
         session_.joinChannel(dialog.phrase(), dialog.name(), dialog.expectedAddress());
+}
+void DesktopWindow::subscribe() {
+    SubscribeDialog dialog(session_, this);
+    dialog.exec(); // it subscribes itself
 }
 void DesktopWindow::startChat(const QString &local, const QString &peer) {
     const auto key = Session::chatKey(local, peer);

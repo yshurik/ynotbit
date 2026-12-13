@@ -1119,6 +1119,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>Чат с этим ботом</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>Лента</translation>
+    </message>
+    <message>
+        <source>Starred</source>
+        <translation>Избранное</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1366,8 +1374,16 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Копировать адрес</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>Написать письмо</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>От %1 пока нет публикаций. Рассылки хранятся в сети до 28 дней.</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>Пока нет публикаций. Рассылки хранятся в сети до 28 дней.</translation>
     </message>
     <message>
         <source>Open link</source>
@@ -1380,8 +1396,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</translation>
     </message>
     <message>
-        <source>Reply privately</source>
-        <translation>Ответить лично</translation>
+        <source>Show more</source>
+        <translation>Показать полностью</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>Свернуть</translation>
     </message>
     <message>
         <source>Copy text</source>
@@ -1404,8 +1424,20 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Не прочитано</translation>
     </message>
     <message>
-        <source>Forward</source>
-        <translation>Переслать</translation>
+        <source>Star</source>
+        <translation>В избранное</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>Убрать из избранного</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>В избранном пока ничего нет. Отметьте пост звёздочкой, и он останется здесь.</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>Уже в архиве</translation>
     </message>
 </context>
 <context>
@@ -2195,20 +2227,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Контакт сохранён.</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>Подписка на рассылки</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>BM-адрес автора рассылки</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>Неправильный адрес Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>Название подписки</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2880,6 +2900,132 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># — только для каналов. Начните с @ для человека или с / для бота.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>Подпишитесь на адрес, чтобы читать его рассылки: новости, записи человека, объявления. Они приходят на страницу «Подписки».</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM-адрес или @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>Вставьте адрес или введите псевдоним, начинающийся с @. Псевдоним ищет никбот, ответ приходит через несколько минут.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>Найти</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>Автор рассылки</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необязательно</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>Как страница «Подписки» назовёт его в списке. Если оставить пустым, будет показан псевдоним или, если его нет, адрес.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Имя</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>Подписаться</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>Подписаться можно только на псевдоним, начинающийся с @</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>Введите адрес BM- или псевдоним, начинающийся с @</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>Псевдоним — это @ и от 3 до 32 символов: буква, затем буквы, цифры, _ или -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 — это %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>Вы уже подписаны на этот адрес.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>Нажмите «Найти», чтобы узнать его адрес</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 сообщает: %2 — это %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>О чём вы думаете?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Нет идентичности, от имени которой можно публиковать. Добавьте её на странице «Идентичности».</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>Идентичность, от имени которой уйдёт этот пост</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опубликовать</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Опубликовать (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>В этом посте не осталось места для этого изображения.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Открыть в редакторе писем</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Размер поста относительно максимума одного объекта Bitmessage. Большие посты также дольше готовятся (доказательство работы).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Слишком большой для отправки: Bitmessage передаёт не более %1 на пост. Сократите его.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Подготовка поста (доказательство работы)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Отправка поста…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Отправлено. Пост появится в ленте, когда вернётся из сети.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>Не удалось отправить пост.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>Не удалось отправить пост: %1</translation>
     </message>
 </context>
 </TS>

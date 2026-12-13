@@ -11,17 +11,21 @@ extern "C" {
 #include "ntb-address.h"
 }
 #include "updates.h"
+#include "feed_card.h"
 #include "feed_view.h"
 #include "find_people_dialog.h"
 #include "protocol.h"
 #include "pybm_import_dialog.h"
 #include "rail_badge.h"
 #include "letter_document.h"
+#include "markdown_edit.h"
+#include "post_box.h"
 #include "pow.h"
 #include "i18n.h"
 #include "key_search.h"
 #include "new_chat_dialog.h"
 #include "join_channel_dialog.h"
+#include "subscribe_dialog.h"
 #include "nick_client.h"
 #include "nickbots_page.h"
 #include "nickname_dialog.h"
@@ -1853,6 +1857,30 @@ static void testNickbots(const QTemporaryDir &temp) {
                 "with nickbots off asking says why, and asks nothing");
         nick.setEnabled(true);
         finished.clear();
+        s.clearError();
+    }
+
+    // --- a sender the Subscriptions page lists: asked about from the feed, so the answer is kept
+    {
+        const auto pat = addressOf("Pat who the user follows"),
+                   stranger = addressOf("A stranger nobody follows");
+        s.coreMailbox().subscribe(pat.toStdString(), "News");
+        require(s.isBroadcastSource(pat) && !s.isContact(pat) && !s.isBroadcastSource(stranger),
+                "test sanity: a subscription that is no contact, and a stranger that is neither");
+        require(s.askNickname(pat) && nick.asking(pat),
+                "a nickname can be asked for a sender the user follows");
+        nick.tick();
+        answer(bot, R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + pat +
+                        R"(","nicks":["@pat"]}]})");
+        nick.tick();
+        require(nick.nicknameOf(pat).text == "@pat",
+                "the answer for a sender the user follows is kept, though it is no contact");
+        require(!nick.asking(pat), "and it ends the asking");
+        answer(bot, R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + stranger +
+                        R"(","nicks":["@nobody"]}]})");
+        nick.tick();
+        require(nick.nicknameOf(stranger).text.isEmpty(),
+                "an answer for an address nobody follows, that is no contact, is not kept");
         s.clearError();
     }
 
@@ -3701,6 +3729,7 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
     window.show();
     window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
     auto feedScroll = window.findChild<QScrollArea *>("feedScroll");
+    auto view = window.findChild<bm::FeedView *>("feedView");
     const auto cardsOf = [&](const QString &source, int count) {
         for (int waited = 0; waited < 5000; waited += 20) {
             for (auto chip : window.findChildren<QPushButton *>("channelChip"))
@@ -3709,21 +3738,28 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
                     break;
                 }
             QTest::qWait(20);
-            if (feedScroll->findChildren<QFrame *>("feedCard").size() == count)
+            if (view->source() == source && view->shownHashes().size() == count)
                 break;
         }
         QTest::qWait(100); // laid out
-        return feedScroll->findChildren<QFrame *>("feedCard");
+        QList<bm::FeedCard *> cards;
+        for (const auto &hash : view->shownHashes())
+            cards << view->card(hash);
+        return cards;
     };
-    // What a card has under its post: nothing but its own bottom margin.
-    const auto leftUnder = [](QWidget *card) {
+    // What a card has under its post (and the button for the rest of it, if it has one): nothing
+    // but its own bottom margin.
+    const auto leftUnder = [](bm::FeedCard *card) {
         auto body = card->findChild<QWidget *>("feedBody");
         auto actions = card->findChild<QWidget *>("feedActions");
-        const int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
-                                    actions->mapTo(card, QPoint(0, actions->height())).y());
-        return card->height() - bottom - card->layout()->contentsMargins().bottom();
+        auto more = card->findChild<QWidget *>("feedMore");
+        int bottom = std::max(body->mapTo(card, QPoint(0, body->height())).y(),
+                              actions->mapTo(card, QPoint(0, actions->height())).y());
+        if (more->isVisible())
+            bottom = std::max(bottom, more->mapTo(card, QPoint(0, more->height())).y());
+        return card->height() - bottom - bm::FeedCard::kMarginBottom;
     };
-    const auto describe = [&](const QList<QFrame *> &cards) {
+    const auto describe = [&](const QList<bm::FeedCard *> &cards) {
         QStringList heights;
         for (auto card : cards)
             heights << QString("%1 high, %2 left under the post")
@@ -3747,11 +3783,4266 @@ static void testFeedCardHeight(const QTemporaryDir &temp) {
         fit = fit && qAbs(leftUnder(card)) <= 2;
     require(fit,
             qPrintable("the room to spare is not shared among the cards: " + describe(several)));
-    // A post taller than the window still shows all of its text.
+    // A post taller than the window is cut to a part of it (a feed of such posts would be a long
+    // way to scroll); Show more opens all of it, and the card then holds all of its text.
     const auto tall = cardsOf(longPost, 1);
-    require(tall.size() == 1 && tall.first()->height() > feedScroll->viewport()->height() &&
+    require(tall.size() == 1 && tall.first()->collapsible() &&
+                tall.first()->height() < feedScroll->viewport()->height() / 2 &&
                 qAbs(leftUnder(tall.first())) <= 2,
-            qPrintable("a long post's card holds all of it: " + describe(tall)));
+            qPrintable("a long post's card is cut, with its button and nothing else under it: " +
+                       describe(tall)));
+    tall.first()->findChild<QToolButton *>("feedMore")->click();
+    QTest::qWait(100);
+    require(tall.first()->expanded() && tall.first()->height() > feedScroll->viewport()->height() &&
+                qAbs(leftUnder(tall.first())) <= 2,
+            qPrintable("opened, a long post's card holds all of it: " + describe(tall)));
+}
+// Right-click on a subscription in the rail: Mark all as read marks that sender's posts, and only
+// those. The menu is the one with Copy address and Unsubscribe.
+static void testMarkSourceRead(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("markread.bmvault"),
+               boxFile = temp.filePath("markread.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    // `shown` posts last, so the page opens on it: its posts are on screen and turn read by
+    // themselves, and the two senders under test are not.
+    const auto first = person("mark source read first"), second = person("mark source read second"),
+               shown = person("mark source read shown");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(first, "First");
+        box.subscribe(second, "Second");
+        box.subscribe(shown, "Shown");
+        for (int i = 1; i <= 3; ++i)
+            box.store("first-" + QString::number(i), first, first, "First " + QString::number(i),
+                      "Text", 1800 + i, "Broadcasts");
+        for (int i = 1; i <= 2; ++i)
+            box.store("second-" + QString::number(i), second, second,
+                      "Second " + QString::number(i), "Text", 1810 + i, "Broadcasts");
+        box.store("shown-1", shown, shown, "Shown", "Text", 1820, "Broadcasts");
+        box.store("letter-1", first, person("mark source read me"), "A letter", "Text", 1830);
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("markread-node"));
+    {
+        QSettings config(temp.filePath("markread-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("markread-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-markread"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    require(chipFor(first) && chipFor(second) && chipFor(shown),
+            "test sanity: every sender has a chip");
+    chipFor(shown)->click();
+    require(s.broadcastUnread(first) && s.broadcastUnread(second) &&
+                chipFor(first)->font().bold() && chipFor(second)->font().bold(),
+            "test sanity: the two senders have unread posts, and their chips are bold");
+    // Right-clicks the chip. The menu is modal: a timer looks at it, and picks Mark all as read
+    // when `choose` is set. Says what the menu offered.
+    struct Offer {
+        bool seen = false, enabled = false;
+        QStringList names;
+    };
+    const auto rightClick = [&](const QString &address, bool choose) {
+        Offer offer;
+        auto popup = new QTimer(&window);
+        QObject::connect(popup, &QTimer::timeout, &window, [&, popup] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            popup->stop();
+            popup->deleteLater();
+            for (auto a : menu->actions()) {
+                offer.names << a->objectName();
+                if (a->objectName() != "markSourceRead")
+                    continue;
+                offer.seen = true;
+                offer.enabled = a->isEnabled();
+                if (choose && a->isEnabled()) {
+                    menu->setActiveAction(a);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                }
+            }
+            if (menu->isVisible())
+                menu->close();
+        });
+        popup->start(10);
+        emit chipFor(address)->customContextMenuRequested(QPoint(5, 5));
+        QTest::qWait(60); // the rail follows
+        return offer;
+    };
+
+    const auto marked = rightClick(first, true);
+    require(marked.seen && marked.enabled,
+            "right-click on a sender with unread posts offers Mark all as read, enabled");
+    require(marked.names == QStringList({"copySourceAddress", "markSourceRead", "unsubscribeSource"}),
+            qPrintable("it sits between Copy address and Unsubscribe: " + marked.names.join(",")));
+    require(!s.broadcastUnread(first) && !s.message("first-1")["unread"].toBool() &&
+                !s.message("first-3")["unread"].toBool(),
+            "choosing it reads every post of that sender");
+    require(s.broadcastUnread(second) && s.message("second-1")["unread"].toBool(),
+            "...and no post of another sender");
+    require(s.message("letter-1")["unread"].toBool(),
+            "...and no letter, though it is from the same address");
+    require(!chipFor(first)->font().bold() && chipFor(second)->font().bold(),
+            "the rail follows: the sender's chip is no longer bold, the other still is");
+    const auto again = rightClick(first, false);
+    require(again.seen && !again.enabled, "with nothing unread the action is there, and grey");
+    rightClick(second, true);
+    require(!s.broadcastUnread(second) && !chipFor(second)->font().bold(),
+            "a second sender is marked the same way");
+}
+// The header of a sender's feed has a query button beside Copy address: it asks a nickbot who the
+// sender is. Like the "?" in the reader, it is there while a nickname can be asked for and has not
+// come, and it waits while the question is out.
+static void testFeedHeaderAsk(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto sender = person("header ask sender"), bot = person("header ask nickbot");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("headerask.bmvault"),
+               boxFile = temp.filePath("headerask.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(sender, "A sender");
+        box.store("post-1", sender, sender, "A post", "Text", 1800, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("headerask-node"));
+    {
+        QSettings config(temp.filePath("headerask-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("headerask-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    bm::DesktopWindow window(s, temp.filePath("sounds-headerask"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    // The page opens on the Feed, which has no header: pick the sender.
+    for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+        if (chip->property("address").toString() == sender)
+            chip->click();
+    QTest::qWait(60);
+    auto feed = window.findChild<bm::FeedView *>("feedView");
+    auto ask = window.findChild<QToolButton *>("feedHeaderAsk");
+    require(feed && feed->source() == sender && ask, "test sanity: the sender's feed has the button");
+    const auto sent = [&] { // the questions that left for the nickbot
+        int n = 0;
+        for (const auto &m : s.coreMailbox().chatMessages(nick.laneAddress().toStdString(),
+                                                          bot.toStdString()))
+            n += m.outgoing;
+        return n;
+    };
+    require(!s.isContact(sender) && s.isBroadcastSource(sender),
+            "test sanity: a subscription that is no contact");
+    require(ask->isVisible() && ask->isEnabled() &&
+                ask->toolTip() == bm::ChatsPane::askNicknameTip(false) &&
+                ask->accessibleName() == ask->toolTip(),
+            "a sender with no nickname, with a nickbot listed: the query button is there");
+    ask->click();
+    require(nick.asking(sender) && ask->isVisible() && !ask->isEnabled() &&
+                ask->toolTip() == bm::ChatsPane::askNicknameTip(true),
+            "clicking it asks the nickbot, and the button waits for the answer");
+    nick.tick();
+    require(sent() == 1, "one question left for the nickbot");
+    ask->click(); // disabled: nothing
+    nick.tick();
+    require(sent() == 1, "a second click while the question is out asks nothing more");
+    nick.setEnabled(false);
+    feed->refresh();
+    require(!ask->isVisible(), "with nickbots off there is no one to ask: the button is gone");
+    nick.setEnabled(true);
+    feed->refresh();
+    require(ask->isVisible() && !ask->isEnabled(),
+            "turned on again, it is back, and still waiting for the answer in flight");
+    s.addContact(sender, "Sender");
+    s.setNickname(sender, "@sender");
+    feed->refresh();
+    require(!ask->isVisible(), "a sender that has a nickname is not asked about again");
+}
+// One post of the feed as a card that lays itself out by hand: its height is known the moment it
+// is asked for, at a width, without an event loop; the buttons flow into columns beside a short
+// post; a top line names the sender when the feed shows several.
+static QVariantMap feedLetter(const QString &hash, const QString &from, const QString &subject,
+                              const QString &body, bool unread = true) {
+    return {{"hash", hash},
+            {"from", from},
+            {"subject", subject},
+            {"body", body},
+            {"unread", unread},
+            {"storedAt", QDateTime::currentSecsSinceEpoch() - 3600},
+            {"received", "2026-12-11 10:00:00"},
+            {"folder", "Broadcasts"}};
+}
+static void testFeedCard() {
+    const auto sender = bm::Protocol::identity("feed card sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto child = [&](const char *name) { return card.findChild<QWidget *>(name); };
+    // What is done to the post itself; writing to its sender is on the top line.
+    const auto buttonNames = {"feedCopy", "feedOpen", "feedArchive", "feedTrash"};
+    const auto columnsOf = [&] {
+        QSet<int> xs;
+        for (auto name : buttonNames)
+            xs << card.findChild<QToolButton *>(name)->x();
+        return int(xs.size());
+    };
+    const auto lines = [](int n, int width = 0) {
+        QString text;
+        for (int i = 0; i < n; ++i)
+            text += "Line " + QString::number(i) + QString(width, 'x') + " of a post\n";
+        return text;
+    };
+    const auto settle = [&] {
+        holder.show();
+        QTest::qWait(60);
+    };
+    require(
+        !child("feedReply") && !child("feedForward") &&
+            card.findChildren<QToolButton *>(QRegularExpression("^feed(Copy|Open|Archive|Trash)$"))
+                    .size() == 4,
+        "a post has no Reply and no Forward: four buttons, Copy text, Open, Archive and Trash");
+
+    // A short post: the buttons flow into columns beside it, so the card is as tall as its text.
+    card.bind(feedLetter("short", sender, "A subject", "One short line."), nullptr, false);
+    const int shortHeight = card.fitTo(600);
+    require(card.width() == 600 && card.height() == shortHeight && card.hash() == "short" &&
+                card.property("hash").toString() == "short",
+            "fitTo sizes the card to the width and returns its height");
+    settle();
+    require(card.height() == shortHeight, "showing the card relays nothing out");
+    const auto bodyBox = child("feedBody")->geometry(), groupBox = child("feedActions")->geometry();
+    require(columnsOf() > 1 && bodyBox.top() == groupBox.top(),
+            "beside a short post the buttons flow into columns, level with the text");
+    require(groupBox.height() < 2 * card.findChild<QToolButton *>("feedCopy")->height(),
+            "...so the group is shorter than a column of the buttons");
+    require(card.height() - qMax(bodyBox.bottom() + 1, groupBox.bottom() + 1) ==
+                bm::FeedCard::kMarginBottom + card.frameWidth(),
+            "nothing is under the post but the card's own margin");
+    require(bodyBox.left() == card.frameWidth() + bm::FeedCard::kMarginLeft &&
+                groupBox.right() + 1 == card.width() - card.frameWidth() - bm::FeedCard::kMarginRight,
+            "the text starts at the left margin and the buttons end at the right one");
+    require(bodyBox.right() + 1 + 8 == groupBox.left(), "eight pixels between the text and the buttons");
+    require(child("feedBody")->height() >= int(card.findChild<QTextBrowser *>("feedBody")->document()->size().height()),
+            "the text is never cut");
+    // Asked again, at the same width, the answer is the same, and nothing moves.
+    require(card.fitTo(600) == shortHeight && child("feedBody")->geometry() == bodyBox &&
+                child("feedActions")->geometry() == groupBox,
+            "the same width gives the same card");
+
+    // A long post, opened, keeps one column, and the text takes the width the buttons leave. (Not
+    // opened it is cut, which testFeedCardCut looks at.)
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false, true);
+    const int longHeight = card.fitTo(600);
+    require(columnsOf() == 1 && longHeight > shortHeight + 400,
+            "beside a long post the buttons stay in one column");
+    require(child("feedBody")->geometry().right() + 1 + 8 == child("feedActions")->x(),
+            "the text and the one column of buttons fill the width");
+    // And back: the pooled card is the same widget for a short post again.
+    card.bind(feedLetter("short-again", sender, "A subject", "One short line."), nullptr, false);
+    require(card.fitTo(600) == shortHeight && columnsOf() > 1,
+            "the same card holds a short post again, as tall as before");
+
+    // A narrower card is taller or as tall; a subject that wraps adds its lines. (Not a post that
+    // the narrow card cuts: that is as tall as the buttons, whatever its width. Two long lines take
+    // more lines at the narrow width than at the wide one, and are not cut, whatever the letters:
+    // where the tests have no fonts (Windows) every letter is a 12 px box, and four shorter lines
+    // were cut at the narrow width.)
+    card.bind(feedLetter("wide", sender, "", lines(2, 60)), nullptr, false);
+    const int wide = card.fitTo(900), narrow = card.fitTo(420);
+    require(!card.collapsible(), "test sanity: the post is whole at the narrow width");
+    require(narrow > wide, qPrintable(QString("a narrow card is taller: %1 against %2").arg(narrow).arg(wide)));
+    card.bind(feedLetter("title", sender, "One word", "Text"), nullptr, false);
+    const int oneLine = card.fitTo(500);
+    card.bind(feedLetter("title", sender, QString("A long subject that goes on ").repeated(8), "Text"),
+              nullptr, false);
+    const int wrapped = card.fitTo(500);
+    auto title = card.findChild<QLabel *>("feedSubject");
+    require(wrapped > oneLine + 20 && title->height() == title->heightForWidth(title->width()),
+            "a subject that wraps takes its lines");
+    require(title->geometry().right() < child("feedUnreadDot")->x() &&
+                child("feedUnreadDot")->geometry().right() < child("feedTime")->x(),
+            "the subject, the unread dot and the time sit side by side");
+    require(child("feedStar")->geometry().right() + 1 ==
+                    500 - card.frameWidth() - bm::FeedCard::kMarginRight &&
+                child("feedTime")->geometry().right() < child("feedStar")->x(),
+            "the star is at the right margin, with the time before it");
+
+    // Text that does not wrap (a hex dump) has a bar under it, and room for it.
+    card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
+    auto body = card.findChild<QTextBrowser *>("feedBody");
+    body->setHtml("<pre>x</pre>");
+    const int plain = card.fitTo(500), plainBody = body->height();
+    body->setHtml("<pre>" + QString(400, 'x') + "</pre>");
+    // The text, not the card: beside one line the row of buttons can be taller than the line and
+    // its bar together (with Linux's fonts it is), and the card keeps the buttons' height.
+    require(body->height() > plainBody && card.height() >= plain,
+            qPrintable(QString("a body that turns wider than its room is as tall as it needs, with "
+                               "no call to fitTo (body %1, was %2)")
+                           .arg(body->height())
+                           .arg(plainBody)));
+    require(card.fitTo(500) == card.height() &&
+                body->height() >= int(body->document()->size().height()) + body->horizontalScrollBar()->sizeHint().height(),
+            "...with the room for its bar");
+    // The test's own change of the text is seen by the card without a call: the buttons follow.
+    const int withBar = card.height();
+    body->setPlainText(lines(20));
+    require(card.height() > withBar + 100 && columnsOf() == 1,
+            "a body that grows is followed by the card");
+
+    // Unread: the dot, and nothing else, goes when the post is read.
+    card.bind(feedLetter("unread", sender, "A subject", "Text", true), nullptr, false);
+    const int unreadHeight = card.fitTo(600);
+    settle();
+    require(card.unread() && card.property("unread").toBool() && !child("feedUnreadDot")->isHidden(),
+            "an unread post shows its dot");
+    const auto timeBox = child("feedTime")->geometry();
+    card.setUnread(false);
+    require(!card.unread() && !card.property("unread").toBool() && child("feedUnreadDot")->isHidden() &&
+                card.height() == unreadHeight && child("feedTime")->geometry() == timeBox,
+            "a read post hides its dot, and nothing moves");
+
+    // The top line: who posted, with Copy, a letter to them and a query beside the address.
+    bm::FeedCard::Sender top{sender, bm::ShownName{"Ann", "@ann", 0, "nickbot"}, true, false};
+    card.bind(feedLetter("top", sender, "", "A post with no subject."), &top, false);
+    const int withTop = card.fitTo(800);
+    settle();
+    auto icon = child("feedTopIcon"), name = child("feedTopName"),
+         address = child("feedTopAddress"), copy = child("feedTopCopy"),
+         message = child("feedTopMessage"), ask = child("feedTopAsk");
+    require(message, "test sanity: a card has a message button on its top line");
+    require(
+        icon->isVisible() && name->isVisible() && address->isVisible() && copy->isVisible() &&
+            message->isVisible() && ask->isVisible() && ask->isEnabled() &&
+            !child("feedSubject")->isVisible(),
+        "a card in the Feed has its sender on top: icon, name, address, copy, message, query; no "
+        "subject row");
+    require(icon->x() == card.frameWidth() + bm::FeedCard::kMarginLeft &&
+                name->x() > icon->geometry().right() && address->x() > name->geometry().right() &&
+                copy->x() >= address->geometry().right() &&
+                message->x() > copy->geometry().right() && ask->x() > message->geometry().right(),
+            "...in that order, from the left: the query, which comes and goes, is the last");
+    require(qobject_cast<QToolButton *>(message)->toolTip() == bm::FeedView::tr("Write a letter") &&
+                qobject_cast<QToolButton *>(message)->accessibleName() ==
+                    qobject_cast<QToolButton *>(message)->toolTip() &&
+                message->size() == copy->size() && message->property("addressAction").toBool(),
+            "the message button says what it does (to a screen reader too), and is drawn like the "
+            "other address buttons");
+    require(child("feedTime")->y() < icon->geometry().bottom() &&
+                child("feedUnreadDot")->y() < icon->geometry().bottom() &&
+                child("feedStar")->geometry().right() + 1 ==
+                    800 - card.frameWidth() - bm::FeedCard::kMarginRight &&
+                child("feedTime")->geometry().right() < child("feedStar")->x(),
+            "the time and the dot are on that line, at the right, the star at the very end");
+    require(child("feedBody")->y() > icon->geometry().bottom(), "the text is under the top line");
+    require(qobject_cast<QLabel *>(name)->text().contains("@ann") && qobject_cast<QLabel *>(address)->text() == sender,
+            "the name shows with its nickname, the address whole");
+    require(withTop > bm::FeedCard::kMarginTop + 22 + 8 + bm::FeedCard::kMarginBottom,
+            "the top line takes its own row");
+    // Nothing to ask: no button, and the row has the room. The buttons before it stay where they
+    // are as the query comes and goes.
+    const QPoint messageAt = message->pos(), copyAt = copy->pos();
+    top.askable = false;
+    card.setSender(top);
+    require(!ask->isVisible() && message->isVisible() && message->pos() == messageAt &&
+                copy->pos() == copyAt && card.height() == withTop,
+            "no query button when there is nothing to ask, and the others stay where they are");
+    top.askable = true;
+    top.asking = true;
+    card.setSender(top);
+    require(ask->isVisible() && !ask->isEnabled(), "a query that is out waits");
+    top.name = {};
+    card.setSender(top);
+    require(!name->isVisible() && address->x() <= icon->geometry().right() + 12,
+            "no name: the address follows the icon");
+    // A narrow card gives its text up as "…" and keeps all three buttons.
+    top.name = bm::ShownName{"A name that is rather long", "@long_nickname", 1, "nickbot"};
+    card.setSender(top);
+    card.fitTo(330);
+    require(copy->isVisible() && message->isVisible() && ask->isVisible() &&
+                ask->geometry().right() + 1 <= child("feedUnreadDot")->x(),
+            "on a narrow card the buttons stay clear of the time");
+    require(address->width() < QFontMetrics(address->font()).horizontalAdvance(sender),
+            "...and the address gives way (to a …), not the buttons");
+    // The signals.
+    QSignalSpy copied(&card, &bm::FeedCard::copyAddressRequested),
+        asked(&card, &bm::FeedCard::askRequested), messaged(&card, &bm::FeedCard::messageRequested),
+        moved(&card, &bm::FeedCard::moveRequested);
+    top.asking = false;
+    card.setSender(top);
+    qobject_cast<QToolButton *>(copy)->click();
+    qobject_cast<QToolButton *>(message)->click();
+    qobject_cast<QToolButton *>(ask)->click();
+    card.findChild<QToolButton *>("feedArchive")->click();
+    card.findChild<QToolButton *>("feedTrash")->click();
+    require(copied.size() == 1 && copied[0][0].toString() == sender && messaged.size() == 1 &&
+                messaged[0][0].toString() == sender && asked.size() == 1 &&
+                asked[0][0].toString() == sender && moved.size() == 2 &&
+                moved[0][0].toString() == "top" && moved[0][1].toString() == "Archive" &&
+                moved[1][1].toString() == "Trash",
+            "the buttons say what was asked of which post, or of which sender");
+
+    // Back to a card with no top line: its time is in the subject row again.
+    card.bind(feedLetter("plain", sender, "A subject", "Text"), nullptr, false);
+    card.fitTo(600);
+    require(!child("feedTopIcon")->isVisible() && !child("feedTopMessage")->isVisible() &&
+                !child("feedTopAsk")->isVisible() && child("feedSubject")->isVisible() &&
+                child("feedTime")->y() == child("feedSubject")->y(),
+            "without a sender the top line is gone, and the time is level with the subject");
+    // The theme: the buttons are redrawn for it, and nothing moves.
+    const int light = card.height();
+    card.setDark(true);
+    require(card.height() == light && card.fitTo(600) == light, "the dark theme changes no size");
+    // ...and each button has the icon of its job in the colour of the theme, the top line's too
+    // (which a card keeps while it shows a post that has none).
+    const struct {
+        const char *button, *icon;
+    } jobs[] = {{"feedTopCopy", "copy"}, {"feedTopMessage", "compose"}, {"feedTopAsk", "question"},
+                {"feedCopy", "copy"},    {"feedOpen", "openWindow"},    {"feedArchive", "archive"},
+                {"feedTrash", "delete"}};
+    for (const bool dark : {true, false}) {
+        card.setDark(dark);
+        for (const auto &job : jobs) {
+            auto button = card.findChild<QToolButton *>(job.button);
+            require(
+                button &&
+                    button->icon().pixmap(20, 20).toImage() ==
+                        bm::materialIcon(job.icon, bm::iconColor(dark)).pixmap(20, 20).toImage(),
+                QString("%1 shows the %2 icon, in the %3 theme")
+                    .arg(job.button, job.icon, dark ? "dark" : "light")
+                    .toUtf8()
+                    .constData());
+        }
+    }
+}
+// The star on the first row of a post: it asks the feed to keep the post, or to let it go, and
+// shows which it is. It sits at the right end of the row, after the time, and is no button of the
+// group beside the text.
+static void testFeedCardStar() {
+    const auto sender = bm::Protocol::identity("feed card star sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto child = [&](const char *name) { return card.findChild<QWidget *>(name); };
+    const auto star = [&] { return card.findChild<QToolButton *>("feedStar"); };
+    const auto iconOf = [](const char *name, const QColor &color) {
+        return bm::materialIcon(name, color).pixmap(20, 20).toImage();
+    };
+    require(star(), "a card has a star button");
+
+    // On the top line of the Feed: at the right end, after the time.
+    bm::FeedCard::Sender top{sender, bm::ShownName{}, false, false};
+    card.bind(feedLetter("star-1", sender, "", "A post."), &top, false);
+    const int withTop = card.fitTo(800);
+    card.show();
+    holder.show();
+    QTest::qWait(60);
+    const int right = 800 - card.frameWidth() - bm::FeedCard::kMarginRight;
+    require(star()->isVisible() && star()->size() == QSize(22, 22) &&
+                star()->geometry().right() + 1 == right,
+            "the star is a small button at the right margin of the top line");
+    require(child("feedTime")->geometry().right() < star()->x() &&
+                child("feedUnreadDot")->geometry().right() < child("feedTime")->x(),
+            "...after the time, which has the dot before it");
+    require(star()->y() >= child("feedTopIcon")->y() - 2 &&
+                star()->geometry().bottom() < child("feedBody")->y(),
+            "...on the top line, above the text");
+    require(
+        star()->property("addressAction").toBool() && star()->parentWidget() == &card,
+        "...drawn like the buttons beside the address, and not one of the group beside the text");
+    require(card.findChildren<QToolButton *>(QRegularExpression("^feed(Copy|Open|Archive|Trash)$"))
+                    .size() == 4,
+            "the group beside the text stays the four buttons");
+    // The sender's buttons end before the dot, the star or no star.
+    top.askable = true;
+    card.setSender(top);
+    card.fitTo(330);
+    require(child("feedTopAsk")->isVisible() &&
+                child("feedTopAsk")->geometry().right() + 1 <= child("feedUnreadDot")->x() &&
+                star()->isVisible(),
+            "on a narrow card the sender's buttons give way to the time and the star, which stay");
+    top.askable = false;
+    card.setSender(top);
+    card.fitTo(800);
+
+    // Not starred: Star, the outline; the card asks, the feed decides.
+    require(!card.starred() && star()->toolTip() == bm::FeedView::tr("Star") &&
+                star()->accessibleName() == star()->toolTip() &&
+                star()->icon().pixmap(20, 20).toImage() == iconOf("star", bm::iconColor(false)),
+            "a post that is not starred offers Star, with the outline star");
+    QSignalSpy asked(&card, &bm::FeedCard::starRequested);
+    star()->click();
+    require(asked.size() == 1 && asked[0][0].toString() == "star-1" && asked[0][1].toBool(),
+            "the star asks to star this post");
+    require(!card.starred(), "the card does not decide for itself: the feed keeps the star");
+    card.setStarred(true);
+    require(card.starred() && star()->toolTip() == bm::FeedView::tr("Unstar") &&
+                star()->accessibleName() == star()->toolTip() &&
+                star()->icon().pixmap(20, 20).toImage() ==
+                    iconOf("starFilled", bm::accentColor(false)),
+            "a starred post offers Unstar, with the filled star in the accent colour");
+    star()->click();
+    require(asked.size() == 2 && asked[1][0].toString() == "star-1" && !asked[1][1].toBool(),
+            "...and its star asks to unstar it");
+    require(card.height() == withTop && card.fitTo(800) == withTop, "a star changes no height");
+
+    // A card is reused: a post bound as starred shows it, the next one has none left over.
+    auto kept = feedLetter("star-2", sender, "", "Another post.");
+    kept["starred"] = true;
+    card.bind(kept, &top, false);
+    require(card.starred() && star()->toolTip() == bm::FeedView::tr("Unstar"),
+            "a post bound as starred shows its star");
+    card.bind(feedLetter("star-3", sender, "", "A third."), &top, false);
+    require(!card.starred() && star()->toolTip() == bm::FeedView::tr("Star"),
+            "the next post does not inherit it");
+
+    // A card of one sender's own view has no top line: the star ends the subject row.
+    card.bind(feedLetter("star-4", sender, "A subject", "Text"), nullptr, false);
+    card.fitTo(600);
+    const int plainRight = 600 - card.frameWidth() - bm::FeedCard::kMarginRight;
+    require(star()->isVisible() && star()->geometry().right() + 1 == plainRight &&
+                child("feedTime")->geometry().right() < star()->x() &&
+                child("feedSubject")->geometry().right() < child("feedUnreadDot")->x() &&
+                star()->y() <= child("feedSubject")->y() + 2,
+            "without a top line the star is at the end of the subject row, after the time");
+    card.bind(feedLetter("star-5", sender, "", "No subject at all."), nullptr, false);
+    card.fitTo(600);
+    require(star()->isVisible() && star()->geometry().right() + 1 == plainRight &&
+                star()->geometry().bottom() < child("feedBody")->y(),
+            "...and so is a post that has no subject");
+
+    // The theme: the outline follows the icon colour, the filled star is the accent.
+    for (const bool dark : {true, false}) {
+        card.setDark(dark);
+        card.setStarred(false);
+        require(star()->icon().pixmap(20, 20).toImage() == iconOf("star", bm::iconColor(dark)),
+                dark ? "the outline star in the dark theme"
+                     : "the outline star in the light theme");
+        card.setStarred(true);
+        require(star()->icon().pixmap(20, 20).toImage() ==
+                    iconOf("starFilled", bm::accentColor(dark)),
+                dark ? "the filled star in the dark theme" : "the filled star in the light theme");
+    }
+}
+// A post that is in the Archive already (Starred lists such posts) has its Archive button off, with
+// a tip that says why; the other buttons of the group are as they were.
+static void testFeedCardArchived() {
+    const auto sender = bm::Protocol::identity("feed card archived sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    const auto button = [&](const char *name) { return card.findChild<QToolButton *>(name); };
+    bm::FeedCard::Sender top{sender, bm::ShownName{}, false, false};
+    auto post = feedLetter("filed-1", sender, "", "A post.");
+    card.bind(post, &top, false);
+    const int height = card.fitTo(800);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "a post in the Broadcasts folder can be archived");
+    post["folder"] = "Archive";
+    card.bind(post, &top, false);
+    require(card.archived() && !button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Already archived") &&
+                button("feedArchive")->accessibleName() == button("feedArchive")->toolTip(),
+            "a post in the Archive has its Archive button off, and says why");
+    require(button("feedCopy")->isEnabled() && button("feedOpen")->isEnabled() &&
+                button("feedTrash")->isEnabled(),
+            "...the other three buttons of the group stay on");
+    require(card.fitTo(800) == height, "...and the card is as tall as it was");
+    QSignalSpy moved(&card, &bm::FeedCard::moveRequested);
+    button("feedArchive")->click();
+    require(moved.isEmpty(), "a button that is off asks for nothing");
+    button("feedTrash")->click();
+    require(moved.size() == 1 && moved[0][0].toString() == "filed-1" &&
+                moved[0][1].toString() == "Trash",
+            "...but the Trash still does");
+    // A card is reused: the next post, which is not archived, has it on again.
+    card.bind(feedLetter("fresh-1", sender, "", "Another post."), &top, false);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "a card that goes on to another post has nothing left over");
+    // What the feed learns later: the post was archived (from here or elsewhere), or came back.
+    card.setArchived(true);
+    require(card.archived() && !button("feedArchive")->isEnabled(), "the feed can switch it off");
+    card.setArchived(false);
+    require(!card.archived() && button("feedArchive")->isEnabled() &&
+                button("feedArchive")->toolTip() == bm::FeedView::tr("Archive"),
+            "...and on again");
+}
+// A long post shows its first lines, as tall as the column of buttons beside them, and a button for
+// the rest under them: the feed scrolls over a post, not through it. The cut falls between two
+// lines, never through one, and a post only a line or two over the limit is shown whole.
+static void testFeedCardCut() {
+    const auto sender = bm::Protocol::identity("feed card cut sender").address;
+    QWidget holder;
+    holder.resize(1000, 900);
+    bm::FeedCard card(&holder);
+    auto body = card.findChild<QTextBrowser *>("feedBody");
+    auto actions = card.findChild<QWidget *>("feedActions");
+    auto more = card.findChild<QToolButton *>("feedMore");
+    require(body && actions && more,
+            "test sanity: the card has a body, buttons and a button for the rest");
+    const auto lines = [](int n) {
+        QString text;
+        for (int i = 0; i < n; ++i)
+            text += "Line " + QString::number(i) + " of a post\n";
+        return text;
+    };
+    const auto settle = [&] {
+        holder.show();
+        QTest::qWait(60);
+    };
+    const auto columnsOf = [&] {
+        QSet<int> xs;
+        for (auto name : {"feedCopy", "feedOpen", "feedArchive", "feedTrash"})
+            xs << card.findChild<QToolButton *>(name)->x();
+        return int(xs.size());
+    };
+    // Where each line of the text ends, from the top of the document, and how tall all of it is.
+    const auto lineEnds = [&] {
+        QList<int> ends;
+        auto layout = body->document()->documentLayout();
+        for (auto block = body->document()->begin(); block.isValid(); block = block.next()) {
+            const auto box = layout->blockBoundingRect(block);
+            for (int i = 0; i < block.layout()->lineCount(); ++i) {
+                const auto line = block.layout()->lineAt(i);
+                ends << int(std::ceil(box.top() + line.y() + line.height()));
+            }
+        }
+        return ends;
+    };
+    const auto whole = [&] { return int(std::ceil(body->document()->size().height())); };
+
+    // A short post is whole, with no button.
+    card.bind(feedLetter("short", sender, "A subject", lines(3)), nullptr, false);
+    card.fitTo(600);
+    settle();
+    require(!card.collapsible() && !more->isVisible() && body->height() == whole(),
+            "a short post is shown whole, with no button for the rest");
+
+    // A long one: its first lines, whole lines, as tall as the column of buttons, and the button.
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false);
+    const int cutHeight = card.fitTo(600);
+    settle();
+    const int all = whole(), lineHeight = lineEnds().value(1) - lineEnds().value(0);
+    require(card.collapsible() && !card.expanded() && more->isVisible() &&
+                more->text() == bm::FeedView::tr("Show more"),
+            "a long post is cut, with a Show more");
+    require(body->height() < all && lineEnds().contains(body->height()),
+            qPrintable(QString("its text is cut between two lines: %1 of %2 px")
+                           .arg(body->height())
+                           .arg(all)));
+    require(
+        body->height() >= actions->height() && body->height() < actions->height() + lineHeight,
+        qPrintable(
+            QString("...as tall as the column of buttons beside it (%1 px), to the end of the line "
+                    "that reaches it: %2")
+                .arg(actions->height())
+                .arg(body->height())));
+    require(columnsOf() == 1, "...so the four buttons are in one column");
+    require(cutHeight < all / 2, "...and the card is a fraction of the post");
+    require(more->x() == body->x() && more->y() > body->geometry().bottom() &&
+                card.height() ==
+                    more->geometry().bottom() + 1 + bm::FeedCard::kMarginBottom + card.frameWidth(),
+            "the button is under the text at its left edge, with nothing under it but the card's "
+            "margin");
+
+    // All of it, and back.
+    card.setExpanded(true);
+    const int expandedHeight = card.height();
+    require(card.expanded() && body->height() == all && more->isVisible() &&
+                more->text() == bm::FeedView::tr("Show less") && expandedHeight > all &&
+                more->y() > body->geometry().bottom(),
+            "expanded, the card shows all of the text, with Show less under it");
+    card.setExpanded(false);
+    require(!card.expanded() && card.height() == cutHeight &&
+                more->text() == bm::FeedView::tr("Show more"),
+            "cut again, it is the card it was");
+
+    // The button asks; the feed, which keeps the choice, answers.
+    QSignalSpy asked(&card, &bm::FeedCard::expandRequested);
+    more->click();
+    require(asked.size() == 1 && asked[0][0].toString() == "long" && asked[0][1].toBool() &&
+                !card.expanded() && card.height() == cutHeight,
+            "Show more asks for all of the post, and changes nothing by itself");
+    card.setExpanded(true);
+    more->click();
+    require(asked.size() == 2 && !asked[1][1].toBool(), "Show less asks for the first lines");
+    // The choice is the post's: a card that is bound again shows what the reader chose for its
+    // post.
+    card.bind(feedLetter("long", sender, "", lines(60)), nullptr, false, true);
+    require(card.fitTo(600) == expandedHeight && card.expanded(),
+            "a post the reader opened is bound open");
+    card.bind(feedLetter("other", sender, "", lines(60)), nullptr, false);
+    require(card.fitTo(600) == cutHeight && !card.expanded(), "...and another post starts cut");
+
+    // Where cutting starts: no post a line or two over the limit, every longer one.
+    int firstCut = 0;
+    for (int n = 1; n <= 40; ++n) {
+        card.bind(feedLetter("n", sender, "", lines(n)), nullptr, false);
+        card.fitTo(600);
+        if (card.collapsible() && !firstCut)
+            firstCut = n;
+        if (firstCut)
+            require(card.collapsible(),
+                    qPrintable(QString("%1 lines are cut, so are %2").arg(firstCut).arg(n)));
+        else
+            require(body->height() == whole(), qPrintable(QString("%1 lines are whole").arg(n)));
+    }
+    require(
+        firstCut > 6 && firstCut < 40,
+        qPrintable(
+            QString("test sanity: the cut starts somewhere in the range: %1 lines").arg(firstCut)));
+    card.bind(feedLetter("n", sender, "", lines(firstCut)), nullptr, false);
+    card.fitTo(600);
+    int hiddenLines = 0;
+    for (int end : lineEnds())
+        hiddenLines += end > body->height();
+    require(
+        hiddenLines == bm::FeedCard::kHiddenLines,
+        qPrintable(
+            QString("a post is cut when that hides %1 lines, not fewer: %2 are hidden at %3 lines")
+                .arg(bm::FeedCard::kHiddenLines)
+                .arg(hiddenLines)
+                .arg(firstCut)));
+
+    // The width decides: the same paragraph is whole on a wide card and cut on a narrow one. (The
+    // widths are far apart, so that it holds whatever the letters: where the tests have no fonts
+    // (Windows) every letter is a 12 px box, and at 1000 px the paragraph took enough lines to be
+    // cut.)
+    card.bind(feedLetter("paragraph", sender, "", QString("word ").repeated(170)), nullptr, false);
+    card.fitTo(1600);
+    require(!card.collapsible() && !more->isVisible(), "a wide card holds the paragraph whole");
+    card.fitTo(380);
+    require(card.collapsible() && more->isVisible(), "a narrow card cuts the same post");
+    card.fitTo(1600);
+    require(!card.collapsible() && !more->isVisible(), "...and wide again, whole again");
+
+    // The cut text does not scroll inside its box (a key or a drag would make it): the rest of the
+    // post is behind the button.
+    card.bind(feedLetter("pin", sender, "", lines(60)), nullptr, false);
+    card.fitTo(600);
+    settle();
+    auto bar = body->verticalScrollBar();
+    require(bar->maximum() > 0, "test sanity: there is more text than the box shows");
+    bar->setValue(bar->maximum() / 2);
+    require(bar->value() == 0, "the cut text stays at its first line");
+
+    // Markdown is cut between lines too, whatever the sizes of its lines.
+    QString markdown = "# A heading of the post\n\n";
+    for (int i = 0; i < 14; ++i)
+        markdown += "Paragraph " + QString::number(i) +
+                    " with **bold** words in it, and a few more words to fill the line.\n\n";
+    markdown += "- one\n- two\n- three\n";
+    card.bind(feedLetter("markdown", sender, "", markdown), nullptr, false);
+    card.fitTo(600);
+    require(card.collapsible() && lineEnds().contains(body->height()) && body->height() < whole(),
+            "Markdown is cut between two lines");
+
+    // A picture taller than the limit is not cut in half: the cut is after its line.
+    QImage image(320, 200, QImage::Format_RGB32);
+    image.fill(QColor("steelblue"));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    card.bind(feedLetter("picture", sender, "",
+                         "![view][img1]\n\n" + lines(30) + "\n[img1]: data:image/png;base64," +
+                             QString::fromLatin1(bytes.toBase64())),
+              nullptr, false);
+    card.fitTo(600);
+    require(lineEnds().first() > actions->height(),
+            "test sanity: the picture's line is taller than the buttons");
+    require(
+        card.collapsible() && body->height() == lineEnds().first(),
+        qPrintable(
+            QString("a picture taller than the limit shows whole, and the text after it is cut: "
+                    "%1 px against the picture's %2")
+                .arg(body->height())
+                .arg(lineEnds().first())));
+
+    // Text that does not wrap has a bar under it, which the cut leaves where it is.
+    card.bind(feedLetter("pre", sender, "", "x"), nullptr, false);
+    card.fitTo(600);
+    body->setHtml("<pre>" + lines(40) + QString(400, 'x') + "</pre>");
+    card.fitTo(600);
+    const int barHeight = body->horizontalScrollBar()->sizeHint().height();
+    require(card.collapsible() && lineEnds().contains(body->height() - barHeight) &&
+                body->height() - barHeight < whole(),
+            "a post with a bar under it is cut above the bar, and keeps it");
+}
+// The buttons beside a post are drawn in the window's own colours, the border and the hover of the
+// buttons on the left (DesktopWindow::updateTheme), not in a gray of their own, which was too
+// bright on the dark theme. A card is made once and is told the window's theme with its first
+// post, before it has been drawn once: Qt keeps the style sheet a widget had when it is changed
+// before that, so each theme is tried on a new card, and then on one that follows the window to
+// the other theme and back.
+static void testFeedCardColours() {
+    const auto sender = bm::Protocol::identity("feed card colours sender").address;
+    QString text;
+    for (int i = 0; i < 40; ++i)
+        text += "Line " + QString::number(i) + " of a post\n";
+    const auto pixel = [](QWidget *w, QPoint at) { return w->grab().toImage().pixelColor(at); };
+    struct Theme {
+        bool dark;
+        const char *name, *border, *hover;
+    };
+    const Theme light{false, "light", "#dbe3e8", "#ffffff"},
+        dark{true, "dark", "#354553", "#1b2530"};
+    // How the card draws its buttons now: the group's border, the divider at the first button's
+    // edge, and the first button lit by the mouse.
+    const auto look = [&](bm::FeedCard &card, const Theme &theme, const QString &when,
+                          bool column) {
+        auto group = card.findChild<QWidget *>("feedActions");
+        auto first = card.findChild<QToolButton *>("feedCopy");
+        require(group && first, "test sanity: the card has its buttons");
+        const QColor border(theme.border), hover(theme.hover);
+        const auto expect = [&](QColor got, QColor want, const char *what) {
+            require(got.rgb() == want.rgb(),
+                    QString("%1 theme, %2: %3: %4 against %5")
+                        .arg(theme.name, when, what, got.name(), want.name())
+                        .toUtf8()
+                        .constData());
+        };
+        // The group's left edge, level with the middle of the first button: no divider is there.
+        expect(pixel(group, {0, first->height() / 2}), border,
+               "the buttons are bordered as the window's own buttons are");
+        // Under the first button of a column, at the right of the first one of a row.
+        expect(pixel(first, column ? QPoint(first->width() / 2, first->height() - 1)
+                                   : QPoint(first->width() - 1, first->height() / 2)),
+               border, "and divided in the same colour");
+        // One pixel inside the button, left of its icon.
+        const QPoint beside{2, first->height() / 2};
+        require(pixel(first, beside).rgb() != hover.rgb(),
+                "test sanity: a button at rest is not lit");
+        // The mouse over a button lights it as it lights the window's buttons.
+        first->setAttribute(Qt::WA_UnderMouse, true);
+        const auto lit = pixel(first, beside);
+        first->setAttribute(Qt::WA_UnderMouse, false);
+        expect(lit, hover, "a button under the mouse is lit as the window's own buttons are");
+    };
+    for (const Theme &theme : {light, dark}) {
+        const Theme &other = theme.dark ? light : dark;
+        // Opened, a long post has one column of four buttons: each but the last has a divider
+        // under it. Beside a short post the buttons flow into columns: each but the last has a
+        // divider at its right.
+        for (const bool column : {true, false}) {
+            QWidget holder;
+            holder.resize(1000, 900);
+            bm::FeedCard card(&holder);
+            if (column)
+                card.bind(feedLetter("colours-long", sender, "", text), nullptr, theme.dark, true);
+            else
+                card.bind(feedLetter("colours-short", sender, "A subject", "One short line."),
+                          nullptr, theme.dark);
+            card.fitTo(600);
+            holder.show();
+            QTest::qWait(60);
+            auto first = card.findChild<QToolButton *>("feedCopy");
+            auto trash = card.findChild<QToolButton *>("feedTrash");
+            require(first && trash && (first->x() == trash->x()) == column,
+                    "test sanity: the buttons are in the columns the post gives them");
+            const QString layout = column ? "one column" : "columns";
+            look(card, theme, "new card, " + layout, column);
+            card.setDark(other.dark);
+            look(card, other, "card turned from " + QString(theme.name) + ", " + layout, column);
+            card.setDark(theme.dark);
+            look(card, theme, "card turned back, " + layout, column);
+        }
+    }
+}
+// The feed holds as many posts as the mailbox has and as many cards as fit near the screen: the
+// rest of the list is a row index that sizes the scroll bar. Posts are read a page at a time, the
+// reader's place holds when things change above it, and a post that left the mailbox while it
+// was off screen leaves no blank card behind.
+static void testFeedVirtualList(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("feedlist.bmvault"),
+               boxFile = temp.filePath("feedlist.bmmail");
+    // 30 senders with 100 posts each, posted in turn: the newest post is the last one stored. One
+    // more sender has 40 posts, fewer than a page.
+    constexpr int kSenders = 30, kEach = 100, kFew = 40;
+    QStringList senders;
+    for (int i = 0; i < kSenders; ++i)
+        senders << bm::Protocol::identity("feed list sender " + QString::number(i)).address;
+    const auto few = bm::Protocol::identity("feed list short sender").address;
+    // Posts with a picture each, for the cards that are bound to one after another.
+    constexpr int kPictures = 12;
+    const auto art = bm::Protocol::identity("feed list picture sender").address;
+    const auto pictureLetter = [](int n) {
+        QImage image(320, 200, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv((n * 37) % 360, 200, 220));
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        return "# View " + QString::number(n) + "\n\n![view][img1]\n\n[img1]: data:image/png;base64," +
+               QString::fromLatin1(bytes.toBase64());
+    };
+    // One sender's posts, newest first: the order the feed lists them in.
+    const auto postsOf = [&](int sender) {
+        QStringList hashes;
+        for (int n = kEach - 1; n >= 0; --n)
+            hashes << "p-" + QString::number(n * kSenders + sender);
+        return hashes;
+    };
+    QStringList fewPosts;
+    for (int n = kFew - 1; n >= 0; --n)
+        fewPosts << "s-" + QString::number(n);
+    // From one line to four in a wide window, and more in a narrow one: the posts are of every
+    // height, so the estimate is never the height of the next row.
+    const QString words = "The quick brown fox jumps over the lazy dog, and then once again. ";
+    const auto bodyOf = [&](int index) {
+        return "Text of post " + QString::number(index) + ". " +
+               words.repeated(1 + index * 37 / 7 % 4);
+    };
+    QString key;
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        for (int i = 0; i < kSenders; ++i)
+            box.subscribe(senders[i], "Sender " + QString::number(i));
+        box.subscribe(few, "Short");
+        box.subscribe(art, "Art");
+        bm::Mailbox::Batch batch(box);
+        for (int n = 0; n < kEach; ++n)
+            for (int i = 0; i < kSenders; ++i) {
+                const int index = n * kSenders + i;
+                box.store("p-" + QString::number(index), senders[i], senders[i],
+                          "Post " + QString::number(index), bodyOf(index), 10000 + index,
+                          "Broadcasts");
+            }
+        for (int n = 0; n < kFew; ++n)
+            box.store("s-" + QString::number(n), few, few, "Short " + QString::number(n),
+                      bodyOf(n), 20000 + n, "Broadcasts");
+        for (int n = 0; n < kPictures; ++n)
+            box.store("a-" + QString::number(n), art, art, "View " + QString::number(n),
+                      pictureLetter(n), 30000 + n, "Broadcasts");
+        batch.commit();
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("feedlist-node"));
+    {
+        QSettings config(temp.filePath("feedlist-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("feedlist-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-feedlist"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    auto scroll = window.findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    const auto select = [&](const QString &address) {
+        for (int waited = 0; waited < 5000 && view->source() != address; waited += 20) {
+            for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+                if (chip->property("address").toString() == address && !chip->isChecked())
+                    chip->click();
+            QTest::qWait(20);
+        }
+        require(view->source() == address, "test sanity: the sender's chip selects the feed");
+        QTest::qWait(60);
+    };
+    // What must hold whenever the feed is at rest, given the list as it should be: few cards, a
+    // run of the list in order, none over another, and no blank where the reader looks.
+    const auto problem = [&](const QStringList &order) -> QString {
+        const auto shown = view->shownHashes();
+        if (shown.isEmpty())
+            return "there are no cards";
+        if (view->cardCount() >= 40)
+            return QString("%1 cards are alive").arg(view->cardCount());
+        const int at = order.indexOf(shown.first());
+        if (at < 0 || shown != order.mid(at, shown.size()))
+            return "the cards are not a run of the list: " + shown.join(" ");
+        for (int i = 1; i < shown.size(); ++i) {
+            auto above = view->card(shown[i - 1]), below = view->card(shown[i]);
+            if (above->y() + above->height() > below->y())
+                return "card " + shown[i - 1] + " overlaps " + shown[i];
+        }
+        const int top = bar->value(), bottom = top + scroll->viewport()->height();
+        auto first = view->card(shown.first()), last = view->card(shown.last());
+        if (at > 0 && first->y() > top)
+            return "blank above the first card";
+        if (order.indexOf(shown.last()) + 1 < view->loadedCount() && last->y() + last->height() < bottom)
+            return "blank below the last card";
+        return {};
+    };
+    const auto expectOk = [&](const QStringList &order, const QString &when) {
+        const auto why = problem(order);
+        require(why.isEmpty(), qPrintable(when + ": " + why));
+    };
+    const auto firstVisible = [&]() -> QString {
+        for (const auto &hash : view->shownHashes())
+            if (auto card = view->card(hash); card->y() + card->height() > bar->value())
+                return hash;
+        return {};
+    };
+    const auto screenY = [&](const QString &hash) { return view->card(hash)->y() - bar->value(); };
+
+    // One sender's feed opens with a page read and a few cards.
+    select(senders[0]);
+    require(view->loadedCount() == bm::FeedView::kPageSize && bar->value() == 0 &&
+                view->shownHashes().first() == postsOf(0).first(),
+            "a sender's feed opens on its newest post, one page read");
+    expectOk(postsOf(0), "at the top");
+    // Down to the bottom, as a wheel would: the next page is read before the end is reached, and
+    // the cards stay few the whole way.
+    int mostCards = view->cardCount();
+    // The card that the new top of the screen falls in, if it has one yet: it stays exactly there,
+    // however the rows around it turn out when they are laid out (a jump would be a row measured
+    // above the reader that moved what they read).
+    const auto landing = [&](int y) -> QPair<QString, int> {
+        for (const auto &hash : view->shownHashes())
+            if (auto card = view->card(hash); card->y() <= y && y < card->y() + card->height())
+                return {hash, card->y()};
+        return {};
+    };
+    for (int step = 0; step < 300; ++step) {
+        const int before = bar->value(), target = before + 400;
+        const auto [hash, cardY] = landing(target);
+        const bool reachable = target <= bar->maximum();
+        bar->setValue(target);
+        QTest::qWait(3);
+        expectOk(postsOf(0), "scrolling down");
+        mostCards = std::max(mostCards, view->cardCount());
+        if (reachable && !hash.isEmpty() && view->card(hash))
+            require(qAbs(screenY(hash) - (cardY - target)) <= 1,
+                    "scrolling down moves what is on screen by what was scrolled, no more");
+        if (bar->value() == before)
+            break;
+    }
+    QTest::qWait(60);
+    require(view->loadedCount() == kEach && view->shownHashes().last() == postsOf(0).last(),
+            "scrolling to the bottom reads every post, and shows the oldest");
+    require(view->card(postsOf(0).last())->y() + view->card(postsOf(0).last())->height() <=
+                bar->value() + scroll->viewport()->height(),
+            "the oldest post is whole on screen at the bottom");
+    require(mostCards < 40, "a hundred posts needed fewer than forty cards");
+    // Up from the middle of a list that was not read yet: the rows above the screen are laid out
+    // for the first time as they come near, and what is on screen does not move for it.
+    select(senders[2]);
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(60);
+    for (int step = 0; step < 400 && bar->value() > 0; ++step) {
+        const int target = std::max(0, bar->value() - 150);
+        const auto [hash, cardY] = landing(target);
+        bar->setValue(target);
+        QTest::qWait(3);
+        expectOk(postsOf(2), "scrolling up");
+        if (!hash.isEmpty() && view->card(hash))
+            require(qAbs(screenY(hash) - (cardY - target)) <= 1,
+                    "scrolling up moves what is on screen by what was scrolled, no more");
+    }
+    require(bar->value() == 0 && view->shownHashes().first() == postsOf(2).first(),
+            "back at the top, the newest post");
+
+    // New posts while the reader is in the middle: the post being read stays where it is on
+    // screen, the new ones are above it.
+    select(senders[1]);
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(60);
+    auto order = postsOf(1);
+    expectOk(order, "in the middle");
+    const QString reading = firstVisible();
+    const int readingY = screenY(reading), loadedBefore = view->loadedCount();
+    {
+        bm::Vault other;
+        other.unlock(vaultFile, "test password");
+        bm::Mailbox injected;
+        injected.open(boxFile, other.mailboxKey(key));
+        for (int n = 1; n <= 5; ++n)
+            injected.store("new-" + QString::number(n), senders[1], senders[1],
+                           "New " + QString::number(n), "Fresh " + QString::number(n), 50000 + n,
+                           "Broadcasts");
+        injected.close();
+        other.lock();
+    }
+    for (int n = 1; n <= 5; ++n)
+        order.prepend("new-" + QString::number(n));
+    view->refresh();
+    QTest::qWait(60);
+    require(view->loadedCount() == loadedBefore + 5, "refresh reads the five new posts");
+    require(view->card(reading) && qAbs(screenY(reading) - readingY) <= 1,
+            "the post being read stays where it is on screen when new posts come");
+    require(!view->card("new-5"), "the new posts are above the screen, not cards yet");
+    expectOk(order, "after new posts");
+    bar->setValue(0);
+    QTest::qWait(30);
+    require(view->shownHashes().mid(0, 5) ==
+                QStringList({"new-5", "new-4", "new-3", "new-2", "new-1"}),
+            "...and they are on top when the reader gets there");
+    expectOk(order, "back at the top");
+
+    // A narrower window: the cards are fitted again, and the reader is where they were.
+    bar->setValue(bar->maximum() / 3);
+    QTest::qWait(60);
+    const QString before = firstVisible();
+    const int beforeY = screenY(before);
+    window.resize(760, 780);
+    QTest::qWait(80);
+    expectOk(order, "after the window got narrower");
+    require(firstVisible() == before && qAbs(screenY(before) - beforeY) <= 1,
+            "a narrower window keeps the post being read where it is on screen");
+    window.resize(1160, 780);
+    QTest::qWait(80);
+    expectOk(order, "after the window got wider again");
+    require(firstVisible() == before && qAbs(screenY(before) - beforeY) <= 1, "...and wider again");
+
+    // A post above the reader is archived elsewhere: the rows above go up, and the reader stays.
+    {
+        const auto cards = view->shownHashes();
+        const int at = cards.indexOf(before);
+        require(at > 0, "test sanity: a card above the first visible one");
+        const QString above = cards[at - 1];
+        s.moveLetter(above, "Archive");
+        view->refresh();
+        QTest::qWait(60);
+        order.removeAll(above);
+        require(!view->card(above) && view->card(before) && qAbs(screenY(before) - beforeY) <= 1,
+                "a post archived above the reader leaves the reader where they are");
+        expectOk(order, "after a post above was archived");
+    }
+
+    // Archive on the card at the top of the screen: it goes, and the next post takes its place.
+    const QString victim = firstVisible();
+    const int victimY = screenY(victim);
+    const auto shown = view->shownHashes();
+    const QString next = shown[shown.indexOf(victim) + 1];
+    view->card(victim)->findChild<QToolButton *>("feedArchive")->click();
+    QTest::qWait(60);
+    order.removeAll(victim);
+    require(!view->card(victim) && s.message(victim)["folder"].toString() == "Archive",
+            "Archive files the post and takes its card away");
+    require(view->card(next) && qAbs(screenY(next) - victimY) <= 1,
+            "the next post is where the archived one was");
+    expectOk(order, "after Archive");
+
+    // A post that left the mailbox while it was off screen: no blank card where it was.
+    select(few);
+    require(view->loadedCount() == kFew, "fewer posts than a page are read at once");
+    order = fewPosts;
+    const QString gone = order[30];
+    s.moveLetter(gone, "Archive"); // behind the feed's back
+    QTest::qWait(30);
+    bar->setValue(bar->maximum());
+    QTest::qWait(60);
+    order.removeAll(gone);
+    require(!view->card(gone) && view->card(fewPosts[31]) && view->loadedCount() == kFew - 1,
+            "a post that was moved away is dropped from the list when it comes into view");
+    expectOk(order, "after a post was moved away");
+
+    // Another sender and back: the top of the list, and the same few cards.
+    const int cards = view->cardCount();
+    select(senders[4]);
+    require(bar->value() == 0 && view->shownHashes().first() == postsOf(4).first() &&
+                view->cardCount() <= cards,
+            "another sender's feed opens at the top, on the cards there already are");
+    select(few);
+    require(bar->value() == 0 && view->shownHashes().first() == fewPosts.first() &&
+                view->cardCount() <= cards,
+            "and back: the top of the list again");
+
+    // Pictures: a card that is bound to the next post shows that post's picture, which is decoded
+    // once however many times the cards are bound to it. (Painting is what decodes: grab.)
+    select(art);
+    const int decodes = bm::pictureDecodes();
+    const auto sweep = [&](bool down) {
+        for (int step = 0; step < 100; ++step) {
+            window.grab();
+            const int before = bar->value();
+            bar->setValue(down ? before + 300 : before - 300);
+            QTest::qWait(3);
+            if (bar->value() == before)
+                break;
+        }
+        window.grab();
+    };
+    require(view->card("a-11") &&
+                view->card("a-11")->findChild<QTextBrowser *>("feedBody")->toHtml().contains("<img"),
+            "test sanity: a post's card shows its picture");
+    sweep(true);
+    const int once = bm::pictureDecodes() - decodes;
+    require(once > 0 && once <= kPictures, "each picture is decoded no more than once");
+    sweep(false);
+    sweep(true);
+    sweep(false);
+    require(bm::pictureDecodes() - decodes == once,
+            "scrolling over the same posts again decodes nothing");
+}
+// The Feed is the first item of the Subscriptions rail and what the page opens on: every sender's
+// posts in one stream, newest first, with no header bar (it is not one sender's). A sender's chip
+// shows that sender's posts under their header, as before.
+static void testFeedStream(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("feedstream.bmvault"),
+               boxFile = temp.filePath("feedstream.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto a = person("feed stream a"), b = person("feed stream b"), c = person("feed stream c");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        for (const auto &who : {a, b, c})
+            box.subscribe(who, "Sender");
+        // C has not posted. Each post is newer than the one before.
+        box.store("a-1", a, a, "A one", "Text", 1801, "Broadcasts");
+        box.store("b-1", b, b, "B one", "Text", 1802, "Broadcasts");
+        box.store("a-2", a, a, "A two", "Text", 1803, "Broadcasts");
+        box.store("b-2", b, b, "B two", "Text", 1804, "Broadcasts");
+        box.store("b-3", b, b, "B three", "Text", 1805, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("feedstream-node"));
+    {
+        QSettings config(temp.filePath("feedstream-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("feedstream-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-feedstream"));
+    window.resize(1160, 780);
+    window.show();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    // Posts that are on screen for a second turn read by themselves: the test needs them unread.
+    for (auto timer : view->findChildren<QTimer *>())
+        timer->stop();
+    // Settings is made when first opened: its theme setting is used below, with the page shown.
+    window.findChild<QAction *>("settingsAction")->trigger();
+    auto themeBox = window.findChild<QWidget *>("settingsPane")->findChild<QComboBox *>("themeCombo");
+    require(themeBox, "test sanity: the theme setting exists");
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    // The rail from the top, without ynotbit's own announcements.
+    const auto rail = [&] {
+        QList<QPair<int, QString>> found;
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->isVisible() &&
+                chip->property("address").toString() != bm::updates::publisherAddress())
+                found << qMakePair(chip->mapTo(&window, QPoint(0, 0)).y(),
+                                   chip->property("address").toString());
+        std::sort(found.begin(), found.end());
+        QStringList addresses;
+        for (const auto &entry : found)
+            addresses << entry.second;
+        return addresses;
+    };
+    const auto headerBar = [&] { return window.findChild<QWidget *>("feedHeaderBar"); };
+    const QStringList stream{"b-3", "b-2", "a-2", "b-1", "a-1"};
+    const auto all = bm::FeedView::kAll;
+
+    // The page opens on the Feed: first in the rail, selected, every post in one stream. The
+    // senders follow in the session's order (the posts came within one second: no telling who is
+    // newest here, and the order itself is pinned by the pending-subscriptions test).
+    QStringList expectedRail{all, bm::FeedView::kStarred};
+    for (const auto &source : s.broadcastSources())
+        if (source.toMap()["address"].toString() != bm::updates::publisherAddress())
+            expectedRail << source.toMap()["address"].toString();
+    require(expectedRail.size() == 5 && rail() == expectedRail,
+            qPrintable("the Feed is first on the rail, then Starred, then the senders as the "
+                       "session lists them: " +
+                       rail().join(" ")));
+    require(chipFor(all)->isChecked() && chipFor(all)->toolTip() == "<b>Feed</b>" &&
+                chipFor(all)->text() == "Feed" && !chipFor(all)->icon().isNull(),
+            "the Feed is selected, named and drawn with an icon of its own");
+    require(view->source() == all && headerBar() && !headerBar()->isVisible(),
+            "no header bar: the Feed is not one sender's");
+    require(view->shownHashes() == stream && view->loadedCount() == 5,
+            qPrintable("every sender's posts, newest first: " + view->shownHashes().join(" ")));
+    require(chipFor(all)->font().bold() && chipFor(a)->font().bold() && !chipFor(c)->font().bold(),
+            "the Feed is bold while anything is unread, as the senders with unread posts are");
+    // Collapsed, the rail is icons alone: the Feed has one, with the unread dot on its corner like
+    // the senders' icons, and its name as the tip.
+    auto toggle = window.findChild<QPushButton *>("channelRailToggle");
+    const auto collapsedIcon = [&] {
+        toggle->click();
+        QTest::qWait(60);
+        auto chip = chipFor(all);
+        require(chip && chip->text().isEmpty() && chip->toolTip() == "<b>Feed</b>" &&
+                    chip->isChecked() && chip->iconSize() == QSize(24, 24),
+                "collapsed, the Feed is an icon of 24 px, with its name as the tip, still selected");
+        const auto image = chip->icon().pixmap(24, 24).toImage();
+        toggle->click();
+        QTest::qWait(60);
+        return image;
+    };
+    const auto unreadIcon = collapsedIcon();
+    require(!unreadIcon.isNull(), "the collapsed Feed has an icon");
+    // Its icon is drawn in the colour of the theme, and follows a switch while the page is shown
+    // (the system's theme can turn at sunset, with the window as it is).
+    const auto themeBefore = themeBox->currentData().toString();
+    const auto iconIn = [&](const QString &mode) {
+        themeBox->setCurrentIndex(themeBox->findData(mode));
+        QTest::qWait(60);
+        return chipFor(all)->icon().pixmap(18, 18).toImage();
+    };
+    const auto lightIcon = iconIn("light"), darkIcon = iconIn("dark");
+    iconIn(themeBefore);
+    require(!lightIcon.isNull() && lightIcon != darkIcon,
+            "the Feed's icon follows a switch of the theme while the page is shown");
+
+    // Right-click the Feed: only Mark all as read. Right-click a sender: the menu it had.
+    struct Offer {
+        bool seen = false, enabled = false;
+        QStringList names;
+    };
+    const auto rightClick = [&](const QString &address, bool choose) {
+        Offer offer;
+        auto popup = new QTimer(&window);
+        QObject::connect(popup, &QTimer::timeout, &window, [&, popup] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            popup->stop();
+            popup->deleteLater();
+            for (auto action : menu->actions()) {
+                offer.names << action->objectName();
+                if (action->objectName() != "markSourceRead")
+                    continue;
+                offer.seen = true;
+                offer.enabled = action->isEnabled();
+                if (choose && action->isEnabled()) {
+                    menu->setActiveAction(action);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                }
+            }
+            if (menu->isVisible())
+                menu->close();
+        });
+        popup->start(10);
+        emit chipFor(address)->customContextMenuRequested(QPoint(5, 5));
+        QTest::qWait(60); // the rail follows
+        return offer;
+    };
+    const auto senderMenu = rightClick(a, false);
+    require(senderMenu.names ==
+                QStringList({"copySourceAddress", "markSourceRead", "unsubscribeSource"}),
+            qPrintable("a sender's menu is as it was: " + senderMenu.names.join(",")));
+    const auto feedMenu = rightClick(all, true);
+    require(feedMenu.names == QStringList({"markSourceRead"}) && feedMenu.seen && feedMenu.enabled,
+            qPrintable("the Feed's menu is Mark all as read alone, enabled: " +
+                       feedMenu.names.join(",")));
+    require(!s.broadcastUnread(a) && !s.broadcastUnread(b) && s.unreadCounts().broadcasts == 0 &&
+                !s.message("a-1")["unread"].toBool() && !s.message("b-3")["unread"].toBool(),
+            "choosing it reads every post of every sender");
+    require(!chipFor(all)->font().bold() && !chipFor(a)->font().bold() &&
+                !chipFor(b)->font().bold() && !view->card("b-3")->unread(),
+            "the rail and the cards follow");
+    require(collapsedIcon() != unreadIcon, "...and the collapsed Feed's icon loses its unread dot");
+    const auto again = rightClick(all, false);
+    require(again.seen && !again.enabled, "with nothing unread the action is there, and grey");
+
+    // A sender's chip: that sender's header and posts only; the Feed again, the stream.
+    chipFor(a)->click();
+    QTest::qWait(60);
+    require(view->source() == a && headerBar()->isVisible() &&
+                view->shownHashes() == QStringList({"a-2", "a-1"}) && chipFor(a)->isChecked() &&
+                !chipFor(all)->isChecked(),
+            "a sender's chip shows its header and only its posts");
+    chipFor(all)->click();
+    QTest::qWait(60);
+    require(view->source() == all && !headerBar()->isVisible() && view->shownHashes() == stream &&
+                chipFor(all)->isChecked(),
+            "the Feed again: no header, every post");
+
+    // Unsubscribing the selected sender: the Feed.
+    chipFor(c)->click();
+    QTest::qWait(60);
+    auto note = window.findChild<QLabel *>("feedEmpty");
+    require(view->source() == c && note->isVisible() && note->text().startsWith("No posts from"),
+            "a sender with no post has its own empty note");
+    s.unsubscribe(c);
+    QTest::qWait(60);
+    require(!chipFor(c) && view->source() == all && chipFor(all)->isChecked() &&
+                view->shownHashes() == stream,
+            "a sender that goes while selected leaves the Feed selected");
+
+    // The mailbox closed and opened again lands on the Feed, with the posts once and no old card.
+    bm::updates::setDefaultSubscriptionsForTesting({{c, "Digest"}});
+    chipFor(b)->click();
+    QTest::qWait(60);
+    s.closeMailbox();
+    QTest::qWait(60);
+    s.openMailboxAt(boxFile);
+    QTest::qWait(100);
+    require(view->isVisible() && view->source() == all && chipFor(all) && chipFor(all)->isChecked(),
+            qPrintable("a mailbox opens on the Feed, even when another sender was selected before; "
+                       "source " + view->source() + ", visible " + QString::number(view->isVisible())));
+    require(view->shownHashes() == stream && view->loadedCount() == 5,
+            qPrintable("with the posts once and no old card: " + view->shownHashes().join(" ")));
+    bm::updates::setDefaultSubscriptionsForTesting({});
+
+    // No posts at all: the Feed says so.
+    for (const auto &hash : stream)
+        s.moveLetter(hash, "Archive");
+    QTest::qWait(100);
+    require(view->loadedCount() == 0 && view->shownHashes().isEmpty() && note->isVisible() &&
+                note->text() == "No posts yet. Broadcasts stay on the network for up to 28 days.",
+            qPrintable("an empty Feed has its own note: " + note->text()));
+}
+// Every post in the Feed has its sender on top: the identicon, the name when there is one, the
+// address, a button to copy it and one to ask a nickbot who it is. A question asked from one post
+// waits on every post of that sender, and its answer shows on all of them. A sender's own view has
+// no top line on its posts: the header says whose they are.
+static void testFeedTopLine(const QTemporaryDir &temp) {
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    // One sender the user named by subscribing, one that posted with no name at all.
+    const auto named = person("top line named"), plain = person("top line plain"),
+               bot = person("top line nickbot");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("topline.bmvault"), boxFile = temp.filePath("topline.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(named, "Newsroom");
+        box.store("plain-1", plain, plain, "Plain one", "Text", 1801, "Broadcasts");
+        box.store("named-1", named, named, "Named one", "Text", 1802, "Broadcasts");
+        box.store("plain-2", plain, plain, "Plain two", "Text", 1803, "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("topline-node"));
+    {
+        QSettings config(temp.filePath("topline-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("topline-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    qint64 now = QDateTime::currentSecsSinceEpoch();
+    nick.setClockForTesting([&] { return now; });
+    bm::DesktopWindow window(s, temp.filePath("sounds-topline"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    require(view && view->source() == bm::FeedView::kAll &&
+                view->shownHashes() == QStringList({"plain-2", "named-1", "plain-1"}),
+            "test sanity: the Feed shows the three posts");
+    // The posts on screen are read after a second, and each one read refreshes the feed: let that
+    // be over, so that nothing but what the test does reaches the feed.
+    require(QTest::qWaitFor([&] { return s.unreadCounts().broadcasts == 0; }, 8000),
+            "test sanity: the posts on screen are read");
+    QTest::qWait(100);
+    const auto label = [&](const QString &hash, const char *name) -> QLabel * {
+        auto card = view->card(hash);
+        return card ? card->findChild<QLabel *>(name) : nullptr;
+    };
+    const auto button = [&](const QString &hash, const char *name) -> QToolButton * {
+        auto card = view->card(hash);
+        return card ? card->findChild<QToolButton *>(name) : nullptr;
+    };
+    const auto chipFor = [&](const QString &address) -> QPushButton * {
+        for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+            if (chip->property("address").toString() == address)
+                return chip;
+        return nullptr;
+    };
+    const auto sent = [&] { // the questions that left for the nickbot
+        int n = 0;
+        for (const auto &m : s.coreMailbox().chatMessages(nick.laneAddress().toStdString(),
+                                                          bot.toStdString()))
+            n += m.outgoing;
+        return n;
+    };
+    const auto senderOf = [&](const QString &hash) { return hash.startsWith("named") ? named : plain; };
+    const auto topLines = [&](const char *what) {
+        for (const auto &hash : view->shownHashes()) {
+            const auto who = senderOf(hash);
+            auto icon = label(hash, "feedTopIcon");
+            auto address = label(hash, "feedTopAddress");
+            auto copy = button(hash, "feedTopCopy");
+            require(icon && icon->isVisible() &&
+                        icon->pixmap().toImage() == bm::identiconPixmap(who, 20).toImage(),
+                    qPrintable(QString("%1: %2 has the sender's identicon").arg(what, hash)));
+            require(address && address->isVisible() && address->text() == who,
+                    qPrintable(QString("%1: %2 has the sender's address").arg(what, hash)));
+            require(copy && copy->isVisible() && copy->isEnabled(),
+                    qPrintable(QString("%1: %2 has a copy button").arg(what, hash)));
+            auto message = button(hash, "feedTopMessage");
+            require(message && message->isVisible() && message->isEnabled() &&
+                        message->toolTip() == bm::FeedView::tr("Write a letter"),
+                    qPrintable(QString("%1: %2 has a message button").arg(what, hash)));
+        }
+    };
+
+    // The top line: the identicon, the name if there is one, the address, copy, message and query.
+    topLines("in the Feed");
+    require(label("named-1", "feedTopName")->isVisible() &&
+                label("named-1", "feedTopName")->text().contains("Newsroom"),
+            "a sender the user named has the name on its posts");
+    require(!label("plain-1", "feedTopName")->isVisible() &&
+                !label("plain-2", "feedTopName")->isVisible(),
+            "a sender with no name has the address alone");
+    for (const auto &hash : view->shownHashes())
+        require(button(hash, "feedTopAsk") && button(hash, "feedTopAsk")->isVisible() &&
+                    button(hash, "feedTopAsk")->isEnabled() &&
+                    button(hash, "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(false),
+                qPrintable("a sender with no nickname, with a nickbot listed: " + hash +
+                           " has the query button"));
+
+    // Copy: the address of that post's sender.
+    QApplication::clipboard()->clear();
+    button("named-1", "feedTopCopy")->click();
+    require(QApplication::clipboard()->text() == named, "copy puts the sender's address on the clipboard");
+    button("plain-2", "feedTopCopy")->click();
+    require(QApplication::clipboard()->text() == plain, "...whichever post it is on");
+
+    // Message: a blank personal letter to that post's sender. compose() does not block: the
+    // composer the click opens is there once the click returns, so it is looked at and closed
+    // here, not from a timer that a busy thread may not run in time.
+    const auto writtenBy = [&](QToolButton *write) {
+        require(write, "test sanity: there is a message button to press");
+        write->click();
+        auto composer = window.findChild<QDialog *>("composer");
+        QString what = "no composer";
+        if (composer) {
+            what = composer->findChild<QLineEdit *>("recipientField")->text();
+            if (!composer->findChild<QPushButton *>("modePrivateButton")->isChecked())
+                what += " (public)";
+            // Blank: no subject, and nothing in the body but the signature a new letter starts with
+            // (as the editor shows it, with its Markdown marks taken out).
+            const auto subject = composer->findChild<QLineEdit *>("subjectField")->text(),
+                       body =
+                           composer->findChild<QTextEdit *>("bodyField")->toPlainText().trimmed();
+            if (!subject.isEmpty() || body != "-- sent by ynotbit")
+                what += " (not blank: subject \"" + subject + "\", body \"" + body + "\")";
+            composer->reject();
+        }
+        waitComposerGone(window);
+        return what;
+    };
+    const auto toNamed = writtenBy(button("named-1", "feedTopMessage"));
+    require(toNamed == named, QString("message on a post opens a blank personal letter to its "
+                                      "sender: %1 against %2")
+                                  .arg(toNamed, named)
+                                  .toUtf8()
+                                  .constData());
+    const auto toPlain = writtenBy(button("plain-2", "feedTopMessage"));
+    require(toPlain == plain, QString("...whichever post it is on: %1 against %2")
+                                  .arg(toPlain, plain)
+                                  .toUtf8()
+                                  .constData());
+
+    // Query: one question, and every post of that sender waits for its answer.
+    button("plain-2", "feedTopAsk")->click();
+    require(nick.asking(plain) && !nick.asking(named), "query on a post asks about its sender");
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(button(hash, "feedTopAsk")->isVisible() && !button(hash, "feedTopAsk")->isEnabled() &&
+                    button(hash, "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(true),
+                qPrintable("the question waits on " + hash + ", the sender's other post too"));
+    require(button("named-1", "feedTopAsk")->isEnabled() &&
+                button("named-1", "feedTopAsk")->toolTip() == bm::ChatsPane::askNicknameTip(false),
+            "...and on no post of another sender");
+    nick.tick();
+    require(sent() == 1, "one question left for the nickbot");
+    button("plain-1", "feedTopAsk")->click(); // disabled: nothing
+    emit view->card("plain-1")->askRequested(plain); // a click that came anyway
+    nick.tick();
+    require(sent() == 1, "a second click while the question is out asks nothing more");
+
+    // The answer shows on all the sender's posts, with no click.
+    int serial = 0;
+    const auto answer = [&](const QString &json) {
+        const auto text = "Words.\nnickbot: " + json.toStdString();
+        s.coreMailbox().store("topline-answer-" + std::to_string(++serial), bot.toStdString(),
+                              nick.laneAddress().toStdString(), "", bmc::chatMessageBody(1, text),
+                              -1, "Service");
+        nick.tick();
+        QTest::qWait(80); // the window follows
+    };
+    answer(R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + plain +
+           R"(","nicks":["@plainly"]}]})");
+    require(nick.nicknameOf(plain).text == "@plainly", "test sanity: the nickbot's answer is kept");
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(!button(hash, "feedTopAsk")->isVisible() && label(hash, "feedTopName")->isVisible() &&
+                    label(hash, "feedTopName")->text().contains("@plainly"),
+                qPrintable("the answer is on " + hash + ": the nickname shows, the query is gone"));
+    require(button("named-1", "feedTopAsk")->isVisible() && button("named-1", "feedTopAsk")->isEnabled(),
+            "the other sender's post still has its query");
+
+    // A contact renamed: the name changes on the posts without a click.
+    require(s.addContact(plain, "Mina"), "test sanity: the sender becomes a contact");
+    QTest::qWait(80);
+    for (const auto &hash : {QString("plain-2"), QString("plain-1")})
+        require(label(hash, "feedTopName")->text().contains("Mina") &&
+                    label(hash, "feedTopName")->text().contains("@plainly"),
+                qPrintable("the name the user gave shows on " + hash + ", with the nickname"));
+
+    // Nickbots off: there is no one to ask, and the buttons go. Nothing in the mailbox changes, so
+    // no signal reaches the feed: the reading timer finds it.
+    nick.setEnabled(false);
+    require(QTest::qWaitFor([&] { return !button("named-1", "feedTopAsk")->isVisible(); }, 3000),
+            "with nickbots off there is no one to ask: the query is gone from every post");
+    require(button("named-1", "feedTopMessage")->isVisible() &&
+                button("named-1", "feedTopMessage")->isEnabled(),
+            "...and a letter to the sender can still be written: it needs no nickbot");
+    nick.setEnabled(true);
+    require(QTest::qWaitFor(
+                [&] {
+                    return button("named-1", "feedTopAsk")->isVisible() &&
+                           button("named-1", "feedTopAsk")->isEnabled();
+                },
+                3000),
+            "turned on again, it is back");
+
+    // A Feed with nobody to call refresh() (the window does, on most things that change): what
+    // changes in the nickbots' book with no word to the view reaches its cards by the reading timer.
+    {
+        bm::FeedView lone(s);
+        lone.resize(900, 700);
+        lone.show();
+        lone.setSource(bm::FeedView::kAll, "Feed");
+        QTest::qWait(80);
+        const auto ask = [&](const QString &hash) -> QToolButton * {
+            auto card = lone.card(hash);
+            return card ? card->findChild<QToolButton *>("feedTopAsk") : nullptr;
+        };
+        require(ask("named-1") && ask("named-1")->isVisible() && ask("named-1")->isEnabled(),
+                "test sanity: a Feed on its own has the query on its posts");
+        nick.setEnabled(false);
+        require(QTest::qWaitFor([&] { return !ask("named-1")->isVisible(); }, 3000),
+                "with nickbots off the timer takes the query off the posts");
+        nick.setEnabled(true);
+        require(QTest::qWaitFor([&] { return ask("named-1")->isVisible(); }, 3000),
+                "turned on again, the timer puts it back");
+        ask("named-1")->click();
+        require(nick.asking(named) && !ask("named-1")->isEnabled(),
+                "test sanity: a question is out about the named sender");
+        nick.tick();
+        now += 3950;
+        nick.tick(); // the question is over: it was never answered
+        require(!nick.asking(named), "test sanity: the question is over, after its hour");
+        require(QTest::qWaitFor(
+                    [&] {
+                        return ask("named-1")->isEnabled() &&
+                               ask("named-1")->toolTip() == bm::ChatsPane::askNicknameTip(false);
+                    },
+                    3000),
+                "a question that ended unanswered: the timer brings the query back");
+    }
+    // Starred on its own is the same: the query on a kept post follows the nickbots.
+    {
+        s.setStarred("named-1", true);
+        require(s.message("named-1")["starred"].toBool(), "test sanity: the post is kept");
+        bm::FeedView kept(s);
+        kept.resize(900, 700);
+        kept.show();
+        kept.setSource(bm::FeedView::kStarred, "Starred");
+        QTest::qWait(80);
+        const auto ask = [&](const QString &hash) -> QToolButton * {
+            auto card = kept.card(hash);
+            return card ? card->findChild<QToolButton *>("feedTopAsk") : nullptr;
+        };
+        require(kept.shownHashes() == QStringList({"named-1"}) && ask("named-1") &&
+                    ask("named-1")->isVisible() && ask("named-1")->isEnabled(),
+                "test sanity: Starred has the query on a kept post of a sender that can be asked");
+        nick.setEnabled(false);
+        require(QTest::qWaitFor([&] { return !ask("named-1")->isVisible(); }, 3000),
+                "with nickbots off the timer takes the query off a kept post");
+        nick.setEnabled(true);
+        require(QTest::qWaitFor([&] { return ask("named-1")->isVisible(); }, 3000),
+                "turned on again, the timer puts it back");
+        s.setStarred("named-1", false);
+    }
+
+    // A Feed is told the window's theme before its first post, as the window does when it opens:
+    // the cards it makes are in that theme, in the Feed and in one sender's view. The buttons
+    // beside a post took the light theme's colours, the card's own at first, on the dark one.
+    {
+        bm::FeedView darkFeed(s);
+        darkFeed.setDark(true);
+        darkFeed.resize(900, 700);
+        darkFeed.show();
+        // The border of the buttons beside the post "named-1", as drawn.
+        const auto border = [&](const char *where) {
+            auto card = darkFeed.card("named-1");
+            auto first = card ? card->findChild<QToolButton *>("feedCopy") : nullptr;
+            auto group = card ? card->findChild<QWidget *>("feedActions") : nullptr;
+            require(first && group, QString("test sanity: a post in %1 has its buttons")
+                                        .arg(where)
+                                        .toUtf8()
+                                        .constData());
+            return group->grab().toImage().pixelColor(0, first->height() / 2);
+        };
+        darkFeed.setSource(bm::FeedView::kAll, "Feed");
+        QTest::qWait(80);
+        require(border("the Feed").rgb() == QColor("#354553").rgb(),
+                "the posts of a Feed in the dark theme have the window's dark buttons");
+        darkFeed.setSource(named, "Named");
+        QTest::qWait(80);
+        require(border("one sender's view").rgb() == QColor("#354553").rgb(),
+                "the posts of one sender, in the dark theme, have them too");
+        // The header's message button has its icon in the colour of the theme, and follows it.
+        auto write = darkFeed.findChild<QToolButton *>("feedHeaderMessage");
+        const auto drawn = [&](bool dark) {
+            return write->icon().pixmap(20, 20).toImage() ==
+                   bm::materialIcon("compose", bm::iconColor(dark)).pixmap(20, 20).toImage();
+        };
+        require(write && drawn(true), "the header's message button has the dark theme's icon");
+        darkFeed.setDark(false);
+        require(drawn(false), "...and the light theme's after the theme turns");
+    }
+
+    // One sender's own view: the header says whose the posts are, and the posts have no top line.
+    // The header has what the top line has beside an address: a letter to the sender is written
+    // from it, as the posts had Reply to do.
+    auto headerMessage = window.findChild<QToolButton *>("feedHeaderMessage");
+    require(headerMessage && !headerMessage->isVisible(),
+            "test sanity: the Feed has no header, so no message button in it");
+    chipFor(named)->click();
+    QTest::qWait(80);
+    require(view->source() == named && view->card("named-1") &&
+                !label("named-1", "feedTopAddress")->isVisible() &&
+                !label("named-1", "feedTopIcon")->isVisible() &&
+                !button("named-1", "feedTopCopy")->isVisible() &&
+                !button("named-1", "feedTopMessage")->isVisible() &&
+                !button("named-1", "feedTopAsk")->isVisible(),
+            "in a sender's own view the posts have no top line");
+    require(headerMessage->isVisible() && headerMessage->isEnabled() &&
+                headerMessage->toolTip() == bm::FeedView::tr("Write a letter") &&
+                headerMessage->accessibleName() == headerMessage->toolTip() &&
+                headerMessage->property("addressAction").toBool(),
+            "the header of a sender's view has the message button");
+    {
+        auto headerCopy = window.findChild<QToolButton *>("feedHeaderCopy");
+        require(headerCopy && headerCopy->geometry().right() < headerMessage->geometry().left() &&
+                    headerMessage->y() == headerCopy->y() &&
+                    headerMessage->size() == headerCopy->size(),
+                "...beside the copy button, after it, the same size");
+    }
+    require(writtenBy(headerMessage) == named,
+            "message in the header opens a blank personal letter to the sender");
+    chipFor(bm::FeedView::kAll)->click();
+    QTest::qWait(80);
+    topLines("back in the Feed");
+    require(!headerMessage->isVisible(), "back in the Feed, the header is gone again");
+}
+// A session over a fresh vault and a mailbox that `fill` stocks, and a window on the Feed. The
+// built-in contacts and subscriptions would add rows of their own: they are off while this lives.
+struct FeedWorld {
+    FeedWorld(const QTemporaryDir &temp, const QString &name,
+              const std::function<void(bm::Mailbox &)> &fill,
+              const std::function<void(bm::Vault &)> &setupVault = {})
+        : contactsBefore(bm::updates::defaultContacts()),
+          subscriptionsBefore(bm::updates::defaultSubscriptions()) {
+        bm::updates::setDefaultContactsForTesting({});
+        bm::updates::setDefaultSubscriptionsForTesting({});
+        const auto vaultFile = temp.filePath(name + ".bmvault"),
+                   boxFile = temp.filePath(name + ".bmmail");
+        {
+            bm::Vault made;
+            made.create(vaultFile, "test password");
+            made.addIdentity("Mine");
+            if (setupVault)
+                setupVault(made);
+            const auto key = made.addMailboxKey();
+            bm::Mailbox box;
+            box.create(boxFile, key, made.mailboxKey(key));
+            fill(box);
+            made.lock();
+        }
+        const auto node = temp.filePath(name + "-node");
+        QDir().mkpath(node);
+        {
+            QSettings config(node + "/desktop.ini", QSettings::IniFormat);
+            config.setValue("vault", vaultFile);
+            config.setValue("mailbox", boxFile);
+        }
+        session = std::make_unique<bm::Session>(node, true);
+        session->beginVaultUnlock();
+        session->submitVaultPassword("test password");
+        require(session->mailboxOpen(), "test sanity: the mailbox opens");
+        window = std::make_unique<bm::DesktopWindow>(*session, temp.filePath("sounds-" + name));
+        window->resize(1160, 780);
+        window->show();
+        window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+        view = window->findChild<bm::FeedView *>("feedView");
+        QTest::qWait(60);
+    }
+    ~FeedWorld() {
+        window.reset(); // the window looks at the session
+        session.reset();
+        bm::updates::setDefaultContactsForTesting(contactsBefore);
+        bm::updates::setDefaultSubscriptionsForTesting(subscriptionsBefore);
+    }
+    // The posts on screen are read after a second, and each one read refreshes the feed: wait for
+    // that to be over, so that nothing but what a test does reaches the feed.
+    void settle() {
+        require(QTest::qWaitFor([&] { return session->unreadCounts().broadcasts == 0; }, 8000),
+                "test sanity: the posts on screen are read");
+        QTest::qWait(100);
+    }
+    QPushButton *chip(const QString &key) const {
+        for (auto c : window->findChildren<QPushButton *>("channelChip"))
+            if (c->property("key").toString() == key || c->property("address").toString() == key)
+                return c;
+        return nullptr;
+    }
+    QToolButton *button(const QString &hash, const char *name) const {
+        auto card = view->card(hash);
+        return card ? card->findChild<QToolButton *>(name) : nullptr;
+    }
+    decltype(bm::updates::defaultContacts()) contactsBefore;
+    decltype(bm::updates::defaultSubscriptions()) subscriptionsBefore;
+    std::unique_ptr<bm::Session> session;
+    std::unique_ptr<bm::DesktopWindow> window;
+    bm::FeedView *view = nullptr;
+};
+// A star on a post is kept in the mailbox and shows on the card of that post: put on from the card
+// or from elsewhere, taken off the same way.
+static void testFeedStars(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("stars ann"), bob = person("stars bob");
+    FeedWorld world(temp, "stars", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        box.store("ann-1", ann, ann, "First", "Text", 1801, "Broadcasts");
+        box.store("bob-1", bob, bob, "Second", "Text", 1802, "Broadcasts");
+        box.store("ann-2", ann, ann, "Third", "Text", 1803, "Broadcasts");
+    });
+    auto &s = *world.session;
+    auto view = world.view;
+    require(view->shownHashes() == QStringList({"ann-2", "bob-1", "ann-1"}),
+            "test sanity: the Feed shows the three posts");
+    world.settle();
+    for (const auto &hash : view->shownHashes())
+        require(world.button(hash, "feedStar") && world.button(hash, "feedStar")->isVisible() &&
+                    !view->card(hash)->starred() && !s.message(hash)["starred"].toBool(),
+                qPrintable("no post starts starred: " + hash));
+    require(s.starredPage(0, 10).isEmpty(), "nothing is starred, so the page of stars is empty");
+    const int height = view->card("bob-1")->height();
+
+    // From the card: kept in the mailbox, and the card shows it, that one only.
+    world.button("bob-1", "feedStar")->click();
+    require(s.error().isEmpty() && s.message("bob-1")["starred"].toBool(),
+            "the star on a card is kept in the mailbox");
+    require(view->card("bob-1")->starred() &&
+                world.button("bob-1", "feedStar")->toolTip() == bm::FeedView::tr("Unstar") &&
+                !view->card("ann-1")->starred() && !view->card("ann-2")->starred(),
+            "...and the card shows it, and no other");
+    require(view->card("bob-1")->height() == height, "...without a change of height");
+    const auto page = s.starredPage(0, 10);
+    require(page.size() == 1 && page[0].toMap()["hash"].toString() == "bob-1" &&
+                page[0].toMap()["from"].toString() == bob && page[0].toMap()["starred"].toBool() &&
+                page[0].toMap()["folder"].toString() == "Broadcasts",
+            "the page of stars lists it, as the lists give their rows");
+    require(s.messagePage("Broadcasts", {}, 0, 10)[0].toMap().contains("starred"),
+            "the rows of the lists tell whether a post is starred");
+
+    // From elsewhere: the card follows when the mailbox changes.
+    s.setStarred("ann-1", true);
+    require(QTest::qWaitFor([&] { return view->card("ann-1")->starred(); }, 3000),
+            "a star put on from elsewhere shows on the card");
+    const auto both = s.starredPage(0, 10);
+    require(both.size() == 2 && both[0].toMap()["hash"].toString() == "ann-1" &&
+                both[1].toMap()["hash"].toString() == "bob-1",
+            "the page lists the post starred last first");
+    require(s.starredPage(1, 10).size() == 1 && s.starredPage(2, 10).isEmpty(),
+            "...a page at a time");
+
+    // Off again, from the card and from elsewhere.
+    world.button("bob-1", "feedStar")->click();
+    require(!s.message("bob-1")["starred"].toBool() && !view->card("bob-1")->starred() &&
+                world.button("bob-1", "feedStar")->toolTip() == bm::FeedView::tr("Star"),
+            "a star on a starred card takes it off");
+    s.setStarred("ann-1", false);
+    require(QTest::qWaitFor([&] { return !view->card("ann-1")->starred(); }, 3000) &&
+                s.starredPage(0, 10).isEmpty(),
+            "...and a star taken off elsewhere goes from the card");
+
+    // A post that is not there cannot be starred, and says so.
+    s.setStarred("no-such-post", true);
+    require(!s.error().isEmpty() && s.starredPage(0, 10).isEmpty(),
+            "a star on a post that is gone is an error, and keeps nothing");
+    // A post that went while its card was on screen (the feed has not heard yet): the star is an
+    // error, and the card does not pretend it was kept.
+    s.coreMailbox().moveMessage("ann-2", "Trash");
+    s.coreMailbox().deleteMessage("ann-2");
+    require(view->card("ann-2") && world.button("ann-2", "feedStar"),
+            "test sanity: the card of the deleted post is still there");
+    world.button("ann-2", "feedStar")->click();
+    require(!s.error().isEmpty() && !view->card("ann-2")->starred(),
+            "a star that was refused does not show on the card");
+    require(QTest::qWaitFor([&] { return !view->card("ann-2"); }, 3000),
+            "...and the card of a post that is gone goes");
+}
+// Starred lists the posts the reader kept, the one starred last first, each with its sender's top
+// line, and it is the second item of the rail, after the Feed. A post let go leaves it and the post
+// being read holds its place, a post put in the trash leaves it, an archived one stays with Archive
+// off, a star put on elsewhere shows at the top, and with nothing starred the page says what to do.
+static void testFeedStarred(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("starred ann"), bob = person("starred bob");
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    const auto sender = [&](int i) { return i % 2 ? ann : bob; };
+    const auto all = bm::FeedView::kAll, starred = bm::FeedView::kStarred;
+    {
+        FeedWorld world(temp, "starred", [&](bm::Mailbox &box) {
+            box.subscribe(ann, "Ann");
+            // The oldest star is on a post that was archived since.
+            box.store("filed", ann, ann, "Starred, then archived", "Text", 1700, "Archive");
+            box.markRead("filed");
+            box.setStarred("filed", true);
+            // Thirty posts of two senders, starred in the order of their numbers, so the last star
+            // is on p-30. All are read but the last two.
+            for (int i = 1; i <= 30; ++i) {
+                box.store(id(i), sender(i), sender(i), QString("Post %1").arg(i),
+                          QString("Text of post %1.").arg(i), 1800 + i, "Broadcasts");
+                if (i <= 28)
+                    box.markRead(id(i));
+                box.setStarred(id(i), true);
+            }
+            // One that was never starred, and one starred and then put in the trash.
+            box.store("plain", ann, ann, "Never starred", "Text", 1900, "Broadcasts");
+            box.markRead("plain");
+            box.store("trashed", bob, bob, "Starred, then trashed", "Text", 1901, "Trash");
+            box.markRead("trashed");
+            box.setStarred("trashed", true);
+        });
+        auto &s = *world.session;
+        auto view = world.view;
+        auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+        auto bar = scroll->verticalScrollBar();
+        const auto onScreen = [&](const QString &hash) { // where a card is in the viewport
+            auto card = view->card(hash);
+            return card ? card->mapTo(scroll->viewport(), QPoint(0, 0)).y() : -99999;
+        };
+        const auto select = [&](const QString &source) {
+            world.chip(source)->click();
+            require(QTest::qWaitFor(
+                        [&] { return view->source() == source && !view->shownHashes().isEmpty(); },
+                        5000),
+                    "test sanity: the chip selects the feed");
+            QTest::qWait(60);
+        };
+
+        // The rail: the Feed, Starred, then the senders. Starred has a name, a star, no unread
+        // mark (the Feed is bold, and two starred posts are unread), and no menu: it has no address
+        // to copy and is no subscription to stop.
+        QList<QPair<int, QString>> found;
+        for (auto chip : world.window->findChildren<QPushButton *>("channelChip"))
+            if (chip->isVisible())
+                found << qMakePair(chip->mapTo(world.window.get(), QPoint(0, 0)).y(),
+                                   chip->property("key").toString());
+        std::sort(found.begin(), found.end());
+        QStringList rail;
+        for (const auto &entry : found)
+            rail << entry.second;
+        require(
+            rail.size() >= 3 && rail[0] == all && rail[1] == starred && rail.contains(ann),
+            qPrintable("the rail has the Feed, then Starred, then the senders: " + rail.join(" ")));
+        auto chip = world.chip(starred);
+        const auto starIcon = [](bool dark) {
+            return bm::materialIcon("star", bm::iconColor(dark)).pixmap(18, 18).toImage();
+        };
+        const auto chipIcon = chip->icon().pixmap(18, 18).toImage();
+        require(chip->text() == "Starred" && chip->toolTip() == "<b>Starred</b>" &&
+                    (chipIcon == starIcon(false) || chipIcon == starIcon(true)) &&
+                    chipIcon != world.chip(all)->icon().pixmap(18, 18).toImage(),
+                "Starred is named, with a tip that is only its name, and drawn with a star");
+        require(world.chip(all)->font().bold() && !chip->font().bold(),
+                "...it is not bold for unread posts, as the Feed is");
+        require(chip->contextMenuPolicy() != Qt::CustomContextMenu &&
+                    world.chip(ann)->contextMenuPolicy() == Qt::CustomContextMenu,
+                "...and it has no menu, as a sender has");
+        require(chip->isChecked() == false && world.chip(all)->isChecked(),
+                "test sanity: the page opens on the Feed");
+
+        // Selected: the feed lists the posts that are kept, the last star first, each with its
+        // sender's top line, and no header: Starred is no one's.
+        select(starred);
+        require(chip->isChecked() && !world.chip(all)->isChecked() && view->label() == "Starred",
+                "clicking Starred selects it, and the feed is its");
+        auto header = world.window->findChild<QWidget *>("feedHeaderBar");
+        require(header && !header->isVisible(), "...there is no header bar: it is no sender's");
+        const auto order = view->shownHashes();
+        require(order.mid(0, 3) == QStringList({"p-30", "p-29", "p-28"}),
+                qPrintable("the post starred last is first: " + order.join(" ")));
+        require(view->loadedCount() == 31,
+                "...every starred post that is not in the trash is a row, and only those");
+        for (int i : {30, 29, 28}) {
+            auto card = view->card(id(i));
+            require(
+                card && card->sender().address == sender(i) && card->starred() &&
+                    (sender(i) != ann || card->sender().name.local == "Ann") &&
+                    world.button(id(i), "feedTopCopy") &&
+                    world.button(id(i), "feedTopCopy")->isVisible() &&
+                    world.button(id(i), "feedStar")->toolTip() == bm::FeedView::tr("Unstar"),
+                qPrintable("a starred post has its sender's top line and a filled star: " + id(i)));
+        }
+
+        // A star taken off on a card takes the post out of Starred, and the post being read stays
+        // where it is on the screen while the posts under it move up.
+        bar->setValue(view->card("p-27")->y() + 10);
+        QTest::qWait(80);
+        require(view->card("p-26") && view->card("p-25") && view->card("p-24"),
+                "test sanity: the posts under the one being read have cards");
+        const int reading = onScreen("p-27"), place = view->card("p-26")->y(), value = bar->value();
+        world.button("p-26", "feedStar")->click();
+        require(QTest::qWaitFor([&] { return !view->card("p-26"); }, 3000),
+                "a star taken off on a card of Starred takes the post out");
+        require(!s.message("p-26")["starred"].toBool() && view->loadedCount() == 30,
+                "...it is not kept any more, and its row is gone");
+        require(onScreen("p-27") == reading && bar->value() == value,
+                "...the post being read has not moved");
+        require(view->card("p-25") && view->card("p-25")->y() == place,
+                "...and the post under the one that went is in its place");
+        // The same from elsewhere, for a post above the screen: the post being read holds still.
+        s.setStarred("p-29", false);
+        require(QTest::qWaitFor([&] { return !view->card("p-29"); }, 3000) &&
+                    view->loadedCount() == 29,
+                "a star taken off elsewhere takes the post out of Starred");
+        require(onScreen("p-27") == reading, "...and the post being read holds its place");
+
+        // The trash takes a post out of Starred; the star stays on it.
+        world.button("p-25", "feedTrash")->click();
+        require(QTest::qWaitFor([&] { return !view->card("p-25"); }, 3000) &&
+                    s.message("p-25")["folder"].toString() == "Trash",
+                "a post put in the trash leaves Starred");
+        require(s.message("p-25")["starred"].toBool(), "...with its star, for if it comes back");
+        require(onScreen("p-27") == reading, "...the post being read holds its place");
+
+        // The Archive keeps it, with Archive off; the Feed does not list it any more.
+        world.button("p-24", "feedArchive")->click();
+        require(QTest::qWaitFor(
+                    [&] {
+                        auto archive = world.button("p-24", "feedArchive");
+                        return archive && !archive->isEnabled();
+                    },
+                    3000),
+                "an archived post stays in Starred, with its Archive button off");
+        require(s.message("p-24")["folder"].toString() == "Archive" &&
+                    s.message("p-24")["starred"].toBool() && view->card("p-24")->starred() &&
+                    world.button("p-24", "feedTrash")->isEnabled(),
+                "...it is in the Archive and still starred, and can still go to the trash");
+        select(all);
+        require(
+            view->loadedCount() == 29 && !view->shownHashes().contains("p-24") &&
+                view->card("p-30") && view->card("p-30")->starred(),
+            "the Feed lists the posts of the Broadcasts folder only, and shows which are starred");
+        select(starred);
+        require(view->shownHashes().mid(0, 4) == QStringList({"p-30", "p-28", "p-27", "p-24"}) &&
+                    !world.button("p-24", "feedArchive")->isEnabled(),
+                "back in Starred the archived post is still there, with Archive off");
+
+        // A post that is in the Archive when its card is made has it off from the start: the oldest
+        // star is the last row.
+        for (int round = 0; round < 3; ++round) {
+            bar->setValue(bar->maximum());
+            QTest::qWait(80);
+        }
+        require(view->card("filed") && !world.button("filed", "feedArchive")->isEnabled() &&
+                    view->card("filed")->starred(),
+                "a post archived before it was shown has Archive off");
+
+        // A post archived elsewhere while it is shown: the card follows, and the post stays.
+        bar->setValue(0);
+        QTest::qWait(80);
+        require(view->card("p-23"), "test sanity: the post has a card");
+        s.moveLetter("p-23", "Archive");
+        require(QTest::qWaitFor(
+                    [&] {
+                        auto archive = world.button("p-23", "feedArchive");
+                        return archive && !archive->isEnabled();
+                    },
+                    3000) &&
+                    view->card("p-23")->starred(),
+                "a post archived elsewhere has Archive off on its card, and stays in Starred");
+
+        // A name given elsewhere reaches the top lines of Starred, as it does those of the Feed.
+        require(view->card("p-30") && view->card("p-30")->sender().name.local.isEmpty(),
+                "test sanity: the second sender has no name");
+        require(s.addContact(bob, "Bobby"),
+                "test sanity: the second sender joins the address book");
+        require(QTest::qWaitFor([&] { return view->card("p-30")->sender().name.local == "Bobby"; },
+                                3000),
+                "a name given elsewhere shows on the top line of a post in Starred");
+
+        // A star put on elsewhere shows at the top after the feed refreshes.
+        s.setStarred("plain", true);
+        view->refresh();
+        require(QTest::qWaitFor([&] { return view->shownHashes().value(0) == "plain"; }, 3000),
+                "a post starred elsewhere is the first of Starred");
+        require(view->card("plain")->starred() && view->loadedCount() == 29,
+                "...with its star filled, and one row more");
+
+        // A Starred with nobody to call refresh() (the window's own feed is another view): what the
+        // reader does on its cards is what its rows follow.
+        {
+            bm::FeedView solo(s);
+            solo.resize(900, 700);
+            solo.show();
+            solo.setSource(starred, "Starred");
+            QTest::qWait(80);
+            const auto buttonOf = [&](const QString &hash, const char *name) -> QToolButton * {
+                auto card = solo.card(hash);
+                return card ? card->findChild<QToolButton *>(name) : nullptr;
+            };
+            require(solo.shownHashes().mid(0, 4) ==
+                            QStringList({"plain", "p-30", "p-28", "p-27"}) &&
+                        solo.loadedCount() == 29,
+                    "test sanity: a Starred on its own lists the same posts");
+            buttonOf("p-30", "feedStar")->click();
+            require(!solo.card("p-30") && solo.loadedCount() == 28 &&
+                        !s.message("p-30")["starred"].toBool(),
+                    "on its own, a star taken off on a card takes the post out at once");
+            buttonOf("p-28", "feedArchive")->click();
+            require(solo.card("p-28") && !buttonOf("p-28", "feedArchive")->isEnabled() &&
+                        solo.loadedCount() == 28 &&
+                        s.message("p-28")["folder"].toString() == "Archive",
+                    "...an archived post stays, with Archive off");
+            buttonOf("p-27", "feedTrash")->click();
+            require(!solo.card("p-27") && solo.loadedCount() == 27 &&
+                        s.message("p-27")["folder"].toString() == "Trash",
+                    "...and one put in the trash leaves");
+        }
+    }
+    // With nothing starred the page says what to do; and when the last post is let go on its card.
+    {
+        FeedWorld world(temp, "starred-bare", [&](bm::Mailbox &box) {
+            box.store("only-1", ann, ann, "A post", "Text", 1801, "Broadcasts");
+        });
+        world.settle();
+        auto view = world.view;
+        const auto select = [&](const QString &source) {
+            world.chip(source)->click();
+            require(QTest::qWaitFor([&] { return view->source() == source; }, 5000),
+                    "test sanity: the chip selects the feed");
+            QTest::qWait(60);
+        };
+        select(starred);
+        auto note = view->findChild<QLabel *>("feedEmpty");
+        require(note && note->isVisible() && view->shownHashes().isEmpty() &&
+                    note->text() ==
+                        bm::FeedView::tr("Nothing starred yet. Star a post to keep it here."),
+                "with nothing starred, Starred says so, and what to do");
+        select(all);
+        world.session->setStarred("only-1", true);
+        select(starred);
+        require(view->shownHashes() == QStringList({"only-1"}) && !note->isVisible(),
+                "a post that is kept is Starred's, and the note is gone");
+        world.button("only-1", "feedStar")->click();
+        require(QTest::qWaitFor([&] { return view->shownHashes().isEmpty() && note->isVisible(); },
+                                3000) &&
+                    note->text() ==
+                        bm::FeedView::tr("Nothing starred yet. Star a post to keep it here."),
+                "the last post let go on its card leaves the note");
+    }
+}
+// The composer's editor, whole, as the composer and the Feed's post box both use it: the paragraph
+// gutter on the left of the text, the formatting keys, the toolbar that floats over a selection
+// (gone when the selection goes, the reader moves on to another widget, or the pane hides), room
+// between paragraphs, and icons drawn again for the other theme.
+static void testMarkdownPane() {
+    QWidget window;
+    auto rows = new QVBoxLayout(&window);
+    auto pane = new bm::MarkdownPane(false);
+    auto elsewhere = new QLineEdit;
+    rows->addWidget(pane, 1);
+    rows->addWidget(elsewhere);
+    window.resize(600, 400);
+    window.show();
+    window.activateWindow();
+    QTest::qWait(30);
+    auto edit = pane->edit();
+    auto gutter = pane->gutter();
+    require(edit && gutter && gutter->objectName() == "headingGutter",
+            "the pane has its text and the paragraph gutter");
+    require(gutter->geometry().right() < edit->geometry().left() &&
+                gutter->geometry().top() == edit->geometry().top() &&
+                gutter->height() == edit->height(),
+            "the gutter is on the left of the text, as tall as it");
+    pane->setGutterSpacing(12);
+    QApplication::processEvents();
+    require(edit->geometry().left() - gutter->geometry().right() - 1 == 12,
+            "the owner sets the room between the gutter and the text");
+
+    edit->setFocus(Qt::MouseFocusReason);
+    edit->setPlainText("make this bold");
+    edit->selectAll();
+    QTest::keyClick(edit, Qt::Key_B, Qt::ControlModifier);
+    require(edit->textCursor().charFormat().fontWeight() == QFont::Bold,
+            "Ctrl+B bolds the selection");
+    QTest::keyClick(edit, Qt::Key_I, Qt::ControlModifier);
+    require(edit->textCursor().charFormat().fontItalic(), "Ctrl+I makes it italic");
+    auto toolbar = pane->toolbar();
+    require(toolbar && toolbar->objectName() == "floatingToolbar" && toolbar->isVisible(),
+            "a selection shows the floating toolbar");
+    for (const auto &name : {"floatBoldButton", "floatItalicButton", "floatStrikeButton",
+                             "floatCodeButton", "floatLinkButton", "floatClearButton"})
+        require(toolbar->findChild<QToolButton *>(name),
+                qPrintable(QString("the toolbar has %1").arg(name)));
+    auto cursor = edit->textCursor();
+    cursor.clearSelection();
+    edit->setTextCursor(cursor);
+    require(!toolbar->isVisible(), "no selection, no toolbar");
+    edit->selectAll();
+    require(toolbar->isVisible(), "test sanity: selected again, the toolbar is back");
+    elsewhere->setFocus(Qt::MouseFocusReason);
+    QApplication::processEvents();
+    require(!toolbar->isVisible(), "the reader moving on to another widget hides the toolbar");
+    edit->setFocus(Qt::MouseFocusReason);
+    edit->setTextCursor(QTextCursor(edit->document())); // the old selection goes: a new one comes
+    edit->selectAll();
+    require(toolbar->isVisible(), "test sanity: and back with a selection");
+    pane->hideToolbar();
+    require(!toolbar->isVisible(), "the owner can put the toolbar away (its place went stale)");
+    edit->setTextCursor(QTextCursor(edit->document()));
+    edit->selectAll();
+    require(toolbar->isVisible(), "test sanity: a new selection, the toolbar again");
+    pane->hide(); // its toolbar is a window of its own: it does not hide with the pane by itself
+    require(!toolbar->isVisible(), "a hidden pane has no toolbar");
+    edit->setTextCursor(QTextCursor(edit->document()));
+    edit->selectAll();
+    require(!toolbar->isVisible(), "...nor for a selection made while it is hidden");
+    pane->show();
+
+    // Room between paragraphs, as the reader shows them; a new paragraph has it too.
+    edit->setPlainText("One\nTwo\nThree");
+    {
+        QTextCursor third(edit->document()->findBlockByNumber(2));
+        bm::setParagraphType(third, bm::ParagraphType::BulletList);
+    }
+    pane->spaceParagraphs();
+    const auto doc = edit->document();
+    require(doc->findBlockByNumber(0).blockFormat().bottomMargin() == 8 &&
+                doc->findBlockByNumber(1).blockFormat().bottomMargin() == 8,
+            "8 px under a paragraph");
+    require(doc->findBlockByNumber(2).blockFormat().bottomMargin() == 2, "2 px under a list item");
+    auto end = edit->textCursor();
+    end.setPosition(doc->findBlockByNumber(1).position() + 3);
+    edit->setTextCursor(end);
+    QTest::keyClick(edit, Qt::Key_Return);
+    require(edit->textCursor().block().blockFormat().bottomMargin() == 8,
+            "a new paragraph has the room too");
+
+    // The icons of the actions are drawn again in the other theme's colour.
+    auto bold = pane->findChild<QAction *>("boldAction");
+    require(bold && bold->shortcut() == QKeySequence(QKeySequence::Bold),
+            "the bold action carries the key");
+    // Whole pictures, not the colour of one stroke: the B is a letter, and where the tests have no
+    // fonts (Windows) it is drawn as the outline of a box, too thin at 20 px to hold a solid pixel.
+    const auto drawn = [](const QIcon &icon) { return icon.pixmap(QSize(20, 20)).toImage(); };
+    const auto lightBold = drawn(bm::materialIcon("bold", bm::iconColor(false)));
+    const auto darkBold = drawn(bm::materialIcon("bold", bm::iconColor(true)));
+    require(lightBold != darkBold, "test sanity: the themes draw the bold icon apart");
+    require(drawn(bold->icon()) == lightBold, "the light theme draws the icons in its colour");
+    pane->setDark(true);
+    require(drawn(bold->icon()) == darkBold, "the dark theme draws the icons in its colour");
+}
+// The subject of a post is the first line of its text that says anything, as plain as it can be
+// made, and cut on a word when it is long.
+static void testPostSubject() {
+    const auto subject = [](const QString &body) { return bm::PostBox::subjectOf(body); };
+    const QChar ellipsis(0x2026);
+    require(subject("Hello world") == "Hello world", "a line is its own subject");
+    require(subject({}).isEmpty() && subject("   \n \t \n").isEmpty(), "no text, no subject");
+    require(subject("# Big news\n\nThe rest.") == "Big news" && subject("### Third") == "Third" &&
+                subject("#hashtag is no heading") == "#hashtag is no heading",
+            "a heading loses its marks (a # with no space after it is no heading)");
+    require(subject("- one\n- two") == "one" && subject("* one") == "one" &&
+                subject("+ one") == "one" && subject("12. twelve") == "twelve" &&
+                subject("3) three") == "three" && subject("- [ ] to do") == "to do",
+            "a list item loses its mark");
+    require(subject("> said somebody\n\nbut not me") == "said somebody" &&
+                subject("> > deeper") == "deeper" && subject("> - quoted item") == "quoted item",
+            "a quote loses its marks");
+    require(subject("-5 degrees") == "-5 degrees" &&
+                subject("**not a list** at all") == "not a list at all",
+            "a dash or a star with no space after it is no mark of a list");
+    require(subject("\n\n  \nthe first line that says something\nsecond") ==
+                "the first line that says something",
+            "empty lines before the first are skipped");
+    require(subject("some   spaced\t out words") == "some spaced out words",
+            "spaces, tabs and line separators are one space");
+    require(subject("**Bold** and _slanted_ and `code` and ~~gone~~ here") ==
+                "Bold and slanted and code and gone here",
+            "the marks round words are taken off");
+    require(subject("snake_case_name and 2*3*4") == "snake_case_name and 2*3*4",
+            "...but not those inside a word or a sum");
+    require(subject("see [the docs](https://example.com/x) now") == "see the docs now" &&
+                subject("see [the docs][1] now\n\n[1]: https://example.com") == "see the docs now",
+            "a link is its text");
+    require(subject("![holiday][img1]\n\n[img1]: data:image/png;base64,AAAA") == "holiday",
+            "a picture is its caption");
+    require(subject("[img1]: data:image/png;base64,AAAA").isEmpty(),
+            "a line that only defines a link says nothing");
+    require(subject("```cpp\nint x;\n```") == "int x;" && subject("---\ntext") == "text",
+            "a fence or a rule says nothing");
+    const QString words =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi "
+        "omicron pi rho sigma tau upsilon phi chi psi omega";
+    const auto cut = subject(words);
+    require(cut.endsWith(ellipsis) && cut.size() <= bm::PostBox::kSubjectChars + 1 &&
+                cut.size() > bm::PostBox::kSubjectChars / 2 && words.startsWith(cut.chopped(1)) &&
+                words.at(cut.size() - 1) == ' ',
+            "a long first line is cut on a word, with an ellipsis");
+    require(subject(QString(80, 'a')) == QString(80, 'a') &&
+                subject(QString(81, 'a')) == QString(80, 'a') + ellipsis,
+            "the limit is eighty characters");
+    require(subject(QString(80, 'b') + " tail") == QString(80, 'b') + ellipsis &&
+                subject(QString(79, 'b') + " tail more") == QString(79, 'b') + ellipsis,
+            "a word that ends at the limit is kept whole");
+    require(subject("abc " + QString(200, 'x')) == "abc " + QString(76, 'x') + ellipsis,
+            "a first word too long to cut on is cut at the limit");
+    const QString emoji = QString(79, 'c') + QString::fromUtf8("😀") + QString(20, 'd');
+    const auto part = subject(emoji);
+    require(part.endsWith(ellipsis) && part.chopped(1) == QString(79, 'c') &&
+                QString::fromUtf8(part.toUtf8()) == part,
+            "a character that is two code units is not cut in half");
+}
+// The Feed starts with a box to write a post: closed it is one line that invites, a click opens it
+// where it is, and the posts below it move to make room, the post being read staying where it is on
+// the screen. The box belongs to the Feed: a sender's view and Starred have none.
+static void testPostBox(const QTemporaryDir &temp) {
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto ann = person("postbox ann");
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    FeedWorld world(temp, "postbox", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        for (int i = 1; i <= 24; ++i) {
+            box.store(
+                id(i), ann, ann, QString("Post %1").arg(i),
+                QString("Text of post %1.\n\nA second paragraph, long enough to take room.").arg(i),
+                1800 + i, "Broadcasts");
+            box.markRead(id(i));
+        }
+    });
+    auto view = world.view;
+    world.settle();
+    auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && box->parentWidget() == scroll->widget() && box->isVisible() &&
+                box->pos() == QPoint(0, 0),
+            "the Feed has a box to write a post at the top of its list");
+    auto prompt = box->findChild<QPushButton *>("postPrompt");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    require(prompt && editor && !box->expanded() && prompt->isVisible() && prompt->isEnabled() &&
+                prompt->text() == bm::PostBox::tr("What's on your mind?") && !editor->isVisible(),
+            "...closed, it is one line that invites, and the editor is not shown");
+    require(view->shownHashes().mid(0, 2) == QStringList({id(24), id(23)}),
+            "test sanity: the newest posts are first");
+    const auto onScreen = [&](const QString &hash) { // where a card is in the viewport
+        auto card = view->card(hash);
+        return card ? card->mapTo(scroll->viewport(), QPoint(0, 0)).y() : -99999;
+    };
+    const auto cardY = [&](const QString &hash) { // where a card is in the list, or far off
+        auto card = view->card(hash);
+        return card ? card->y() : -99999;
+    };
+    require(view->card(id(23)) && view->card(id(24)), "test sanity: the newest posts have cards");
+    const int gap = cardY(id(23)) - (cardY(id(24)) + view->card(id(24))->height());
+    require(cardY(id(24)) == box->height() + gap && gap > 0 &&
+                box->width() == view->card(id(24))->width(),
+            "the posts start under the box, as far below it as they are from each other, and the "
+            "box is as wide as a post");
+    const int closed = box->height();
+
+    // A click opens it, and the editor is ready for typing.
+    QTest::mouseClick(prompt, Qt::LeftButton);
+    require(QTest::qWaitFor([&] { return box->expanded() && editor->isVisible(); }, 3000),
+            "a click on the prompt opens the box");
+    require(QTest::qWaitFor([&] { return editor->hasFocus(); }, 3000),
+            "...and the editor has the keys");
+    QTest::qWait(80);
+    require(!prompt->isVisible() && box->height() > closed,
+            qPrintable(QString("...the box is taller (%1 -> %2)").arg(closed).arg(box->height())));
+    require(
+        cardY(id(24)) == box->height() + gap,
+        qPrintable(QString("...the posts below moved down to make room (card at %1, box %2 + %3)")
+                       .arg(cardY(id(24)))
+                       .arg(box->height())
+                       .arg(gap)));
+    require(bar->value() == 0, "...and the screen is still at the top");
+    // Esc on an empty box closes it; with something written, it leaves the box alone.
+    QTest::keyClick(editor, Qt::Key_Escape);
+    require(QTest::qWaitFor([&] { return !box->expanded() && prompt->isVisible(); }, 3000),
+            "Esc in an empty box closes it");
+    QTest::qWait(80);
+    require(box->height() == closed && cardY(id(24)) == closed + gap,
+            "...and the posts come back up");
+    box->setExpanded(true);
+    QTest::keyClicks(editor, "A thought");
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QTest::qWait(80);
+    require(box->expanded() && editor->toPlainText() == "A thought",
+            "Esc with something written leaves the box open, with the text");
+    // The keys go elsewhere: a box with something written stays as it is, so that what was written
+    // is not put out of sight; an empty one closes by itself.
+    QLineEdit elsewhere(world.window.get());
+    elsewhere.setGeometry(0, 0, 40, 20);
+    elsewhere.show();
+    elsewhere.setFocus(Qt::MouseFocusReason);
+    QTest::qWait(100);
+    require(!editor->hasFocus() && box->expanded() && editor->toPlainText() == "A thought",
+            "with something written, the box stays open when the keys go elsewhere");
+    editor->clear();
+    editor->setFocus(Qt::MouseFocusReason);
+    elsewhere.setFocus(Qt::MouseFocusReason);
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000),
+            "...and an empty one closes by itself");
+    box->setExpanded(true);
+    editor->setPlainText("A thought");
+    QTest::qWait(60);
+
+    // The box grows with the text, up to a size, then the text scrolls inside it; the posts follow.
+    const int oneLine = box->height();
+    editor->setPlainText(QString("a line\n").repeated(12));
+    require(QTest::qWaitFor([&] { return box->height() > oneLine; }, 3000),
+            "the box grows with its text");
+    QTest::qWait(80);
+    require(cardY(id(24)) == box->height() + gap, "...and the posts follow it");
+    editor->setPlainText(QString("a line\n").repeated(60));
+    require(QTest::qWaitFor([&] { return editor->height() > 200; }, 3000),
+            "test sanity: tall text");
+    QTest::qWait(80);
+    const int tall = box->height();
+    editor->setPlainText(QString("a line\n").repeated(200));
+    QTest::qWait(150);
+    require(box->height() == tall && box->height() <= scroll->viewport()->height() &&
+                editor->verticalScrollBar()->maximum() > 0 && cardY(id(24)) == tall + gap,
+            "...but not past the Feed's view: longer text scrolls inside the editor");
+    editor->clear();
+    QTest::keyClick(editor, Qt::Key_Escape);
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000), "test sanity: closed again");
+    QTest::qWait(80);
+
+    // A reader below the box: opening it, growing it and closing it leave the post being read
+    // where it is on the screen. The box moves the posts, not the reader.
+    bar->setValue(bar->maximum() / 2);
+    QTest::qWait(100);
+    QString read; // a post on the screen, well down the list
+    for (const auto &hash : view->shownHashes())
+        if (read.isEmpty() && onScreen(hash) >= 0)
+            read = hash;
+    require(!read.isEmpty() && bar->value() > closed, "test sanity: scrolled down the list");
+    const int reading = onScreen(read), value = bar->value();
+    box->setExpanded(true);
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000), "test sanity: opened");
+    QTest::qWait(100);
+    require(onScreen(read) == reading && bar->value() > value,
+            "a reader below the box keeps their place when it opens: the posts moved, the screen "
+            "moved with them");
+    editor->setPlainText(QString("a line\n").repeated(30));
+    QTest::qWait(150);
+    require(onScreen(read) == reading, "...when it grows with the text");
+    editor->clear();
+    box->setExpanded(false);
+    QTest::qWait(150);
+    require(onScreen(read) == reading && box->height() == closed && bar->value() == value,
+            qPrintable(QString("...and when it closes (post at %1, was %2; box %3, closed %4; "
+                               "screen at %5, was %6)")
+                           .arg(onScreen(read))
+                           .arg(reading)
+                           .arg(box->height())
+                           .arg(closed)
+                           .arg(bar->value())
+                           .arg(value)));
+    // A reader whose screen starts inside the box, scrolled a little: the box grows under the
+    // screen, which stays where it is.
+    bar->setValue(closed / 2);
+    QTest::qWait(100);
+    const int inside = bar->value();
+    require(inside > 0 && inside < closed, "test sanity: the screen starts inside the box");
+    box->setExpanded(true);
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000), "test sanity: opened");
+    QTest::qWait(100);
+    require(bar->value() == inside,
+            "a screen that starts inside the box stays where it is as the box opens");
+    box->setExpanded(false);
+    QTest::qWait(150);
+    require(bar->value() == inside, "...and as it closes");
+    bar->setValue(value);
+    QTest::qWait(100);
+    require(onScreen(read) == reading, "test sanity: back to reading the same post");
+    // The window gets narrower and wider. The post at the top of the screen stays there, as far
+    // into it as it was. (Not always the one read above, under it: where the narrower cards wrap
+    // their lines again, as wide letters make them, the posts under the top one move with it.)
+    box->setExpanded(true);
+    editor->setPlainText(QString("a line\n").repeated(30));
+    QTest::qWait(150);
+    QString top;
+    for (const auto &hash : view->shownHashes()) {
+        const auto card = view->card(hash);
+        if (top.isEmpty() && card && onScreen(hash) <= 0 &&
+            onScreen(hash) + card->height() + gap > 0)
+            top = hash;
+    }
+    require(!top.isEmpty(), "test sanity: a post is at the top of the screen");
+    const int beforeResize = onScreen(top);
+    world.window->resize(900, 780);
+    QTest::qWait(250);
+    const auto topCard = view->card(top);
+    require(onScreen(top) == beforeResize && topCard && box->width() == topCard->width(),
+            qPrintable(QString("...and when the window is resized (the top post at %1, was %2; "
+                               "box %3 wide, the post %4)")
+                           .arg(onScreen(top))
+                           .arg(beforeResize)
+                           .arg(box->width())
+                           .arg(topCard ? topCard->width() : -1)));
+    world.window->resize(1160, 780);
+    QTest::qWait(250);
+    editor->clear();
+    box->setExpanded(false);
+    QTest::qWait(100);
+    bar->setValue(0);
+    QTest::qWait(100);
+
+    // What is written stays as the feed goes to a sender and back.
+    box->setExpanded(true);
+    QTest::keyClicks(editor, "kept while away");
+    world.chip(ann)->click();
+    require(QTest::qWaitFor([&] { return view->source() == ann && !box->isVisible(); }, 5000),
+            "a sender's view has no box");
+    QTest::qWait(80);
+    require(view->card(id(24)) && cardY(id(24)) == 0 && bar->value() == 0,
+            "...its posts start at the top");
+    world.chip(bm::FeedView::kStarred)->click();
+    require(QTest::qWaitFor([&] { return view->source() == bm::FeedView::kStarred; }, 5000) &&
+                !box->isVisible(),
+            "Starred has no box either");
+    world.chip(bm::FeedView::kAll)->click();
+    require(QTest::qWaitFor(
+                [&] { return view->source() == bm::FeedView::kAll && box->isVisible(); }, 5000),
+            "the Feed has it again");
+    QTest::qWait(100);
+    require(box->expanded() && editor->toPlainText() == "kept while away" &&
+                cardY(id(24)) == box->height() + gap,
+            "...as it was left, with the text, and the posts under it");
+}
+// The identity a post goes from: with one the box names it, with several a menu lets the user
+// choose among the identities that are not chans, the default first; the one a post last went from
+// is the one the box starts with. With no identity to post from the box is off, and says why.
+static void testPostBoxIdentity(const QTemporaryDir &temp) {
+    // One identity: named, with nothing to choose.
+    {
+        FeedWorld world(temp, "postbox-one", [](bm::Mailbox &) {});
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        require(box, "test sanity: the Feed has the box");
+        box->setExpanded(true);
+        auto chip = box->findChild<QToolButton *>("postIdentity");
+        auto avatar = box->findChild<QLabel *>("postAvatar");
+        require(chip && chip->isVisible() && chip->text() == "Mine" && !chip->menu() && avatar &&
+                    avatar->isVisible() && !avatar->pixmap().isNull(),
+                "with one identity the box names it, and has no menu to choose from");
+    }
+    // Several, and a chan that is not one to post from.
+    QString second, mine;
+    {
+        FeedWorld world(
+            temp, "postbox-many", [](bm::Mailbox &) {},
+            [&](bm::Vault &made) {
+                second = made.addIdentity("Second");
+                made.addChannel("a phrase for a chan", "general");
+                made.setDefaultIdentity(second);
+            });
+        auto &s = *world.session;
+        for (const auto &identity : s.identities())
+            if (identity.toMap()["label"] == "Mine")
+                mine = identity.toMap()["address"].toString();
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        box->setExpanded(true);
+        auto chip = box->findChild<QToolButton *>("postIdentity");
+        require(chip && chip->menu() && chip->text() == "Second",
+                "with several the box starts with the default one, and has a menu");
+        QStringList names;
+        for (auto action : chip->menu()->actions())
+            names << action->text();
+        require(names == QStringList({"Second", "Mine"}),
+                qPrintable("the menu lists the identities to post from, the default first, and "
+                           "no chan: " +
+                           names.join(", ")));
+        // The default changes while the Feed is open, as on the Identities page: the menu follows.
+        const auto menuNames = [&] {
+            QStringList now;
+            for (auto action : chip->menu()->actions())
+                now << action->text();
+            return now;
+        };
+        s.setDefaultIdentity(mine);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Mine", "Second"}); }, 3000),
+            "the menu follows a change of the default identity");
+        require(chip->text() == "Second", "...and the box stays with the one it was on");
+        s.setDefaultIdentity(second);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Second", "Mine"}); }, 3000),
+            "test sanity: the default is back");
+        // The default changes while Starred is open, where there is no box to follow it: the box
+        // is as it should be when the reader comes back to the Feed.
+        world.chip(bm::FeedView::kStarred)->click();
+        require(
+            QTest::qWaitFor(
+                [&] { return world.view->source() == bm::FeedView::kStarred && !box->isVisible(); },
+                5000),
+            "test sanity: Starred is open, and has no box");
+        s.setDefaultIdentity(mine);
+        QTest::qWait(100);
+        world.chip(bm::FeedView::kAll)->click();
+        require(QTest::qWaitFor(
+                    [&] { return world.view->source() == bm::FeedView::kAll && box->isVisible(); },
+                    5000),
+                "test sanity: the Feed is back");
+        require(menuNames() == QStringList({"Mine", "Second"}),
+                qPrintable("a box that was away has the identities as they are when the Feed comes "
+                           "back: " +
+                           menuNames().join(", ")));
+        s.setDefaultIdentity(second);
+        require(
+            QTest::qWaitFor([&] { return menuNames() == QStringList({"Second", "Mine"}); }, 3000),
+            "test sanity: the default is back again");
+        // Choosing one shows it on the box and is kept once a post goes from it.
+        require(s.mailboxSetting("post:identity").isEmpty(),
+                "test sanity: nothing is remembered yet");
+        chip->menu()->actions()[1]->trigger();
+        require(chip->text() == "Mine", "choosing one from the menu shows it on the box");
+        auto editor = box->findChild<QTextEdit *>("postEditor");
+        QTest::keyClicks(editor, "From the other one");
+        auto post = box->findChild<QPushButton *>("postButton");
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+        QSignalSpy posted(box, &bm::PostBox::posted);
+        post->click();
+        require(posted.count() == 1, "test sanity: the post went");
+        const auto letter = s.message(posted.at(0).at(0).toString());
+        require(letter["from"].toString() == mine && letter["kind"].toString() == "broadcast",
+                "a post goes from the identity that was chosen");
+        require(s.mailboxSetting("post:identity") == mine,
+                "...and that one is kept as the last used");
+        bm::PostBox next(s); // a box made later, as after a restart
+        auto nextChip = next.findChild<QToolButton *>("postIdentity");
+        require(nextChip && nextChip->text() == "Mine",
+                "a new box starts with the identity the last post went from");
+        s.setMailboxSetting("post:identity", "BM-gone");
+        bm::PostBox other(s);
+        require(other.findChild<QToolButton *>("postIdentity")->text() == "Second",
+                "...unless it is no longer there: then the default is");
+    }
+    // Only a chan: nothing to post from.
+    {
+        FeedWorld world(
+            temp, "postbox-none", [](bm::Mailbox &) {},
+            [](bm::Vault &made) {
+                for (const auto &identity : made.identities())
+                    if (!identity.chan)
+                        made.deleteIdentity(identity.address);
+                made.addChannel("a phrase for a chan", "general");
+            });
+        auto box = world.window->findChild<bm::PostBox *>("postBox");
+        auto prompt = box ? box->findChild<QPushButton *>("postPrompt") : nullptr;
+        require(
+            prompt && prompt->isVisible() && !prompt->isEnabled() &&
+                prompt->text() ==
+                    bm::PostBox::tr("No identity to post from. Add one on the Identities page."),
+            "with no identity to post from, the box is off and says what to do");
+        box->setExpanded(true);
+        QTest::qWait(60);
+        require(!box->expanded(), "...and it does not open");
+    }
+}
+// Post sends what is in the box as a broadcast from the chosen identity, saved and queued as a
+// letter is, and it is off while there is nothing to send or more than a letter carries.
+static void testPostBoxPost(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-post", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    require(editor && post, "test sanity: the box has an editor and a Post button");
+    QString mine;
+    for (const auto &identity : s.identities())
+        mine = identity.toMap()["address"].toString();
+    const auto ready = [&] { // the box looks at its text a moment after it changes
+        QTest::qWait(250);
+        return post->isEnabled();
+    };
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    box->setExpanded(true);
+    require(post->isVisible() && !post->isEnabled(), "Post is off in an empty box");
+    QTest::keyClicks(editor, "   ");
+    QTest::keyClick(editor, Qt::Key_Return);
+    require(!ready(), "...and when there are only spaces and lines in it");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    QTest::qWait(60);
+    require(posted.isEmpty() && s.messageHashes("Outbox").isEmpty(),
+            "...and its key sends nothing then");
+    editor->setPlainText("Hello from the box");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "Post is on with text");
+    editor->setPlainText(QString(bm::kMaxLetterText + 100, 'x'));
+    require(QTest::qWaitFor([&] { return !post->isEnabled(); }, 5000),
+            "Post is off when the text is more than a letter carries");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    QTest::qWait(100);
+    require(posted.isEmpty() && s.messageHashes("Outbox").isEmpty(),
+            "...and its key sends nothing");
+    editor->setPlainText("First line of the post\nSecond line");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 5000),
+            "...and on again when it fits");
+    const auto typed = bm::letterMarkdown(editor->document());
+
+    post->click();
+    require(posted.count() == 1, "Post sends the post, and says which letter it is");
+    const auto hash = posted.at(0).at(0).toString();
+    const auto letter = s.message(hash);
+    require(letter["kind"].toString() == "broadcast" && letter["from"].toString() == mine &&
+                letter["to"].toString().isEmpty() && letter["folder"].toString() == "Outbox",
+            "...a broadcast from the identity, queued in the Outbox");
+    require(letter["body"].toString() == typed && !typed.isEmpty() &&
+                letter["subject"].toString() == "First line of the post" &&
+                letter["subject"].toString() == bm::PostBox::subjectOf(typed) &&
+                !letter["body"].toString().contains("sent by"),
+            "...with the text as it was written, its first line as the subject, and no signature");
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000) &&
+                editor->toPlainText().isEmpty() && !post->isEnabled(),
+            "...and the box is empty and closed");
+    require(s.mailboxSetting("post:identity") == mine, "...and remembers the identity");
+
+    // The key does the same.
+    box->setExpanded(true);
+    editor->setPlainText("Sent with the keys");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post again");
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    require(posted.count() == 2 && s.message(posted.at(1).at(0).toString())["subject"].toString() ==
+                                       "Sent with the keys",
+            "Ctrl+Enter (Cmd+Return on a Mac) posts too");
+    require(posted.at(1).at(0).toString() != hash && s.messageHashes("Outbox").size() == 2,
+            "...as another post");
+    // The Enter key of the number pad does the same.
+    box->setExpanded(true);
+    editor->setPlainText("Sent with the other key");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post once more");
+    QTest::keyClick(editor, Qt::Key_Enter, Qt::ControlModifier);
+    require(posted.count() == 3 && s.messageHashes("Outbox").size() == 3,
+            "...and so does Ctrl+Enter of the number pad");
+}
+// The first post from an identity follows it, so that the post comes back from the network into
+// the Feed like anyone's. Once: a reader who takes themselves off the list is not put on it again,
+// and a subscription the reader made keeps its name.
+static void testPostBoxFollows(const QTemporaryDir &temp) {
+    FeedWorld world(
+        temp, "postbox-follows", [](bm::Mailbox &) {},
+        [](bm::Vault &made) {
+            made.addIdentity("Second");
+            made.addIdentity("Third");
+        });
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && post && chip && chip->menu(), "test sanity: the box has what it needs");
+    QMap<QString, QString> address; // label -> address
+    for (const auto &identity : s.identities())
+        address[identity.toMap()["label"].toString()] = identity.toMap()["address"].toString();
+    require(address.size() == 3, "test sanity: three identities");
+    const auto subscription = [&](const QString &label) -> QVariantMap {
+        for (const auto &entry : s.subscriptions())
+            if (entry.toMap()["address"].toString() == address[label])
+                return entry.toMap();
+        return {};
+    };
+    const auto followed = [&](const QString &label) {
+        return s.mailboxSetting("post:followed:" + address[label]);
+    };
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    const auto send = [&](const QString &from, const QString &text) {
+        for (auto action : chip->menu()->actions())
+            if (action->text() == from)
+                action->trigger();
+        box->setExpanded(true);
+        editor->setPlainText(text);
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+        const auto before = posted.count();
+        post->click();
+        require(posted.count() == before + 1, "test sanity: the post went");
+        require(s.message(posted.at(before).at(0).toString())["from"].toString() == address[from],
+                "test sanity: it went from the identity asked for");
+    };
+    require(subscription("Mine").isEmpty() && subscription("Second").isEmpty() &&
+                followed("Mine").isEmpty(),
+            "test sanity: nobody is followed yet");
+
+    send("Mine", "The first post");
+    require(!subscription("Mine").isEmpty() && followed("Mine") == "1",
+            "the first post from an identity follows it, and notes that it did");
+    require(subscription("Mine")["label"].toString().isEmpty() &&
+                s.nameFor(address["Mine"]) == "Mine",
+            "...with no name of its own: the identity's name is what shows");
+    require(subscription("Second").isEmpty() && followed("Second").isEmpty(),
+            "...and no other identity");
+
+    s.unsubscribe(address["Mine"]);
+    require(subscription("Mine").isEmpty(), "test sanity: the reader took themselves off");
+    send("Mine", "The second post");
+    require(subscription("Mine").isEmpty() && followed("Mine") == "1",
+            "a second post does not follow again a reader who unsubscribed");
+
+    send("Second", "From the other identity");
+    require(!subscription("Second").isEmpty() && followed("Second") == "1",
+            "another identity is followed by its own first post");
+    require(subscription("Mine").isEmpty(), "...and the one that was left stays left");
+
+    s.subscribe(address["Third"], "My own name for it");
+    send("Third", "From one that was followed already");
+    require(subscription("Third")["label"].toString() == "My own name for it" &&
+                followed("Third") == "1",
+            "an identity the reader follows already keeps its name, and is noted as followed");
+}
+// A card leaves out a title that only says again how its text starts: the subject of a post made
+// in the Feed's box is its first line, and the card would show it twice. A title that differs
+// stays.
+static void testFeedTitleRepeat(const QTemporaryDir &temp) {
+    using bm::FeedCard;
+    const QString ellipsis(QChar(0x2026));
+    require(FeedCard::titleRepeatsText("Hello world", "Hello world, and more words"),
+            "a title that is how the text starts says nothing new");
+    require(FeedCard::titleRepeatsText("Big news", "# Big news\n\nThe text"),
+            "...whatever marks of Markdown the text puts on it");
+    require(FeedCard::titleRepeatsText("Hello", "Hello"), "...or the whole text");
+    require(FeedCard::titleRepeatsText("Plain words", "\n\n  Plain   words follow\n"),
+            "...after blank lines, and with the spaces folded");
+    require(FeedCard::titleRepeatsText("Hello wor...", "Hello world, and more words"),
+            "...a title that another program cut off with three dots too");
+    require(!FeedCard::titleRepeatsText("Announcement", "Something else entirely"),
+            "a title that differs stays");
+    require(!FeedCard::titleRepeatsText("Re", "Report: the numbers"),
+            "...and one that is only the start of a word");
+    require(!FeedCard::titleRepeatsText("world", "Hello world and more"),
+            "...and one that is from the middle of the line");
+    require(!FeedCard::titleRepeatsText("hello world", "Hello world, and more"),
+            "...and one that is not the same letters");
+    require(!FeedCard::titleRepeatsText("Second line", "First line\nSecond line"),
+            "...and one that is a later line of the text");
+    require(!FeedCard::titleRepeatsText({}, "Some text") &&
+                !FeedCard::titleRepeatsText("  ", "Some text") &&
+                !FeedCard::titleRepeatsText({}, "!!! wow"),
+            "...and no title is nothing to leave out");
+    const QString words =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi "
+        "omicron pi rho sigma tau upsilon phi chi psi omega";
+    const auto cutOnAWord = bm::PostBox::subjectOf(words);
+    require(cutOnAWord.endsWith(ellipsis) && FeedCard::titleRepeatsText(cutOnAWord, words),
+            "a subject that was cut on a word is how the text starts too");
+    const QString solid(120, 'a');
+    const auto cutInAWord = bm::PostBox::subjectOf(solid);
+    require(cutInAWord.endsWith(ellipsis) && FeedCard::titleRepeatsText(cutInAWord, solid),
+            "...and one that was cut in a word");
+    // A post is somebody else's text, and the card reads the start of it as it takes the post: a
+    // long line of marks of emphasis that no closing mark answers must not hold the window.
+    const QString unanswered = QString("*a ").repeated(14000);
+    QElapsedTimer clock;
+    clock.start();
+    require(!FeedCard::titleRepeatsText("b", unanswered) && clock.elapsed() < 500,
+            qPrintable(QString("a line of unanswered marks is not read to its end (%1 ms)")
+                           .arg(clock.elapsed())));
+
+    // On the cards: in the Feed, where each has the sender's line, and in one sender's view.
+    const auto ann = bm::Protocol::identity("title ann").address;
+    const auto id = [](int i) { return QString("p-%1").arg(i); };
+    const struct {
+        QString subject, body;
+        bool hidden;
+    } posts[] = {
+        {"Hello world", "Hello world, and some more words after it.", true},
+        {"Announcement", "Something else entirely, said at some length.", false},
+        {"Big news", "# Big news\n\nThe text of the post.", true},
+        {"Re", "Report: the numbers of the week.", false},
+        {cutOnAWord, words, true},
+    };
+    FeedWorld world(temp, "titlerepeat", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        int i = 0;
+        for (const auto &post : posts) {
+            ++i;
+            box.store(id(i), ann, ann, post.subject, post.body, 1800 + i, "Broadcasts");
+            box.markRead(id(i));
+        }
+    });
+    auto view = world.view;
+    const auto check = [&](const QString &where) {
+        int i = 0;
+        for (const auto &post : posts) {
+            ++i;
+            auto card = view->card(id(i));
+            require(card,
+                    qPrintable(where + ": test sanity: a card for post " + QString::number(i)));
+            auto title = card->findChild<QLabel *>("feedSubject");
+            require(title, "test sanity: a card has a title label");
+            require(title->isVisible() == !post.hidden,
+                    qPrintable(where + ": post " + QString::number(i) +
+                               (post.hidden ? " leaves its title out" : " shows its title")));
+        }
+    };
+    require(QTest::qWaitFor([&] { return view->card(id(5)) != nullptr; }, 5000),
+            "test sanity: the posts are on screen");
+    QTest::qWait(60);
+    check("in the Feed");
+    world.chip(ann)->click();
+    require(QTest::qWaitFor([&] { return view->source() == ann && view->card(id(5)); }, 5000),
+            "test sanity: the sender's view is open");
+    QTest::qWait(60);
+    check("in the sender's view");
+}
+// The box shows how much of a letter its text takes, from half full on, as the composer does:
+// amber near the end, red and no Post over it.
+static void testPostBoxMeter(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-meter", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto meter = box->findChild<QWidget *>("postMeter");
+    auto label = box->findChild<QLabel *>("postSizeLabel");
+    auto bar = box->findChild<QProgressBar *>("postSizeBar");
+    require(editor && post && meter && label && bar, "test sanity: the box has a size meter");
+    const auto amount = [](qint64 bytes) {
+        return QLocale().formattedDataSize(bytes, 0, QLocale::DataSizeTraditionalFormat);
+    };
+    const auto sizeOf = [](const QString &text) {
+        return bm::letterTextBytes(bm::PostBox::subjectOf(text), text);
+    };
+    // A text of about this share of what a letter carries (the subject takes a little of it).
+    const auto share = [](int percent) {
+        return QString(int(qint64(bm::kMaxLetterText) * percent / 100) - 100, 'x');
+    };
+    // The box looks at a text a moment after it changes: wait for what the text should bring.
+    const auto type = [&](const QString &text, const std::function<bool()> &arrived,
+                          const char *what) {
+        editor->setPlainText(text);
+        require(QTest::qWaitFor(arrived, 3000), what);
+    };
+    require(!meter->isVisible(), "an empty box has no meter");
+    type(share(40), [&] { return post->isEnabled(); }, "test sanity: the box looked at the text");
+    require(!meter->isVisible(), "...nor one that is under half full");
+    const auto seventy = share(70);
+    type(seventy, [&] { return meter->isVisible(); }, "from half full the meter is there");
+    require(post->isEnabled() &&
+                label->text() == bm::DesktopWindow::tr("%1 of %2")
+                                     .arg(amount(sizeOf(seventy)), amount(bm::kMaxLetterText)),
+            qPrintable("...saying how much of a letter the text takes: " + label->text()));
+    require(qAbs(bar->value() - 700) < 20 && label->styleSheet().isEmpty(),
+            "...in the quiet colours, the bar as full as the text");
+    type(
+        share(95), [&] { return label->styleSheet().contains("#c98a1e"); },
+        "near the end the meter is amber");
+    require(post->isEnabled(), "...and Post still works");
+    type(share(105), [&] { return !post->isEnabled(); }, "over the end Post is off");
+    require(label->styleSheet().contains("#d64545") && bar->value() == 1000 &&
+                post->toolTip().contains(amount(bm::kMaxLetterText)),
+            "...the meter is red and full, and Post says how much a post may take");
+    type(
+        "short again", [&] { return post->isEnabled() && !meter->isVisible(); },
+        "a short text puts the meter away and Post back");
+    require(post->toolTip() != "" && !post->toolTip().contains(amount(bm::kMaxLetterText)),
+            "...with its own tooltip again");
+}
+// What is typed is kept as a draft of the mailbox, so that it survives a page switch, a quit, and
+// a new box: the text and the identity come back; a post that was sent, a draft that was put away
+// and one that was deleted do not.
+static void testPostBoxDraft(const QTemporaryDir &temp) {
+    FeedWorld world(
+        temp, "postbox-draft", [](bm::Mailbox &) {},
+        [](bm::Vault &made) { made.addIdentity("Second"); });
+    auto &s = *world.session;
+    QString second;
+    for (const auto &identity : s.identities())
+        if (identity.toMap()["label"] == "Second")
+            second = identity.toMap()["address"].toString();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && !second.isEmpty(), "test sanity: the Feed has the box, and a second identity");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && post && chip && chip->menu(), "test sanity: the box has what it needs");
+    const auto kept = [&] { return s.mailboxSetting("post:draft"); };
+    const auto waitForDraft = [&](const QString &other = {}) {
+        require(QTest::qWaitFor([&] { return !kept().isEmpty() && kept() != other; }, 10000),
+                "test sanity: the text was kept as a draft");
+        return kept();
+    };
+    // A box made later over the same mailbox: what it holds, as a list.
+    const auto newBox =
+        [&](const std::function<void(bm::PostBox *, QTextEdit *, QToolButton *)> &look) {
+            bm::FeedView again(s);
+            again.resize(900, 600);
+            again.setSource(bm::FeedView::kAll, "Feed");
+            again.show();
+            QTest::qWait(60);
+            auto other = again.findChild<bm::PostBox *>("postBox");
+            require(other, "test sanity: the new Feed has a box");
+            look(other, other->findChild<QTextEdit *>("postEditor"),
+                 other->findChild<QToolButton *>("postIdentity"));
+        };
+
+    box->setExpanded(true);
+    editor->setPlainText("A post in the making\nwith a second line");
+    const auto id = waitForDraft();
+    const auto saved = s.message(id);
+    require(saved["folder"] == "Drafts" && saved["kind"] == "broadcast" &&
+                saved["from"] != second && !saved["from"].toString().isEmpty() &&
+                saved["to"].toString().isEmpty() &&
+                saved["body"].toString() == bm::letterMarkdown(editor->document()) &&
+                saved["subject"] == "A post in the making",
+            "typing keeps a broadcast draft from the identity, the first line its subject");
+    for (auto action : chip->menu()->actions())
+        if (action->text() == "Second")
+            action->trigger();
+    require(QTest::qWaitFor([&] { return s.message(id)["from"] == second; }, 10000),
+            "...and the draft goes from the identity that was chosen after the text");
+    editor->setPlainText("A post in the making, changed");
+    require(QTest::qWaitFor(
+                [&] { return s.message(id)["body"].toString() == "A post in the making, changed"; },
+                10000),
+            "...more typing changes it");
+    require(kept() == id && s.messageHashes("Drafts") == QStringList{id}, "...in place: one draft");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *who) {
+        require(other->expanded() && text->toPlainText() == "A post in the making, changed" &&
+                    who->text() == "Second",
+                "a box made later has the text and the identity back, and is open");
+    });
+
+    // A change of the identities does not put the draft over the text in the box: that may be
+    // newer than what was kept.
+    editor->setPlainText("Typed after the last keeping");
+    s.setDefaultIdentity(second);
+    require(editor->toPlainText() == "Typed after the last keeping",
+            "a change of the identities leaves the text in the box as it is");
+
+    // A page switch keeps what was typed at once, not after the delay.
+    editor->setPlainText("Typed just before leaving");
+    world.window->findChild<QToolButton *>("folderIcon_Inbox")->click();
+    require(
+        QTest::qWaitFor(
+            [&] { return s.message(id)["body"].toString() == "Typed just before leaving"; }, 600),
+        "leaving the page keeps the text at once (not after the moment the box waits)");
+    world.window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    QTest::qWait(60);
+
+    // Post sends the draft that was kept, and nothing is left to restore.
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    post->click();
+    require(posted.count() == 1 && posted.at(0).at(0).toString() == id &&
+                s.message(id)["folder"] == "Outbox" && kept().isEmpty(),
+            "Post sends the draft that was kept, and it is a draft no more");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...and a box made later has nothing to restore");
+    });
+
+    // Emptying the box puts the draft away: in Trash, where it can be got back.
+    box->setExpanded(true);
+    editor->setPlainText("Another one");
+    const auto second2 = waitForDraft(id);
+    editor->clear();
+    require(QTest::qWaitFor([&] { return kept().isEmpty(); }, 10000) &&
+                s.message(second2)["folder"] == "Trash",
+            "emptying the box puts its draft away, in Trash");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...and a box made later has nothing to restore");
+    });
+
+    // A draft deleted from the Drafts list is not restored; the box that holds the text goes on.
+    box->setExpanded(true);
+    editor->setPlainText("A third one");
+    const auto third = waitForDraft(second2);
+    s.moveLetter(third, "Trash");
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "a draft that was deleted is not restored");
+    });
+    const auto letter = s.saveLetter({}, second, "BM-someone", "Not a post", "A letter", "direct");
+    s.setMailboxSetting("post:draft", letter);
+    newBox([&](bm::PostBox *other, QTextEdit *text, QToolButton *) {
+        require(!other->expanded() && text->toPlainText().isEmpty(),
+                "...nor is a draft that is a letter to somebody");
+    });
+    s.setMailboxSetting("post:draft", {});
+    editor->setPlainText("A third one, with more");
+    const auto fourth = waitForDraft(third);
+    require(s.message(fourth)["body"].toString() == "A third one, with more" &&
+                s.message(fourth)["folder"] == "Drafts",
+            "...and the box that holds the text keeps it in a new draft");
+}
+// Open in composer: the text is saved as a draft, handed to the window, and the box is empty and
+// closed; the composer has the draft.
+static void testPostBoxComposer(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-composer", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto button = box->findChild<QToolButton *>("postComposer");
+    box->setExpanded(true);
+    require(editor && button && button->isVisible() && !button->isEnabled(),
+            "Open in composer is off in an empty box");
+    editor->setPlainText("Started here, to be finished in the composer");
+    require(QTest::qWaitFor([&] { return button->isEnabled(); }, 3000), "...and on with text");
+    QSignalSpy requested(box, &bm::PostBox::composerRequested);
+    button->click();
+    require(requested.count() == 1, "it hands the draft over");
+    const auto draft = requested.at(0).at(0).toMap();
+    require(!draft["hash"].toString().isEmpty() && draft["folder"] == "Drafts" &&
+                draft["kind"] == "broadcast" &&
+                draft["body"] == "Started here, to be finished in the composer",
+            "...a draft that is saved: a broadcast with the text");
+    require(s.messageHashes("Drafts") == QStringList{draft["hash"].toString()},
+            "...which is in Drafts");
+    require(editor->toPlainText().isEmpty() && !box->expanded() &&
+                s.mailboxSetting("post:draft").isEmpty(),
+            "the box is empty and closed, and no longer keeps it");
+    auto composer = world.window->findChild<QDialog *>("composer");
+    require(composer, "the window opens the composer for the draft");
+    auto text = composer->findChild<QTextEdit *>("bodyField");
+    auto publicMode = composer->findChild<QPushButton *>("modePublicButton");
+    require(text && text->toPlainText().contains("Started here, to be finished in the composer") &&
+                publicMode && publicMode->isChecked(),
+            "...with the text, as a public letter");
+    composer->close();
+    QTest::qWait(60);
+    require(s.messageHashes("Drafts") == QStringList{draft["hash"].toString()},
+            "closing it leaves the draft where it was");
+    // What is typed next is another post: the draft is the composer's.
+    box->setExpanded(true);
+    editor->setPlainText("Another post, in the box");
+    require(QTest::qWaitFor(
+                [&] {
+                    const auto kept = s.mailboxSetting("post:draft");
+                    return !kept.isEmpty() && kept != draft["hash"].toString();
+                },
+                10000),
+            "text typed after that is kept as a draft of its own");
+    require(s.message(draft["hash"].toString())["body"].toString() ==
+                "Started here, to be finished in the composer",
+            "...and the draft in the composer is as it was");
+}
+// After Post a line under the closed box says what the post is doing, from the proof of work to
+// sent, or why it did not go.
+static void testPostBoxProgress(const QTemporaryDir &temp) {
+    using bm::PostBox;
+    const auto working = PostBox::progressLine("queued", {});
+    const auto sending = PostBox::progressLine("publishing", {});
+    const auto sent = PostBox::progressLine("published", {});
+    require(!working.isEmpty() && !sending.isEmpty() && !sent.isEmpty() && working != sending &&
+                sending != sent && working != sent,
+            "calculating, sending and sent have words of their own");
+    for (const char *state : {"key_available", "calculating_message", "calculating_ack", "mining"})
+        require(PostBox::progressLine(state, {}) == working, "the proof of work is one line");
+    for (const char *state : {"prepared", "ready"})
+        require(PostBox::progressLine(state, {}) == sending, "...and so is the sending");
+    for (const char *state : {"offered", "sent", "awaiting_ack", "acknowledged"})
+        require(PostBox::progressLine(state, {}) == sent, "...and the sent");
+    require(PostBox::progressLine("failed", "No peers").contains("No peers") &&
+                !PostBox::progressLine("failed", {}).isEmpty(),
+            "a post that failed says why, or that it did");
+    for (const char *state : {"rejected", "expired", "cancelled"})
+        require(!PostBox::progressLine(state, {}).isEmpty() &&
+                    PostBox::progressLine(state, {}) != sent,
+                "...as one that was rejected, expired or cancelled");
+    require(PostBox::progressLine({}, {}).isEmpty() &&
+                PostBox::progressLine("unheard of", {}).isEmpty(),
+            "a state that says nothing has no line");
+
+    FeedWorld world(temp, "postbox-progress", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto post = box->findChild<QPushButton *>("postButton");
+    auto line = box->findChild<QLabel *>("postProgress");
+    require(editor && post && line && !line->isVisible(), "test sanity: no line before a post");
+    const int closed = box->height();
+    box->setExpanded(true);
+    editor->setPlainText("Going out");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    QSignalSpy posted(box, &bm::PostBox::posted);
+    post->click();
+    require(posted.count() == 1, "test sanity: the post went");
+    const auto id = posted.at(0).at(0).toString();
+    require(!box->expanded() && line->isVisible() && line->text() == working,
+            "after Post a line under the closed box says what the post is doing, at once");
+    require(QTest::qWaitFor([&] { return box->height() > closed; }, 3000) &&
+                line->geometry().bottom() <= box->contentsRect().bottom(),
+            "...and the box has room for it");
+    // It follows the state of the post: told something else, it goes back to what the letter says
+    // when the session changes. (Nothing here finishes a post: the world is offline.)
+    const auto real = [&] {
+        const auto letter = s.message(id);
+        return PostBox::progressLine(letter["state"].toString(),
+                                     letter["deliveryError"].toString());
+    };
+    box->showProgress({{"state", real() == sending ? "queued" : "publishing"}});
+    require(line->isVisible() && line->text() != real(), "test sanity: told another state");
+    emit s.changed();
+    require(line->text() == real(), "...the line goes with what the letter says");
+    box->showProgress({{"state", "publishing"}});
+    require(line->isVisible() && line->text() == sending, "sending");
+    box->showProgress({{"state", "failed"}, {"deliveryError", "Something went wrong"}});
+    require(line->isVisible() && line->text().contains("Something went wrong"),
+            "a post that failed says why");
+    emit s.changed();
+    require(line->text().contains("Something went wrong"),
+            "...and the line stays: a post that failed is not followed any more");
+    // The next post has the line to itself, and one that is out is not followed either.
+    box->setExpanded(true);
+    editor->setPlainText("Going out, too");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+            "test sanity: can post again");
+    post->click();
+    require(posted.count() == 2 && line->isVisible() && line->text() == working,
+            "the next post has the line to itself");
+    box->showProgress({{"state", "published"}});
+    require(line->isVisible() && line->text() == sent, "sent");
+    emit s.changed();
+    require(line->text() == sent, "...and a post that is out is not followed any more");
+}
+// The app ending keeps the text, though the moment the box waits has not come. This emits the
+// signal that the app is ending, so that it is the last test.
+static void testPostBoxQuit(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-quit", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    box->setExpanded(true);
+    editor->setPlainText("Typed as the app ends");
+    require(s.mailboxSetting("post:draft").isEmpty(), "test sanity: nothing kept yet");
+    // The signal cannot be emitted from outside its class: it is called by name.
+    QMetaObject::invokeMethod(QCoreApplication::instance(), "aboutToQuit", Qt::DirectConnection);
+    const auto id = s.mailboxSetting("post:draft");
+    require(!id.isEmpty() && s.message(id)["body"].toString() == "Typed as the app ends",
+            "the app ending keeps the text at once");
+}
+// Text belongs to the mailbox it was written over: another mailbox, even of the same vault and its
+// identities, does not get it, and the first has it back when it is opened again.
+static void testPostBoxMailboxes(const QTemporaryDir &temp) {
+    const auto otherFile = temp.filePath("postbox-mailboxes-other.bmmail");
+    FeedWorld world(
+        temp, "postbox-mailboxes", [](bm::Mailbox &) {},
+        [&](bm::Vault &made) {
+            const auto key = made.addMailboxKey();
+            bm::Mailbox other;
+            other.create(otherFile, key, made.mailboxKey(key));
+        });
+    auto &s = *world.session;
+    const auto firstFile = s.mailPath();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box && !firstFile.isEmpty() && firstFile != otherFile,
+            "test sanity: a box, over the first mailbox");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    const auto showFeed = [&] {
+        world.window->findChild<QToolButton *>("folderIcon_Inbox")->click();
+        world.window->findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+        QTest::qWait(100);
+    };
+    box->setExpanded(true);
+    editor->setPlainText("Written over the first mailbox");
+    // Not even the moment the box waits before it keeps a text has passed.
+    s.openMailboxAt(otherFile);
+    require(s.mailboxOpen() && s.mailPath() == otherFile, "test sanity: the other mailbox is open");
+    showFeed();
+    require(!box->expanded() && editor->toPlainText().isEmpty(),
+            "another mailbox does not get the text written over the first");
+    QTest::qWait(1500); // longer than the box waits before it keeps a text
+    require(s.messageHashes("Drafts").isEmpty(), "...nor a draft of it");
+    s.openMailboxAt(firstFile);
+    require(s.mailboxOpen() && s.mailPath() == firstFile, "test sanity: the first is open again");
+    showFeed();
+    require(QTest::qWaitFor(
+                [&] { return editor->toPlainText() == "Written over the first mailbox"; }, 3000) &&
+                box->expanded(),
+            "the first mailbox has the text back");
+    require(s.messageHashes("Drafts").size() == 1, "...from the one draft it kept");
+}
+// A post that cannot be saved keeps its text in the box, and the box says why.
+static void testPostBoxFailure(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-fails", [](bm::Mailbox &) {});
+    bm::PostBox box(*world.session); // on its own: the window has its own say when a mailbox closes
+    auto post = box.findChild<QPushButton *>("postButton");
+    auto editor = box.findChild<QTextEdit *>("postEditor");
+    auto status = box.findChild<QLabel *>("postStatus");
+    require(post && editor && status, "test sanity: the box has its parts");
+    QSignalSpy posted(&box, &bm::PostBox::posted);
+    box.setExpanded(true);
+    box.fitTo(600);
+    box.show();
+    require(box.expanded() && !status->isVisible(), "test sanity: open, and nothing to say");
+    editor->setPlainText("A post that will not go");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: can post");
+    world.session->closeMailbox();
+    post->click();
+    require(posted.isEmpty() && box.expanded() &&
+                editor->toPlainText() == "A post that will not go",
+            "a post that cannot be saved stays in the box, with its text");
+    require(status->isVisible() && !status->text().isEmpty(), "...and the box says why");
+}
+
+// Open in composer that cannot keep the text keeps it where it is, and the box says why.
+static void testPostBoxComposerFails(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-composer-fails", [](bm::Mailbox &) {});
+    bm::PostBox box(*world.session);
+    auto composer = box.findChild<QToolButton *>("postComposer");
+    auto editor = box.findChild<QTextEdit *>("postEditor");
+    auto status = box.findChild<QLabel *>("postStatus");
+    require(composer && editor && status, "test sanity: the box has its parts");
+    QSignalSpy requested(&box, &bm::PostBox::composerRequested);
+    box.setExpanded(true);
+    box.fitTo(600);
+    box.show();
+    editor->setPlainText("A post that will not go on");
+    require(QTest::qWaitFor([&] { return composer->isEnabled(); }, 3000),
+            "test sanity: Open in composer is on");
+    world.session->closeMailbox();
+    composer->click();
+    require(requested.isEmpty() && box.expanded() &&
+                editor->toPlainText() == "A post that will not go on",
+            "Open in composer with no mailbox to keep the text in leaves it in the box");
+    require(status->isVisible() && !status->text().isEmpty(), "...and the box says why");
+}
+
+// A Feed with no posts yet has its box all the same, and the note that says there are none is
+// under it, wherever the box is as tall as it is.
+static void testPostBoxEmptyFeed(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "boxempty", [](bm::Mailbox &) {});
+    auto view = world.view;
+    require(view && view->source() == bm::FeedView::kAll,
+            "test sanity: the empty mailbox shows the Feed");
+    auto box = view->findChild<bm::PostBox *>("postBox");
+    auto note = view->findChild<QLabel *>("feedEmpty");
+    require(box && note, "test sanity: the Feed has its box and its note");
+    require(QTest::qWaitFor([&] { return note->isVisible(); }, 3000),
+            "test sanity: the note says there are no posts");
+    require(box->isVisible() && box->y() == 0, "an empty Feed has its box at the top");
+    require(note->y() >= box->y() + box->height(), "...with the note under it, not behind it");
+    box->setExpanded(true);
+    QTest::qWait(100);
+    require(box->expanded() && note->y() >= box->y() + box->height(),
+            "...and the note goes down as the box opens");
+    // A box taller than the list's window: the list is as tall as the box, so that all of it can
+    // be reached. The open box grows no taller than the window, but its editor keeps five lines:
+    // in a window lower than that the box is taller. (The main window does not get that small, a
+    // Feed of its own does.)
+    bm::FeedView small(*world.session);
+    small.resize(900, 160);
+    small.setSource(bm::FeedView::kAll, "Feed");
+    small.show();
+    QTest::qWait(100);
+    auto smallBox = small.findChild<bm::PostBox *>("postBox");
+    require(smallBox, "test sanity: the small Feed has a box");
+    smallBox->setExpanded(true);
+    smallBox->findChild<QTextEdit *>("postEditor")->setPlainText(QString("a line\n").repeated(40));
+    QTest::qWait(250);
+    auto scroll = small.findChild<QScrollArea *>("feedScroll");
+    require(
+        scroll && smallBox->height() > scroll->viewport()->height(),
+        qPrintable(QString("test sanity: the box (%1 px) is taller than the list's window (%2 px)")
+                       .arg(smallBox->height())
+                       .arg(scroll ? scroll->viewport()->height() : -1)));
+    require(scroll->widget()->height() >= smallBox->y() + smallBox->height(),
+            "...and the list is as tall as the box, so that all of it can be reached");
+}
+// The box is drawn in the window's own colours in both themes: its prompt and its buttons are lit
+// as the buttons on the left are, and Post is in the accent colour when it can be used. The box is
+// told the theme before it has drawn anything, as the window does when it opens, and Qt keeps the
+// style sheet a widget had when it was polished before that changed (the cards had the trap): each
+// theme is tried on a new box, in the Feed and on its own with a child polished early, and then on
+// one that follows the window to the other theme and back.
+static void testPostBoxColours(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "boxcolours", [](bm::Mailbox &) {});
+    struct Theme {
+        bool dark;
+        const char *name, *border, *hover;
+    };
+    const Theme light{false, "light", "#dbe3e8", "#ffffff"},
+        dark{true, "dark", "#354553", "#1b2530"};
+    const auto pixel = [](QWidget *w, QPoint at) { return w->grab().toImage().pixelColor(at); };
+    // How the closed and then the open box draw themselves now. The box starts closed and ends so.
+    const auto look = [&](bm::PostBox *box, const Theme &theme, const QString &when) {
+        require(box && !box->expanded(), "test sanity: there is a box, closed");
+        auto prompt = box->findChild<QPushButton *>("postPrompt");
+        auto post = box->findChild<QPushButton *>("postButton");
+        auto picture = box->findChild<QToolButton *>("postPicture");
+        auto bold = box->findChild<QAction *>("boldAction"); // the editor's, on its toolbar
+        auto editor = box->findChild<QTextEdit *>("postEditor");
+        require(prompt && post && picture && bold && editor, "test sanity: the box has its parts");
+        const auto expect = [&](QColor got, QColor want, const char *what) {
+            require(got.rgb() == want.rgb(),
+                    QString("%1 theme, %2: %3: %4 against %5")
+                        .arg(theme.name, when, what, got.name(), want.name())
+                        .toUtf8()
+                        .constData());
+        };
+        // The straight top edge of the line: bordered as the window's buttons are. (A push button
+        // does not take Qt::WA_UnderMouse for its hover when it is grabbed, as a tool button does,
+        // so the prompt's hover colour is not looked at here.)
+        expect(pixel(prompt, {prompt->width() / 2, 0}), QColor(theme.border),
+               "the prompt is bordered as the window's buttons are");
+
+        box->setExpanded(true);
+        box->fitTo(box->width());
+        QTest::qWait(60);
+        // The buttons, and the editor's formatting, have their icons in the colour of the theme.
+        require(
+            picture->icon().pixmap(16, 16).toImage() ==
+                    bm::materialIcon("image", bm::iconColor(theme.dark)).pixmap(16, 16).toImage() &&
+                bold->icon().pixmap(16, 16).toImage() ==
+                    bm::materialIcon("bold", bm::iconColor(theme.dark)).pixmap(16, 16).toImage(),
+            qPrintable(
+                QString("%1 theme, %2: the buttons and the formatting have the theme's icons")
+                    .arg(theme.name, when)));
+        // Inside the round end of Post, left of its text.
+        const QPoint inPost{6, post->height() / 2};
+        expect(pixel(post, inPost), QColor(theme.border),
+               "Post, with nothing to post, is in the border colour");
+        picture->setAttribute(Qt::WA_UnderMouse, true);
+        const auto litPicture = pixel(picture, {2, picture->height() / 2});
+        picture->setAttribute(Qt::WA_UnderMouse, false);
+        expect(litPicture, QColor(theme.hover),
+               "a button of the row under the mouse is lit the same way");
+        editor->setPlainText("Something to say");
+        require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
+                "test sanity: Post can be used with some text");
+        expect(pixel(post, inPost), bm::accentColor(theme.dark),
+               "Post that can be used is in the accent");
+        editor->clear();
+        require(QTest::qWaitFor([&] { return !post->isEnabled(); }, 3000),
+                "test sanity: Post is off again without text");
+        box->setExpanded(false);
+        box->fitTo(box->width());
+    };
+    for (const Theme &theme : {light, dark}) {
+        const Theme &other = theme.dark ? light : dark;
+        {
+            bm::FeedView feed(*world.session);
+            feed.setDark(theme.dark); // before the first draw, as the window does
+            feed.resize(900, 700);
+            feed.setSource(bm::FeedView::kAll, "Feed");
+            feed.show();
+            QTest::qWait(80);
+            auto box = feed.findChild<bm::PostBox *>("postBox");
+            look(box, theme, "new Feed");
+            feed.setDark(other.dark);
+            look(box, other, "Feed turned from " + QString(theme.name));
+            feed.setDark(theme.dark);
+            look(box, theme, "Feed turned back");
+        }
+        {
+            bm::PostBox box(*world.session);
+            // A child polished before the box is told the theme: the shape of the trap the cards
+            // had, which the Feed's own box is not in, as the Feed polishes it as it is made.
+            box.findChild<QPushButton *>("postPrompt")->ensurePolished();
+            box.setDark(theme.dark);
+            box.fitTo(600);
+            box.show();
+            QTest::qWait(60);
+            look(&box, theme, "new box on its own");
+            box.setDark(other.dark);
+            look(&box, other, "box turned from " + QString(theme.name));
+            box.setDark(theme.dark);
+            look(&box, theme, "box turned back");
+        }
+    }
+}
+
+// The buttons of the bottom row of the open box (the picture and Open in the composer) have icons
+// that can be seen: at 18 px, the size they had, the letters of the formatting buttons the row had
+// then were 7 px tall, and the user asked for larger ones. Each has an icon of 24 px at least (the
+// size of the icons of the rail on the left), room round it, and what is drawn follows the size:
+// the picture and Open in the composer, whose drawings fill most of their square, are drawn at
+// least as big as a 24 px icon makes them.
+static void testPostBoxToolIcons(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-icons", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    box->findChild<QTextEdit *>("postEditor")
+        ->setPlainText("Something to say"); // Open in the composer
+    box->fitTo(box->width());
+    QTest::qWait(300);
+    // The size of what a button draws: the box round the pixels that are not its background's.
+    const auto drawn = [](QToolButton *button) {
+        const auto image = button->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        const auto background = image.pixelColor(0, 0);
+        int left = image.width(), top = image.height(), right = -1, bottom = -1;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const auto c = image.pixelColor(x, y);
+                const int apart = std::abs(c.red() - background.red()) +
+                                  std::abs(c.green() - background.green()) +
+                                  std::abs(c.blue() - background.blue()) +
+                                  std::abs(c.alpha() - background.alpha());
+                if (apart < 200)
+                    continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        return QSize(right - left + 1, bottom - top + 1);
+    };
+    for (const char *name : {"postPicture", "postComposer"}) {
+        auto button = box->findChild<QToolButton *>(name);
+        require(button && button->isVisible(),
+                qPrintable(QString("test sanity: %1 shows").arg(name)));
+        require(button->iconSize().width() >= 24 && button->iconSize().height() >= 24,
+                qPrintable(QString("%1 has an icon of 24 px at least (%2)")
+                               .arg(name)
+                               .arg(button->iconSize().width())));
+        require(button->width() >= button->iconSize().width() + 8 &&
+                    button->height() >= button->iconSize().height() + 8,
+                qPrintable(QString("%1 has room round its icon").arg(name)));
+    }
+    const auto picture = drawn(box->findChild<QToolButton *>("postPicture")),
+               composer = drawn(box->findChild<QToolButton *>("postComposer"));
+    require(picture.width() >= 17 && picture.height() >= 12,
+            qPrintable(QString("the picture is drawn large enough (%1x%2)")
+                           .arg(picture.width())
+                           .arg(picture.height())));
+    require(composer.width() >= 13 && composer.height() >= 13,
+            qPrintable(QString("Open in the composer is drawn large enough (%1x%2)")
+                           .arg(composer.width())
+                           .arg(composer.height())));
+}
+
+// With several identities the chip that names the one to post from has an arrow that opens the
+// list. The name stays clear of it: in the real app (the macOS style) the arrow was drawn over the
+// last letters of a name, down at the chip's bottom edge. The chip is drawn with its name and
+// without, with its menu and without (always the size the name needs): the arrow is what the menu
+// adds, the name is what the text adds, and the name has room between it and the arrow. The chip
+// starts with one identity and no arrow, is drawn, and then a second identity comes: the room for
+// the arrow is made when the chip has been drawn already.
+static void testPostBoxChipArrow(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-chip", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    box->fitTo(box->width());
+    QTest::qWait(100);
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(chip && !chip->menu(), "test sanity: with one identity the chip has no menu");
+    chip->grab(); // drawn: its style is worked out
+    require(s.addIdentity(bm::Protocol::identity("Another")),
+            "test sanity: a second identity comes");
+    require(QTest::qWaitFor([&] { return chip->menu() != nullptr; }, 3000),
+            "test sanity: with two the chip has a menu to choose from");
+    const QString name = "Somebody, a name of some length";
+    const auto menu = chip->menu();
+    chip->setText(name);
+    chip->setFixedSize(chip->sizeHint());
+    const auto look = [&](const QString &text, bool arrow) {
+        chip->setText(text);
+        chip->setMenu(arrow ? menu : nullptr);
+        return chip->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+    };
+    const auto withName = look(name, true), noName = look({}, true), frame = look({}, false);
+    // The box round the pixels that the two drawings do not share.
+    const auto between = [](const QImage &a, const QImage &b) {
+        int left = a.width(), top = a.height(), right = -1, bottom = -1;
+        for (int y = 0; y < a.height(); ++y)
+            for (int x = 0; x < a.width(); ++x) {
+                const auto p = a.pixelColor(x, y), q = b.pixelColor(x, y);
+                if (std::abs(p.red() - q.red()) + std::abs(p.green() - q.green()) +
+                        std::abs(p.blue() - q.blue()) + std::abs(p.alpha() - q.alpha()) <
+                    60)
+                    continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        return right < 0 ? QRect() : QRect(left, top, right - left + 1, bottom - top + 1);
+    };
+    const auto arrow = between(noName, frame), text = between(withName, noName);
+    require(!arrow.isNull() && !text.isNull(), "test sanity: the chip draws an arrow, and a name");
+    require(
+        !text.intersects(arrow.adjusted(-4, -4, 4, 4)),
+        qPrintable(
+            QString("the name does not run under the arrow (name %1,%2 %3x%4, arrow %5,%6 %7x%8)")
+                .arg(text.x())
+                .arg(text.y())
+                .arg(text.width())
+                .arg(text.height())
+                .arg(arrow.x())
+                .arg(arrow.y())
+                .arg(arrow.width())
+                .arg(arrow.height())));
+    require(std::abs(arrow.center().y() - chip->height() / 2) <= 3,
+            qPrintable(QString("...and the arrow is at the middle of the chip's height, not at its "
+                               "bottom edge (%1 of %2)")
+                           .arg(arrow.center().y())
+                           .arg(chip->height())));
+}
+
+// The box writes with the composer's editor, whole: the paragraph gutter (in the avatar's column,
+// so that the text lines up with the identity chip), the formatting keys, the toolbar over a
+// selection, and room between paragraphs, also after a post and in a draft that comes back. The
+// formatting is the editor's: no fixed buttons for it; the row under the text keeps the picture.
+static void testPostBoxEditor(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-editor", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    world.window->activateWindow();
+    box->setExpanded(true);
+    box->fitTo(box->width());
+    QTest::qWait(100);
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto gutter = box->findChild<QWidget *>("headingGutter");
+    auto avatar = box->findChild<QLabel *>("postAvatar");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && editor->isVisible() && gutter && gutter->isVisible() && avatar && chip,
+            "the open box has the paragraph gutter beside its text");
+    const auto inBox = [&](QWidget *w) { return QRect(w->mapTo(box, QPoint(0, 0)), w->size()); };
+    require(inBox(gutter).right() < inBox(editor).left() &&
+                inBox(gutter).top() == inBox(editor).top(),
+            "...on the left of the text, level with it");
+    require(inBox(gutter).left() >= inBox(avatar).left() &&
+                inBox(gutter).right() <= inBox(avatar).right() + 2,
+            "...in the avatar's column, under the avatar");
+    require(std::abs(inBox(editor).left() - inBox(chip).left()) <= 6,
+            qPrintable(QString("...so that the text lines up with the identity chip (%1, %2)")
+                           .arg(inBox(editor).left())
+                           .arg(inBox(chip).left())));
+    for (const auto name : {"postBold", "postItalic", "postCode", "postLink"})
+        require(!box->findChild<QToolButton *>(name),
+                qPrintable(QString("no fixed %1 button: formatting is the editor's").arg(name)));
+    auto picture = box->findChild<QToolButton *>("postPicture");
+    require(picture && picture->isVisible(), "the row under the text keeps the picture button");
+
+    editor->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(editor, "make this bold");
+    editor->selectAll();
+    QTest::keyClick(editor, Qt::Key_B, Qt::ControlModifier);
+    require(editor->textCursor().charFormat().fontWeight() == QFont::Bold,
+            "Ctrl+B bolds in the box, as in the composer");
+    auto toolbar = box->findChild<QWidget *>("floatingToolbar");
+    require(toolbar && toolbar->isVisible(), "a selection shows the floating toolbar");
+    editor->moveCursor(QTextCursor::End);
+    require(!toolbar->isVisible(), "...and it goes with the selection");
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTest::keyClicks(editor, "a second paragraph");
+    require(editor->document()->blockCount() == 2 &&
+                editor->document()->begin().blockFormat().bottomMargin() == 8 &&
+                editor->textCursor().block().blockFormat().bottomMargin() == 8,
+            "paragraphs have room under them, as in the composer");
+
+    // Posted, the box is empty and ready for the next: its paragraphs have the room too.
+    auto post = box->findChild<QPushButton *>("postButton");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: Post is on");
+    post->click();
+    require(QTest::qWaitFor([&] { return editor->toPlainText().isEmpty(); }, 10000),
+            "test sanity: the post went, the box is empty");
+    box->setExpanded(true);
+    QTest::qWait(30);
+    editor->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(editor, "Next");
+    QTest::keyClick(editor, Qt::Key_Return);
+    require(editor->document()->begin().blockFormat().bottomMargin() == 8 &&
+                editor->textCursor().block().blockFormat().bottomMargin() == 8,
+            "after a post the paragraphs have room under them still");
+
+    // A draft that comes back into a new box has the room too.
+    QTest::keyClicks(editor, "kept for later");
+    require(QTest::qWaitFor([&] { return !s.mailboxSetting("post:draft").isEmpty(); }, 10000),
+            "test sanity: the text was kept as a draft");
+    bm::FeedView again(s);
+    again.resize(900, 600);
+    again.setSource(bm::FeedView::kAll, "Feed");
+    again.show();
+    QTest::qWait(60);
+    auto other = again.findChild<bm::PostBox *>("postBox");
+    auto text = other ? other->findChild<QTextEdit *>("postEditor") : nullptr;
+    require(text && text->document()->blockCount() == 2 &&
+                text->toPlainText() == "Next\nkept for later",
+            "test sanity: the new box has the draft");
+    for (auto block = text->document()->begin(); block.isValid(); block = block.next())
+        require(block.blockFormat().bottomMargin() == 8,
+                "a draft that comes back has room under its paragraphs");
+}
+// Room to write: the open box starts five lines tall and grows with its text, without a scrollbar
+// of its own, until the whole box is as tall as the Feed's view; past that the editor scrolls
+// inside. A click on the line that invites shows the whole box; the Feed keeps the caret in sight
+// while the reader types; a wheel over a text that scrolls stays in it (one thing scrolls at a
+// time), and over a text all in sight it scrolls the Feed; the toolbar over a selection goes when
+// the Feed scrolls.
+// A click inside the open box keeps it open, with the keys in its editor, even with no text yet:
+// on the identity chip (whose menu is how an identity is chosen), on the avatar, on a margin, on
+// Post while it cannot be used, on the paragraph gutter. Those take no keys themselves, and Qt
+// gives a click's keys to the first parent that takes them, the Feed's scroll area, outside the
+// box: the box closed as if the reader had gone elsewhere. A click on a post is elsewhere, and an
+// empty box closes.
+static void testPostBoxClickInside(const QTemporaryDir &temp) {
+    const auto ann = bm::Protocol::identity("postclick ann").address;
+    QString second;
+    FeedWorld world(
+        temp, "postbox-click",
+        [&](bm::Mailbox &box) {
+            box.subscribe(ann, "Ann");
+            for (int i = 1; i <= 3; ++i) {
+                const auto id = QString("c-%1").arg(i);
+                box.store(id, ann, ann, QString("Post %1").arg(i), "Text of a post.", 1800 + i,
+                          "Broadcasts");
+                box.markRead(id);
+            }
+        },
+        [&](bm::Vault &made) { second = made.addIdentity("Second"); });
+    world.settle();
+    world.window->activateWindow();
+    QTest::qWait(50);
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    auto editor = box ? box->findChild<QTextEdit *>("postEditor") : nullptr;
+    auto chip = box ? box->findChild<QToolButton *>("postIdentity") : nullptr;
+    auto avatar = box ? box->findChild<QLabel *>("postAvatar") : nullptr;
+    auto post = box ? box->findChild<QPushButton *>("postButton") : nullptr;
+    auto gutter = box ? box->findChild<QWidget *>("headingGutter") : nullptr;
+    require(box && editor && chip && avatar && post && gutter,
+            "test sanity: the box and its parts");
+    box->setExpanded(true);
+    editor->setFocus();
+    QTest::qWait(80);
+    require(box->expanded() && editor->hasFocus() && editor->toPlainText().isEmpty() &&
+                chip->menu() && !post->isEnabled(),
+            "test sanity: the box is open and empty, the editor has the keys, the chip a menu");
+    // A click that may open a menu (the chip's, the gutter's): the menu is closed a moment later,
+    // after `pick`, if given, chose one of its entries.
+    bool openWhileMenu = false;
+    QMenu *seen = nullptr;
+    const auto click = [&](QWidget *widget, QPoint at, std::function<void(QMenu *)> pick) {
+        seen = nullptr;
+        QTimer::singleShot(250, [&, pick] {
+            if (auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                seen = menu;
+                openWhileMenu = box->expanded();
+                if (pick)
+                    pick(menu);
+                menu->close();
+            }
+        });
+        QTest::mouseClick(widget, Qt::LeftButton, {}, at);
+        QTest::qWait(300);
+    };
+    // Where the window's keys are: the widget that has them while the window is active. (Offscreen,
+    // a menu is a window that becomes the active one, and leaves none active when it closes.)
+    const auto kept = [&](const char *what) {
+        const auto keys = world.window->focusWidget();
+        require(box->expanded() && keys == editor,
+                qPrintable(QString("a click on %1 keeps the empty box open, the keys in its editor "
+                                   "(open %2, keys with %3)")
+                               .arg(what)
+                               .arg(box->expanded())
+                               .arg(keys ? keys->objectName() : QString("nobody"))));
+        world.window->activateWindow();
+        QTest::qWait(50);
+    };
+    click(chip, chip->rect().center(), [&](QMenu *menu) {
+        for (auto action : menu->actions())
+            if (action->data().toString() == second || action->text() == "Second")
+                action->trigger();
+    });
+    require(seen && openWhileMenu, "the chip's menu shows, with the box open under it");
+    kept("the identity chip");
+    require(chip->text() == "Second", "...and the identity chosen in its menu is the one shown");
+    click(avatar, avatar->rect().center(), nullptr);
+    kept("the avatar");
+    click(box, QPoint(box->width() - 3, box->height() - 3), nullptr);
+    kept("the box's margin");
+    click(post, post->rect().center(), nullptr);
+    kept("Post while it cannot be used");
+    click(gutter, QPoint(gutter->width() / 2, 6), nullptr);
+    kept("the paragraph gutter");
+    // Elsewhere: a post. The empty box closes, as it did.
+    auto card = world.view->card(world.view->shownHashes().value(0));
+    require(card, "test sanity: the newest post has a card");
+    QTest::mouseClick(card, Qt::LeftButton, {}, QPoint(4, 4));
+    require(QTest::qWaitFor([&] { return !box->expanded(); }, 2000),
+            "a click on a post, elsewhere, closes the empty box as before");
+}
+// The picture dialogs, the post box's and the composer's, start in the user's Pictures folder
+// (home when there is none). Given no folder, Qt starts a dialog in the working directory, and an
+// app started from the Finder has the root for that.
+static void testPictureDialogFolder(const QTemporaryDir &temp) {
+    auto pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (pictures.isEmpty() || !QFileInfo(pictures).isDir())
+        pictures = QDir::homePath();
+    const auto expected = QDir(pictures).canonicalPath();
+    // Where the dialog that `ask` opens starts: looked at, then closed.
+    const auto startsIn = [](const std::function<void()> &ask) {
+        QString seen = "no dialog";
+        QTimer::singleShot(300, [&seen] {
+            if (auto dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+                seen = QDir(dialog->directory().absolutePath()).canonicalPath();
+                dialog->reject();
+            }
+        });
+        ask();
+        QTest::qWait(400); // the look happens while `seen` is here, dialog or not
+        return seen;
+    };
+    FeedWorld world(temp, "picture-folder", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    auto button = box->findChild<QToolButton *>("postPicture");
+    require(button && button->isVisible(), "test sanity: the open box has its picture button");
+    const auto fromBox = startsIn([&] { button->click(); });
+    require(fromBox == expected,
+            qPrintable(QString("the post box's picture dialog starts in %1 (it started in %2)")
+                           .arg(expected, fromBox)));
+    world.window->compose();
+    auto composer = world.window->findChild<QDialog *>("composer");
+    auto body =
+        composer ? dynamic_cast<bm::MarkdownEdit *>(composer->findChild<QTextEdit *>("bodyField"))
+                 : nullptr;
+    require(body && body->onInsertImageRequested, "test sanity: a composer, with its editor");
+    const auto fromComposer = startsIn([&] { body->onInsertImageRequested(QString()); });
+    require(fromComposer == expected,
+            qPrintable(QString("the composer's picture dialog starts in %1 (it started in %2)")
+                           .arg(expected, fromComposer)));
+    composer->close();
+}
+static void testPostBoxRoom(const QTemporaryDir &temp) {
+    const auto ann = bm::Protocol::identity("postroom ann").address;
+    FeedWorld world(temp, "postbox-room", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        for (int i = 1; i <= 30; ++i) {
+            const auto id = QString("r-%1").arg(i);
+            box.store(id, ann, ann, QString("Post %1").arg(i),
+                      QString("Text of post %1.\n\nA second paragraph.").arg(i), 1800 + i,
+                      "Broadcasts");
+            box.markRead(id);
+        }
+    });
+    world.settle();
+    world.window->activateWindow();
+    QTest::qWait(50);
+    auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    auto prompt = box->findChild<QPushButton *>("postPrompt");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    require(scroll && box && prompt && editor && bar->maximum() > 400,
+            "test sanity: a Feed with a box and posts to scroll");
+    const int view = scroll->viewport()->height();
+
+    // The reader's screen starts a little inside the box; a click on the line opens it, all of it
+    // in sight. As the macOS style makes buttons: a click does not give the line the keys. (Here,
+    // Fusion's line takes them, and hands them on through the Feed's scroll area when it hides,
+    // which scrolls the Feed by itself.)
+    prompt->setFocusPolicy(Qt::TabFocus);
+    bar->setValue(40);
+    QTest::qWait(50);
+    QTest::mouseClick(prompt, Qt::LeftButton, {},
+                      QPoint(prompt->width() / 2, prompt->height() - 4));
+    require(QTest::qWaitFor([&] { return box->expanded(); }, 3000),
+            "test sanity: a click opens the box");
+    QTest::qWait(80);
+    require(bar->value() == 0, qPrintable(QString("the Feed shows the whole box when the reader "
+                                                  "opens it (screen at %1)")
+                                              .arg(bar->value())));
+    require(editor->height() >= 5 * editor->fontMetrics().lineSpacing() &&
+                editor->verticalScrollBar()->maximum() == 0,
+            qPrintable(QString("the open editor is five lines high at least, with no scrollbar "
+                               "(%1 px for lines of %2)")
+                           .arg(editor->height())
+                           .arg(editor->fontMetrics().lineSpacing())));
+
+    // A long text: the box as tall as the Feed's view, no taller; the editor scrolls inside.
+    editor->setFocus(Qt::MouseFocusReason);
+    editor->setPlainText(QString("a line\n").repeated(80) + "the end");
+    editor->moveCursor(QTextCursor::End);
+    QTest::qWait(150);
+    // The posts start under the box, a gap below it: the box and its gap fill the view exactly.
+    const auto first = world.view->card(world.view->shownHashes().value(0));
+    require(first, "test sanity: the newest post has a card");
+    const int gap = first->y() - box->height();
+    require(
+        box->height() + gap == view && gap > 0 && editor->verticalScrollBar()->maximum() > 0,
+        qPrintable(QString("a long text makes the box as tall as the Feed's view, with the gap "
+                           "under it, and no taller (%1 and %2 of %3); the editor scrolls inside")
+                       .arg(box->height())
+                       .arg(gap)
+                       .arg(view)));
+    // The screen moves on past the box; typing brings the caret back into sight.
+    bar->setValue(box->height() + 120);
+    QTest::qWait(80);
+    QTest::keyClick(editor, Qt::Key_X);
+    QTest::qWait(150);
+    const auto caret = [&] {
+        return editor->viewport()->mapTo(scroll->viewport(), editor->cursorRect().center());
+    };
+    require(scroll->viewport()->rect().contains(caret()),
+            qPrintable(QString("typing brings the caret back into the Feed's view (caret at %1 of "
+                               "%2)")
+                           .arg(caret().y())
+                           .arg(view)));
+    // The screen moves on again, to read: a key that neither moves the caret nor changes the text
+    // (Shift, or Cmd on its way to Cmd+Tab, or a copy) leaves it there.
+    const int reading = box->height() + 120;
+    bar->setValue(reading);
+    QTest::qWait(80);
+    QTest::keyClick(editor, Qt::Key_Shift);
+    QTest::keyClick(editor, Qt::Key_Control);
+    QTest::keyClick(editor, Qt::Key_C, Qt::ControlModifier);
+    QTest::qWait(150);
+    require(
+        bar->value() == reading,
+        qPrintable(QString("a key that does not move the caret leaves the reader's screen where "
+                           "it is (at %1, was %2)")
+                       .arg(bar->value())
+                       .arg(reading)));
+    // A key that moves the caret without a change of text, and one that changes the text where
+    // the caret is: each brings the caret back into sight.
+    for (const auto key : {Qt::Key_Up, Qt::Key_Delete}) {
+        bar->setValue(reading);
+        QTest::qWait(80);
+        QTest::keyClick(editor, key);
+        QTest::qWait(150);
+        require(scroll->viewport()->rect().contains(caret()),
+                qPrintable(QString("%1 brings the caret back into the Feed's view (caret at %2)")
+                               .arg(key == Qt::Key_Up ? "Up" : "Delete")
+                               .arg(caret().y())));
+    }
+
+    // A wheel over the editor, at the end of its text: the text stays, and so does the Feed. Real
+    // wheel events (spontaneous ones), which go on to the widgets round the one under the mouse
+    // when it does not take them.
+    const auto wheel = [&](int notches) {
+        const QPoint at = editor->viewport()->mapTo(world.window.get(), QPoint(30, 30));
+        QTest::wheelEvent(world.window->windowHandle(), QPointF(at), QPoint(0, -120 * notches));
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+    };
+    bar->setValue(0);
+    QTest::qWait(80);
+    auto own = editor->verticalScrollBar();
+    own->setValue(own->maximum());
+    wheel(3);
+    require(bar->value() == 0 && own->value() == own->maximum(),
+            "a wheel over a text that scrolls, at its end, leaves the Feed where it is");
+    own->setValue(0);
+    wheel(1);
+    require(own->value() > 0 && bar->value() == 0,
+            "...and before its end it scrolls the text, not the Feed");
+    editor->setPlainText("A short one");
+    QTest::qWait(150);
+    require(editor->verticalScrollBar()->maximum() == 0, "test sanity: a short text, all in sight");
+    wheel(2);
+    require(bar->value() > 0, "a wheel over a text all in sight scrolls the Feed");
+
+    // The toolbar over a selection goes when the Feed scrolls: its place would be stale.
+    bar->setValue(0);
+    QTest::qWait(80);
+    editor->setFocus(Qt::MouseFocusReason);
+    editor->selectAll();
+    auto toolbar = box->findChild<QWidget *>("floatingToolbar");
+    require(toolbar && toolbar->isVisible(), "test sanity: a selection shows the toolbar");
+    bar->setValue(30);
+    QTest::qWait(50);
+    require(!toolbar->isVisible(), "the toolbar goes when the Feed scrolls");
+
+    // A long text that came while the box was closed (a draft coming back): opened, the box
+    // fills the view.
+    box->setExpanded(false);
+    QTest::qWait(80);
+    editor->setPlainText(QString("a kept line\n").repeated(80));
+    QTest::qWait(150);
+    bar->setValue(0);
+    box->setExpanded(true);
+    const int atOnce = box->height(); // no frame is drawn at another height first
+    QTest::qWait(150);
+    require(atOnce + gap == view && box->height() + gap == view,
+            qPrintable(QString("a long text that came while the box was closed fills the view as "
+                               "it opens, at once (%1, then %2, and %3 of %4)")
+                           .arg(atOnce)
+                           .arg(box->height())
+                           .arg(gap)
+                           .arg(view)));
+    // A line of status comes under the full box (a file that is not a picture): the text gives it
+    // the room, the box stays as tall as the view.
+    QFile words(temp.filePath("postroom-not-a-picture.txt"));
+    require(words.open(QIODevice::WriteOnly) && words.write("only words") > 0,
+            "test sanity: a file that is not a picture");
+    words.close();
+    auto markdown = dynamic_cast<bm::MarkdownEdit *>(box->findChild<QTextEdit *>("postEditor"));
+    require(markdown && markdown->onInsertImageRequested, "test sanity: the editor takes pictures");
+    markdown->onInsertImageRequested(words.fileName());
+    QTest::qWait(150);
+    auto said = box->findChild<QLabel *>("postStatus");
+    require(said && said->isVisible(), "test sanity: the box says the file is not a picture");
+    require(box->height() + gap == view,
+            qPrintable(QString("a line of status under a full box takes its room from the text "
+                               "(%1 and %2 of %3)")
+                           .arg(box->height())
+                           .arg(gap)
+                           .arg(view)));
+}
+// In the feed a long post shows its first lines, and the reader opens it with Show more. The card
+// grows downward, so the post being read stays where it is; Show less from the bottom of a long
+// post brings its top back to the top of the screen; and what was opened stays open as the card
+// goes to other posts and back, and as the feed goes to another sender and back.
+static void testFeedLongPosts(const QTemporaryDir &temp) {
+    // The built-in contacts and subscriptions would add rows of their own.
+    const auto contactsBefore = bm::updates::defaultContacts();
+    const auto subscriptionsBefore = bm::updates::defaultSubscriptions();
+    bm::updates::setDefaultContactsForTesting({});
+    bm::updates::setDefaultSubscriptionsForTesting({});
+    struct Restore {
+        decltype(contactsBefore) contacts;
+        decltype(subscriptionsBefore) subscriptions;
+        ~Restore() {
+            bm::updates::setDefaultContactsForTesting(contacts);
+            bm::updates::setDefaultSubscriptionsForTesting(subscriptions);
+        }
+    } restore{contactsBefore, subscriptionsBefore};
+    const auto vaultFile = temp.filePath("longposts.bmvault"),
+               boxFile = temp.filePath("longposts.bmmail");
+    const auto person = [](const char *who) { return bm::Protocol::identity(who).address; };
+    const auto author = person("long posts author"), other = person("long posts other");
+    QString longText;
+    for (int i = 0; i < 60; ++i)
+        longText += "Line " + QString::number(i) + " of a long post\n";
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        box.subscribe(author, "Author");
+        box.subscribe(other, "Other");
+        // Stored oldest first: posts of one second are listed newest-stored first. The long post is
+        // among short ones, so the feed scrolls past it and back.
+        box.store("other-long", other, other, "Another long post", longText, 1700, "Broadcasts");
+        for (int i = 0; i < 25; ++i)
+            box.store("older-" + QString::number(i), author, author, "Older " + QString::number(i),
+                      "A short post.\nWith two lines.", 1800 + i, "Broadcasts");
+        box.store("long", author, author, "A long post", longText, 1900, "Broadcasts");
+        box.store("newest", author, author, "Newest", "Two short lines.\nThe second.", 1901,
+                  "Broadcasts");
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("longposts-node"));
+    {
+        QSettings config(temp.filePath("longposts-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    bm::Session s(temp.filePath("longposts-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    bm::DesktopWindow window(s, temp.filePath("sounds-longposts"));
+    window.resize(1160, 780);
+    window.show();
+    window.findChild<QToolButton *>("folderIcon_Broadcasts")->click();
+    auto view = window.findChild<bm::FeedView *>("feedView");
+    auto scroll = window.findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    const auto select = [&](const QString &address) {
+        for (int waited = 0; waited < 5000 && view->source() != address; waited += 20) {
+            for (auto chip : window.findChildren<QPushButton *>("channelChip"))
+                if (chip->property("address").toString() == address && !chip->isChecked())
+                    chip->click();
+            QTest::qWait(20);
+        }
+        require(view->source() == address, "test sanity: the chip selects the feed");
+        QTest::qWait(60);
+    };
+    const auto moreOf = [&](const QString &hash) {
+        auto card = view->card(hash);
+        require(card, qPrintable("test sanity: the post " + hash + " has a card"));
+        return card->findChild<QToolButton *>("feedMore");
+    };
+    const auto screenY = [&](const QString &hash) { return view->card(hash)->y() - bar->value(); };
+
+    select(author);
+    auto card = view->card("long");
+    require(card && card->collapsible() && !card->expanded() && moreOf("long")->isVisible() &&
+                card->height() < scroll->viewport()->height() / 2,
+            "in a sender's feed a long post opens cut, with a Show more");
+    require(view->card("newest") && !moreOf("newest")->isVisible(), "a short post has no button");
+
+    // Show more: all of the post, the post stays where it is, the posts below move down.
+    const int cutHeight = card->height(), topBefore = card->y(),
+              gap = card->y() - (view->card("newest")->y() + view->card("newest")->height());
+    moreOf("long")->click();
+    QTest::qWait(60);
+    card = view->card("long");
+    require(card->expanded() && card->height() > cutHeight + 500 && card->y() == topBefore &&
+                moreOf("long")->text() == bm::FeedView::tr("Show less"),
+            "Show more opens the post where it is, and offers Show less");
+    // The posts below it follow it down: where its end is, the next post starts after the same gap.
+    bar->setValue(card->y() + card->height() - 200);
+    QTest::qWait(60);
+    require(view->card("long") && view->card("older-24") &&
+                view->card("older-24")->y() ==
+                    view->card("long")->y() + view->card("long")->height() + gap,
+            "the posts below it moved down by what it grew");
+
+    // Show less from the end of a long post: its top is where the reader looks.
+    bar->setValue(card->y() + card->height() - scroll->viewport()->height() + 30);
+    QTest::qWait(60);
+    require(view->card("long") && view->card("long")->y() < bar->value(),
+            "test sanity: the reader is far down the post, its top above the screen");
+    moreOf("long")->click();
+    QTest::qWait(60);
+    card = view->card("long");
+    require(card && !card->expanded() && card->height() == cutHeight && qAbs(screenY("long")) <= 1,
+            "Show less from the end of the post shows the post from its top");
+
+    // Open again, scroll away until the card is gone, and back: still open.
+    moreOf("long")->click();
+    QTest::qWait(60);
+    bar->setValue(bar->maximum());
+    QTest::qWait(80);
+    require(!view->card("long"), "test sanity: the card of the post has gone back to the pool");
+    bar->setValue(0);
+    QTest::qWait(80);
+    require(view->card("long") && view->card("long")->expanded() &&
+                moreOf("long")->text() == bm::FeedView::tr("Show less"),
+            "a post that was opened is open when the feed comes back to it");
+
+    // Another sender and back, and the Feed: the choice stays with the post.
+    select(other);
+    require(view->card("other-long") && view->card("other-long")->collapsible() &&
+                !view->card("other-long")->expanded(),
+            "another sender's long post is cut: the choice was for one post");
+    select(author);
+    require(view->card("long") && view->card("long")->expanded(), "back to the sender: still open");
+    select(bm::FeedView::kAll);
+    require(view->card("long") && view->card("long")->expanded() && view->card("newest") &&
+                !moreOf("newest")->isVisible(),
+            "in the Feed too");
+    // Show less in the Feed, and the sender's own view agrees.
+    moreOf("long")->click();
+    QTest::qWait(60);
+    require(view->card("long") && !view->card("long")->expanded() &&
+                view->card("long")->height() > 0,
+            "Show less closes it in the Feed");
+    select(author);
+    require(view->card("long") && !view->card("long")->expanded(), "...and in the sender's feed");
 }
 // The people the user deals with are listened to for broadcasts, and listed as subscriptions only
 // when they post (a pending subscription): the address book, the letters and chats they wrote or
@@ -3880,7 +8171,9 @@ static void testPendingSubscriptions(const QTemporaryDir &temp) {
         QList<QPair<int, QString>> found;
         for (auto chip : window.findChildren<QPushButton *>("channelChip"))
             if (chip->isVisible() &&
-                chip->property("address").toString() != bm::updates::publisherAddress())
+                chip->property("address").toString() != bm::updates::publisherAddress() &&
+                chip->property("address").toString() != bm::FeedView::kAll && // no sender: the Feed
+                chip->property("address").toString() != bm::FeedView::kStarred) // ...and Starred
                 found << qMakePair(chip->mapTo(&window, QPoint(0, 0)).y(),
                                    chip->property("address").toString());
         std::sort(found.begin(), found.end());
@@ -4280,6 +8573,271 @@ static void testFindPeople(const QTemporaryDir &temp) {
         }
         require(faults.isEmpty(), qPrintable(faults.join("; ")));
     }
+}
+// Subscribe: an address, or a @nickname that a nickbot turns into one. The dialog says what is
+// wrong, waits for the answer, takes what the mailbox knows without asking, and keeps a name.
+static void testSubscribeDialog(const QTemporaryDir &temp) {
+    const auto vaultFile = temp.filePath("subscribe.bmvault"),
+               boxFile = temp.filePath("subscribe.bmmail");
+    {
+        bm::Vault made;
+        made.create(vaultFile, "test password");
+        made.addIdentity("Mine");
+        const auto key = made.addMailboxKey();
+        bm::Mailbox box;
+        box.create(boxFile, key, made.mailboxKey(key));
+        made.lock();
+    }
+    QDir().mkpath(temp.filePath("subscribe-node"));
+    {
+        QSettings config(temp.filePath("subscribe-node/desktop.ini"), QSettings::IniFormat);
+        config.setValue("vault", vaultFile);
+        config.setValue("mailbox", boxFile);
+    }
+    const auto addressOf = [](const char *who) {
+        return QString::fromStdString(bmc::Protocol::identity(who).address);
+    };
+    const auto bot = addressOf("the subscriber's nickbot"), ben = addressOf("Ben subscribed"),
+               walker = addressOf("Walker subscribed"), friendly = addressOf("Friend subscribed"),
+               publisher = addressOf("A publisher"), news = addressOf("The news desk"),
+               padded = addressOf("A padded one"), keen = addressOf("Keen subscribed"),
+               other = addressOf("Another asker's nickname");
+    bm::updates::setDefaultNickbotsForTesting({{bot, "nickbot"}});
+    struct Restore {
+        ~Restore() {
+            bm::updates::setDefaultNickbotsForTesting({});
+        }
+    } restore;
+    bm::Session s(temp.filePath("subscribe-node"), true);
+    s.beginVaultUnlock();
+    s.submitVaultPassword("test password");
+    require(s.mailboxOpen(), "test sanity: the mailbox opens");
+    auto &nick = s.nicks();
+    qint64 now = QDateTime::currentSecsSinceEpoch();
+    nick.setClockForTesting([&] { return now; });
+    int serial = 0;
+    const auto answer = [&](const QString &json) {
+        const auto text = "Words.\nnickbot: " + json.toStdString();
+        s.coreMailbox().store("subscribe-answer-" + std::to_string(++serial), bot.toStdString(),
+                              nick.laneAddress().toStdString(), "", bmc::chatMessageBody(1, text),
+                              -1, "Service");
+        nick.tick();
+    };
+    const auto sent = [&] {
+        QStringList texts;
+        for (const auto &m :
+             s.coreMailbox().chatMessages(nick.laneAddress().toStdString(), bot.toStdString()))
+            texts << QString::fromStdString(m.body);
+        return texts;
+    };
+    const auto listed = [&](const QString &address) -> QVariant {
+        for (const auto &v : s.subscriptions())
+            if (v.toMap()["address"].toString() == address)
+                return v.toMap()["label"];
+        return {};
+    };
+
+    // The session's part: the subscription, under its name; a refusal for what is no address.
+    s.subscribe(news, "News desk");
+    require(s.error().isEmpty() && listed(news) == "News desk",
+            "subscribing lists the address under the name it was given");
+    s.subscribe("BM-nonsense", "Not an address");
+    require(!s.error().isEmpty() && !listed("BM-nonsense").isValid(),
+            "something that is no address is refused, and nothing is listed");
+    s.subscribe("  " + padded + "  ", "  Padded  ");
+    require(s.error().isEmpty() && listed(padded) == "Padded",
+            "an address and a name are taken trimmed");
+    s.subscribe(keen, "", "@Keen", bot);
+    require(s.error().isEmpty() && s.nickname(keen) == "@Keen" && s.isBroadcastSource(keen) &&
+                nick.nicknameOf(keen).color == 0,
+            "a subscription without a name is listed, with the nickname the nickbot said");
+
+    bm::SubscribeDialog dialog(s);
+    dialog.show();
+    QCoreApplication::processEvents();
+    auto target = dialog.findChild<QLineEdit *>("subscribeTarget");
+    auto name = dialog.findChild<QLineEdit *>("subscribeLabel");
+    auto lookUp = dialog.findChild<QPushButton *>("subscribeLookUpButton");
+    auto accept = dialog.findChild<QPushButton *>("subscribeAcceptButton");
+    auto status = dialog.findChild<QLabel *>("subscribeStatus");
+    require(target && name && lookUp && accept && status,
+            "test sanity: the dialog has its fields, its buttons and a line that says");
+    const int width = dialog.width();
+    require(lookUp->isVisible() && !lookUp->isEnabled() && !accept->isEnabled() &&
+                !status->isVisible(),
+            "nothing typed: nothing to subscribe to, to look up or to say");
+    require(target->width() >= QFontMetrics(bm::addressFont()).horizontalAdvance(publisher) + 24,
+            "the field shows a whole address");
+
+    // An address is enough.
+    target->setText("  " + publisher + " ");
+    require(accept->isEnabled() && !lookUp->isEnabled() && !status->isVisible() &&
+                dialog.address() == publisher && dialog.nickname().isEmpty() &&
+                dialog.nickbot().isEmpty() && dialog.label().isEmpty(),
+            "an address is enough: taken trimmed, nothing to look up, nothing to say, no name");
+    target->setText("BM-nonsense");
+    require(!accept->isEnabled() && !lookUp->isEnabled() && dialog.address().isEmpty() &&
+                status->isVisible() &&
+                status->text() ==
+                    bm::SubscribeDialog::tr("Enter a BM- address, or a nickname that starts "
+                                            "with @"),
+            "something that is neither an address nor a nickname is said to be neither");
+    target->setText("@ab");
+    require(!accept->isEnabled() && !lookUp->isEnabled() &&
+                status->text() == bm::SubscribeDialog::tr(
+                                      "A nickname is @ followed by 3 to 32 characters: a letter, "
+                                      "then letters, digits, _ or -"),
+            "a nickname too short is said to be one, and nothing is asked for it");
+    for (const char *notAPerson : {"/bennybot", "#general"}) {
+        target->setText(notAPerson);
+        require(!accept->isEnabled() && !lookUp->isEnabled() &&
+                    status->text() ==
+                        bm::SubscribeDialog::tr(
+                            "Only a nickname that starts with @ can be subscribed to"),
+                "only the nickname of a person is looked up here");
+    }
+
+    // A nickname is looked up when the user says so, never while it is typed.
+    target->setText("@Ben");
+    nick.tick();
+    require(lookUp->isEnabled() && !accept->isEnabled() && dialog.address().isEmpty() &&
+                nick.laneAddress().isEmpty() &&
+                status->text() == bm::SubscribeDialog::tr("Press Look up to find its address"),
+            "a nickname waits for Look up: nothing is asked while it is typed");
+    lookUp->click();
+    nick.tick();
+    require(
+        sent() == QStringList{"/address @Ben"} && !lookUp->isEnabled() && !accept->isEnabled() &&
+            status->text() == bm::FindPeopleDialog::tr("Asked %1. The answer takes a few minutes.")
+                                  .arg("nickbot"),
+        "Look up asks the default nickbot for the address, and says whom, and that it takes "
+        "a few minutes");
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@Ben","found":true,"nick":"@Ben","address":")" +
+        ben + R"("})");
+    require(accept->isEnabled() && !lookUp->isEnabled() && dialog.address() == ben &&
+                dialog.nickname() == "@Ben" && dialog.nickbot() == bot &&
+                status->text() ==
+                    bm::SubscribeDialog::tr("%1 says %2 is %3").arg("nickbot", "@Ben", ben),
+            "the answer gives the address, and says who said so");
+    require(status->textFormat() == Qt::PlainText, "what a nickbot says is shown as it is");
+    require(dialog.width() == width, "the dialog keeps its width when an address is said");
+    target->setText("@Benn");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && dialog.nickname().isEmpty() &&
+                lookUp->isEnabled(),
+            "typing again forgets the answer: it was for another nickname");
+
+    // Nobody by that name; a refusal.
+    target->setText("@nobody");
+    lookUp->click();
+    nick.tick();
+    answer(R"({"v":1,"cmd":"address","ok":true,"query":"@nobody","found":false})");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && lookUp->isEnabled() &&
+                status->text() ==
+                    bm::FindPeopleDialog::tr("%1 knows no one by that.").arg("nickbot"),
+            "an answer that knows no one says so, and the nickname can be asked for again");
+    target->setText("@broken");
+    lookUp->click();
+    nick.tick();
+    answer(R"({"v":1,"cmd":"address","ok":false,"error":"syntax","query":"@broken"})");
+    require(!accept->isEnabled() && status->text() == bm::NickClient::errorText("syntax"),
+            "a refusal says why, in words");
+
+    // Enter in the field asks, as Look up does.
+    target->setText("@enter");
+    QTest::keyClick(target, Qt::Key_Return);
+    nick.tick();
+    require(sent().last() == "/address @enter" && !lookUp->isEnabled() && !accept->isEnabled(),
+            "Enter in the field looks a nickname up");
+
+    // An answer to another question, of the same kind, is not this one's.
+    require(nick.lookupAddress("@other").isEmpty(), "test sanity: another asker's question");
+    target->setText("@walker");
+    lookUp->click();
+    nick.tick();
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@other","found":true,"nick":"@other","address":")" +
+        other + R"("})");
+    require(!accept->isEnabled() && dialog.address().isEmpty(),
+            "an answer to another question does not answer this one");
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@walker","found":true,"nick":"@walker","address":")" +
+        walker + R"("})");
+    require(accept->isEnabled() && dialog.address() == walker && dialog.nickname() == "@walker",
+            "its own answer does");
+
+    // What the mailbox knows is not asked for, in whatever case it is typed.
+    require(s.addContact(friendly, "A friendly one"), "test sanity: a contact");
+    nick.adopt(friendly, "@friend", bot);
+    require(s.nickname(friendly) == "@friend", "test sanity: the contact has a nickname");
+    const auto asked = sent().size();
+    target->setText("@FRIEND");
+    nick.tick();
+    require(accept->isEnabled() && !lookUp->isEnabled() && dialog.address() == friendly &&
+                dialog.nickname().isEmpty() && sent().size() == asked &&
+                status->text() == bm::SubscribeDialog::tr("%1 is %2").arg("@friend", friendly),
+            "a nickname the mailbox knows has its address at once, and nothing is sent");
+
+    // Two addresses that go by one nickname (a hand-set one is not unique): the nickbot is asked.
+    s.setNickname(padded, "@twin");
+    s.setNickname(publisher, "@twin");
+    require(s.error().isEmpty(), "test sanity: two addresses have the same nickname");
+    target->setText("@twin");
+    require(!accept->isEnabled() && dialog.address().isEmpty() && lookUp->isEnabled(),
+            "a nickname that two addresses have is not taken for either: a nickbot is asked");
+    s.setNickname(padded, {});
+    s.setNickname(publisher, {});
+
+    // No nickbot to ask: it says why, and does not offer to.
+    nick.setEnabled(false);
+    target->setText("@elsewhere");
+    require(!lookUp->isEnabled() && !accept->isEnabled() &&
+                status->text() == nick.registrationProblem() && !status->text().isEmpty(),
+            "with nicknames turned off it says so, and Look up waits");
+    nick.setEnabled(true);
+    target->setText("@elsewhere2");
+    require(lookUp->isEnabled() &&
+                status->text() == bm::SubscribeDialog::tr("Press Look up to find its address"),
+            "and offers to look up again when they are on");
+
+    // The name: what is typed, trimmed; an address followed already keeps its own.
+    target->setText(publisher);
+    name->setText("  The publisher ");
+    require(dialog.label() == "The publisher", "a name is taken trimmed");
+    target->setText(news);
+    name->clear();
+    require(accept->isEnabled() && dialog.label() == "News desk" &&
+                status->text() == bm::SubscribeDialog::tr("You already follow this address."),
+            "an address that is followed says so, and keeps its name when none is typed");
+    name->setText("The desk");
+    require(dialog.label() == "The desk", "a name that is typed is the new one");
+    name->clear();
+
+    // Accepted: what the window gives the session subscribes under the nickbot's nickname.
+    target->setText("@walker");
+    lookUp->click();
+    nick.tick();
+    answer(
+        R"({"v":1,"cmd":"address","ok":true,"query":"@walker","found":true,"nick":"@walker","address":")" +
+        walker + R"("})");
+    name->setText("Walker");
+    QTest::keyClick(target, Qt::Key_Return);
+    require(dialog.result() == QDialog::Accepted && s.error().isEmpty() &&
+                listed(walker) == "Walker" && s.nickname(walker) == "@walker" &&
+                nick.nicknameOf(walker).color == 0 && s.isBroadcastSource(walker),
+            "Enter in the field subscribes once the address is known: under the name, with the "
+            "nickname kept as the nickbot's");
+
+    // Without a mailbox there is nothing to subscribe in: it says so, with an address typed.
+    s.closeMailbox();
+    bm::SubscribeDialog closed(s);
+    closed.show();
+    QCoreApplication::processEvents();
+    closed.findChild<QLineEdit *>("subscribeTarget")->setText(publisher);
+    require(!closed.findChild<QPushButton *>("subscribeAcceptButton")->isEnabled() &&
+                closed.findChild<QLabel *>("subscribeStatus")->text() ==
+                    bm::Session::tr("Open a mailbox first"),
+            "with no mailbox open an address cannot be subscribed to, and it says why");
 }
 // Contacts > Check nicknames: the whole address book is asked about when the user says so, the page
 // says that it is under way and when it is over, and the answers fill the Nickname column.
@@ -5620,6 +10178,41 @@ int main(int argc, char **argv) {
         testReaderHeader(temp);
         testSubscriptionNames(temp);
         testFeedCardHeight(temp);
+        testMarkSourceRead(temp);
+        testFeedHeaderAsk(temp);
+        testFeedCard();
+        testFeedCardStar();
+        testFeedCardArchived();
+        testFeedCardCut();
+        testFeedCardColours();
+        testFeedVirtualList(temp);
+        testFeedStream(temp);
+        testFeedTopLine(temp);
+        testFeedStars(temp);
+        testFeedStarred(temp);
+        testMarkdownPane();
+        testPostSubject();
+        testPostBox(temp);
+        testPostBoxIdentity(temp);
+        testPostBoxPost(temp);
+        testPostBoxFollows(temp);
+        testFeedTitleRepeat(temp);
+        testPostBoxMeter(temp);
+        testPostBoxDraft(temp);
+        testPostBoxComposer(temp);
+        testPostBoxProgress(temp);
+        testPostBoxMailboxes(temp);
+        testPostBoxFailure(temp);
+        testPostBoxComposerFails(temp);
+        testPostBoxEmptyFeed(temp);
+        testPostBoxColours(temp);
+        testPostBoxToolIcons(temp);
+        testPostBoxChipArrow(temp);
+        testPostBoxEditor(temp);
+        testPostBoxRoom(temp);
+        testPostBoxClickInside(temp);
+        testPictureDialogFolder(temp);
+        testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";
         for (const auto &icon : {bm::appLogo(), bm::windowLogo()}) {
@@ -9131,6 +13724,20 @@ int main(int argc, char **argv) {
                     d->accept();
                 });
             };
+            // The Subscribe dialog, from the Identity menu and from the Subscriptions page.
+            const auto subscribeWith = [&](const QString &who, const QString &called) {
+                onDialog((bm::SubscribeDialog *)nullptr, [&, who, called](bm::SubscribeDialog *d) {
+                    auto target = d->findChild<QLineEdit *>("subscribeTarget");
+                    auto label = d->findChild<QLineEdit *>("subscribeLabel");
+                    auto accept = d->findChild<QPushButton *>("subscribeAcceptButton");
+                    require(target && label && accept,
+                            "the Subscribe dialog has its fields and its button");
+                    target->setText(who);
+                    label->setText(called);
+                    require(accept->isEnabled(), "an address and a name can be subscribed");
+                    accept->click();
+                });
+            };
             onDialog((bm::JoinChannelDialog *)nullptr, [&](bm::JoinChannelDialog *d) {
                 auto join = d->findChild<QPushButton *>("joinChannelAcceptButton");
                 require(!join->isEnabled(), "Join waits for a name");
@@ -9205,7 +13812,7 @@ int main(int argc, char **argv) {
             require(!fromNameLabel->isVisible() && listName().isEmpty(),
                     "a letter from an unknown address shows no name");
             responder.stop();
-            answer({publisher, "Release news"});
+            subscribeWith(publisher, "Release news");
             menuItem("Subscribe to broadcasts…")->trigger();
             QTest::qWait(50);
             require(session.error().isEmpty() && fromNameLabel->isVisible() &&
@@ -9261,27 +13868,16 @@ int main(int argc, char **argv) {
             require(chipNamed("ynotbit updates") && chipNamed(other),
                     "the rail lists the built-in release notices and every sender with letters");
             require(chipNamed(other)->font().bold(), "a sender with unread letters is bold");
-            answer({publisher, "Weekly"});
+            subscribeWith(publisher, "Weekly");
             addSource->click();
             QTest::qWait(50);
             require(session.error().isEmpty() && chipNamed("Weekly"),
                     "+ Subscribe… adds the subscription to the rail");
-            auto feed = window.findChild<QWidget *>("feedView");
+            auto feed = window.findChild<bm::FeedView *>("feedView");
             auto feedScroll = window.findChild<QScrollArea *>("feedScroll");
-            auto feedHashes = [&] {
-                QStringList hashes;
-                auto layout = feedScroll->widget()->layout();
-                for (int i = 0; i < layout->count(); ++i)
-                    if (auto w = layout->itemAt(i)->widget(); w && w->objectName() == "feedCard")
-                        hashes << w->property("hash").toString();
-                return hashes;
-            };
-            auto feedCard = [&](const QString &hash) -> QWidget * {
-                for (auto card : feedScroll->findChildren<QWidget *>("feedCard"))
-                    if (card->property("hash").toString() == hash)
-                        return card;
-                return nullptr;
-            };
+            // The cards that exist: a virtual list has one for each post near the screen.
+            auto feedHashes = [&] { return feed->shownHashes(); };
+            auto feedCard = [&](const QString &hash) -> QWidget * { return feed->card(hash); };
             chipNamed("Weekly")->click();
             QTest::qWait(30);
             require(feed->isVisible() && !window.findChild<QWidget *>("listColumn")->isVisible() &&
@@ -9309,9 +13905,11 @@ int main(int argc, char **argv) {
                 // The buttons flow into columns beside a short post, so the card is
                 // no taller than its text needs; a long post keeps one column.
                 QList<QToolButton *> buttons;
-                for (auto name : {"feedReply", "feedForward", "feedCopy", "feedOpen", "feedArchive",
-                                  "feedTrash"})
+                for (auto name : {"feedCopy", "feedOpen", "feedArchive", "feedTrash"})
                     buttons << card->findChild<QToolButton *>(name);
+                require(!card->findChild<QToolButton *>("feedReply") &&
+                            !card->findChild<QToolButton *>("feedForward"),
+                        "a post has no Reply and no Forward");
                 const auto columns = [&] {
                     QSet<int> xs;
                     for (auto b : buttons)
@@ -9319,7 +13917,7 @@ int main(int argc, char **argv) {
                     return xs.size();
                 };
                 require(columns() > 1, "beside a short post the buttons flow into columns");
-                require(actions->height() < 3 * buttons.first()->height(),
+                require(actions->height() < 2 * buttons.first()->height(),
                         "...so the card is shorter than a column of buttons");
                 auto ordered = buttons;
                 std::sort(ordered.begin(), ordered.end(), [](QToolButton *a, QToolButton *b) {
@@ -9333,7 +13931,7 @@ int main(int argc, char **argv) {
             {
                 // A card's pill is the feed's action group: buttons of the same
                 // size, the same border round them and dividers between them.
-                auto feedButton = feedCard("bc-1")->findChild<QToolButton *>("feedReply");
+                auto feedButton = feedCard("bc-1")->findChild<QToolButton *>("feedCopy");
                 auto feedLast = feedCard("bc-1")->findChild<QToolButton *>("feedTrash");
                 auto feedGroup = feedButton->parentWidget();
                 const auto pixel = [](QWidget *w, int x, int y) {
@@ -9367,15 +13965,15 @@ int main(int argc, char **argv) {
             }
             chipNamed("ynotbit updates")->click();
             QTest::qWait(30);
-            require(feedHashes().size() == bm::FeedView::kPageSize &&
-                        feedHashes().first() == "rel-44" && feedHashes()[1] == "rel-43",
-                    "the feed opens with one page of posts, newest on top");
-            for (int round = 0; round < 3 && feedHashes().size() < 45; ++round) {
+            require(feed->loadedCount() == 45 && feedHashes().first() == "rel-44" &&
+                        feedHashes()[1] == "rel-43",
+                    "the feed opens with the posts read, newest on top");
+            for (int round = 0; round < 10 && feedHashes().last() != "rel-0"; ++round) {
                 feedScroll->verticalScrollBar()->setValue(feedScroll->verticalScrollBar()->maximum());
                 QTest::qWait(30);
             }
-            require(feedHashes().size() == 45 && feedHashes().last() == "rel-0",
-                    "scrolling to the bottom loads the older posts, page by page");
+            require(feedHashes().last() == "rel-0" && feed->loadedCount() == 45,
+                    "scrolling to the bottom shows the oldest post");
             {
                 const QDateTime now(QDate(2026, 10, 3), QTime(12, 0));
                 require(bm::relativeTime(now.addSecs(-20), now) == "just now" &&
@@ -9408,19 +14006,26 @@ int main(int argc, char **argv) {
                     "...and its dot goes away");
             QTest::qWait(30);
             require(!chipNamed(other)->font().bold(), "...and its sender's bold in the rail clears");
-            // Reply privately: a personal letter to the sender, quoting the post. compose() does
-            // not block: the composer the click opens is there once the click returns, so it is
-            // looked at and closed here, not from a timer that a busy thread may not run in time.
-            feedCard("bc-2")->findChild<QToolButton *>("feedReply")->click();
-            auto replyComposer = window.findChild<QDialog *>("composer");
-            const bool replied =
-                replyComposer &&
-                replyComposer->findChild<QLineEdit *>("recipientField")->text() == other &&
-                replyComposer->findChild<QPushButton *>("modePrivateButton")->isChecked();
-            if (replyComposer)
-                replyComposer->reject();
+            // The message button in the header of the sender's view: a personal letter to the
+            // sender, blank (a post has no Reply to quote it). compose() does not block: the
+            // composer the click opens is there once the click returns, so it is looked at and
+            // closed here, not from a timer that a busy thread may not run in time.
+            auto writeToSender = window.findChild<QToolButton *>("feedHeaderMessage");
+            require(writeToSender && writeToSender->isVisible(),
+                    "test sanity: the header of a sender's view has the message button");
+            writeToSender->click();
+            auto writeComposer = window.findChild<QDialog *>("composer");
+            const bool written =
+                writeComposer &&
+                writeComposer->findChild<QLineEdit *>("recipientField")->text() == other &&
+                writeComposer->findChild<QPushButton *>("modePrivateButton")->isChecked() &&
+                writeComposer->findChild<QLineEdit *>("subjectField")->text().isEmpty() &&
+                writeComposer->findChild<QTextEdit *>("bodyField")->toPlainText().trimmed() ==
+                    "-- sent by ynotbit"; // nothing but the signature of a new letter
+            if (writeComposer)
+                writeComposer->reject();
             waitComposerGone(window);
-            require(replied, "Reply privately writes a personal letter to the sender");
+            require(written, "the message button writes a blank personal letter to the sender");
             require(window.findChild<QPushButton *>("writeButton")->toolTip() == "Write a broadcast",
                     "Write on the Subscriptions page writes a broadcast");
             // Right-click a subscription: Unsubscribe. Its letters stay, under the address.
@@ -9684,15 +14289,16 @@ int main(int argc, char **argv) {
                     "with no mailbox open the rail keeps only Settings working");
             if (capturingStates)
                 window.grab().save(dir + "/state2-nomailbox.png");
-            // Every opening shows Subscriptions with the digest selected.
+            // Every opening shows Subscriptions with the Feed selected.
             const QString digest = "BM-2cX8TF9vuQZEWvT7UrEeq1HN9dgiSUPLEN";
             bm::updates::setDefaultSubscriptionsForTesting({{digest, "Bitmessage digest"}});
             session.openMailboxAt(mailboxPath);
             QCoreApplication::processEvents();
             QTest::qWait(30);
             require(folders->currentRow() == 5 &&
-                        window.findChild<QLabel *>("feedHeaderAddress")->text() == digest,
-                    "ynotbit opens on Subscriptions with the digest selected");
+                        window.findChild<bm::FeedView *>("feedView")->source() == bm::FeedView::kAll &&
+                        !window.findChild<QWidget *>("feedHeaderBar")->isVisible(),
+                    "ynotbit opens on Subscriptions with the Feed selected");
             bm::updates::setDefaultSubscriptionsForTesting({});
             folders->setCurrentRow(0);
             QCoreApplication::processEvents();
@@ -10732,6 +15338,7 @@ int main(int argc, char **argv) {
         testCheckIdentityNicknames(temp);
         testContactChats(temp);
         testFindPeople(temp);
+        testSubscribeDialog(temp);
         testPendingSubscriptions(temp);
         testPeopleWhoWriteJoinTheBook(temp);
         testRefusedChatsAreSaid(temp);
@@ -10774,6 +15381,7 @@ int main(int argc, char **argv) {
         }
         session.lock();
         std::cout << "PASS Widgets mailbox selection, rendering and lock\n";
+        testPostBoxQuit(temp); // last: it says that the app ends
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

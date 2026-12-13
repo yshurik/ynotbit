@@ -69,8 +69,33 @@ delivered by then shows as expired; chats stay in your mailbox and its backups, 
 the Inbox.
 
 To follow a sender's broadcasts, open **Subscriptions** and choose **+ Subscribe…**
-(or **Identity → Subscribe to broadcasts…**); their posts appear as a feed. New
-mailboxes already follow the Bitmessage digest, and ynotbit's own update notices.
+(or **Identity → Subscribe to broadcasts…**), then give their BM- address, or a nickname such
+as `@ben` that a nickbot looks up for you (its answer takes a few minutes); their posts appear
+as a feed. New
+mailboxes already follow the Bitmessage digest, and ynotbit's own update notices. The page
+opens on **Feed**, every followed sender's posts in one list, newest first, each with its
+sender on top and, beside the address, buttons to copy it, to write the sender a letter and to ask
+a nickbot for their nickname; choose a sender to see only theirs (the same buttons are in the
+header), and right-click a sender (or the Feed) for
+**Mark all as read**. A long post shows its first lines, as many as the column of buttons beside
+it is tall, with **Show more** under them; **Show less** closes it again.
+
+The star at the right end of a post's first line keeps the post. **Starred**, the item under the
+Feed, lists the posts you kept, the one you starred last first, each with its sender on top; take
+the star off and the post goes from it. A post you archive stays in **Starred** (its Archive
+button is off), and one you put in the trash is not shown there.
+
+The top of **Feed** has a box to write a post of your own: click "What's on your mind?" and it
+opens with the identity to post from (not a chan: its posts are anonymous, so those stay in the
+composer), the composer's Markdown editor with its bold, italic, code, link and picture buttons,
+and **Post** (Ctrl+Enter, Cmd+Enter on a Mac). The first line of the text is the subject of the
+post. What you type is kept as a draft of the mailbox a moment after you stop, so that leaving the
+page or quitting does not lose it, and the box has it back the next time; emptying the box puts
+the draft in Trash. **Open in the composer** carries the text on there, as the same draft. From
+half the room a letter has, the box shows how much of it the text takes; over the limit the meter
+is red and Post is off. After Post, a line under the box follows the post: preparing the proof of
+work, sending, sent, or why it did not go. The first post from an identity follows that identity,
+so that the post comes back from the network into the Feed, already read.
 
 ynotbit also listens, quietly, for the broadcasts of everyone you deal with: your contacts, and
 whoever you write to, chat with or hear from (chans excepted). Such a sender is not listed under
@@ -112,7 +137,8 @@ deleting its folder; ynotbit never deletes it.
 person, `/echobot` for a bot, `#general` for a chan. **Settings → Nickbots** lists up to five of them
 (the first is the default; each has a colour, taken from the quote levels of a letter, and a nickname
 is shown in the colour of the nickbot that vouches for it). **Contacts → Find people…** asks a nickbot
-for a nickname, a name or an address and adds what it finds to the address book, and the New identity
+for a nickname, a name or an address and adds what it finds to the address book, **+ Subscribe…** takes
+an `@` nickname in place of an address, and the New identity
 dialog registers the new identity's nickname with the default nickbot unless you turn that off. The
 **?** button beside the address of a contact who has no nickname, in a letter or at the top of a
 chat, asks the default nickbot for it. Lookups
@@ -153,8 +179,10 @@ minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickb
   acknowledgment, and show the recorded delivery timeline: prepared, key
   available, sent to peers, acknowledged, or received in the mailbox.
 - Broadcast publishing (v4/v5 objects) and **Subscriptions**: followed senders in a
-  rail like the chan list, and each sender's posts as a feed of cards with Reply
-  privately, Forward, Copy text, Open in window, Archive and Trash. New mailboxes
+  rail like the chan list, and each sender's posts as a feed of cards with Copy text,
+  Open in window, Archive and Trash, a star to keep a post (the kept posts are under
+  **Starred**), and a button beside the sender's address to write
+  them a letter; a box at the top of the Feed writes a post of your own. New mailboxes
   follow the Bitmessage digest. Shared chans, folder search that runs in the
   background, read state, archive, trash/restore, and explicit permanent deletion.
 - **Chats**: one-to-one conversations on a page of the main window. The list shows each

@@ -275,9 +275,19 @@ class Session : public QObject {
     Q_INVOKABLE void restoreLetter(QString id);
     Q_INVOKABLE void deleteLetter(QString id);
     Q_INVOKABLE void readLetter(QString id);
+    // A value kept with the open mailbox under a name (the mailbox's settings): the fallback when
+    // there is none, or no mailbox is open.
+    QString mailboxSetting(const QString &name, const QString &fallback = {}) const;
+    void setMailboxSetting(const QString &name, const QString &value);
+    // A reader's star on a message (a post of the Feed), kept in the mailbox by its hash: it stays
+    // through Archive, Trash and restore. Starring a message that is gone is an error.
+    Q_INVOKABLE void setStarred(QString hash, bool starred);
     // The given letters read at once, in one write (the list's "Mark all as read"); how many of
     // them were unread.
     Q_INVOKABLE int markLettersRead(QStringList ids);
+    // Every unread post of a subscription read, or of every sender (an empty address: the Feed's
+    // "Mark all as read"), in one statement; how many were unread.
+    Q_INVOKABLE int markBroadcastsRead(QString address = {});
     Q_INVOKABLE QVariantMap message(QString id) const;
     QHash<QString, QString> names() const;
     static QString errorText(const std::exception &e);
@@ -323,6 +333,9 @@ class Session : public QObject {
     QVariantList messagePage(const QString &folder, const QString &search, int offset, int limit,
                              const QString &recipient = {}, bool unreadOnly = false,
                              bool anonymousOnly = false) const;
+    // The starred messages that are not in Trash (archived ones stay), the one starred last first,
+    // as rows of the lists.
+    QVariantList starredPage(int offset, int limit) const;
     int messageCount(const QString &folder, const QString &search, const QString &recipient = {},
                      bool unreadOnly = false, bool anonymousOnly = false) const {
         return mailboxOpen()
@@ -421,8 +434,16 @@ class Session : public QObject {
     bool broadcastUnread(QString address) const {
         return mailboxOpen() && mailbox_.channelUnread(address, "Broadcasts");
     }
+    // Whether the Subscriptions page lists the address (a subscription, or a post kept from it):
+    // the senders a nickname may be asked for from there.
+    bool isBroadcastSource(QString address) const {
+        return mailboxOpen() && mailbox_.isBroadcastSource(address);
+    }
     Q_INVOKABLE QVariantList deliveryHistory(QString id);
-    Q_INVOKABLE void subscribe();
+    // Follows an address's broadcasts under a name (empty: none). When a nickbot said the address
+    // goes by a nickname, that is kept as the nickbot's, so the Subscriptions page shows it.
+    Q_INVOKABLE void subscribe(QString address, QString label, QString nickname = {},
+                               QString nickbot = {});
     Q_INVOKABLE void unsubscribe(QString address);
     Q_INVOKABLE void renameIdentity(QString address);
     Q_INVOKABLE void deleteIdentity(QString address);

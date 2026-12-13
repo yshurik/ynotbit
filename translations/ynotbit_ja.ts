@@ -1119,6 +1119,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chat with this bot</source>
         <translation>このボットとチャット</translation>
     </message>
+    <message>
+        <source>Feed</source>
+        <translation>フィード</translation>
+    </message>
+    <message>
+        <source>Starred</source>
+        <translation>スター付き</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1366,8 +1374,16 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>アドレスをコピー</translation>
     </message>
     <message>
+        <source>Write a letter</source>
+        <translation>メールを書く</translation>
+    </message>
+    <message>
         <source>No posts from %1 yet. Broadcasts stay on the network for up to 28 days.</source>
         <translation>%1 からの投稿はまだありません。ブロードキャストはネットワーク上に最大28日間保持されます。</translation>
+    </message>
+    <message>
+        <source>No posts yet. Broadcasts stay on the network for up to 28 days.</source>
+        <translation>投稿はまだありません。ブロードキャストはネットワーク上に最大28日間保持されます。</translation>
     </message>
     <message>
         <source>Open link</source>
@@ -1380,8 +1396,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 %1</translation>
     </message>
     <message>
-        <source>Reply privately</source>
-        <translation>個別に返信</translation>
+        <source>Show more</source>
+        <translation>もっと見る</translation>
+    </message>
+    <message>
+        <source>Show less</source>
+        <translation>閉じる</translation>
     </message>
     <message>
         <source>Copy text</source>
@@ -1404,8 +1424,20 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>未読</translation>
     </message>
     <message>
-        <source>Forward</source>
-        <translation>転送</translation>
+        <source>Star</source>
+        <translation>スターを付ける</translation>
+    </message>
+    <message>
+        <source>Unstar</source>
+        <translation>スターを外す</translation>
+    </message>
+    <message>
+        <source>Nothing starred yet. Star a post to keep it here.</source>
+        <translation>スターを付けた投稿はまだありません。投稿にスターを付けると、ここに残ります。</translation>
+    </message>
+    <message>
+        <source>Already archived</source>
+        <translation>すでにアーカイブ済み</translation>
     </message>
 </context>
 <context>
@@ -2195,20 +2227,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>連絡先を保存しました。</translation>
     </message>
     <message>
-        <source>Subscribe to broadcasts</source>
-        <translation>ブロードキャストを購読</translation>
-    </message>
-    <message>
-        <source>Publisher BM-address</source>
-        <translation>発信者の BM アドレス</translation>
-    </message>
-    <message>
         <source>Invalid Bitmessage address</source>
         <translation>無効な Bitmessage アドレス</translation>
-    </message>
-    <message>
-        <source>Subscription label</source>
-        <translation>購読の名前</translation>
     </message>
     <message>
         <source>Subscription saved. Retained broadcasts will be inspected.</source>
@@ -2880,6 +2900,132 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
         <translation># はチャンネル専用です。人には @、ボットには / で始めてください。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>アドレスを購読すると、そのアドレスのブロードキャスト（ニュース、個人の投稿、お知らせなど）を読めます。「購読」ページに届きます。</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM アドレスまたは @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>アドレスを貼り付けるか、@ で始まるニックネームを入力してください。ニックネームはニックボットが調べ、応答には数分かかります。</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>調べる</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>発信者</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>任意</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>「購読」ページの一覧での表示名です。空欄の場合は、ニックネーム、なければアドレスが表示されます。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>購読する</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>購読できるのは @ で始まるニックネームだけです</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>BM- で始まるアドレスか、@ で始まるニックネームを入力してください</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>ニックネームは @ に続く 3〜32 文字です。最初は英字、以降は英数字、_ または - が使えます</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 は %2 です</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>このアドレスはすでに購読しています。</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>「調べる」を押すとアドレスが分かります</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 によると、%2 は %3 です</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>いま何を考えていますか？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>投稿に使えるIDがありません。IDのページで追加してください。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>この投稿の送信元のID</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>投稿 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>この投稿には、その画像を入れる余裕がありません。</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>作成画面で開く</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>投稿のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな投稿ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 投稿あたり最大 %1 です。短くしてください。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>投稿を準備中（プルーフ・オブ・ワーク）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>投稿を送信中…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>送信しました。ネットワークから戻ってくると、フィードに表示されます。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>投稿を送信できませんでした。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>投稿を送信できませんでした：%1</translation>
     </message>
 </context>
 </TS>

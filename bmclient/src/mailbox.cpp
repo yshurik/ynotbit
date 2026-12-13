@@ -97,7 +97,8 @@ void Mailbox::connect(const std::string &path, const Secret &key, bool create) {
                 if (std::strcmp(table, "messages") == 0 || std::strcmp(table, "outbox") == 0 ||
                     std::strcmp(table, "chat_messages") == 0 ||
                     std::strcmp(table, "chat_outbox") == 0 || std::strcmp(table, "settings") == 0 ||
-                    std::strcmp(table, "delivery_events") == 0)
+                    std::strcmp(table, "delivery_events") == 0 ||
+                    std::strcmp(table, "starred") == 0)
                     ++static_cast<Mailbox *>(context)->messageRevision_;
             },
             this);
@@ -528,6 +529,11 @@ void Mailbox::migrate() {
     // The chats still to be looked at, which a service reads again and again: its own small index.
     sql("CREATE INDEX IF NOT EXISTS chat_unread ON chat_messages(received) "
         "WHERE direction='in' AND unread=1");
+    // A reader's stars, by message. The row goes with its message when that is deleted for good,
+    // in any version of the app (the foreign key is in the file), and an older version that does
+    // not know the table leaves it be.
+    sql("CREATE TABLE IF NOT EXISTS starred(hash TEXT PRIMARY KEY REFERENCES messages(hash) ON "
+        "DELETE CASCADE,starred_at INTEGER NOT NULL)");
     t.commit();
 }
 
@@ -1070,6 +1076,28 @@ int Mailbox::markRead(const std::vector<std::string> &ids) {
     return changed;
 }
 
+int Mailbox::markAllRead(const std::string &folder, const std::string &recipient) {
+    // One statement: the update hook of this connection tells the list of what changed, and a
+    // folder with nothing unread changes nothing.
+    Statement s(db_, recipient.empty() ? "UPDATE messages SET unread=0 WHERE folder=?1 AND unread<>0"
+                                       : "UPDATE messages SET unread=0 WHERE folder=?1 AND "
+                                         "recipient=?2 AND unread<>0");
+    s.text(1, folder);
+    if (!recipient.empty())
+        s.text(2, recipient);
+    s.row();
+    return sqlite3_changes(db_);
+}
+
+bool Mailbox::isBroadcastSource(const std::string &address) const {
+    if (address.empty())
+        return false;
+    Statement s(db_, "SELECT 1 FROM subscriptions WHERE address=?1 UNION ALL SELECT 1 FROM "
+                     "messages WHERE folder='Broadcasts' AND recipient=?1 LIMIT 1");
+    s.text(1, address);
+    return s.row();
+}
+
 std::vector<Message> Mailbox::takeService(int limit) {
     std::vector<Message> taken;
     if (limit <= 0)
@@ -1118,6 +1146,46 @@ bool Mailbox::unread(const std::string &id) const {
     Statement s(db_, "SELECT unread FROM messages WHERE hash=?");
     s.text(1, id);
     return s.row() && s.number(0) != 0;
+}
+
+void Mailbox::setStarred(const std::string &hash, bool starred, int64_t at) {
+    if (starred) {
+        {
+            Statement exists(db_, "SELECT 1 FROM messages WHERE hash=?");
+            exists.text(1, hash);
+            require(exists.row(), "Letter no longer exists");
+        }
+        // Starred already: the first time stands.
+        Statement s(db_, "INSERT OR IGNORE INTO starred(hash,starred_at) VALUES(?,?)");
+        s.text(1, hash);
+        s.number(2, at);
+        s.row();
+    } else {
+        Statement s(db_, "DELETE FROM starred WHERE hash=?");
+        s.text(1, hash);
+        s.row();
+    }
+}
+
+bool Mailbox::starred(const std::string &hash) const {
+    Statement s(db_, "SELECT 1 FROM starred WHERE hash=?");
+    s.text(1, hash);
+    return s.row();
+}
+
+std::vector<Message> Mailbox::starredSummaries(int offset, int limit) const {
+    // The one starred last first, and of those starred at the same second the one starred later.
+    Statement s(db_, "SELECT m.hash,m.sender,m.recipient,substr(m.subject,1,240),"
+                     "substr(m.body,1,240),m.folder,m.received FROM starred s JOIN messages m ON "
+                     "m.hash=s.hash WHERE m.folder<>'Trash' ORDER BY s.starred_at DESC,s.rowid "
+                     "DESC LIMIT ? OFFSET ?");
+    s.number(1, std::clamp(limit, 1, 500));
+    s.number(2, std::max(0, offset));
+    std::vector<Message> list;
+    while (s.row())
+        list.push_back(
+            {s.text(0), s.text(1), s.text(2), s.text(3), s.text(4), s.text(5), s.number(6)});
+    return list;
 }
 
 std::string Mailbox::setting(const std::string &name, const std::string &fallback) const {

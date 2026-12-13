@@ -33,16 +33,6 @@
 #include <bmc/pybitmessage.h>
 #include <stdexcept>
 namespace bm {
-static QString addressInput(const QString &title, const QString &label, bool *accepted) {
-    QInputDialog dialog;
-    dialog.setWindowTitle(title);
-    dialog.setLabelText(label);
-    dialog.setInputMode(QInputDialog::TextInput);
-    if (auto field = dialog.findChild<QLineEdit *>())
-        field->setFont(addressFont());
-    *accepted = dialog.exec() == QDialog::Accepted;
-    return dialog.textValue();
-}
 // A chat as the pane shows it. One we received that ends in a bot's line for programs ("id:
 // {json}", bmc/bot_trailer.h) is shown without that line, from any peer: a bot is not always in
 // the address book under a name, and the line is not lost, the JSON goes with the message. What
@@ -765,6 +755,7 @@ static QVariantMap listRow(const Mailbox &mailbox, const Message &m,
         {"state", out.state},
         {"deliveryError", out.error},
         {"unread", mailbox.unread(m.hash)},
+        {"starred", mailbox.starred(m.hash)},
         {"kind", out.kind.isEmpty() ? mailbox.setting("draftkind:" + m.hash, "direct") : out.kind},
         {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))}};
 }
@@ -780,6 +771,32 @@ QVariantList Session::messagePage(const QString &folder, const QString &search, 
                                                    unreadOnly, anonymousOnly))
         result << listRow(mailbox_, m, names, nicks);
     return result;
+}
+QVariantList Session::starredPage(int offset, int limit) const {
+    QVariantList result;
+    if (!mailboxOpen())
+        return result;
+    const auto names = this->names();
+    const auto nicks = nicks_->nicknames();
+    for (const auto &m : mailbox_.starredSummaries(offset, limit))
+        result << listRow(mailbox_, m, names, nicks);
+    return result;
+}
+QString Session::mailboxSetting(const QString &name, const QString &fallback) const {
+    return mailboxOpen() ? mailbox_.setting(name, fallback) : fallback;
+}
+void Session::setMailboxSetting(const QString &name, const QString &value) {
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        mailbox_.setSetting(name, value);
+    });
+}
+void Session::setStarred(QString hash, bool starred) {
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        mailbox_.setStarred(hash, starred);
+        refresh();
+    });
 }
 QHash<QString, QVariantMap> Session::messageRows(const QStringList &hashes) const {
     QHash<QString, QVariantMap> result;
@@ -812,6 +829,7 @@ QVariantMap Session::message(QString id) const {
         {"state", out.state},
         {"deliveryError", out.error},
         {"unread", mailbox_.unread(m.hash)},
+        {"starred", mailbox_.starred(m.hash)},
         {"kind", out.kind.isEmpty() ? mailbox_.setting("draftkind:" + m.hash, "direct") : out.kind},
         {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))}};
 }
@@ -1136,6 +1154,16 @@ int Session::markLettersRead(QStringList ids) {
             return;
         changed = mailbox_.markRead(ids);
         refresh(); // the revision moved: the list and the channel rail follow
+    });
+    return changed;
+}
+int Session::markBroadcastsRead(QString address) {
+    int changed = 0;
+    attempt([&] {
+        if (!mailboxOpen())
+            return;
+        changed = mailbox_.markAllRead("Broadcasts", address);
+        refresh(); // the revision moved: the feed, the rail and the counts follow
     });
     return changed;
 }
@@ -1529,20 +1557,15 @@ QString Session::nameFor(QString address) const {
     const auto name = names().value(address);
     return name == address ? QString() : name;
 }
-void Session::subscribe() {
+void Session::subscribe(QString address, QString label, QString nickname, QString nickbot) {
     attempt([&] {
         check(mailboxOpen(), tr("Open a mailbox first"));
-        bool ok = false;
-        auto address =
-            addressInput(tr("Subscribe to broadcasts"), tr("Publisher BM-address"), &ok).trimmed();
-        if (!ok)
-            return;
+        address = address.trimmed();
         check(Wire::validAddress(address), tr("Invalid Bitmessage address"));
-        auto label = QInputDialog::getText(nullptr, tr("Subscription label"), tr("Label"),
-                                           QLineEdit::Normal, {}, &ok);
-        if (!ok)
-            return;
-        mailbox_.subscribe(address, label);
+        mailbox_.subscribe(address, label.trimmed());
+        // The address is listed now, so the book may keep the nickname that a nickbot said for it.
+        if (!nickname.isEmpty())
+            nicks_->adopt(address, nickname, nickbot);
         messageModel()->reload(); // a subscription's label names its letters
         activity_ = tr("Subscription saved. Retained broadcasts will be inspected.");
     });
