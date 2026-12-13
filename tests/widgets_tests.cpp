@@ -4095,9 +4095,10 @@ static void testFeedCard() {
             "the same card holds a short post again, as tall as before");
 
     // A narrower card is taller or as tall; a subject that wraps adds its lines. (Not a post that
-    // the narrow card cuts: that is as tall as the buttons, whatever its width. Two long lines wrap
-    // at the narrow width and not at the wide one, and are not cut, whatever the platform's fonts:
-    // four shorter ones were cut at the narrow width with Windows' fonts.)
+    // the narrow card cuts: that is as tall as the buttons, whatever its width. Two long lines take
+    // more lines at the narrow width than at the wide one, and are not cut, whatever the letters:
+    // where the tests have no fonts (Windows) every letter is a 12 px box, and four shorter lines
+    // were cut at the narrow width.)
     card.bind(feedLetter("wide", sender, "", lines(2, 60)), nullptr, false);
     const int wide = card.fitTo(900), narrow = card.fitTo(420);
     require(!card.collapsible(), "test sanity: the post is whole at the narrow width");
@@ -4557,8 +4558,9 @@ static void testFeedCardCut() {
                 .arg(firstCut)));
 
     // The width decides: the same paragraph is whole on a wide card and cut on a narrow one. (The
-    // widths are far apart, so that it holds with any platform's fonts: at 1000 px Windows' fonts
-    // wrap the paragraph into enough lines to cut it.)
+    // widths are far apart, so that it holds whatever the letters: where the tests have no fonts
+    // (Windows) every letter is a 12 px box, and at 1000 px the paragraph took enough lines to be
+    // cut.)
     card.bind(feedLetter("paragraph", sender, "", QString("word ").repeated(170)), nullptr, false);
     card.fitTo(1600);
     require(!card.collapsible() && !more->isVisible(), "a wide card holds the paragraph whole");
