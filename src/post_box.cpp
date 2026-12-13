@@ -139,17 +139,25 @@ QString PostBox::subjectOf(const QString &body) {
 
 PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(session) {
     setObjectName("postBox");
-    auto outer = new QHBoxLayout(this);
-    outer->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
-    outer->setSpacing(kSpacing);
+    // Rows: the avatar beside the line that invites (closed) or the identity (open); the editor,
+    // its paragraph gutter in the avatar's column; then, in the column of the text, the buttons and
+    // the lines that say what became of a post.
+    auto rows = new QVBoxLayout(this);
+    rows->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
+    rows->setSpacing(kRows);
+    auto head = new QHBoxLayout;
+    head->setContentsMargins(0, 0, 0, 0);
+    head->setSpacing(kSpacing);
+    rows->addLayout(head);
     avatar_ = new QLabel;
     avatar_->setObjectName("postAvatar");
     avatar_->setFixedSize(kAvatar, kAvatar);
-    outer->addWidget(avatar_, 0, Qt::AlignTop);
+    head->addWidget(avatar_, 0, Qt::AlignTop);
     auto column = new QVBoxLayout;
     column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(kRows);
-    outer->addLayout(column, 1);
+    column->setSpacing(0);
+    head->addLayout(column, 1);
+    constexpr int kTextColumn = kAvatar + kSpacing; // where the text and the buttons start
 
     // Closed: one line that invites.
     prompt_ = new QPushButton;
@@ -173,15 +181,20 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     topRow->addStretch();
     column->addWidget(top_);
 
-    editor_ = new MarkdownEdit;
+    // The composer's editor, whole (MarkdownPane): its paragraph gutter, its keys, the toolbar over
+    // a selection. The gutter sits in the avatar's column, so that the text starts where the
+    // identity's chip does.
+    pane_ = new MarkdownPane(dark_);
+    pane_->setObjectName("postPane");
+    pane_->setGutterSpacing(kTextColumn - pane_->gutter()->minimumWidth());
+    editor_ = pane_->edit();
     editor_->setObjectName("postEditor");
-    editor_->setAcceptRichText(false);
     editor_->setFrameShape(QFrame::NoFrame);
     editor_->viewport()->setAutoFillBackground(false);
     editor_->setPlaceholderText(tr("What's on your mind?"));
-    auto doc = new SafeDocument(editor_);
-    editor_->setDocument(doc);
-    new AddressHighlighter(doc);
+    const auto doc = editor_->document();
+    pane_->spaceParagraphs(); // the first paragraph's room, which the next ones take from it
+    doc->clearUndoRedoStacks();
     editor_->setFixedHeight(kMinEditor);
     editor_->installEventFilter(this);
     editor_->onInsertImageRequested = [this](const QString &path) {
@@ -205,7 +218,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         measure_.start();
         scheduleSave();
     });
-    column->addWidget(editor_);
+    rows->addWidget(pane_);
     // Cmd+Return on a Mac, Ctrl+Return or Ctrl+Enter elsewhere.
     for (const auto &keys :
          {QKeySequence(Qt::CTRL | Qt::Key_Return), QKeySequence(Qt::CTRL | Qt::Key_Enter)}) {
@@ -216,35 +229,23 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
 
     tools_ = new QWidget;
     auto toolRow = new QHBoxLayout(tools_);
-    toolRow->setContentsMargins(0, 0, 0, 0);
+    toolRow->setContentsMargins(kTextColumn, 0, 0, 0);
     toolRow->setSpacing(2);
-    const struct {
-        const char *name, *icon;
-        QString tip;
-        std::function<void()> act;
-    } formats[] = {
-        {"postBold", "bold", DesktopWindow::tr("Bold"), [this] { toggleBold(editor_); }},
-        {"postItalic", "italic", DesktopWindow::tr("Italic"), [this] { toggleItalic(editor_); }},
-        {"postCode", "code", DesktopWindow::tr("Inline code"),
-         [this] { toggleInlineCode(editor_); }},
-        {"postLink", "link", DesktopWindow::tr("Link"), [this] { insertLink(editor_, this); }},
-        {"postPicture", "image", DesktopWindow::tr("Insert image..."),
-         [this] { editor_->onInsertImageRequested(QString()); }},
-    };
-    for (const auto &format : formats) {
-        auto button = actionButton(format.name, format.icon, format.tip, dark_);
-        button->setProperty("postFormat", true);
-        button->setProperty("iconName", format.icon); // to draw it again in the other theme
-        button->setFixedSize(kToolButton, kToolButton);
-        button->setIconSize(QSize(kToolIcon, kToolIcon));
-        button->setFocusPolicy(Qt::NoFocus); // the editor keeps its selection and its keys
-        button->setAccessibleName(format.tip);
-        connect(button, &QToolButton::clicked, this, [this, act = format.act] {
-            act();
-            editor_->setFocus();
-        });
-        toolRow->addWidget(button);
-    }
+    // Formatting is the editor's (the toolbar over a selection, the keys, the gutter's menu); the
+    // row has the picture, as a feed's box has its media button.
+    auto picture =
+        actionButton("postPicture", "image", DesktopWindow::tr("Insert image..."), dark_);
+    picture->setProperty("postFormat", true);
+    picture->setProperty("iconName", "image"); // to draw it again in the other theme
+    picture->setFixedSize(kToolButton, kToolButton);
+    picture->setIconSize(QSize(kToolIcon, kToolIcon));
+    picture->setFocusPolicy(Qt::NoFocus); // the editor keeps its selection and its keys
+    picture->setAccessibleName(DesktopWindow::tr("Insert image..."));
+    connect(picture, &QToolButton::clicked, this, [this] {
+        editor_->onInsertImageRequested(QString());
+        editor_->setFocus();
+    });
+    toolRow->addWidget(picture);
     toolRow->addStretch();
     // How much of a letter the text takes, from half full on, as the composer shows it.
     meter_ = new QWidget;
@@ -290,20 +291,22 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     postButton_->setEnabled(false);
     connect(postButton_, &QPushButton::clicked, this, [this] { post(); });
     toolRow->addWidget(postButton_);
-    column->addWidget(tools_);
+    rows->addWidget(tools_);
 
     status_ = new QLabel;
     status_->setObjectName("postStatus");
     status_->setWordWrap(true);
     status_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    column->addWidget(status_);
+    status_->setContentsMargins(kTextColumn, 0, 0, 0);
+    rows->addWidget(status_);
 
     // What the last post is doing, under the box, open or closed.
     progress_ = new QLabel;
     progress_->setObjectName("postProgress");
     progress_->setWordWrap(true);
     progress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    column->addWidget(progress_);
+    progress_->setContentsMargins(kTextColumn, 0, 0, 0);
+    rows->addWidget(progress_);
 
     // The text is looked at a moment after it stops changing: a long post takes a while to write
     // out as Markdown.
@@ -328,7 +331,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
 
     // The closed box shows its line; everything of the open one is put away, now, so that the
     // layout knows what is in it before the box is first drawn.
-    for (auto w : {static_cast<QWidget *>(top_), static_cast<QWidget *>(editor_),
+    for (auto w : {static_cast<QWidget *>(top_), static_cast<QWidget *>(pane_),
                    static_cast<QWidget *>(tools_), static_cast<QWidget *>(status_),
                    static_cast<QWidget *>(progress_), static_cast<QWidget *>(meter_)})
         w->hide();
@@ -413,9 +416,13 @@ void PostBox::open(bool expanded, bool focus) {
     if (expanded == expanded_)
         return;
     expanded_ = expanded;
+    // Hidden with the keys, the pane would hand them on to the next widget through the Feed's
+    // scroll area, which scrolls to show where they went: the reader's place would be lost.
+    if (!expanded_ && pane_->isAncestorOf(QApplication::focusWidget()))
+        editor_->clearFocus();
     prompt_->setVisible(!expanded_);
     top_->setVisible(expanded_);
-    editor_->setVisible(expanded_);
+    pane_->setVisible(expanded_);
     tools_->setVisible(expanded_);
     status_->setVisible(expanded_ && !status_->text().isEmpty());
     if (expanded_ && focus)
@@ -431,6 +438,7 @@ void PostBox::setDark(bool dark) {
         if (button->property("postFormat").toBool())
             button->setIcon(
                 materialIcon(button->property("iconName").toString(), iconColor(dark_)));
+    pane_->setDark(dark_);
     applyStyle();
 }
 
@@ -739,6 +747,14 @@ void PostBox::discardDraft() {
         session_.setMailboxSetting(kDraftSetting, {});
 }
 
+// The box is empty again: the text goes, and what undo kept of it; the first paragraph has the room
+// that the next ones take from it.
+void PostBox::clearText() {
+    editor_->clear();
+    pane_->spaceParagraphs();
+    editor_->document()->clearUndoRedoStacks();
+}
+
 // The text of the draft this mailbox kept comes back into the box, with the identity it was from,
 // open, but without the keys: the reader may be typing elsewhere.
 void PostBox::restoreDraft() {
@@ -753,6 +769,8 @@ void PostBox::restoreDraft() {
     if (body.trimmed().isEmpty())
         return;
     loadLetter(editor_->document(), body, true);
+    pane_->spaceParagraphs();
+    editor_->document()->clearUndoRedoStacks();
     autosave_.stop(); // loading is not typing
     if (hasChoice(letter["from"].toString())) {
         from_ = letter["from"].toString();
@@ -767,7 +785,7 @@ void PostBox::restoreDraft() {
 // Another mailbox than the one the text was written over is open: the text, and the post that
 // went last, are of that other one.
 void PostBox::startOver() {
-    editor_->clear();
+    clearText();
     autosave_.stop();
     draftId_.clear();
     draftKey_.clear();
@@ -788,7 +806,7 @@ void PostBox::openInComposer() {
     draftId_.clear();
     draftKey_.clear();
     session_.setMailboxSetting(kDraftSetting, {});
-    editor_->clear();
+    clearText();
     autosave_.stop();
     measure();
     say({});
@@ -848,7 +866,7 @@ void PostBox::post() {
     session_.setMailboxSetting(kDraftSetting, {});
     session_.setMailboxSetting(kIdentitySetting, from_);
     follow(from_);
-    editor_->clear();
+    clearText();
     autosave_.stop();
     measure();
     say({});

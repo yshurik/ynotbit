@@ -6331,7 +6331,14 @@ static void testPostBox(const QTemporaryDir &temp) {
     box->setExpanded(false);
     QTest::qWait(150);
     require(onScreen(read) == reading && box->height() == closed && bar->value() == value,
-            "...and when it closes");
+            qPrintable(QString("...and when it closes (post at %1, was %2; box %3, closed %4; "
+                               "screen at %5, was %6)")
+                           .arg(onScreen(read))
+                           .arg(reading)
+                           .arg(box->height())
+                           .arg(closed)
+                           .arg(bar->value())
+                           .arg(value)));
     // A reader whose screen starts inside the box, scrolled a little: the box grows under the
     // screen, which stays where it is.
     bar->setValue(closed / 2);
@@ -7242,9 +7249,10 @@ static void testPostBoxColours(const QTemporaryDir &temp) {
         require(box && !box->expanded(), "test sanity: there is a box, closed");
         auto prompt = box->findChild<QPushButton *>("postPrompt");
         auto post = box->findChild<QPushButton *>("postButton");
-        auto bold = box->findChild<QToolButton *>("postBold");
+        auto picture = box->findChild<QToolButton *>("postPicture");
+        auto bold = box->findChild<QAction *>("boldAction"); // the editor's, on its toolbar
         auto editor = box->findChild<QTextEdit *>("postEditor");
-        require(prompt && post && bold && editor, "test sanity: the box has its parts");
+        require(prompt && post && picture && bold && editor, "test sanity: the box has its parts");
         const auto expect = [&](QColor got, QColor want, const char *what) {
             require(got.rgb() == want.rgb(),
                     QString("%1 theme, %2: %3: %4 against %5")
@@ -7261,20 +7269,24 @@ static void testPostBoxColours(const QTemporaryDir &temp) {
         box->setExpanded(true);
         box->fitTo(box->width());
         QTest::qWait(60);
-        // The formatting buttons have their icons in the colour of the theme.
-        require(bold->icon().pixmap(16, 16).toImage() ==
+        // The buttons, and the editor's formatting, have their icons in the colour of the theme.
+        require(
+            picture->icon().pixmap(16, 16).toImage() ==
+                    bm::materialIcon("image", bm::iconColor(theme.dark)).pixmap(16, 16).toImage() &&
+                bold->icon().pixmap(16, 16).toImage() ==
                     bm::materialIcon("bold", bm::iconColor(theme.dark)).pixmap(16, 16).toImage(),
-                qPrintable(QString("%1 theme, %2: the formatting buttons have the theme's icons")
-                               .arg(theme.name, when)));
+            qPrintable(
+                QString("%1 theme, %2: the buttons and the formatting have the theme's icons")
+                    .arg(theme.name, when)));
         // Inside the round end of Post, left of its text.
         const QPoint inPost{6, post->height() / 2};
         expect(pixel(post, inPost), QColor(theme.border),
                "Post, with nothing to post, is in the border colour");
-        bold->setAttribute(Qt::WA_UnderMouse, true);
-        const auto litBold = pixel(bold, {2, bold->height() / 2});
-        bold->setAttribute(Qt::WA_UnderMouse, false);
-        expect(litBold, QColor(theme.hover),
-               "a formatting button under the mouse is lit the same way");
+        picture->setAttribute(Qt::WA_UnderMouse, true);
+        const auto litPicture = pixel(picture, {2, picture->height() / 2});
+        picture->setAttribute(Qt::WA_UnderMouse, false);
+        expect(litPicture, QColor(theme.hover),
+               "a button of the row under the mouse is lit the same way");
         editor->setPlainText("Something to say");
         require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000),
                 "test sanity: Post can be used with some text");
@@ -7320,12 +7332,12 @@ static void testPostBoxColours(const QTemporaryDir &temp) {
     }
 }
 
-// The buttons of the bottom row of the open box (the formatting ones and Open in the composer) have
-// icons that can be seen: at 18 px, the size they had, the letters of Bold and Italic were 7 px
-// tall and the link 10 px wide, and the user asked for larger ones. Each has an icon of 24 px at
-// least (the size of the icons of the rail on the left), room round it, and what is drawn follows
-// the size: the link, the picture and Open in the composer, whose drawings fill most of their
-// square, are drawn at least as big as a 24 px icon makes them.
+// The buttons of the bottom row of the open box (the picture and Open in the composer) have icons
+// that can be seen: at 18 px, the size they had, the letters of the formatting buttons the row had
+// then were 7 px tall, and the user asked for larger ones. Each has an icon of 24 px at least (the
+// size of the icons of the rail on the left), room round it, and what is drawn follows the size:
+// the picture and Open in the composer, whose drawings fill most of their square, are drawn at
+// least as big as a 24 px icon makes them.
 static void testPostBoxToolIcons(const QTemporaryDir &temp) {
     FeedWorld world(temp, "postbox-icons", [](bm::Mailbox &) {});
     auto box = world.window->findChild<bm::PostBox *>("postBox");
@@ -7356,8 +7368,7 @@ static void testPostBoxToolIcons(const QTemporaryDir &temp) {
             }
         return QSize(right - left + 1, bottom - top + 1);
     };
-    for (const char *name :
-         {"postBold", "postItalic", "postCode", "postLink", "postPicture", "postComposer"}) {
+    for (const char *name : {"postPicture", "postComposer"}) {
         auto button = box->findChild<QToolButton *>(name);
         require(button && button->isVisible(),
                 qPrintable(QString("test sanity: %1 shows").arg(name)));
@@ -7369,13 +7380,8 @@ static void testPostBoxToolIcons(const QTemporaryDir &temp) {
                     button->height() >= button->iconSize().height() + 8,
                 qPrintable(QString("%1 has room round its icon").arg(name)));
     }
-    const auto link = drawn(box->findChild<QToolButton *>("postLink")),
-               picture = drawn(box->findChild<QToolButton *>("postPicture")),
+    const auto picture = drawn(box->findChild<QToolButton *>("postPicture")),
                composer = drawn(box->findChild<QToolButton *>("postComposer"));
-    require(link.width() >= 13 && link.height() >= 13,
-            qPrintable(QString("the link is drawn large enough (%1x%2)")
-                           .arg(link.width())
-                           .arg(link.height())));
     require(picture.width() >= 17 && picture.height() >= 12,
             qPrintable(QString("the picture is drawn large enough (%1x%2)")
                            .arg(picture.width())
@@ -7456,6 +7462,92 @@ static void testPostBoxChipArrow(const QTemporaryDir &temp) {
                            .arg(chip->height())));
 }
 
+// The box writes with the composer's editor, whole: the paragraph gutter (in the avatar's column,
+// so that the text lines up with the identity chip), the formatting keys, the toolbar over a
+// selection, and room between paragraphs, also after a post and in a draft that comes back. The
+// formatting is the editor's: no fixed buttons for it; the row under the text keeps the picture.
+static void testPostBoxEditor(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-editor", [](bm::Mailbox &) {});
+    auto &s = *world.session;
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    world.window->activateWindow();
+    box->setExpanded(true);
+    box->fitTo(box->width());
+    QTest::qWait(100);
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    auto gutter = box->findChild<QWidget *>("headingGutter");
+    auto avatar = box->findChild<QLabel *>("postAvatar");
+    auto chip = box->findChild<QToolButton *>("postIdentity");
+    require(editor && editor->isVisible() && gutter && gutter->isVisible() && avatar && chip,
+            "the open box has the paragraph gutter beside its text");
+    const auto inBox = [&](QWidget *w) { return QRect(w->mapTo(box, QPoint(0, 0)), w->size()); };
+    require(inBox(gutter).right() < inBox(editor).left() &&
+                inBox(gutter).top() == inBox(editor).top(),
+            "...on the left of the text, level with it");
+    require(inBox(gutter).left() >= inBox(avatar).left() &&
+                inBox(gutter).right() <= inBox(avatar).right() + 2,
+            "...in the avatar's column, under the avatar");
+    require(std::abs(inBox(editor).left() - inBox(chip).left()) <= 6,
+            qPrintable(QString("...so that the text lines up with the identity chip (%1, %2)")
+                           .arg(inBox(editor).left())
+                           .arg(inBox(chip).left())));
+    for (const auto name : {"postBold", "postItalic", "postCode", "postLink"})
+        require(!box->findChild<QToolButton *>(name),
+                qPrintable(QString("no fixed %1 button: formatting is the editor's").arg(name)));
+    auto picture = box->findChild<QToolButton *>("postPicture");
+    require(picture && picture->isVisible(), "the row under the text keeps the picture button");
+
+    editor->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(editor, "make this bold");
+    editor->selectAll();
+    QTest::keyClick(editor, Qt::Key_B, Qt::ControlModifier);
+    require(editor->textCursor().charFormat().fontWeight() == QFont::Bold,
+            "Ctrl+B bolds in the box, as in the composer");
+    auto toolbar = box->findChild<QWidget *>("floatingToolbar");
+    require(toolbar && toolbar->isVisible(), "a selection shows the floating toolbar");
+    editor->moveCursor(QTextCursor::End);
+    require(!toolbar->isVisible(), "...and it goes with the selection");
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTest::keyClicks(editor, "a second paragraph");
+    require(editor->document()->blockCount() == 2 &&
+                editor->document()->begin().blockFormat().bottomMargin() == 8 &&
+                editor->textCursor().block().blockFormat().bottomMargin() == 8,
+            "paragraphs have room under them, as in the composer");
+
+    // Posted, the box is empty and ready for the next: its paragraphs have the room too.
+    auto post = box->findChild<QPushButton *>("postButton");
+    require(QTest::qWaitFor([&] { return post->isEnabled(); }, 3000), "test sanity: Post is on");
+    post->click();
+    require(QTest::qWaitFor([&] { return editor->toPlainText().isEmpty(); }, 10000),
+            "test sanity: the post went, the box is empty");
+    box->setExpanded(true);
+    QTest::qWait(30);
+    editor->setFocus(Qt::MouseFocusReason);
+    QTest::keyClicks(editor, "Next");
+    QTest::keyClick(editor, Qt::Key_Return);
+    require(editor->document()->begin().blockFormat().bottomMargin() == 8 &&
+                editor->textCursor().block().blockFormat().bottomMargin() == 8,
+            "after a post the paragraphs have room under them still");
+
+    // A draft that comes back into a new box has the room too.
+    QTest::keyClicks(editor, "kept for later");
+    require(QTest::qWaitFor([&] { return !s.mailboxSetting("post:draft").isEmpty(); }, 10000),
+            "test sanity: the text was kept as a draft");
+    bm::FeedView again(s);
+    again.resize(900, 600);
+    again.setSource(bm::FeedView::kAll, "Feed");
+    again.show();
+    QTest::qWait(60);
+    auto other = again.findChild<bm::PostBox *>("postBox");
+    auto text = other ? other->findChild<QTextEdit *>("postEditor") : nullptr;
+    require(text && text->document()->blockCount() == 2 &&
+                text->toPlainText() == "Next\nkept for later",
+            "test sanity: the new box has the draft");
+    for (auto block = text->document()->begin(); block.isValid(); block = block.next())
+        require(block.blockFormat().bottomMargin() == 8,
+                "a draft that comes back has room under its paragraphs");
+}
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
 // post brings its top back to the top of the screen; and what was opened stays open as the card
@@ -9766,6 +9858,7 @@ int main(int argc, char **argv) {
         testPostBoxColours(temp);
         testPostBoxToolIcons(temp);
         testPostBoxChipArrow(temp);
+        testPostBoxEditor(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

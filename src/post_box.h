@@ -20,6 +20,7 @@ class QPushButton;
 class QToolButton;
 namespace bm {
 class MarkdownEdit;
+class MarkdownPane;
 class Session;
 class PostBox : public QFrame {
     Q_OBJECT
@@ -113,6 +114,8 @@ class PostBox : public QFrame {
     void discardDraft();
     void restoreDraft();
     void startOver();
+    // The box is empty again (no undo back into the text that went).
+    void clearText();
     void openInComposer();
     // The line under the box follows the letter of the post that went last.
     void trackProgress();
@@ -132,7 +135,8 @@ class PostBox : public QFrame {
     QPushButton *prompt_, *postButton_;
     QToolButton *identity_;
     QMenu *menu_ = nullptr;
-    MarkdownEdit *editor_;
+    MarkdownPane *pane_;
+    MarkdownEdit *editor_; // the pane's
     QWidget *tools_, *top_;
     QTimer measure_, autosave_, done_;
     QString draftKey_;   // what the draft was last saved from: the identity and the text
