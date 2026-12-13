@@ -736,6 +736,101 @@ QString withoutFiles(const QString &markdown) {
                                 return QString::fromUtf8("📎 ") + label;
                             });
 }
+namespace {
+constexpr int kLookChars = 2000; // of a line, as much as says what a post is about
+// What a line of Markdown says, without the Markdown: the marks that start a line (a quote, a
+// heading, a list item, a task box) are taken off, links and pictures are their text, and the
+// marks round words go, but those inside a word (snake_case) or a sum (2*3) stay.
+QString plainLine(QString line) {
+    static const QRegularExpression block(
+        R"(^(?:>\s*|#{1,6}\s+|[-*+]\s+|\d{1,9}[.)]\s+|\[[ xX]\]\s+))");
+    for (;;) { // a quote can hold a list item, which can hold a task box
+        const auto match = block.match(line);
+        if (!match.hasMatch())
+            break;
+        line.remove(0, match.capturedLength());
+    }
+    static const QRegularExpression picture(R"(!\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\]))");
+    static const QRegularExpression link(R"(\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\]))");
+    static const QRegularExpression code("`([^`]+)`");
+    static const QRegularExpression strong(R"((\*\*|__)(\S(?:.*?\S)?)\1)");
+    static const QRegularExpression slant(R"((?<![\w*_])([*_])(\S(?:.*?\S)?)\1(?![\w*_]))");
+    static const QRegularExpression strike("~~(.+?)~~");
+    line.replace(picture, "\\1");
+    line.replace(link, "\\1");
+    line.replace(code, "\\1");
+    line.replace(strong, "\\2");
+    line.replace(slant, "\\2");
+    line.replace(strike, "\\1");
+    return line;
+}
+} // namespace
+QString postFirstLine(const QString &body) {
+    static const QRegularExpression onlyMarks(R"(^[\s\-*_=~`#>|]*$)");
+    static const QRegularExpression definition(R"(^\s*\[[^\]]+\]:\s*\S)");
+    for (qsizetype from = 0; from <= body.size();) {
+        auto end = body.indexOf('\n', from);
+        if (end < 0)
+            end = body.size();
+        // Only the start of a line says what the post is about, and a line may be all of a long
+        // post.
+        const auto trimmed = body.mid(from, std::min<qsizetype>(end - from, kLookChars)).trimmed();
+        from = end + 1;
+        // Nothing here says anything: a fence, a rule, the definition of a link or of a picture.
+        if (trimmed.startsWith("```") || trimmed.startsWith("~~~") ||
+            definition.match(trimmed).hasMatch() || onlyMarks.match(trimmed).hasMatch())
+            continue;
+        const auto line = plainLine(trimmed).simplified();
+        if (line.isEmpty() || onlyMarks.match(line).hasMatch())
+            continue;
+        return line;
+    }
+    return {};
+}
+
+QString postSubject(const QString &body) {
+    const auto line = postFirstLine(body);
+    if (line.size() <= kPostSubjectChars)
+        return line;
+    // On a word, unless the first word is most of the room: then where the room ends.
+    int cut = int(line.lastIndexOf(' ', kPostSubjectChars));
+    if (cut < kPostSubjectChars / 2) {
+        cut = kPostSubjectChars;
+        if (line.at(cut - 1).isHighSurrogate()) // not between the two halves of a character
+            --cut;
+    }
+    return line.left(cut).trimmed() + QChar(0x2026);
+}
+QString withFiles(const QString &markdown, const QList<LetterFile> &files) {
+    if (files.isEmpty())
+        return markdown;
+    QStringList text, definitions;
+    int last = 0; // the highest "fileN" the letter defines
+    static const QRegularExpression number("^file(\\d+)$", QRegularExpression::CaseInsensitiveOption);
+    for (const auto &line : markdown.split('\n')) {
+        if (const auto match = dataDefinition().match(line); match.hasMatch()) {
+            definitions << line;
+            if (const auto n = number.match(match.captured(1).trimmed()); n.hasMatch())
+                last = qMax(last, n.captured(1).toInt());
+            continue;
+        }
+        text << line;
+    }
+    while (!text.isEmpty() && text.last().trimmed().isEmpty())
+        text.removeLast();
+    QStringList references;
+    for (const auto &file : files) {
+        const auto label = "file" + QString::number(++last);
+        const auto name = file.name.simplified();
+        references << '[' + linkText(name.isEmpty() ? QStringLiteral("file") : name) + "][" + label +
+                          ']';
+        definitions << '[' + label + "]: " + fileDataUrl(file.name, file.type, file.bytes);
+    }
+    if (!text.isEmpty())
+        text << QString();
+    text << references.join(' ') << QString() << definitions;
+    return text.join('\n');
+}
 QString withoutData(const QString &markdown, QList<LetterData> *data) {
     QList<LetterData> found;
     QSet<QString> used; // the labels there are, as references match them

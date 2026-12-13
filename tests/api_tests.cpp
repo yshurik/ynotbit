@@ -5,6 +5,7 @@
 #include "api_ops.h"
 #include "http_server.h"
 #include "letter_document.h"
+#include "nick_client.h"
 #include "protocol.h"
 #include "session.h"
 #include "storage.h"
@@ -1006,6 +1007,265 @@ static void opsFolders() {
     passed("opsFolders");
 }
 
+// --- Task 6: operations that send and change --------------------------------------------------
+
+static bool subscribedTo(bm::ApiOps &ops, const QString &address) {
+    for (const auto &v : ops.subscriptions())
+        if (v.toObject()["address"].toString() == address)
+            return true;
+    return false;
+}
+static bool hasContact(bm::ApiOps &ops, const QString &address) {
+    for (const auto &v : ops.contacts())
+        if (v.toObject()["address"].toString() == address)
+            return true;
+    return false;
+}
+static QJsonObject identityOf(bm::ApiOps &ops, const QString &address) {
+    for (const auto &v : ops.identities())
+        if (v.toObject()["address"].toString() == address)
+            return v.toObject();
+    return {};
+}
+
+static void opsWithFiles() {
+    const QList<bm::LetterFile> files{{"a [b].txt", "text/plain", "hi", 2},
+                                      {"", "application/pdf", kPdf, kPdf.size()}};
+    const auto body = bm::withFiles("Words.", files);
+    require(body.startsWith("Words.\n\n[a \\[b\\].txt][file1] [file][file2]\n\n[file1]: data:"),
+            "files are named after the text, their names escaped, then defined at the end");
+    QList<bm::LetterData> data;
+    require(bm::withoutData(body, &data) == "Words.\n\n[a \\[b\\].txt][file1] [file][file2]" &&
+                data.size() == 2,
+            "and read back as two attachments");
+    const auto more = bm::withFiles(body, {{"c.txt", "text/plain", "c", 1}});
+    require(more.contains("[c.txt][file3]") && more.contains("\n[file3]: data:text/plain") &&
+                more.indexOf("[c.txt][file3]") < more.indexOf("[file1]: data:"),
+            "a file added to a letter that has some is numbered after them, its name with the text");
+    require(bm::withFiles("Words.", {}) == "Words.", "no files: the text as it was");
+    passed("opsWithFiles");
+}
+
+static void opsParseLetter() {
+    const auto parsed = bm::ApiOps::parseLetter(
+        QJsonObject{{"from", "BM-a"},
+                    {"to", " BM-b "},
+                    {"subject", "S"},
+                    {"body", "B"},
+                    {"attachments", QJsonArray{QJsonObject{{"name", "x.txt"},
+                                                           {"type", "text/plain"},
+                                                           {"data", "aGk="}}}}},
+        false);
+    require(parsed.from == "BM-a" && parsed.to == "BM-b" && parsed.subject == "S" &&
+                parsed.body == "B" && parsed.files.size() == 1 &&
+                parsed.files[0].bytes == "hi" && parsed.files[0].name == "x.txt",
+            "a letter's JSON is read");
+    for (const auto &bad :
+         {QJsonObject{{"to", 5}, {"body", "x"}}, QJsonObject{{"body", "x"}},
+          QJsonObject{{"to", "BM-b"}, {"body", QJsonArray()}},
+          QJsonObject{{"to", "BM-b"}, {"body", "x"}, {"attachments", "nope"}},
+          QJsonObject{{"to", "BM-b"},
+                      {"body", "x"},
+                      {"attachments", QJsonArray{QJsonObject{{"name", "a"}, {"data", "!!!"}}}}},
+          QJsonObject{{"to", "BM-b"},
+                      {"body", "x"},
+                      {"attachments", QJsonArray{QJsonObject{{"data", "aGk="}}}}},
+          QJsonObject{{"to", "BM-b"}}})
+        require(failureOf([&] { bm::ApiOps::parseLetter(bad, false); }).first == 400,
+                "a wrong type, a missing field, bad base64: 400");
+    require(bm::ApiOps::parseLetter(QJsonObject{{"body", "Post"}}, true).body == "Post",
+            "a post needs no recipient");
+    passed("opsParseLetter");
+}
+
+static void opsSendLetter() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    bm::LetterInput in;
+    in.to = kBob;
+    in.subject = QString::fromUtf8("Отчёт");
+    in.body = "Here it is.";
+    in.files << bm::LetterFile{"report.pdf", "application/pdf", kPdf, kPdf.size()};
+    const auto sent = ops.sendLetter(in);
+    const auto id = sent["id"].toString();
+    require(!id.isEmpty() && !sent["state"].toString().isEmpty(), "a letter is queued, with its state");
+    const auto letter = ops.message(id);
+    require(letter["folder"].toString() == "outbox" && letter["from"].toString() == w.me &&
+                letter["to"].toString() == kBob && letter["subject"].toString() == in.subject,
+            "in the Outbox, from the default identity");
+    require(letter["text"].toString() == "Here it is.\n\n[report.pdf][file1]" &&
+                ops.attachment(id, "file1").bytes == kPdf,
+            "with its file, as the composer writes one");
+    auto big = in;
+    big.files = {bm::LetterFile{"big.bin", "application/octet-stream", QByteArray(300 * 1024, 'x'),
+                                300 * 1024}};
+    require(failureOf([&] { ops.sendLetter(big); }) == std::pair<int, QString>(413, "too_large"),
+            "too large for Bitmessage: 413");
+    bm::LetterInput bad;
+    bad.to = "nonsense";
+    bad.body = "x";
+    require(failureOf([&] { ops.sendLetter(bad); }) == std::pair<int, QString>(400, "bad_address"),
+            "a recipient that is no address: 400");
+    bm::MessageQuery drafts;
+    drafts.folder = "drafts";
+    require(ops.messages(drafts)["total"].toInt() == 0, "and no draft is left of it");
+    bad.to = kBob;
+    bad.from = kCarol;
+    require(failureOf([&] { ops.sendLetter(bad); }).first == 400, "from another's address: 400");
+    passed("opsSendLetter");
+}
+
+static void opsOutboxFull() {
+    World w([](bm::Vault &, bm::Mailbox &box, const QString &me) {
+        bm::Mailbox::Batch batch(box);
+        for (int n = 0; n < 100; ++n)
+            box.store("out-" + QString::number(n), me, kBob, "Waiting", "x", -1, "Outbox");
+        batch.commit();
+    });
+    bm::ApiOps ops(w.s());
+    bm::LetterInput in;
+    in.to = kBob;
+    in.body = "One more";
+    require(failureOf([&] { ops.sendLetter(in); }) == std::pair<int, QString>(429, "too_many"),
+            "a hundred letters waiting in the Outbox: 429");
+    passed("opsOutboxFull");
+}
+
+static void opsPublishPost() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    bm::LetterInput post;
+    post.body = "# Big **news**\n\nWe moved.";
+    const auto made = ops.publishPost(post);
+    const auto letter = ops.message(made["id"].toString());
+    require(letter["kind"].toString() == "broadcast" && letter["subject"].toString() == "Big news" &&
+                letter["from"].toString() == w.me && letter["folder"].toString() == "outbox",
+            "a post goes out as a broadcast, its subject its first line");
+    require(subscribedTo(ops, w.me), "the first post follows its identity, as the post box does");
+    post.subject = "Own subject";
+    require(ops.message(ops.publishPost(post)["id"].toString())["subject"].toString() ==
+                "Own subject",
+            "a subject given is kept");
+    passed("opsPublishPost");
+}
+
+static void opsSendChat() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    const auto sent = ops.sendChat({}, kBob, QString::fromUtf8("hello Bob 👋"));
+    require(!sent["id"].toString().isEmpty() && !sent["state"].toString().isEmpty(),
+            "a chat is queued, with its state");
+    const auto said = ops.chat(w.me, kBob, 10)["messages"].toArray();
+    require(said.size() == 2 && said[1].toObject()["outgoing"].toBool() &&
+                said[1].toObject()["body"].toString() == QString::fromUtf8("hello Bob 👋"),
+            "and is in the chat, from the default identity");
+    require(failureOf([&] { ops.sendChat({}, "nonsense", "x"); }).first == 400,
+            "to no address: 400");
+    require(ops.markChatRead(w.me, kBob)["marked"].toInt() == 1 &&
+                ops.chats()[0].toObject()["unread"].toInt() == 0,
+            "a chat is marked read");
+    passed("opsSendChat");
+}
+
+static void opsOrganize() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    require(!ops.updateMessage("hello", true, {}, {})["unread"].toBool(), "a letter is read");
+    require(ops.updateMessage("hello", {}, true, {})["starred"].toBool(), "starred");
+    require(ops.updateMessage("hello", {}, {}, "archive")["folder"].toString() == "archive",
+            "archived");
+    require(ops.updateMessage("hello", {}, {}, "trash")["folder"].toString() == "trash",
+            "put in the Trash");
+    require(ops.restoreMessage("hello")["folder"].toString() != "trash", "and back");
+    require(failureOf([&] { ops.updateMessage("hello", false, {}, {}); }).first == 400,
+            "a letter is not made unread");
+    require(failureOf([&] { ops.updateMessage("hello", {}, {}, "sent"); }).first == 400,
+            "nor moved to Sent");
+    require(failureOf([&] { ops.updateMessage("missing", true, {}, {}); }).first == 404,
+            "a letter that is not there: 404");
+    require(failureOf([&] { ops.cancelMessage("missing"); }).first == 404, "404 to cancel too");
+    passed("opsOrganize");
+}
+
+static void opsIdentities() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    const auto work = ops.createIdentity("Work", {});
+    const auto address = work["address"].toString();
+    require(address.startsWith("BM-") && identityOf(ops, address)["label"].toString() == "Work",
+            "an identity with random keys");
+    const auto phrase = ops.createIdentity("From a phrase", "ynotbit test phrase");
+    require(phrase["address"].toString() == "BM-2cVdr5sKJWPUGP9MtqdVAn4NHM3TScMMzN",
+            "an identity from a phrase has PyBitmessage's address for it");
+    require(failureOf([&] { ops.createIdentity("Again", "ynotbit test phrase"); }) ==
+                std::pair<int, QString>(409, "exists"),
+            "made again: 409");
+    const QString imported = "BM-2cSsZnHbLbJr5A2RCrCMQo7vwGBi7CKNfz";
+    const auto added =
+        ops.importIdentities("[BM-2cSsZnHbLbJr5A2RCrCMQo7vwGBi7CKNfz]\nlabel = Imported key\n"
+                             "enabled = true\ndecoy = false\n"
+                             "privsigningkey = 5JCLH7eb8Hd3CNMLfP8sBTE8AYLUeLbb6K7dqJdrp5bgzYpnAvX\n"
+                             "privencryptionkey = "
+                             "5JXWzkqmfv6MxZ8Uq18byihHYSQPCN5GV6j9GsC2ZD1BSmRjQn6\n");
+    require(added["added"].toArray() == QJsonArray({imported}), "a keys.dat's identities are added");
+    require(failureOf([&] { ops.importIdentities("nonsense"); }).first == 400, "nonsense: 400");
+    QDir node(w.dir.filePath("node"));
+    require(node.entryList({"*.dat"}, QDir::Files).isEmpty(), "and no copy of the keys is left");
+    const auto renamed = ops.updateIdentity(address, QString::fromUtf8("Работа"), true);
+    require(renamed["label"].toString() == QString::fromUtf8("Работа") &&
+                renamed["default"].toBool() && !identityOf(ops, w.me)["default"].toBool(),
+            "relabelled and made the default");
+    require(failureOf([&] { ops.updateIdentity(kBob, QString("x"), false); }).first == 404,
+            "someone else's address: 404");
+    passed("opsIdentities");
+}
+
+static void opsBook() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    ops.saveContact(kCarol, "Carol C");
+    require(hasContact(ops, kCarol), "a contact is added");
+    ops.removeContact(kCarol);
+    require(!hasContact(ops, kCarol), "and removed");
+    require(failureOf([&] { ops.removeContact(kCarol); }).first == 404, "removed twice: 404");
+    require(failureOf([&] { ops.saveContact("nonsense", "x"); }).first == 400, "no address: 400");
+    require(failureOf([&] { ops.saveContact(w.me, "x"); }).first == 400, "one's own: 400");
+    ops.subscribe(kBob, "Bob's posts");
+    require(subscribedTo(ops, kBob), "a subscription is added");
+    ops.unsubscribe(kBob);
+    require(!subscribedTo(ops, kBob), "and taken away");
+    require(failureOf([&] { ops.unsubscribe(kBob); }).first == 404, "taken away twice: 404");
+    const auto chan = ops.joinChan("another api chan", "Another", {});
+    bool listed = false;
+    for (const auto &v : ops.chans())
+        listed = listed || v.toObject()["address"].toString() == chan["address"].toString();
+    require(listed, "a chan is joined");
+    require(failureOf([&] { ops.joinChan("another api chan", "Another", {}); }) ==
+                std::pair<int, QString>(409, "exists"),
+            "joined again: 409");
+    require(failureOf([&] { ops.joinChan("a third api chan", "Third", kBob); }).first == 400,
+            "a phrase that does not give the address expected: 400");
+    passed("opsBook");
+}
+
+static void opsNicknames() {
+    World w(fillWorld);
+    bm::ApiOps ops(w.s());
+    const auto queued = ops.lookup("nickname", "@alice_example");
+    require(queued["queued"].toBool() && queued["kind"].toString() == "nickname",
+            "a lookup is queued when a nickbot is listed");
+    require(failureOf([&] { ops.lookup("nickname", "not a nick"); }).first == 400,
+            "a nickname that is none: 400");
+    require(failureOf([&] { ops.lookup("bogus", "x"); }).first == 400, "an unknown kind: 400");
+    const auto registered = ops.registerNickname(w.me, "@alice_example");
+    require(registered["state"].toString() == "waiting", "a registration waits for its answer");
+    w.s().nicks().setEnabled(false);
+    require(failureOf([&] { ops.lookup("search", "alice"); }) ==
+                std::pair<int, QString>(409, "unavailable"),
+            "nicknames turned off: 409");
+    passed("opsNicknames");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -1036,6 +1296,16 @@ int main(int argc, char **argv) {
         opsLetterAttachments();
         opsLockedAndNoMailbox();
         opsFolders();
+        opsWithFiles();
+        opsParseLetter();
+        opsSendLetter();
+        opsOutboxFull();
+        opsPublishPost();
+        opsSendChat();
+        opsOrganize();
+        opsIdentities();
+        opsBook();
+        opsNicknames();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

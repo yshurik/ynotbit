@@ -1,12 +1,17 @@
 #include "api_ops.h"
+#include "key_search.h"
 #include "letter_document.h"
 #include "nick_client.h"
+#include "protocol.h"
+#include "protocol_wire.h"
 #include "session.h"
+#include "storage.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTimeZone>
 #include <climits>
 
@@ -355,5 +360,352 @@ QJsonArray ApiOps::lookups() const {
 QJsonObject ApiOps::registration(const QString &identity) const {
     requireMailbox();
     return QJsonObject::fromVariantMap(session_.nicks().registration(identity));
+}
+
+// --- writing --------------------------------------------------------------------------------------
+namespace {
+QString text(const QJsonObject &json, const char *name, bool required) {
+    const auto value = json.value(name);
+    if (value.isUndefined() || value.isNull()) {
+        if (required)
+            throw ApiFailure(400, "bad_request", QString("\"%1\" is missing").arg(name));
+        return {};
+    }
+    if (!value.isString())
+        throw ApiFailure(400, "bad_request", QString("\"%1\" must be a string").arg(name));
+    return value.toString();
+}
+std::optional<QByteArray> base64(const QString &data) {
+    const auto latin = data.toLatin1();
+    for (const auto options : {QByteArray::Base64Encoding, QByteArray::Base64UrlEncoding})
+        if (auto bytes = QByteArray::fromBase64Encoding(
+                latin, options | QByteArray::AbortOnBase64DecodingErrors))
+            return std::move(*bytes);
+    return std::nullopt;
+}
+} // namespace
+LetterInput ApiOps::parseLetter(const QJsonObject &json, bool post) {
+    LetterInput in;
+    in.from = text(json, "from", false).trimmed();
+    in.to = text(json, "to", !post).trimmed();
+    in.subject = text(json, "subject", false);
+    in.body = text(json, "body", false);
+    const auto files = json.value("attachments");
+    if (!files.isUndefined() && !files.isNull() && !files.isArray())
+        throw ApiFailure(400, "bad_request", "\"attachments\" must be an array");
+    for (const auto &v : files.toArray()) {
+        if (!v.isObject())
+            throw ApiFailure(400, "bad_request", "Each attachment must be an object");
+        const auto file = v.toObject();
+        LetterFile made;
+        made.name = text(file, "name", true).trimmed();
+        made.type = text(file, "type", false).trimmed();
+        if (made.name.isEmpty())
+            throw ApiFailure(400, "bad_request", "An attachment needs a name");
+        const auto bytes = base64(text(file, "data", true));
+        if (!bytes)
+            throw ApiFailure(400, "bad_request",
+                             "The data of " + made.name + " is not base64");
+        if (made.type.isEmpty())
+            made.type = QMimeDatabase().mimeTypeForFileNameAndData(made.name, *bytes).name();
+        made.bytes = *bytes;
+        made.size = made.bytes.size();
+        in.files << made;
+    }
+    if (in.body.trimmed().isEmpty() && in.files.isEmpty())
+        throw ApiFailure(400, "bad_request", "\"body\" is missing");
+    return in;
+}
+void ApiOps::run(const std::function<void()> &action) {
+    const auto failure = session_.forProgram(action);
+    if (!failure.isEmpty())
+        throw ApiFailure(400, "refused", failure);
+}
+bool ApiOps::own(const QString &address, bool chans) const {
+    for (const auto &v : session_.identities()) {
+        const auto m = v.toMap();
+        if (m.value("address").toString() == address && (chans || !m.value("chan").toBool()))
+            return true;
+    }
+    return false;
+}
+QString ApiOps::defaultIdentity() const {
+    QString first;
+    for (const auto &v : session_.identities()) {
+        const auto m = v.toMap();
+        if (m.value("chan").toBool())
+            continue;
+        if (m.value("default").toBool())
+            return m.value("address").toString();
+        if (first.isEmpty())
+            first = m.value("address").toString();
+    }
+    if (first.isEmpty())
+        throw ApiFailure(400, "refused", "The vault has no identity to send from");
+    return first;
+}
+QString ApiOps::sender(const QString &from, bool chans) const {
+    if (from.trimmed().isEmpty())
+        return defaultIdentity();
+    if (!own(from.trimmed(), chans))
+        throw ApiFailure(400, "refused", from.trimmed() + " is not one of your identities");
+    return from.trimmed();
+}
+QJsonObject ApiOps::identity(const QString &address) const {
+    for (const auto &v : identities())
+        if (v.toObject().value("address").toString() == address)
+            return v.toObject();
+    return {{"address", address}};
+}
+QJsonObject ApiOps::rowOf(const QString &id) const {
+    body(id); // 404 for a letter that is not there
+    return row(session_.messageRows({id}).value(id));
+}
+QJsonObject ApiOps::queue(const QString &from, const QString &to, const QString &subject,
+                          const QString &body, const QString &kind) {
+    const int size = letterTextBytes(subject, body);
+    if (size > kMaxLetterText)
+        throw ApiFailure(413, "too_large",
+                         QString("The letter is %1 bytes; Bitmessage carries at most %2")
+                             .arg(size)
+                             .arg(kMaxLetterText));
+    if (session_.messageCount("Outbox", {}) >= kMaxOutbox)
+        throw ApiFailure(429, "too_many",
+                         QString("%1 letters are waiting in the Outbox; send again when fewer are")
+                             .arg(kMaxOutbox));
+    QString id;
+    const auto failure = session_.forProgram([&] {
+        id = session_.saveLetter({}, from, to, subject, body, kind);
+        if (!id.isEmpty())
+            session_.sendLetter(id);
+    });
+    if (!failure.isEmpty()) {
+        // The letter was kept as a draft before it was refused: it goes to the Trash, from where the
+        // user can still take it back, so that a program trying again leaves no pile of drafts.
+        if (!id.isEmpty())
+            session_.forProgram([&] { session_.moveLetter(id, "Trash"); });
+        throw ApiFailure(400, "refused", failure);
+    }
+    return {{"id", id},
+            {"state", session_.messageRows({id}).value(id).value("state").toString()}};
+}
+QJsonObject ApiOps::sendLetter(const LetterInput &in) {
+    requireMailbox();
+    const auto from = sender(in.from, true);
+    const auto to = in.to.trimmed();
+    if (!Wire::validAddress(to))
+        throw ApiFailure(400, "bad_address", "\"to\" is not a Bitmessage address");
+    return queue(from, to, in.subject, withFiles(in.body, in.files), "direct");
+}
+// The first post from an identity follows it, as the Feed's post box does (PostBox::follow): the
+// post comes back from the network into the Feed as anyone's does, for a subscription only.
+void ApiOps::follow(const QString &address) {
+    const QString noted = "post:followed:" + address;
+    if (!session_.mailboxSetting(noted).isEmpty())
+        return;
+    const auto subscribed = [&] {
+        for (const auto &v : session_.subscriptions())
+            if (v.toMap().value("address").toString() == address)
+                return true;
+        return false;
+    };
+    session_.forProgram([&] {
+        if (!subscribed())
+            session_.subscribe(address, {});
+        if (subscribed())
+            session_.setMailboxSetting(noted, "1");
+    });
+}
+QJsonObject ApiOps::publishPost(const LetterInput &in) {
+    requireMailbox();
+    const auto from = sender(in.from, true);
+    const auto body = withFiles(in.body, in.files);
+    const auto subject = in.subject.trimmed().isEmpty() ? postSubject(body) : in.subject.trimmed();
+    auto result = queue(from, {}, subject, body, "broadcast");
+    follow(from);
+    return result;
+}
+QJsonObject ApiOps::sendChat(const QString &from, const QString &peer, const QString &body) {
+    requireMailbox();
+    const auto local = sender(from, false);
+    if (!Wire::validAddress(peer.trimmed()))
+        throw ApiFailure(400, "bad_address", "\"peer\" is not a Bitmessage address");
+    if (body.trimmed().isEmpty())
+        throw ApiFailure(400, "bad_request", "\"body\" is missing");
+    QString id;
+    run([&] { session_.sendChat(local, peer.trimmed(), body, &id); });
+    return {{"id", id}, {"state", session_.chatState(id)}};
+}
+QJsonObject ApiOps::updateMessage(const QString &id, std::optional<bool> read,
+                                  std::optional<bool> starred, const QString &folder) {
+    body(id);
+    if (read && !*read)
+        throw ApiFailure(400, "bad_request", "A letter can be marked read, not unread");
+    if (!folder.isEmpty() && folder != "inbox" && folder != "archive" && folder != "trash")
+        throw ApiFailure(400, "bad_request", "A letter can be moved to inbox, archive or trash");
+    if (read)
+        run([&] { session_.markLettersRead({id}); });
+    if (starred)
+        run([&] { session_.setStarred(id, *starred); });
+    if (!folder.isEmpty())
+        run([&] { session_.moveLetter(id, folderKey(folder)); });
+    return rowOf(id);
+}
+QJsonObject ApiOps::restoreMessage(const QString &id) {
+    body(id);
+    run([&] { session_.restoreLetter(id); });
+    return rowOf(id);
+}
+QJsonObject ApiOps::cancelMessage(const QString &id) {
+    body(id);
+    run([&] { session_.cancelLetter(id); });
+    return rowOf(id);
+}
+QJsonObject ApiOps::retryMessage(const QString &id) {
+    body(id);
+    run([&] { session_.retryLetter(id); });
+    return rowOf(id);
+}
+QJsonObject ApiOps::markChatRead(const QString &identity, const QString &peer) {
+    requireMailbox();
+    return {{"marked", session_.markChatRead(identity, peer)}};
+}
+QJsonObject ApiOps::createIdentity(const QString &label, const QString &passphrase) {
+    requireVault();
+    if (passphrase.isEmpty()) {
+        QString address;
+        run([&] { address = session_.createRandomIdentity(label); });
+        return identity(address);
+    }
+    const auto pair = firstPair(passphrase, 1);
+    if (!pair)
+        throw ApiFailure(400, "refused", "This passphrase gives no address");
+    auto made = phraseIdentity(passphrase, label.trimmed(), *pair);
+    const auto address = made.address;
+    const bool exists = own(address, true);
+    if (!exists)
+        run([&] { session_.addIdentity(made); });
+    sodium_memzero(made.keys.data(), made.keys.size());
+    if (exists)
+        throw ApiFailure(409, "exists", address + " is in the vault already");
+    return identity(address);
+}
+QJsonObject ApiOps::importIdentities(const QString &keysDat) {
+    requireVault();
+    // The vault imports from a file: one only this user can read, overwritten and removed at once.
+    QTemporaryDir dir;
+    if (!dir.isValid())
+        throw ApiFailure(500, "failed", "No room for the keys to import");
+    QFile file(dir.filePath("keys.dat"));
+    const auto bytes = keysDat.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+        throw ApiFailure(500, "failed", "No room for the keys to import");
+    file.close();
+    QStringList added;
+    const auto failure =
+        session_.forProgram([&] { added = session_.importIdentitiesFrom(file.fileName()); });
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QByteArray(bytes.size(), '\0'));
+        file.close();
+    }
+    file.remove();
+    if (!failure.isEmpty())
+        throw ApiFailure(400, "refused", failure);
+    return {{"added", QJsonArray::fromStringList(added)}};
+}
+QJsonObject ApiOps::updateIdentity(const QString &address, std::optional<QString> label,
+                                   bool makeDefault) {
+    requireVault();
+    if (!own(address, false))
+        throw ApiFailure(404, "not_found", address + " is not one of your identities");
+    if (label)
+        run([&] { session_.relabelIdentity(address, *label); });
+    if (makeDefault)
+        run([&] { session_.setDefaultIdentity(address); });
+    return identity(address);
+}
+QJsonObject ApiOps::joinChan(const QString &passphrase, const QString &name,
+                             const QString &address) {
+    requireVault();
+    if (passphrase.isEmpty())
+        throw ApiFailure(400, "bad_request", "\"passphrase\" is missing");
+    if (own(Protocol::channel(passphrase, name).address, true))
+        throw ApiFailure(409, "exists", "This chan is joined already");
+    QSet<QString> before;
+    for (const auto &v : session_.identities())
+        before.insert(v.toMap().value("address").toString());
+    run([&] { session_.joinChannel(passphrase, name, address.trimmed()); });
+    for (const auto &v : session_.identities()) {
+        const auto m = v.toMap();
+        if (!before.contains(m.value("address").toString()))
+            return {{"address", m.value("address").toString()},
+                    {"name", m.value("label").toString()}};
+    }
+    throw ApiFailure(409, "exists", "This chan is joined already");
+}
+QJsonObject ApiOps::subscribe(const QString &address, const QString &label) {
+    requireMailbox();
+    if (!Wire::validAddress(address.trimmed()))
+        throw ApiFailure(400, "bad_address", "\"address\" is not a Bitmessage address");
+    run([&] { session_.subscribe(address.trimmed(), label); });
+    return {{"address", address.trimmed()}, {"label", label.trimmed()}};
+}
+void ApiOps::unsubscribe(const QString &address) {
+    requireMailbox();
+    bool found = false;
+    for (const auto &v : session_.subscriptions())
+        found = found || v.toMap().value("address").toString() == address.trimmed();
+    if (!found)
+        throw ApiFailure(404, "not_found", "No subscription to " + address.trimmed());
+    run([&] { session_.unsubscribe(address.trimmed()); });
+}
+QJsonObject ApiOps::saveContact(const QString &address, const QString &label) {
+    requireMailbox();
+    const auto a = address.trimmed();
+    if (!Wire::validAddress(a))
+        throw ApiFailure(400, "bad_address", "\"address\" is not a Bitmessage address");
+    if (const auto problem = session_.contactProblem(a); !problem.isEmpty())
+        throw ApiFailure(400, "refused", problem);
+    run([&] { session_.addContact(a, label); });
+    return {{"address", a}, {"label", label.trimmed().isEmpty() ? a : label.trimmed()}};
+}
+void ApiOps::removeContact(const QString &address) {
+    requireMailbox();
+    if (!session_.isContact(address.trimmed()))
+        throw ApiFailure(404, "not_found", address.trimmed() + " is not in the address book");
+    run([&] { session_.removeContact(address.trimmed()); });
+}
+QJsonObject ApiOps::lookup(const QString &kind, const QString &value) {
+    requireMailbox();
+    if (kind != "nickname" && kind != "address" && kind != "search")
+        throw ApiFailure(400, "bad_request", "A lookup is of a nickname, an address or a search");
+    auto &nicks = session_.nicks();
+    if (const auto problem = nicks.registrationProblem(); !problem.isEmpty())
+        throw ApiFailure(409, "unavailable", problem);
+    QString problem;
+    run([&] {
+        if (kind == "nickname")
+            problem = nicks.lookupAddress(value.trimmed());
+        else if (kind == "address")
+            problem = nicks.lookupNicknames({value.trimmed()});
+        else
+            problem = nicks.search(value.trimmed());
+    });
+    if (!problem.isEmpty())
+        throw ApiFailure(400, "refused", problem);
+    return {{"queued", true}, {"kind", kind}, {"key", value.trimmed()}};
+}
+QJsonObject ApiOps::registerNickname(const QString &address, const QString &nickname) {
+    requireMailbox();
+    if (!own(address, false))
+        throw ApiFailure(404, "not_found", address + " is not one of your identities");
+    auto &nicks = session_.nicks();
+    if (const auto problem = nicks.registrationProblem(); !problem.isEmpty())
+        throw ApiFailure(409, "unavailable", problem);
+    QString problem;
+    run([&] { problem = nicks.registerNickname(address, nickname.trimmed()); });
+    if (!problem.isEmpty())
+        throw ApiFailure(400, "refused", problem);
+    return registration(address);
 }
 } // namespace bm

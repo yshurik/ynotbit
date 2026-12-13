@@ -93,6 +93,19 @@ QString withoutFiles(const QString &markdown);
 // it, "📎 report.pdf". The definitions may be cut off there; the reference's
 // name says it is a file.
 QString filesAsNames(const QString &text);
+// A letter with files added, as the composer writes them: a reference "[name][fileN]" to each
+// after the text (on one line, after a blank one), numbered after the files the letter has, and
+// its definition "[fileN]: data:..." at the end, after the letter's own.
+QString withFiles(const QString &markdown, const QList<LetterFile> &files);
+// A post's subject (the Feed's post box, the local API): the first line of its text that says
+// anything, with the marks of Markdown that start a line (a heading, a list item, a quote) and those
+// round words taken off, its spaces folded to one, cut on a word at kPostSubjectChars characters
+// with "…" when it is longer. Empty when the text says nothing.
+constexpr int kPostSubjectChars = 80;
+QString postSubject(const QString &body);
+// What postSubject starts from: the first line of the text that says anything, as plain words (the
+// Markdown marks off, the spaces folded), not cut.
+QString postFirstLine(const QString &body);
 // A letter for a program (the local API): its text without data: URLs, and what they carried.
 // Each definition "[label]: data:..." of a file or a picture is taken out; a data: URL inline in
 // the text ("[x](data:...)", "![x](data:...)", PyBitmessage's <img src="data:...">) becomes a
