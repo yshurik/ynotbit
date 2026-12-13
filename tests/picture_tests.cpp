@@ -252,12 +252,48 @@ int main(int argc, char **argv) {
                         named("nul.tar", "", "application/x-tar") == "_nul.tar" &&
                         named(QString::fromLatin1("a:b*c?\x01.txt"), "", "text/plain") == "a_b_c_.txt",
                     "a saved file's name: no folders, no hidden or reserved names");
+            require(named(QString("invoice") + QChar(0x202E) + "fdp.exe", "", "") ==
+                            "invoicefdp.exe" &&
+                        named(QString("a") + QChar(0x200B) + "b.txt", "", "") == "ab.txt",
+                    "...nor the marks that turn text round, which would hide its real extension");
+            require(named(QString("x") + QChar(0x200D) + "y.txt", "", "") ==
+                            QString("x") + QChar(0x200D) + "y.txt" &&
+                        named(QString("a") + QChar(0x200C) + "b.txt", "", "") ==
+                            QString("a") + QChar(0x200C) + "b.txt",
+                    "...but the joiners that emoji and some scripts (Persian, Hindi) need stay");
+            {
+                // A letter may label a file as one thing and name it another: it shows as what a
+                // click saves.
+                View lying(600);
+                lying.show("[holiday.jpg][file1]\n\n[file1]: " +
+                           bm::fileDataUrl("holiday.exe", "application/octet-stream", pdf));
+                QTextCharFormat shown;
+                for (auto it = lying.view.document()->begin().begin(); !it.atEnd(); ++it)
+                    if (bm::isFileFormat(it.fragment().charFormat()))
+                        shown = it.fragment().charFormat();
+                require(bm::fileShownName(shown) == "holiday.exe" &&
+                            shown.toolTip().contains("holiday.exe") &&
+                            !shown.toolTip().contains("holiday.jpg"),
+                        qPrintable("a file shows under the name it is saved under: " +
+                                   shown.toolTip()));
+            }
             require(named("", "the notes", "application/pdf") == "the notes.pdf" &&
                         named("", "", "application/zip") == "file.zip" &&
                         named("archive.tar.gz", "x", "application/gzip") == "archive.tar.gz",
                     "...never empty, the label when the letter names none, an extension from the "
                     "type when it has none");
 
+            {
+                bm::LetterFile none;
+                none.name = "empty.txt";
+                none.type = "text/plain";
+                std::unique_ptr<QMimeData> out(bm::fileDragData(none));
+                require(out && out->urls().size() == 1 &&
+                            QFileInfo(out->urls()[0].toLocalFile()).fileName() == "empty.txt" &&
+                            QFileInfo(out->urls()[0].toLocalFile()).isFile() &&
+                            QFileInfo(out->urls()[0].toLocalFile()).size() == 0,
+                        "an empty file drags out as an empty file");
+            }
             std::unique_ptr<QMimeData> drag(bm::fileDragData(linked));
             require(drag && drag->urls().size() == 1 && drag->urls()[0].isLocalFile() &&
                         QFileInfo(drag->urls()[0].toLocalFile()).fileName() == "Q3 report.pdf",

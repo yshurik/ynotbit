@@ -71,6 +71,9 @@ bool linkedFile(const QTextDocument *doc, const QUrl &url, LetterFile *file);
 // no folders, nothing a file system refuses, not hidden, never empty; an
 // extension from its type when it has none.
 QString savedFileName(const LetterFile &file, const QString &label);
+// The name a file in a document shows under: the one it is saved under, so that what a click
+// saves is what the reader saw (a letter may label a file as one thing and name it another).
+QString fileShownName(const QTextFormat &format);
 // Asks where to save the file (in the folder used last, else Downloads, its
 // name proposed), saves it and marks it as downloaded. False when the reader
 // cancelled, or it could not be saved (a box says why).

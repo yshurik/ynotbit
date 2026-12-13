@@ -59,7 +59,7 @@ struct Chip {
         if (doc->textWidth() > 0)
             room = qBound<qreal>(24, doc->textWidth() - 2 * doc->documentMargin() - fixed - 2,
                                  kLongestName);
-        name = names.elidedText(fileLabel(format), Qt::ElideMiddle, room);
+        name = names.elidedText(fileShownName(format), Qt::ElideMiddle, room);
         nameWidth = names.horizontalAdvance(name);
         box = QSizeF(std::ceil(fixed + nameWidth), std::ceil(qMax(kIcon, names.height()) + 2 * kPadY));
     }
@@ -139,8 +139,13 @@ QString savedFileName(const LetterFile &file, const QString &label) {
     name = name.split('/', Qt::SkipEmptyParts).value(name.split('/', Qt::SkipEmptyParts).size() - 1);
     QString clean;
     for (const QChar c : std::as_const(name)) {
+        // Control characters, line breaks, and the invisible marks that turn text round (a name
+        // that ends in "fdp.exe" turned round reads ".pdf") or hide in it; not the joiners that
+        // emoji and some scripts are written with, which move nothing.
+        const bool joiner = c.unicode() == 0x200C || c.unicode() == 0x200D;
         if (c.unicode() < 0x20 || c.unicode() == 0x7f || c.category() == QChar::Separator_Line ||
-            c.category() == QChar::Separator_Paragraph)
+            c.category() == QChar::Separator_Paragraph ||
+            (c.category() == QChar::Other_Format && !joiner))
             continue;
         clean += QStringView(u"<>:\"|?*").contains(c) ? QChar('_') : c;
     }
@@ -167,6 +172,12 @@ QString savedFileName(const LetterFile &file, const QString &label) {
         clean = clean.left(200 - extension.size()) + extension;
     }
     return clean;
+}
+QString fileShownName(const QTextFormat &format) {
+    LetterFile file;
+    file.name = format.property(kFileNameProperty).toString();
+    file.type = format.property(kFileTypeProperty).toString();
+    return savedFileName(file, fileLabel(format));
 }
 void markDownloaded(const QString &path) {
 #ifdef Q_OS_MACOS
@@ -284,7 +295,7 @@ void LetterView::contextMenuEvent(QContextMenuEvent *event) {
     QMenu menu(this);
     menu.setObjectName("fileMenu");
     auto save = menu.addAction(
-        QCoreApplication::translate("bm::DesktopWindow", "Save “%1”…").arg(file.name));
+        QCoreApplication::translate("bm::DesktopWindow", "Save “%1”...").arg(file.name));
     save->setObjectName("saveFileAction");
     if (menu.exec(event->globalPos()) == save)
         saveLetterFile(this, file);
@@ -613,7 +624,7 @@ void renderMarkdown(QTextBrowser *body, const QString &text) {
         format.setAnchor(true);
         format.setAnchorHref(kFileLinkScheme + ':' + QString::number(i));
         format.setToolTip(QCoreApplication::translate("bm::DesktopWindow", "Save “%1” (%2)")
-                              .arg(fileLabel(format),
+                              .arg(fileShownName(format),
                                    fileSize(format.property(kFileSizeProperty).toLongLong())));
         files_.setPosition(files[i].position);
         files_.setPosition(files[i].position + 1, QTextCursor::KeepAnchor);

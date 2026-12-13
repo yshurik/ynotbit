@@ -72,6 +72,8 @@ constexpr int kFileObject = QTextFormat::UserObject + 1;
 constexpr int kFileUrlProperty = QTextFormat::UserProperty + 1;
 constexpr int kFileLabelProperty = QTextFormat::UserProperty + 2;
 constexpr int kFileSizeProperty = QTextFormat::UserProperty + 3; // its bytes, for drawing
+constexpr int kFileNameProperty = QTextFormat::UserProperty + 4; // the name= of its URL
+constexpr int kFileTypeProperty = QTextFormat::UserProperty + 5; // the MIME type of its URL
 QString fileDataUrl(const QString &name, const QString &type, const QByteArray &bytes);
 // How long fileDataUrl's URL is for a file of `size` bytes, without making it.
 qsizetype fileDataUrlLength(const QString &name, const QString &type, qint64 size);

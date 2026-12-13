@@ -693,7 +693,10 @@ QTextCharFormat fileFormat(const QString &url, const QString &label) {
     format.setProperty(kFileUrlProperty, url);
     format.setProperty(kFileLabelProperty, label);
     LetterFile file;
-    format.setProperty(kFileSizeProperty, parseFileDataUrl(url, &file, false) ? file.size : 0);
+    parseFileDataUrl(url, &file, false);
+    format.setProperty(kFileSizeProperty, file.size);
+    format.setProperty(kFileNameProperty, file.name);
+    format.setProperty(kFileTypeProperty, file.type);
     // Centred on the line, among words.
     format.setVerticalAlignment(QTextCharFormat::AlignMiddle);
     return format;
