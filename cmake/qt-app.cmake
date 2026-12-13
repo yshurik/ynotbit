@@ -302,6 +302,14 @@ if(UNIX AND NOT APPLE)
   endforeach()
  endif()
 endif()
+# The local API, its events and the MCP server (docs/local-api.md), against real sockets on the
+# loopback interface and a real offline Session.
+qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_server.h
+ src/websocket.cpp src/websocket.h)
+target_include_directories(api_tests PRIVATE src)
+target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
+add_test(NAME api COMMAND api_tests)
+set_tests_properties(api PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
 # Looking for Tor on this computer (src/tor_detector.cpp), against a fake SOCKS server.
 qt_add_executable(tor_detector_tests tests/tor_detector_tests.cpp)
 target_link_libraries(tor_detector_tests PRIVATE bmcore Qt6::Network Qt6::Test)

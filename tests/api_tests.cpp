@@ -1,0 +1,516 @@
+// The local API, its event stream and the MCP server (docs/local-api.md), from the HTTP parser up
+// to the settings page: each part against real sockets on the loopback interface, and the
+// operations against a real Session (offline) on a vault and a mailbox made here.
+#include "http_server.h"
+#include "websocket.h"
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkInterface>
+#include <QPointer>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+
+static void require(bool ok, const char *message) {
+    if (!ok) {
+        std::cerr << "FAIL: " << message << "\n";
+        throw std::runtime_error(message);
+    }
+}
+static void passed(const char *name) {
+    std::cout << "PASS " << name << '\n';
+}
+
+// --- a client that speaks HTTP over a real socket ---------------------------------------------
+
+struct Response {
+    int status = 0;
+    QByteArray reason;
+    QMap<QByteArray, QByteArray> headers; // names in lower case
+    QByteArray body;
+    QJsonObject json() const {
+        return QJsonDocument::fromJson(body).object();
+    }
+    QJsonArray array() const {
+        return QJsonDocument::fromJson(body).array();
+    }
+    QString errorCode() const {
+        return json().value("error").toObject().value("code").toString();
+    }
+};
+struct Client {
+    QTcpSocket socket;
+    QByteArray buffer;
+    explicit Client(quint16 port) {
+        socket.connectToHost(QHostAddress::LocalHost, port);
+        require(socket.waitForConnected(3000), "the client connects");
+        QObject::connect(&socket, &QTcpSocket::readyRead, &socket,
+                         [this] { buffer += socket.readAll(); });
+    }
+    void send(const QByteArray &raw) {
+        socket.write(raw);
+        socket.flush();
+    }
+    bool closed() {
+        return socket.state() == QAbstractSocket::UnconnectedState;
+    }
+    // Waits until the buffer holds what `ready` says is enough, or the time is up.
+    bool waitFor(const std::function<bool()> &ready, int ms = 5000) {
+        return QTest::qWaitFor([&] { return ready() || (closed() && !ready()); }, ms) && ready();
+    }
+    // The next whole response in the buffer, taken out of it; status 0 when none came in time.
+    Response next(int ms = 5000) {
+        Response r;
+        qsizetype end = -1;
+        qint64 length = -1;
+        const auto complete = [&] {
+            end = buffer.indexOf("\r\n\r\n");
+            if (end < 0)
+                return false;
+            const auto head = buffer.left(end);
+            length = 0;
+            for (const auto &line : head.split('\n')) {
+                const auto colon = line.indexOf(':');
+                if (colon > 0 && line.left(colon).trimmed().toLower() == "content-length")
+                    length = line.mid(colon + 1).trimmed().toLongLong();
+            }
+            return buffer.size() >= end + 4 + length;
+        };
+        if (!QTest::qWaitFor(complete, ms))
+            return r;
+        const auto head = buffer.left(end);
+        const auto lines = head.split('\n');
+        const auto status = lines.value(0).trimmed().split(' ');
+        r.status = status.value(1).toInt();
+        r.reason = status.mid(2).join(' ');
+        for (int i = 1; i < lines.size(); ++i) {
+            const auto colon = lines[i].indexOf(':');
+            if (colon > 0)
+                r.headers.insert(lines[i].left(colon).trimmed().toLower(),
+                                 lines[i].mid(colon + 1).trimmed());
+        }
+        r.body = buffer.mid(end + 4, length);
+        buffer.remove(0, end + 4 + length);
+        return r;
+    }
+    Response request(const QByteArray &method, const QByteArray &target,
+                     const QByteArray &body = {}, const QList<QByteArray> &headers = {}) {
+        QByteArray raw = method + ' ' + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+        for (const auto &h : headers)
+            raw += h + "\r\n";
+        if (!body.isEmpty() || method == "POST" || method == "PUT" || method == "PATCH")
+            raw += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+        raw += "\r\n" + body;
+        send(raw);
+        return next();
+    }
+};
+
+// --- Task 1: the HTTP server ------------------------------------------------------------------
+
+// Answers every request with what it saw, as JSON, at once.
+struct EchoServer {
+    bm::HttpServer server;
+    QList<bm::HttpRequest> seen;
+    EchoServer() {
+        require(server.listen(0), "the server listens on a free port");
+        QObject::connect(&server, &bm::HttpServer::request, &server, [this](bm::HttpExchange *x) {
+            seen << x->request();
+            const auto &r = x->request();
+            QJsonObject query;
+            for (const auto &item : r.query.queryItems(QUrl::FullyDecoded))
+                query.insert(item.first, item.second);
+            x->respondJson(200, QJsonObject{{"method", QString(r.method)},
+                                            {"path", QJsonArray::fromStringList(r.path)},
+                                            {"query", query},
+                                            {"body", QString::fromUtf8(r.body)}});
+        });
+    }
+    quint16 port() const {
+        return server.port();
+    }
+};
+
+static void httpBasics() {
+    EchoServer echo;
+    Client client(echo.port());
+    auto r = client.request("GET", "/v1/messages?folder=inbox&search=hello%20world");
+    require(r.status == 200 && r.reason == "OK", "a GET is answered 200 OK");
+    require(r.headers.value("content-type") == "application/json; charset=utf-8",
+            "the answer is JSON");
+    require(r.headers.value("cache-control") == "no-store" &&
+                r.headers.value("x-content-type-options") == "nosniff",
+            "nothing is cached and nothing is sniffed");
+    require(r.json()["path"].toArray() == QJsonArray({"v1", "messages"}),
+            "the path is split into its parts");
+    require(r.json()["query"].toObject()["search"].toString() == "hello world",
+            "the query is decoded");
+    r = client.request("POST", "/v1/messages", R"({"to":"BM-x"})");
+    require(r.status == 200 && r.json()["body"].toString() == R"({"to":"BM-x"})",
+            "a POST's body arrives whole, on the same connection");
+    require(!client.closed(), "the connection is kept between requests");
+    r = client.request("GET", "/v1/a%2Fb/%D0%B4%D0%B0");
+    require(r.json()["path"].toArray() == QJsonArray({"v1", "a/b", QString::fromUtf8("да")}),
+            "each part of the path is decoded on its own, so an encoded slash stays in its part");
+    client.send("GET /x HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    r = client.next();
+    require(r.status == 200 && r.headers.value("connection") == "close",
+            "Connection: close is answered as such");
+    require(QTest::qWaitFor([&] { return client.closed(); }, 3000),
+            "and the connection is closed after the answer");
+    Client old(echo.port());
+    old.send("GET /x HTTP/1.0\r\n\r\n");
+    r = old.next();
+    require(r.status == 200 && QTest::qWaitFor([&] { return old.closed(); }, 3000),
+            "HTTP/1.0 without keep-alive closes after the answer");
+    Client head(echo.port());
+    head.send("HEAD /x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    require(head.waitFor([&] { return head.buffer.contains("\r\n\r\n"); }),
+            "a HEAD request is answered");
+    QTest::qWait(100);
+    require(head.buffer.endsWith("\r\n\r\n") && head.buffer.contains("Content-Length: "),
+            "with the headers of the answer and no body");
+    passed("httpBasics");
+}
+
+static void httpPartialAndPipelined() {
+    EchoServer echo;
+    Client client(echo.port());
+    const QByteArray one = "POST /one HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\n\r\nhello";
+    for (char c : one) {
+        client.send(QByteArray(1, c));
+        QTest::qWait(1);
+    }
+    auto r = client.next();
+    require(r.status == 200 && r.json()["body"].toString() == "hello",
+            "a request that comes a byte at a time is read whole");
+    client.send("GET /a HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nGET /b HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    const auto a = client.next(), b = client.next();
+    require(a.json()["path"].toArray() == QJsonArray({"a"}) &&
+                b.json()["path"].toArray() == QJsonArray({"b"}),
+            "two requests in one write are both answered, in order");
+    passed("httpPartialAndPipelined");
+}
+
+static void httpLimits() {
+    EchoServer echo;
+    {
+        Client client(echo.port());
+        client.send("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Flood: " +
+                    QByteArray(bm::HttpServer::kMaxHeaderBytes + 10, 'a') + "\r\n\r\n");
+        const auto r = client.next();
+        require(r.status == 431, "headers over 16 KB are refused with 431");
+        require(QTest::qWaitFor([&] { return client.closed(); }, 3000), "and the connection closed");
+    }
+    {
+        Client client(echo.port());
+        client.send("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: " +
+                    QByteArray::number(bm::HttpServer::kMaxBodyBytes + 1) + "\r\n\r\n");
+        const auto r = client.next();
+        require(r.status == 413 && r.errorCode() == "too_large",
+                "a body over 8 MB is refused with 413 before it is read");
+    }
+    {
+        Client client(echo.port());
+        client.send("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+                    "5\r\nhello\r\n0\r\n\r\n");
+        require(client.next().status == 411, "a chunked body is refused: a length is required");
+    }
+    for (const QByteArray bad : {QByteArray("NONSENSE\r\n\r\n"), QByteArray("GET\r\n\r\n"),
+                                 QByteArray("GET http://example.org/ HTTP/1.1\r\n\r\n"),
+                                 QByteArray("GET / HTTP/1.1\r\nNo colon here\r\n\r\n"),
+                                 QByteArray("POST / HTTP/1.1\r\nContent-Length: -4\r\n\r\n"),
+                                 QByteArray("GET / SPDY/3\r\n\r\n")}) {
+        Client client(echo.port());
+        client.send(bad);
+        const auto r = client.next();
+        require(r.status == 400 && r.errorCode() == "bad_request",
+                "a malformed request is answered 400");
+        require(QTest::qWaitFor([&] { return client.closed(); }, 3000),
+                "and its connection is closed");
+    }
+    require(echo.seen.isEmpty(), "no malformed request reached the handler");
+    passed("httpLimits");
+}
+
+static void httpExpectContinue() {
+    EchoServer echo;
+    Client client(echo.port());
+    client.send("POST /up HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n"
+                "Expect: 100-continue\r\n\r\n");
+    require(client.waitFor([&] { return client.buffer.contains("100 Continue\r\n\r\n"); }),
+            "a client that expects 100 Continue gets it before sending the body");
+    client.buffer.clear();
+    client.send("data");
+    const auto r = client.next();
+    require(r.status == 200 && r.json()["body"].toString() == "data",
+            "and the request is answered when the body has come");
+    passed("httpExpectContinue");
+}
+
+static void httpDeferred() {
+    bm::HttpServer server;
+    require(server.listen(0), "the server listens");
+    QPointer<bm::HttpExchange> waiting;
+    QObject::connect(&server, &bm::HttpServer::request, &server,
+                     [&](bm::HttpExchange *x) { waiting = x; });
+    {
+        Client client(server.port());
+        client.send("GET /slow HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+                    "GET /next HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        require(QTest::qWaitFor([&] { return !waiting.isNull(); }, 3000), "the request arrives");
+        const auto first = waiting;
+        QTest::qWait(150);
+        require(waiting == first && client.buffer.isEmpty(),
+                "the next request waits until the first is answered");
+        first->respond(202, R"({"later":true})");
+        auto r = client.next();
+        require(r.status == 202 && r.json()["later"].toBool(), "an answer may come later");
+        require(QTest::qWaitFor([&] { return waiting != first && !waiting.isNull(); }, 3000),
+                "then the next request is read");
+        waiting->respond(200, "{}");
+        require(client.next().status == 200, "and answered");
+    }
+    {
+        Client client(server.port());
+        waiting = nullptr;
+        client.send("GET /gone HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        require(QTest::qWaitFor([&] { return !waiting.isNull(); }, 3000), "the request arrives");
+        bool closedSaid = false;
+        QObject::connect(waiting, &bm::HttpExchange::closed, [&] { closedSaid = true; });
+        client.socket.abort();
+        require(QTest::qWaitFor([&] { return closedSaid; }, 3000),
+                "the exchange says closed when its client goes");
+        if (waiting) {
+            require(!waiting->connected(), "it knows the client is gone");
+            waiting->respond(200, "{}"); // must do nothing, and not crash
+        }
+    }
+    passed("httpDeferred");
+}
+
+static void httpLoopbackOnly() {
+    bm::HttpServer server;
+    require(server.listen(0), "the server listens");
+    require(server.isListening() && server.port() > 0, "on a port");
+    // Every address of this machine that is not loopback is closed to the server. (A connect may
+    // still succeed by meeting itself: the kernel can give the client the port it connects to,
+    // and TCP's simultaneous open joins the socket to itself. So the server's count is looked at.)
+    for (const auto &address : QNetworkInterface::allAddresses()) {
+        if (address.isLoopback() || address.protocol() != QAbstractSocket::IPv4Protocol)
+            continue;
+        QTcpSocket outside;
+        outside.connectToHost(address, server.port());
+        outside.waitForConnected(1000);
+        QTest::qWait(100);
+        require(server.connectionCount() == 0, "the server cannot be reached from outside");
+    }
+    QTcpServer taken;
+    require(taken.listen(QHostAddress::LocalHost, 0), "a port is taken");
+    bm::HttpServer second;
+    QString why;
+    require(!second.listen(taken.serverPort(), &why) && !why.isEmpty(),
+            "a taken port is refused with a reason");
+    server.close();
+    require(!server.isListening(), "closed, it does not listen");
+    passed("httpLoopbackOnly");
+}
+
+// --- Task 2: WebSocket and Server-Sent Events -------------------------------------------------
+
+static void wsAcceptKey() {
+    require(bm::ws::acceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+            "the accept key is RFC 6455's own example");
+    passed("wsAcceptKey");
+}
+
+static void wsFrames() {
+    for (const qsizetype size : {qsizetype(0), qsizetype(5), qsizetype(125), qsizetype(126),
+                                 qsizetype(65535), qsizetype(65536), qsizetype(70000)}) {
+        const QByteArray payload(size, 'x');
+        for (const bool masked : {false, true}) {
+            const auto frame = bm::ws::encodeFrame(bm::ws::Text, payload, true,
+                                                   masked ? std::optional<quint32>(0x11223344)
+                                                          : std::nullopt);
+            bm::ws::Frame out;
+            require(bm::ws::decodeFrame(frame, &out, 1 << 20) == frame.size(),
+                    "a frame is read whole, whatever its length's form");
+            require(out.payload == payload && out.masked == masked && out.fin &&
+                        out.opcode == bm::ws::Text,
+                    "and gives back what was put in");
+            require(bm::ws::decodeFrame(frame.left(frame.size() - 1), &out, 1 << 20) == 0,
+                    "a frame cut short is incomplete, not malformed");
+        }
+    }
+    bm::ws::Frame out;
+    require(bm::ws::decodeFrame(QByteArray("\xC1\x00", 2), &out, 100) == -1,
+            "a reserved bit makes a frame malformed");
+    require(bm::ws::decodeFrame(QByteArray("\x83\x00", 2), &out, 100) == -1,
+            "so does an unknown opcode");
+    require(bm::ws::decodeFrame(QByteArray("\x09\x00", 2), &out, 100) == -1,
+            "and a fragmented control frame");
+    require(bm::ws::decodeFrame(bm::ws::encodeFrame(bm::ws::Text, QByteArray(200, 'x')), &out,
+                                100) == -1,
+            "and a payload over the limit");
+    passed("wsFrames");
+}
+
+// A raw WebSocket client: the handshake by hand, masked frames out, frames in.
+struct WsClient : Client {
+    explicit WsClient(quint16 port, const QByteArray &target = "/ws") : Client(port) {
+        send("GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+             "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+             "Sec-WebSocket-Version: 13\r\n\r\n");
+    }
+    Response handshake() {
+        return next();
+    }
+    void sendFrame(quint8 opcode, const QByteArray &payload, bool masked = true) {
+        send(bm::ws::encodeFrame(opcode, payload, true,
+                                 masked ? std::optional<quint32>(0xA1B2C3D4) : std::nullopt));
+    }
+    // The next frame from the server, or opcode 0xFF when none came.
+    bm::ws::Frame frame(int ms = 5000) {
+        bm::ws::Frame out;
+        out.opcode = 0xFF;
+        qsizetype used = 0;
+        QTest::qWaitFor([&] { return (used = bm::ws::decodeFrame(buffer, &out, 1 << 22)) != 0; },
+                        ms);
+        if (used > 0)
+            buffer.remove(0, used);
+        else
+            out.opcode = 0xFF;
+        return out;
+    }
+};
+
+static void wsUpgradeAndEcho() {
+    bm::HttpServer server;
+    require(server.listen(0), "the server listens");
+    QPointer<bm::WebSocket> socket;
+    QObject::connect(&server, &bm::HttpServer::request, &server, [&](bm::HttpExchange *x) {
+        if (x->request().header("upgrade").isEmpty())
+            return x->respond(404, "{}");
+        auto accepted = x->acceptWebSocket(); // answers 400 itself when the upgrade is not whole
+        if (!accepted)
+            return;
+        socket = accepted;
+        QObject::connect(socket, &bm::WebSocket::textReceived, socket,
+                         [s = socket.data()](const QByteArray &text) { s->sendText("echo " + text); });
+    });
+    WsClient client(server.port());
+    const auto shake = client.handshake();
+    require(shake.status == 101 && shake.headers.value("upgrade").toLower() == "websocket" &&
+                shake.headers.value("sec-websocket-accept") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+            "an upgrade is answered 101 with the accept key");
+    require(socket, "the handler has its WebSocket");
+    client.sendFrame(bm::ws::Text, QString::fromUtf8("привет").toUtf8());
+    auto frame = client.frame();
+    require(frame.opcode == bm::ws::Text && !frame.masked &&
+                frame.payload == "echo " + QString::fromUtf8("привет").toUtf8(),
+            "a text frame goes each way, the server's unmasked");
+    // A message in two fragments is one message.
+    client.send(bm::ws::encodeFrame(bm::ws::Text, "two ", false, 0x01020304) +
+                bm::ws::encodeFrame(bm::ws::Continuation, "parts", true, 0x05060708));
+    frame = client.frame();
+    require(frame.payload == "echo two parts", "fragments are joined into one message");
+    client.sendFrame(bm::ws::Ping, "are you there");
+    frame = client.frame();
+    require(frame.opcode == bm::ws::Pong && frame.payload == "are you there",
+            "a ping is answered with a pong of the same payload");
+    bool closedSaid = false;
+    QObject::connect(socket, &bm::WebSocket::closed, [&] { closedSaid = true; });
+    client.sendFrame(bm::ws::Close, QByteArray("\x03\xE8", 2));
+    frame = client.frame();
+    require(frame.opcode == bm::ws::Close && frame.payload.left(2) == QByteArray("\x03\xE8", 2),
+            "a close is answered with a close");
+    require(QTest::qWaitFor([&] { return client.closed() && closedSaid; }, 3000),
+            "and the connection ends, and the WebSocket says so");
+    require(QTest::qWaitFor([&] { return socket.isNull(); }, 3000),
+            "and deletes itself");
+    {
+        Client bad(server.port());
+        bad.send("GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+                 "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\r\n");
+        require(bad.next().status == 400, "an upgrade without its key is answered 400");
+    }
+    passed("wsUpgradeAndEcho");
+}
+
+static void wsUnmaskedClose() {
+    bm::HttpServer server;
+    require(server.listen(0), "the server listens");
+    QObject::connect(&server, &bm::HttpServer::request, &server,
+                     [&](bm::HttpExchange *x) { x->acceptWebSocket(); });
+    WsClient client(server.port());
+    require(client.handshake().status == 101, "upgraded");
+    client.sendFrame(bm::ws::Text, "naked", false);
+    const auto frame = client.frame();
+    require(frame.opcode == bm::ws::Close && frame.payload.left(2) == QByteArray("\x03\xEA", 2),
+            "an unmasked client frame closes the connection with 1002");
+    require(QTest::qWaitFor([&] { return client.closed(); }, 4000), "and ends it");
+    require(QTest::qWaitFor([&] { return server.connectionCount() == 0; }, 3000),
+            "and the server forgets it");
+    passed("wsUnmaskedClose");
+}
+
+static void sseStream() {
+    bm::HttpServer server;
+    require(server.listen(0), "the server listens");
+    QPointer<bm::HttpExchange> stream;
+    QObject::connect(&server, &bm::HttpServer::request, &server, [&](bm::HttpExchange *x) {
+        require(x->startEvents(), "the stream starts");
+        stream = x;
+        x->sendEvent(R"({"n":1})", "1");
+        x->sendComment("keep-alive");
+        x->sendEvent("two\nlines", "2");
+    });
+    Client client(server.port());
+    client.send("GET /v1/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\n\r\n");
+    require(client.waitFor([&] { return client.buffer.contains("data: lines\n\n"); }),
+            "the events arrive");
+    require(client.buffer.startsWith("HTTP/1.1 200 OK\r\n") &&
+                client.buffer.contains("Content-Type: text/event-stream"),
+            "as an event stream");
+    const auto body = client.buffer.mid(client.buffer.indexOf("\r\n\r\n") + 4);
+    require(body == "id: 1\ndata: {\"n\":1}\n\n: keep-alive\n\nid: 2\ndata: two\ndata: lines\n\n",
+            "each event with its id, a line of data per line, and comments");
+    bool closedSaid = false;
+    QObject::connect(stream, &bm::HttpExchange::closed, [&] { closedSaid = true; });
+    client.socket.abort();
+    require(QTest::qWaitFor([&] { return closedSaid; }, 3000), "the stream says when its client goes");
+    passed("sseStream");
+}
+
+int main(int argc, char **argv) {
+    std::cout << std::unitbuf;
+    QApplication app(argc, argv);
+    app.setOrganizationName("YnotbitTests");
+    app.setApplicationName("Api");
+    try {
+        httpBasics();
+        httpPartialAndPipelined();
+        httpLimits();
+        httpExpectContinue();
+        httpDeferred();
+        httpLoopbackOnly();
+        wsAcceptKey();
+        wsFrames();
+        wsUpgradeAndEcho();
+        wsUnmaskedClose();
+        sseStream();
+    } catch (const std::exception &e) {
+        std::cerr << "api tests failed: " << e.what() << '\n';
+        return 1;
+    }
+    std::cout << "api tests passed\n";
+    return 0;
+}
