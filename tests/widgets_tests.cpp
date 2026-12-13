@@ -7654,6 +7654,49 @@ static void testPostBoxClickInside(const QTemporaryDir &temp) {
     require(QTest::qWaitFor([&] { return !box->expanded(); }, 2000),
             "a click on a post, elsewhere, closes the empty box as before");
 }
+// The picture dialogs, the post box's and the composer's, start in the user's Pictures folder
+// (home when there is none). Given no folder, Qt starts a dialog in the working directory, and an
+// app started from the Finder has the root for that.
+static void testPictureDialogFolder(const QTemporaryDir &temp) {
+    auto pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (pictures.isEmpty() || !QFileInfo(pictures).isDir())
+        pictures = QDir::homePath();
+    const auto expected = QDir(pictures).canonicalPath();
+    // Where the dialog that `ask` opens starts: looked at, then closed.
+    const auto startsIn = [](const std::function<void()> &ask) {
+        QString seen = "no dialog";
+        QTimer::singleShot(300, [&seen] {
+            if (auto dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+                seen = QDir(dialog->directory().absolutePath()).canonicalPath();
+                dialog->reject();
+            }
+        });
+        ask();
+        QTest::qWait(400); // the look happens while `seen` is here, dialog or not
+        return seen;
+    };
+    FeedWorld world(temp, "picture-folder", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    auto button = box->findChild<QToolButton *>("postPicture");
+    require(button && button->isVisible(), "test sanity: the open box has its picture button");
+    const auto fromBox = startsIn([&] { button->click(); });
+    require(fromBox == expected,
+            qPrintable(QString("the post box's picture dialog starts in %1 (it started in %2)")
+                           .arg(expected, fromBox)));
+    world.window->compose();
+    auto composer = world.window->findChild<QDialog *>("composer");
+    auto body =
+        composer ? dynamic_cast<bm::MarkdownEdit *>(composer->findChild<QTextEdit *>("bodyField"))
+                 : nullptr;
+    require(body && body->onInsertImageRequested, "test sanity: a composer, with its editor");
+    const auto fromComposer = startsIn([&] { body->onInsertImageRequested(QString()); });
+    require(fromComposer == expected,
+            qPrintable(QString("the composer's picture dialog starts in %1 (it started in %2)")
+                           .arg(expected, fromComposer)));
+    composer->close();
+}
 static void testPostBoxRoom(const QTemporaryDir &temp) {
     const auto ann = bm::Protocol::identity("postroom ann").address;
     FeedWorld world(temp, "postbox-room", [&](bm::Mailbox &box) {
@@ -10143,6 +10186,7 @@ int main(int argc, char **argv) {
         testPostBoxEditor(temp);
         testPostBoxRoom(temp);
         testPostBoxClickInside(temp);
+        testPictureDialogFolder(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

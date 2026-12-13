@@ -638,18 +638,9 @@ class Composer : public QDialog {
         body_ = pane->edit();
         body_->setObjectName("bodyField");
         body_->onInsertImageRequested = [this](const QString &path) {
-            if (path.isEmpty()) {
-                QFileDialog::Options options;
-                if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
-                    options |= QFileDialog::DontUseNativeDialog;
-                const auto selectedPath = QFileDialog::getOpenFileName(
-                    this, DesktopWindow::tr("Insert picture"), {},
-                    DesktopWindow::tr("Pictures (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"), nullptr, options);
-                if (!selectedPath.isEmpty())
-                    insertPicture(selectedPath);
-            } else {
-                insertPicture(path);
-            }
+            const auto chosen = path.isEmpty() ? choosePicture(this) : path;
+            if (!chosen.isEmpty())
+                insertPicture(chosen);
         };
         auto doc = body_->document();
         original_ = (reply || forward) ? QString() : letter["body"].toString();

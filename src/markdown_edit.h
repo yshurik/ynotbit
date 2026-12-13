@@ -43,6 +43,9 @@ enum class PictureResult { Inserted, Unreadable, NoRoom };
 // imageDataUrl): redrawn and shrunk to fit `room` bytes, and to kMaxLetterPicture. The caller says
 // what went wrong in its own words.
 PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room);
+// Asks for a picture to insert, in a dialog that starts in the user's Pictures folder (home when
+// there is none). Empty when the user cancels.
+QString choosePicture(QWidget *parent);
 
 class MarkdownEdit : public QTextEdit {
   public:

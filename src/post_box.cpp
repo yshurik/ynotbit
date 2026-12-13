@@ -7,7 +7,6 @@
 #include "session.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
-#include <QFileDialog>
 #include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -208,17 +207,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     // elsewhere.
     setFocusProxy(editor_);
     editor_->onInsertImageRequested = [this](const QString &path) {
-        if (!path.isEmpty()) {
-            insertPicture(path);
-            return;
-        }
-        QFileDialog::Options options;
-        if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
-            options |= QFileDialog::DontUseNativeDialog;
-        const auto chosen = QFileDialog::getOpenFileName(
-            this, DesktopWindow::tr("Insert picture"), {},
-            DesktopWindow::tr("Pictures (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"), nullptr,
-            options);
+        const auto chosen = path.isEmpty() ? choosePicture(this) : path;
         if (!chosen.isEmpty())
             insertPicture(chosen);
     };

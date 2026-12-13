@@ -5,7 +5,10 @@
 #include "letter_render.h"
 #include <QAbstractTextDocumentLayout>
 #include <QAction>
+#include <QApplication>
 #include <QContextMenuEvent>
+#include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFocusEvent>
 #include <QHBoxLayout>
@@ -20,6 +23,7 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QStandardPaths>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
 #include <QTextList>
@@ -198,6 +202,20 @@ void clearFormatting(QTextEdit *edit) {
     else
         edit->setCurrentCharFormat(QTextCharFormat());
 }
+QString choosePicture(QWidget *parent) {
+    // Given no folder, Qt starts a dialog in the working directory: the root, for an app started
+    // from the Finder.
+    auto folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (folder.isEmpty() || !QFileInfo(folder).isDir())
+        folder = QDir::homePath();
+    QFileDialog::Options options;
+    if (qApp->testAttribute(Qt::AA_DontUseNativeDialogs))
+        options |= QFileDialog::DontUseNativeDialog;
+    return QFileDialog::getOpenFileName(
+        parent, DesktopWindow::tr("Insert picture"), folder,
+        DesktopWindow::tr("Pictures (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"), nullptr, options);
+}
+
 PictureResult insertPictureFile(QTextEdit *edit, const QString &path, int room) {
     QImageReader reader(path);
     reader.setAutoTransform(true);
