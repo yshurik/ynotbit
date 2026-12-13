@@ -6133,17 +6133,15 @@ static void testMarkdownPane() {
     auto bold = pane->findChild<QAction *>("boldAction");
     require(bold && bold->shortcut() == QKeySequence(QKeySequence::Bold),
             "the bold action carries the key");
-    const auto ink = [&] {
-        const auto image = bold->icon().pixmap(QSize(20, 20)).toImage();
-        for (int y = 0; y < image.height(); ++y)
-            for (int x = 0; x < image.width(); ++x)
-                if (image.pixelColor(x, y).alpha() > 200)
-                    return image.pixelColor(x, y).rgb();
-        return QRgb(0);
-    };
-    const auto light = ink();
+    // Whole pictures, not the colour of one stroke: the B is a letter, and where the tests have no
+    // fonts (Windows) it is drawn as the outline of a box, too thin at 20 px to hold a solid pixel.
+    const auto drawn = [](const QIcon &icon) { return icon.pixmap(QSize(20, 20)).toImage(); };
+    const auto lightBold = drawn(bm::materialIcon("bold", bm::iconColor(false)));
+    const auto darkBold = drawn(bm::materialIcon("bold", bm::iconColor(true)));
+    require(lightBold != darkBold, "test sanity: the themes draw the bold icon apart");
+    require(drawn(bold->icon()) == lightBold, "the light theme draws the icons in its colour");
     pane->setDark(true);
-    require(light != 0 && ink() != light, "the dark theme draws the icons in its colour");
+    require(drawn(bold->icon()) == darkBold, "the dark theme draws the icons in its colour");
 }
 // The subject of a post is the first line of its text that says anything, as plain as it can be
 // made, and cut on a word when it is long.
