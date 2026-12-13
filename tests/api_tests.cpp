@@ -1,6 +1,7 @@
 // The local API, its event stream and the MCP server (docs/local-api.md), from the HTTP parser up
 // to the settings page: each part against real sockets on the loopback interface, and the
 // operations against a real Session (offline) on a vault and a mailbox made here.
+#include "api_access.h"
 #include "http_server.h"
 #include "websocket.h"
 #include <QApplication>
@@ -10,6 +11,9 @@
 #include <QJsonObject>
 #include <QNetworkInterface>
 #include <QPointer>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QFile>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -490,6 +494,145 @@ static void sseStream() {
     passed("sseStream");
 }
 
+// --- Task 3: access: scopes, keys, tokens, activity ------------------------------------------
+
+static void accessDefaults(const QTemporaryDir &temp) {
+    bm::ApiAccess access(temp.filePath("defaults.ini"));
+    require(!access.restEnabled() && !access.mcpEnabled(), "both doors are closed at first");
+    require(access.port() == 8446, "the port is 8446 at first");
+    require(access.keys().isEmpty() && !access.hasMcpToken(), "there are no keys and no token");
+    require(access.mcpScopes() == QStringList({"read"}) && access.mcpConfirm(),
+            "an assistant may only read, and sends are asked about, at first");
+    require(bm::api::kScopes == QStringList({"read", "messages", "posts", "identities", "chans",
+                                             "subscriptions", "contacts", "nickbots"}),
+            "the eight scopes, in order");
+    require(bm::api::readOnly() == QStringList({"read"}) &&
+                bm::api::fullAccess() == bm::api::kScopes,
+            "the two presets");
+    require(bm::api::normalized({"posts", "bogus", "read", "posts"}) ==
+                QStringList({"read", "posts"}),
+            "unknown scopes go, the rest in order, each once");
+    access.setPort(80);
+    require(access.port() == 1024, "a port under 1024 is raised to 1024");
+    access.setPort(9000);
+    access.setRestEnabled(true);
+    bm::ApiAccess again(temp.filePath("defaults.ini"));
+    require(again.port() == 9000 && again.restEnabled(), "the settings are kept in the file");
+    passed("accessDefaults");
+}
+
+static void accessKeys(const QTemporaryDir &temp) {
+    const auto file = temp.filePath("keys.ini");
+    QString id;
+    QString token;
+    {
+        bm::ApiAccess access(file);
+        int changes = 0;
+        QObject::connect(&access, &bm::ApiAccess::changed, [&] { ++changes; });
+        bm::ApiKey made;
+        token = access.createKey("Home server", {"messages", "read"}, &made);
+        id = made.id;
+        require(token.startsWith("ynb_") && token.size() == 4 + 43, "a token is ynb_ and 43 more");
+        require(QRegularExpression("^ynb_[A-Za-z0-9_-]{43}$").match(token).hasMatch(),
+                "in base64url");
+        require(changes == 1 && access.keys().size() == 1, "the key is listed, and it is said");
+        require(made.name == "Home server" && made.scopes == QStringList({"read", "messages"}) &&
+                    made.created > 0 && made.lastUsed == 0,
+                "with its name, its scopes in order, when it was made and no use yet");
+        const auto found = access.keyFor(token.toUtf8());
+        require(found && found->id == id, "the key is found by its token");
+        require(!access.keyFor("ynb_" + QByteArray(43, 'A')) && !access.keyFor({}),
+                "another token finds nothing");
+        const auto other = access.createKey("Other", bm::api::readOnly());
+        require(other != token && access.keyFor(other.toUtf8())->name == "Other",
+                "each key has its own token");
+    }
+    {
+        QSettings raw(file, QSettings::IniFormat);
+        const auto text = QFile(file).exists() ? [&] {
+            QFile f(file);
+            f.open(QIODevice::ReadOnly);
+            return f.readAll();
+        }()
+                                               : QByteArray();
+        require(!text.contains(token.toUtf8()) && !text.contains(token.mid(4).toUtf8()),
+                "the token itself is not written anywhere");
+    }
+    bm::ApiAccess access(file);
+    require(access.keys().size() == 2 && access.keyFor(token.toUtf8()), "keys are kept in the file");
+    require(access.setKeyAccess(id, "Home", {"read"}), "a key's access can change");
+    require(access.keyFor(token.toUtf8())->scopes == QStringList({"read"}) &&
+                access.keyFor(token.toUtf8())->name == "Home",
+            "and the same token then has the new access");
+    require(!access.setKeyAccess("nope", "x", {}), "an unknown key cannot be changed");
+    require(access.revokeKey(id) && !access.keyFor(token.toUtf8()) && access.keys().size() == 1,
+            "a revoked key is gone");
+    require(!access.revokeKey(id), "and cannot be revoked twice");
+    passed("accessKeys");
+}
+
+static void accessMcpToken(const QTemporaryDir &temp) {
+    bm::ApiAccess access(temp.filePath("mcp.ini"));
+    const auto first = access.newMcpToken();
+    require(access.hasMcpToken() && access.isMcpToken(first.toUtf8()), "the token works");
+    require(!access.keyFor(first.toUtf8()), "it is no REST key");
+    const auto second = access.newMcpToken();
+    require(access.isMcpToken(second.toUtf8()) && !access.isMcpToken(first.toUtf8()),
+            "a new token replaces the old");
+    access.setMcpScopes({"nickbots", "read", "bogus"});
+    access.setMcpConfirm(false);
+    access.setMcpEnabled(true);
+    bm::ApiAccess again(temp.filePath("mcp.ini"));
+    require(again.mcpEnabled() && !again.mcpConfirm() &&
+                again.mcpScopes() == QStringList({"read", "nickbots"}) &&
+                again.isMcpToken(second.toUtf8()),
+            "the MCP settings are kept, the scopes cleaned");
+    passed("accessMcpToken");
+}
+
+static void accessLastUsed(const QTemporaryDir &temp) {
+    const auto file = temp.filePath("used.ini");
+    qint64 now = 1'000'000;
+    QString id;
+    {
+        bm::ApiAccess access(file);
+        access.setClockForTesting([&] { return now; });
+        bm::ApiKey made;
+        access.createKey("Bot", bm::api::readOnly(), &made);
+        id = made.id;
+        access.markUsed(id);
+        require(access.keys()[0].lastUsed == now, "a use is seen at once");
+        now += 30;
+        access.markUsed(id);
+        require(access.keys()[0].lastUsed == now, "and the next one too");
+    }
+    {
+        bm::ApiAccess access(file);
+        require(access.keys()[0].lastUsed == 1'000'000,
+                "but the file is written at most once a minute");
+        access.setClockForTesting([&] { return now; });
+        now += 61;
+        access.markUsed(id);
+    }
+    bm::ApiAccess access(file);
+    require(access.keys()[0].lastUsed == now, "a minute later it is written");
+    passed("accessLastUsed");
+}
+
+static void accessActivity(const QTemporaryDir &temp) {
+    bm::ApiAccess access(temp.filePath("activity.ini"));
+    int added = 0;
+    QObject::connect(&access, &bm::ApiAccess::activityAdded, [&] { ++added; });
+    for (int i = 0; i < 205; ++i)
+        access.record("Bot", "GET /v1/messages/" + QString::number(i), 200);
+    const auto list = access.activity();
+    require(added == 205 && list.size() == 200, "the last 200 are kept");
+    require(list.first().action == "GET /v1/messages/204" && list.first().client == "Bot" &&
+                list.first().status == 200 && list.first().time > 0,
+            "newest first, with who, what, how it ended and when");
+    passed("accessActivity");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -507,6 +650,12 @@ int main(int argc, char **argv) {
         wsUpgradeAndEcho();
         wsUnmaskedClose();
         sseStream();
+        QTemporaryDir temp;
+        accessDefaults(temp);
+        accessKeys(temp);
+        accessMcpToken(temp);
+        accessLastUsed(temp);
+        accessActivity(temp);
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

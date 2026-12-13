@@ -305,7 +305,7 @@ endif()
 # The local API, its events and the MCP server (docs/local-api.md), against real sockets on the
 # loopback interface and a real offline Session.
 qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_server.h
- src/websocket.cpp src/websocket.h)
+ src/websocket.cpp src/websocket.h src/api_access.cpp src/api_access.h)
 target_include_directories(api_tests PRIVATE src)
 target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME api COMMAND api_tests)
