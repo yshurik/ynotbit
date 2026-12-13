@@ -7222,6 +7222,72 @@ static void testPostBoxColours(const QTemporaryDir &temp) {
     }
 }
 
+// The buttons of the bottom row of the open box (the formatting ones and Open in the composer) have
+// icons that can be seen: at 18 px, the size they had, the letters of Bold and Italic were 7 px
+// tall and the link 10 px wide, and the user asked for larger ones. Each has an icon of 24 px at
+// least (the size of the icons of the rail on the left), room round it, and what is drawn follows
+// the size: the link, the picture and Open in the composer, whose drawings fill most of their
+// square, are drawn at least as big as a 24 px icon makes them.
+static void testPostBoxToolIcons(const QTemporaryDir &temp) {
+    FeedWorld world(temp, "postbox-icons", [](bm::Mailbox &) {});
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    require(box, "test sanity: the Feed has the box");
+    box->setExpanded(true);
+    box->findChild<QTextEdit *>("postEditor")
+        ->setPlainText("Something to say"); // Open in the composer
+    box->fitTo(box->width());
+    QTest::qWait(300);
+    // The size of what a button draws: the box round the pixels that are not its background's.
+    const auto drawn = [](QToolButton *button) {
+        const auto image = button->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        const auto background = image.pixelColor(0, 0);
+        int left = image.width(), top = image.height(), right = -1, bottom = -1;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const auto c = image.pixelColor(x, y);
+                const int apart = std::abs(c.red() - background.red()) +
+                                  std::abs(c.green() - background.green()) +
+                                  std::abs(c.blue() - background.blue()) +
+                                  std::abs(c.alpha() - background.alpha());
+                if (apart < 200)
+                    continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        return QSize(right - left + 1, bottom - top + 1);
+    };
+    for (const char *name :
+         {"postBold", "postItalic", "postCode", "postLink", "postPicture", "postComposer"}) {
+        auto button = box->findChild<QToolButton *>(name);
+        require(button && button->isVisible(),
+                qPrintable(QString("test sanity: %1 shows").arg(name)));
+        require(button->iconSize().width() >= 24 && button->iconSize().height() >= 24,
+                qPrintable(QString("%1 has an icon of 24 px at least (%2)")
+                               .arg(name)
+                               .arg(button->iconSize().width())));
+        require(button->width() >= button->iconSize().width() + 8 &&
+                    button->height() >= button->iconSize().height() + 8,
+                qPrintable(QString("%1 has room round its icon").arg(name)));
+    }
+    const auto link = drawn(box->findChild<QToolButton *>("postLink")),
+               picture = drawn(box->findChild<QToolButton *>("postPicture")),
+               composer = drawn(box->findChild<QToolButton *>("postComposer"));
+    require(link.width() >= 13 && link.height() >= 13,
+            qPrintable(QString("the link is drawn large enough (%1x%2)")
+                           .arg(link.width())
+                           .arg(link.height())));
+    require(picture.width() >= 17 && picture.height() >= 12,
+            qPrintable(QString("the picture is drawn large enough (%1x%2)")
+                           .arg(picture.width())
+                           .arg(picture.height())));
+    require(composer.width() >= 13 && composer.height() >= 13,
+            qPrintable(QString("Open in the composer is drawn large enough (%1x%2)")
+                           .arg(composer.width())
+                           .arg(composer.height())));
+}
+
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
 // post brings its top back to the top of the screen; and what was opened stays open as the card
@@ -9529,6 +9595,7 @@ int main(int argc, char **argv) {
         testPostBoxComposerFails(temp);
         testPostBoxEmptyFeed(temp);
         testPostBoxColours(temp);
+        testPostBoxToolIcons(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

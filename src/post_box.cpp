@@ -33,7 +33,8 @@ constexpr int kSpacing = 10;    // between the picture and the rest
 constexpr int kRows = 8;        // between the rows of an open box
 constexpr int kMinEditor = 64;  // an empty editor is this high: room for a few lines
 constexpr int kMaxEditor = 320; // the editor grows with its text up to this, then it scrolls
-constexpr int kToolButton = 28;
+constexpr int kToolButton = 36; // the buttons of the bottom row, and the height of Post
+constexpr int kToolIcon = 24;   // their icons: the size of the rail's on the left
 constexpr int kMeasureMs =
     120; // after the last change of the text, how long the box waits to look at it
 constexpr auto kIdentitySetting = "post:identity";
@@ -234,6 +235,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         button->setProperty("postFormat", true);
         button->setProperty("iconName", format.icon); // to draw it again in the other theme
         button->setFixedSize(kToolButton, kToolButton);
+        button->setIconSize(QSize(kToolIcon, kToolIcon));
         button->setFocusPolicy(Qt::NoFocus); // the editor keeps its selection and its keys
         button->setAccessibleName(format.tip);
         connect(button, &QToolButton::clicked, this, [this, act = format.act] {
@@ -271,6 +273,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     composerButton_->setProperty("postFormat", true);
     composerButton_->setProperty("iconName", "openWindow");
     composerButton_->setFixedSize(kToolButton, kToolButton);
+    composerButton_->setIconSize(QSize(kToolIcon, kToolIcon));
     composerButton_->setFocusPolicy(Qt::NoFocus);
     composerButton_->setAccessibleName(tr("Open in the composer"));
     composerButton_->setEnabled(false);
@@ -278,7 +281,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     toolRow->addWidget(composerButton_);
     postButton_ = new QPushButton(tr("Post"));
     postButton_->setObjectName("postButton");
-    postButton_->setFixedHeight(kToolButton + 2);
+    postButton_->setFixedHeight(kToolButton);
     postButton_->setCursor(Qt::PointingHandCursor);
     postTip_ = tr("Post (%1)")
                    .arg(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText));
@@ -444,7 +447,7 @@ void PostBox::applyStyle() {
                 "QPushButton#postPrompt{border:1px solid %1;border-radius:18px;padding:0 16px;"
                 "text-align:left;background:transparent;color:palette(mid);} "
                 "QPushButton#postPrompt:hover{background:%2;} "
-                "QPushButton#postButton{border:0;border-radius:15px;padding:0 20px;"
+                "QPushButton#postButton{border:0;border-radius:18px;padding:0 20px;"
                 "background:%3;color:%4;font-weight:600;} "
                 "QPushButton#postButton:disabled{background:%1;color:palette(mid);} "
                 "QToolButton#postIdentity{border:1px solid %1;border-radius:6px;padding:3px 8px;"
