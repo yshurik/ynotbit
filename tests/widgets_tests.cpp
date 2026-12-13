@@ -4095,8 +4095,10 @@ static void testFeedCard() {
             "the same card holds a short post again, as tall as before");
 
     // A narrower card is taller or as tall; a subject that wraps adds its lines. (Not a post that
-    // the narrow card cuts: that is as tall as the buttons, whatever its width.)
-    card.bind(feedLetter("wide", sender, "", lines(4, 40)), nullptr, false);
+    // the narrow card cuts: that is as tall as the buttons, whatever its width. Two long lines wrap
+    // at the narrow width and not at the wide one, and are not cut, whatever the platform's fonts:
+    // four shorter ones were cut at the narrow width with Windows' fonts.)
+    card.bind(feedLetter("wide", sender, "", lines(2, 60)), nullptr, false);
     const int wide = card.fitTo(900), narrow = card.fitTo(420);
     require(!card.collapsible(), "test sanity: the post is whole at the narrow width");
     require(narrow > wide, qPrintable(QString("a narrow card is taller: %1 against %2").arg(narrow).arg(wide)));
