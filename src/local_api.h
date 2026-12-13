@@ -8,6 +8,7 @@
 #include "api_events.h"
 #include "api_ops.h"
 #include "http_server.h"
+#include "mcp_server.h"
 #include <QHash>
 #include <QObject>
 #include <functional>
@@ -32,6 +33,9 @@ class LocalApi : public QObject {
     }
     ApiEvents &events() {
         return events_;
+    }
+    McpServer &mcp() {
+        return mcp_;
     }
     // Listens, or stops, as the settings say: it listens while the REST API or MCP is on.
     void apply();
@@ -74,6 +78,7 @@ class LocalApi : public QObject {
     ApiAccess access_;
     ApiOps ops_;
     ApiEvents events_;
+    McpServer mcp_;
     HttpServer server_;
     QString problem_;
     std::vector<Route> routes_;
@@ -83,6 +88,7 @@ class LocalApi : public QObject {
     void handle(HttpExchange *exchange);
     void rest(HttpExchange *exchange);
     void listen(HttpExchange *exchange, const ApiKey &key);
+    void mcp(HttpExchange *exchange);
     bool allowed(const HttpRequest &request) const;
     void finish(HttpExchange *exchange, const QString &client, const Answer &answer);
 };

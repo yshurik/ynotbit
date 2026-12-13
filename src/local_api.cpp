@@ -3,6 +3,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QUrl>
 
 namespace bm {
@@ -106,8 +107,10 @@ QJsonObject LocalApi::Call::body() const {
 
 LocalApi::LocalApi(Session &session, QObject *parent)
     : QObject(parent), session_(session), access_(session.dataRoot() + "/desktop.ini"),
-      ops_(session), events_(session, ops_) {
+      ops_(session), events_(session, ops_), mcp_(ops_, access_) {
     connect(&server_, &HttpServer::request, this, &LocalApi::handle);
+    // What an assistant sends is followed like what a program sends.
+    connect(&mcp_, &McpServer::sent, &events_, &ApiEvents::track);
     connect(&access_, &ApiAccess::changed, this, &LocalApi::apply);
     addRoutes();
     apply();
@@ -171,6 +174,8 @@ void LocalApi::handle(HttpExchange *exchange) {
                       {403, failureBody("forbidden_origin",
                                         "Only programs on this computer may use the API, not web "
                                         "pages")});
+    if (request.path == QStringList{"mcp"})
+        return mcp(exchange);
     if (request.path.value(0) == "v1") {
         if (!access_.restEnabled())
             return finish(exchange, nobody,
@@ -271,6 +276,44 @@ void LocalApi::rest(HttpExchange *exchange) {
         rememberedOrder_ << remember;
     }
     finish(exchange, key->name, answer);
+}
+
+// POST /mcp: JSON-RPC for assistants, with the token made for them. MCP's Streamable HTTP lets a
+// server without messages of its own answer GET (a stream for those) and DELETE (a session's end)
+// with 405; this one keeps no sessions.
+void LocalApi::mcp(HttpExchange *exchange) {
+    const auto &request = exchange->request();
+    static const QString nobody = QString::fromUtf8("—");
+    if (!access_.mcpEnabled())
+        return finish(exchange, nobody,
+                      {403, failureBody("mcp_off",
+                                        "The MCP server is off: turn it on in Settings")});
+    auto token = request.header("authorization").trimmed();
+    token = token.toLower().startsWith("bearer ") ? token.mid(7).trimmed() : QByteArray();
+    if (!access_.isMcpToken(token))
+        return finish(exchange, nobody,
+                      {401,
+                       failureBody("unauthorized",
+                                   "Send the token of Settings > API & AI > Connect an assistant"),
+                       HttpExchange::kJson,
+                       {{"WWW-Authenticate", "Bearer realm=\"ynotbit\""}}});
+    if (request.method != "POST")
+        return finish(exchange, nobody,
+                      {405, failureBody("method_not_allowed", "Use POST"), HttpExchange::kJson,
+                       {{"Allow", "POST"}}});
+    const auto version = QString::fromLatin1(request.header("mcp-protocol-version")).trimmed();
+    if (!version.isEmpty() && !McpServer::versions().contains(version))
+        return finish(exchange, nobody,
+                      {400, failureBody("bad_request",
+                                        "MCP-Protocol-Version " + version +
+                                            " is not spoken here: use " +
+                                            McpServer::versions().join(", "))});
+    // The answer may wait for the user; the client may be gone by then.
+    const QPointer<HttpExchange> waiting(exchange);
+    mcp_.handle(request.body, [waiting](int status, const QByteArray &body) {
+        if (waiting && !waiting->answered())
+            waiting->respond(status, body, HttpExchange::kJson);
+    });
 }
 
 // GET /v1/events: a WebSocket when the request asks to upgrade, else an event stream.

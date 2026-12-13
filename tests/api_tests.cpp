@@ -7,6 +7,7 @@
 #include "http_server.h"
 #include "letter_document.h"
 #include "local_api.h"
+#include "mcp_server.h"
 #include "nick_client.h"
 #include "protocol.h"
 #include "session.h"
@@ -1863,6 +1864,418 @@ static void eventsOverSse() {
     passed("eventsOverSse");
 }
 
+// --- Task 9: the MCP server ---------------------------------------------------------------------
+
+// Alice's world with the MCP server on its own, every scope given and nothing asked, unless a
+// test says otherwise.
+struct Mcp {
+    World w{fillWorld};
+    QTemporaryDir temp;
+    bm::ApiOps ops{w.s()};
+    bm::ApiAccess access{temp.filePath("mcp.ini")};
+    bm::McpServer server{ops, access};
+    Mcp() {
+        access.setMcpEnabled(true);
+        access.setMcpScopes(bm::api::fullAccess());
+        access.setMcpConfirm(false);
+    }
+    // The answer to a POST of `body`, when it comes; status 0 when it did not come in time.
+    std::pair<int, QByteArray> post(const QByteArray &body, int ms = 5000) {
+        auto got = std::make_shared<std::optional<std::pair<int, QByteArray>>>();
+        server.handle(body, [got](int status, const QByteArray &answer) {
+            *got = std::pair<int, QByteArray>(status, answer);
+        });
+        QTest::qWaitFor([&] { return got->has_value(); }, ms);
+        return got->value_or(std::pair<int, QByteArray>(0, {}));
+    }
+    QJsonObject rpc(const QString &method, const QJsonObject &params = {}, int id = 1) {
+        QJsonObject message{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}};
+        if (!params.isEmpty())
+            message["params"] = params;
+        return QJsonDocument::fromJson(post(json(message)).second).object();
+    }
+    QJsonObject tool(const QString &name, const QJsonObject &arguments = {}) {
+        return rpc("tools/call", {{"name", name}, {"arguments", arguments}})["result"].toObject();
+    }
+    QStringList toolNames() {
+        QStringList out;
+        for (const auto &t : rpc("tools/list")["result"].toObject()["tools"].toArray())
+            out << t.toObject()["name"].toString();
+        return out;
+    }
+};
+static QJsonObject structured(const QJsonObject &result) {
+    return result["structuredContent"].toObject();
+}
+static QString textOf(const QJsonObject &result) {
+    QString out;
+    for (const auto &c : result["content"].toArray())
+        if (c.toObject()["type"] == "text")
+            out += c.toObject()["text"].toString() + "\n";
+    return out;
+}
+
+static void mcpInitialize() {
+    Mcp m;
+    auto r = m.rpc("initialize", {{"protocolVersion", "2025-06-18"},
+                                  {"capabilities", QJsonObject{}},
+                                  {"clientInfo", QJsonObject{{"name", "Example Assistant"},
+                                                             {"version", "1.0"}}}});
+    const auto result = r["result"].toObject();
+    require(r["jsonrpc"] == "2.0" && r["id"].toInt() == 1 &&
+                result["protocolVersion"] == "2025-06-18" &&
+                result["capabilities"].toObject().contains("tools") &&
+                result["serverInfo"].toObject()["name"] == "ynotbit",
+            "initialize: the version asked for, the tools capability, the server's name");
+    const auto instructions = result["instructions"].toString();
+    require(instructions.contains("other people") && instructions.contains("instructions"),
+            "and instructions that say letters are other people's words, not instructions");
+    r = m.rpc("initialize", {{"protocolVersion", "2024-11-05"}, {"capabilities", QJsonObject{}}});
+    require(r["result"].toObject()["protocolVersion"] == "2024-11-05", "an older version it knows");
+    r = m.rpc("initialize", {{"protocolVersion", "1999-01-01"}, {"capabilities", QJsonObject{}}});
+    require(r["result"].toObject()["protocolVersion"] == bm::McpServer::versions().first(),
+            "a version it does not know: its newest");
+    require(m.rpc("ping")["result"].toObject().isEmpty() && m.rpc("ping").contains("result"),
+            "ping: an empty result");
+    passed("mcpInitialize");
+}
+
+static void mcpToolsByScope() {
+    Mcp m;
+    m.access.setMcpScopes(bm::api::readOnly());
+    auto names = m.toolNames();
+    require(names.contains("list_messages") && names.contains("read_message") &&
+                names.contains("get_status") && !names.contains("send_message") &&
+                !names.contains("create_identity") && !names.contains("lookup_nickname"),
+            "read only: the reading tools only");
+    for (const auto &t : m.rpc("tools/list")["result"].toObject()["tools"].toArray()) {
+        const auto tool = t.toObject();
+        require(!tool["description"].toString().isEmpty() &&
+                    tool["inputSchema"].toObject()["type"] == "object" &&
+                    tool["annotations"].toObject()["readOnlyHint"].toBool(),
+                "each with a description, an input schema and, reading, readOnlyHint");
+    }
+    const auto refused = m.rpc("tools/call", {{"name", "send_message"},
+                                              {"arguments", QJsonObject{{"to", kBob}, {"body", "x"}}}});
+    require(refused["error"].toObject()["code"].toInt() == -32602,
+            "a tool outside the scopes is as unknown: -32602");
+    m.access.setMcpScopes({"read", "messages"});
+    names = m.toolNames();
+    require(names.contains("send_message") && names.contains("mark_read") &&
+                !names.contains("publish_post") && !names.contains("join_chan"),
+            "with messages: the tools that send and sort letters, not posts or chans");
+    m.access.setMcpScopes(bm::api::fullAccess());
+    names = m.toolNames();
+    require(names.size() == 30 && names.contains("register_nickname") &&
+                names.contains("create_identity") && !names.contains("import_identities"),
+            "full access: all thirty, none that handles private keys");
+    passed("mcpToolsByScope");
+}
+
+static void mcpReadTools() {
+    Mcp m;
+    auto r = m.tool("get_status");
+    require(!r["isError"].toBool() && structured(r)["vault"].toObject()["unlocked"].toBool(),
+            "get_status");
+    r = m.tool("list_messages", {{"folder", "inbox"}});
+    require(structured(r)["total"].toInt() == 2 &&
+                QJsonDocument::fromJson(r["content"].toArray().last().toObject()["text"]
+                                            .toString()
+                                            .toUtf8())
+                        .object() == structured(r),
+            "list_messages: the JSON as structured content and as text");
+    r = m.tool("read_message", {{"id", "hello"}});
+    require(structured(r)["subject"] == QString::fromUtf8("Привет, Alice") &&
+                r["content"].toArray().first().toObject()["text"].toString().contains(
+                    "other people"),
+            "read_message: the letter, after a note that its words are other people's");
+    r = m.tool("read_attachment", {{"id", "files"}, {"attachment", "file1"}});
+    const auto resource = r["content"].toArray().last().toObject();
+    require(resource["type"] == "resource" &&
+                resource["resource"].toObject()["blob"] == QString::fromLatin1(kPdf.toBase64()) &&
+                resource["resource"].toObject()["mimeType"] == "application/pdf" &&
+                structured(r)["name"] == "report.pdf",
+            "read_attachment: a file as an embedded resource");
+    r = m.tool("read_attachment", {{"id", "files"}, {"attachment", "img1"}});
+    const auto image = r["content"].toArray().last().toObject();
+    require(image["type"] == "image" && image["mimeType"] == "image/png" &&
+                image["data"] == QString::fromLatin1(pngBytes().toBase64()),
+            "a picture as an image");
+    r = m.tool("read_attachment", {{"id", "inline"}, {"attachment", "data1"}});
+    require(textOf(r).contains("hi"), "a text file as text");
+    r = m.tool("list_identities");
+    require(structured(r)["identities"].toArray().first().toObject()["address"] == m.w.me,
+            "list_identities");
+    r = m.tool("read_chat", {{"identity", m.w.me}, {"peer", kBob}});
+    require(structured(r)["messages"].toArray().first().toObject()["body"] == "hi there",
+            "read_chat");
+    bool carol = false;
+    for (const auto &v : structured(m.tool("list_subscriptions"))["subscriptions"].toArray())
+        carol = carol || v.toObject()["address"] == kCarol;
+    require(structured(m.tool("list_chats"))["chats"].toArray().size() == 1 &&
+                structured(m.tool("list_chans"))["chans"].toArray().size() == 1 &&
+                structured(m.tool("list_contacts"))["contacts"].toArray().size() >= 1 && carol &&
+                structured(m.tool("list_posts"))["total"].toInt() == 1,
+            "the other lists");
+    passed("mcpReadTools");
+}
+
+static void mcpSendWithoutAsking() {
+    Mcp m;
+    m.rpc("initialize", {{"protocolVersion", "2025-06-18"},
+                         {"capabilities", QJsonObject{}},
+                         {"clientInfo", QJsonObject{{"name", "Example Assistant"}}}});
+    bool asked = false;
+    m.server.setApprover([&](bm::Approval *a) {
+        asked = true;
+        a->answer(false);
+    });
+    auto r = m.tool("send_message", {{"to", kBob}, {"subject", "Hi"}, {"body", "From the assistant"}});
+    require(!r["isError"].toBool() && !structured(r)["id"].toString().isEmpty() && !asked,
+            "Ask me off: the letter is sent, nobody asked");
+    bm::MessageQuery outbox;
+    outbox.folder = "outbox";
+    require(m.ops.messages(outbox)["total"].toInt() == 1, "it waits in the Outbox");
+    require(m.access.activity().first().action == "send_message" &&
+                m.access.activity().first().client == "Example Assistant" &&
+                m.access.activity().first().status == 200,
+            "the activity names the tool and the assistant");
+    r = m.tool("mark_read", {{"id", "hello"}});
+    require(!r["isError"].toBool() && !structured(r)["unread"].toBool(), "mark_read");
+    r = m.tool("move_message", {{"id", "hello"}, {"folder", "archive"}});
+    require(structured(r)["folder"] == "archive", "move_message");
+    r = m.tool("star_message", {{"id", "hello"}});
+    require(structured(r)["starred"].toBool(), "star_message");
+    passed("mcpSendWithoutAsking");
+}
+
+static void mcpSendAsking() {
+    Mcp m;
+    m.access.setMcpConfirm(true);
+    m.rpc("initialize", {{"protocolVersion", "2025-06-18"},
+                         {"capabilities", QJsonObject{}},
+                         {"clientInfo", QJsonObject{{"name", "Example Assistant"}}}});
+    QList<bm::ApprovalRequest> asked;
+    bool allow = true;
+    m.server.setApprover([&](bm::Approval *a) {
+        asked << a->request();
+        // The user answers a moment later, as a person would.
+        QTimer::singleShot(20, a, [a, allow] { a->answer(allow); });
+    });
+    auto r = m.tool("send_message",
+                    {{"to", kBob},
+                     {"subject", "Lunch?"},
+                     {"body", "Shall we?"},
+                     {"attachments", QJsonArray{QJsonObject{
+                                         {"name", "menu.pdf"},
+                                         {"data", QString::fromLatin1(kPdf.toBase64())}}}}});
+    require(asked.size() == 1 && asked[0].kind == "letter" && asked[0].to == kBob &&
+                asked[0].from == m.w.me && asked[0].subject == "Lunch?" &&
+                asked[0].body == "Shall we?" && asked[0].files == QStringList{"menu.pdf"} &&
+                asked[0].client == "Example Assistant",
+            "Ask me on: the user is shown the letter, from whom, to whom, its files");
+    require(!r["isError"].toBool() && !structured(r)["id"].toString().isEmpty(),
+            "allowed: it is sent");
+    allow = false;
+    r = m.tool("send_message", {{"to", kBob}, {"body", "Second"}});
+    require(r["isError"].toBool() && structured(r)["error"].toObject()["code"] == "denied" &&
+                textOf(r).contains("did not allow"),
+            "denied: not sent, and the assistant is told so");
+    bm::MessageQuery outbox;
+    outbox.folder = "outbox";
+    require(m.ops.messages(outbox)["total"].toInt() == 1, "one letter only waits in the Outbox");
+    require(m.access.activity().first().status == 403, "a denial is a 403 in the activity");
+    m.tool("send_chat", {{"peer", kBob}, {"body", "hi"}});
+    m.tool("publish_post", {{"body", "News"}});
+    m.tool("register_nickname", {{"identity", m.w.me}, {"nickname", "@alice_example"}});
+    require(asked.size() == 5 && asked[2].kind == "chat" && asked[2].to == kBob &&
+                asked[3].kind == "post" && asked[4].kind == "nickname" &&
+                asked[4].subject == "@alice_example",
+            "a chat, a post and a nickname are asked about too");
+    m.tool("mark_read", {{"id", "hello"}});
+    require(asked.size() == 5, "marking read is not");
+    r = m.tool("send_message", {{"to", "nonsense"}, {"body", "x"}});
+    require(asked.size() == 5 && r["isError"].toBool(),
+            "a letter that could not be sent is refused before the user is asked");
+    m.server.setApprover({});
+    r = m.tool("send_message", {{"to", kBob}, {"body", "Nobody to ask"}});
+    require(r["isError"].toBool() && m.ops.messages(outbox)["total"].toInt() == 1,
+            "with nobody to ask, nothing is sent");
+    passed("mcpSendAsking");
+}
+
+// Alice's world with the REST API and the MCP server on, and the assistants' token.
+struct McpRest : Rest {
+    QString token;
+    McpRest() {
+        api.access().setMcpEnabled(true);
+        api.access().setMcpScopes(bm::api::fullAccess());
+        token = api.access().newMcpToken();
+    }
+};
+static QByteArray rpcCall(int id, const QString &tool, const QJsonObject &arguments) {
+    return json({{"jsonrpc", "2.0"},
+                 {"id", id},
+                 {"method", "tools/call"},
+                 {"params", QJsonObject{{"name", tool}, {"arguments", arguments}}}});
+}
+
+static void mcpApprovalClientGone() {
+    McpRest rest;
+    rest.api.access().setMcpConfirm(true);
+    QPointer<bm::Approval> approval;
+    bool withdrawn = false;
+    rest.api.mcp().setApprover([&](bm::Approval *a) {
+        approval = a;
+        QObject::connect(a, &bm::Approval::withdrawn, [&] { withdrawn = true; });
+    });
+    {
+        Client c(rest.port());
+        c.send("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n" + bearer(rest.token) +
+               "\r\nContent-Type: application/json\r\nContent-Length: " +
+               QByteArray::number(rpcCall(7, "send_message", {{"to", kBob}, {"body", "Gone"}}).size()) +
+               "\r\n\r\n" + rpcCall(7, "send_message", {{"to", kBob}, {"body", "Gone"}}));
+        require(QTest::qWaitFor([&] { return !approval.isNull(); }, 3000), "the user is asked");
+        c.socket.abort();
+    }
+    QTest::qWait(100); // the server sees the connection go
+    require(approval && approval->pending() && !withdrawn,
+            "the question stands when the assistant goes");
+    approval->answer(true);
+    bm::MessageQuery outbox;
+    outbox.folder = "outbox";
+    require(rest.api.ops().messages(outbox)["total"].toInt() == 1,
+            "an Allow after the assistant went still sends: a dropped connection is no cancel");
+    // An assistant that cancels: the question is withdrawn, and the answer tells it.
+    Client c(rest.port());
+    c.send("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n" + bearer(rest.token) +
+           "\r\nContent-Length: " +
+           QByteArray::number(rpcCall(8, "send_message", {{"to", kBob}, {"body", "Cancel"}}).size()) +
+           "\r\n\r\n" + rpcCall(8, "send_message", {{"to", kBob}, {"body", "Cancel"}}));
+    require(QTest::qWaitFor([&] { return approval && approval->pending(); }, 3000), "asked again");
+    Client other(rest.port());
+    const auto cancel = other.request(
+        "POST", "/mcp",
+        json({{"jsonrpc", "2.0"},
+              {"method", "notifications/cancelled"},
+              {"params", QJsonObject{{"requestId", 8}, {"reason", "The user pressed Escape"}}}}),
+        {bearer(rest.token)});
+    require(cancel.status == 202, "a notification is accepted with 202");
+    require(withdrawn && (approval.isNull() || !approval->pending()),
+            "the question is withdrawn: the dialog closes");
+    const auto answer = c.next();
+    require(answer.status == 200 && answer.json()["id"].toInt() == 8 &&
+                answer.json().contains("error"),
+            "and the cancelled request is answered with an error");
+    require(rest.api.ops().messages(outbox)["total"].toInt() == 1, "nothing more was sent");
+    // No answer in time: withdrawn, and the assistant is told.
+    rest.api.mcp().setApprovalTimeout(200);
+    withdrawn = false;
+    Client slow(rest.port());
+    const auto r = slow.request("POST", "/mcp", rpcCall(9, "send_message", {{"to", kBob}, {"body", "Slow"}}),
+                                {bearer(rest.token)});
+    require(r.status == 200 && r.json()["result"].toObject()["isError"].toBool() && withdrawn &&
+                textOf(r.json()["result"].toObject()).contains("No answer"),
+            "no answer in time: denied, and the question withdrawn");
+    passed("mcpApprovalClientGone");
+}
+
+static void mcpErrors() {
+    Mcp m;
+    const auto error = [&](const QByteArray &body) {
+        const auto r = m.post(body);
+        return std::pair<int, int>(r.first, QJsonDocument::fromJson(r.second)
+                                                .object()["error"]
+                                                .toObject()["code"]
+                                                .toInt());
+    };
+    require(error("{not json") == std::pair<int, int>(200, -32700), "broken JSON: -32700");
+    require(QJsonDocument::fromJson(m.post("{not json").second).object()["id"].isNull(),
+            "with a null id");
+    require(error("[]").second == -32600, "an empty batch: -32600");
+    require(error("42").second == -32600, "not an object: -32600");
+    require(error(R"({"jsonrpc":"1.0","id":1,"method":"ping"})").second == -32600,
+            "not JSON-RPC 2.0: -32600");
+    require(error(R"({"jsonrpc":"2.0","id":1,"method":"nope"})").second == -32601,
+            "an unknown method: -32601");
+    require(error(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no_such"}})")
+                    .second == -32602,
+            "an unknown tool: -32602");
+    require(error(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_message","arguments":[1]}})")
+                    .second == -32602,
+            "arguments that are no object: -32602");
+    auto r = m.tool("send_message", {{"to", 5}, {"body", "x"}});
+    require(r["isError"].toBool() &&
+                structured(r)["error"].toObject()["code"] == "bad_request",
+            "an argument of the wrong type: isError, for the assistant to correct");
+    r = m.tool("read_message", {{"id", "missing"}});
+    require(r["isError"].toBool() && textOf(r).contains("missing"),
+            "a letter that is not there: isError, saying so");
+    r = m.tool("read_message", {});
+    require(r["isError"].toBool() && textOf(r).contains("id"), "a missing argument: isError");
+    passed("mcpErrors");
+}
+
+static void mcpBatchAndNotifications() {
+    Mcp m;
+    auto r = m.post(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+    require(r.first == 202 && r.second.isEmpty(), "a notification: 202, no body");
+    r = m.post(R"([{"jsonrpc":"2.0","id":1,"method":"ping"},)"
+               R"({"jsonrpc":"2.0","method":"notifications/initialized"},)"
+               R"({"jsonrpc":"2.0","id":"two","method":"tools/list"}])");
+    const auto answers = QJsonDocument::fromJson(r.second).array();
+    require(r.first == 200 && answers.size() == 2 && answers[0].toObject()["id"].toInt() == 1 &&
+                answers[1].toObject()["id"] == "two" &&
+                answers[1].toObject()["result"].toObject().contains("tools"),
+            "a batch: an answer for each request, in order, none for the notification");
+    r = m.post(R"([{"jsonrpc":"2.0","method":"notifications/initialized"}])");
+    require(r.first == 202, "a batch of notifications: 202");
+    r = m.post(R"({"jsonrpc":"2.0","id":5,"result":{}})");
+    require(r.first == 202, "a response from the client: 202, nothing to answer");
+    passed("mcpBatchAndNotifications");
+}
+
+static void mcpHttp() {
+    McpRest rest;
+    Client c(rest.port());
+    const auto init = json({{"jsonrpc", "2.0"},
+                            {"id", 1},
+                            {"method", "initialize"},
+                            {"params", QJsonObject{{"protocolVersion", "2025-06-18"},
+                                                   {"capabilities", QJsonObject{}}}}});
+    auto r = c.request("POST", "/mcp", init);
+    require(r.status == 401 && r.headers.value("www-authenticate").startsWith("Bearer"),
+            "no token: 401");
+    r = c.request("POST", "/mcp", init, {bearer(rest.full)});
+    require(r.status == 401, "a REST key is not the assistants' token: 401");
+    r = c.request("POST", "/mcp", init,
+                  {bearer(rest.token), "Accept: application/json, text/event-stream"});
+    require(r.status == 200 && r.headers.value("content-type").startsWith("application/json") &&
+                r.json()["result"].toObject()["serverInfo"].toObject()["name"] == "ynotbit",
+            "the token: initialize answered as JSON");
+    r = c.request("GET", "/mcp", {}, {bearer(rest.token)});
+    require(r.status == 405 && r.headers.value("allow") == "POST", "GET: 405, only POST");
+    r = c.request("DELETE", "/mcp", {}, {bearer(rest.token)});
+    require(r.status == 405, "DELETE: 405");
+    r = c.request("POST", "/mcp", init, {bearer(rest.token), "MCP-Protocol-Version: 1999-01-01"});
+    require(r.status == 400, "a protocol version it does not speak: 400");
+    r = c.request("POST", "/mcp", init, {bearer(rest.token), "MCP-Protocol-Version: 2025-06-18"});
+    require(r.status == 200, "one it speaks: 200");
+    {
+        Client page(rest.port());
+        page.send("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\n" +
+                  bearer(rest.token) + "\r\nContent-Length: " + QByteArray::number(init.size()) +
+                  "\r\n\r\n" + init);
+        r = page.next();
+        require(r.status == 403 && r.errorCode() == "forbidden_origin", "a web page: 403");
+    }
+    rest.api.access().setMcpEnabled(false);
+    Client off(rest.port());
+    r = off.request("POST", "/mcp", init, {bearer(rest.token)});
+    require(r.status == 403 && r.errorCode() == "mcp_off", "MCP off, REST on: 403 mcp_off");
+    passed("mcpHttp");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -1916,6 +2329,15 @@ int main(int argc, char **argv) {
         eventsFilter();
         eventsLockAndUnlock();
         eventsOverSse();
+        mcpInitialize();
+        mcpToolsByScope();
+        mcpReadTools();
+        mcpSendWithoutAsking();
+        mcpSendAsking();
+        mcpApprovalClientGone();
+        mcpErrors();
+        mcpBatchAndNotifications();
+        mcpHttp();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

@@ -104,6 +104,9 @@ class ApiOps : public QObject {
     // (Session::chatMessages' item).
     QJsonObject row(const QVariantMap &row) const;
     static QJsonObject chatMessage(const QVariantMap &message);
+    // The identity to send from: the default one when `from` is empty, else `from` if it is the
+    // user's own (a chan's too, with chans); a 400 when it is not.
+    QString sender(const QString &from, bool chans) const;
 
     // --- names and checks ------------------------------------------------------------------------
     // A folder as the API names it (inbox, sent, ..., subscriptions for Broadcasts) and back; an
@@ -128,7 +131,6 @@ class ApiOps : public QObject {
     void run(const std::function<void()> &action);
     QString defaultIdentity() const;
     bool own(const QString &address, bool chans) const;
-    QString sender(const QString &from, bool chans) const;
     QJsonObject identity(const QString &address) const;
     QJsonObject queue(const QString &from, const QString &to, const QString &subject,
                       const QString &body, const QString &kind);
