@@ -51,6 +51,18 @@ int main(int argc, char **argv) {
                 "other lines starting with \"-- \" are kept");
         require(bm::quoteForReply("hi\n\n" + dashes + "\nold", "A:") == "A:\n> hi\n>> old",
                 "a PyBitmessage thread is quoted as nested levels");
+        // ynotbit writes what a letter carries after its signature: that stays.
+        require(bm::quoteForReply("See:\n\n![sky][img1] [a.pdf][file1]\n\n" + bm::kSignature +
+                                      "\n\n[img1]: data:image/png;base64,iVBO\n"
+                                      "[file1]: data:application/pdf;name=a.pdf;base64,JVBE",
+                                  "A:") ==
+                    "A:\n> See:\n>\n> ![sky][img1] [a.pdf][file1]\n>\n"
+                    "> [img1]: data:image/png;base64,iVBO\n"
+                    "> [file1]: data:application/pdf;name=a.pdf;base64,JVBE",
+                "the pictures and files after the signature stay with the quote");
+        require(bm::quoteForReply("hi\n\n-- \nAlice\n[the site]: https://example.com", "A:") ==
+                    "A:\n> hi",
+                "...but not the rest of a signature");
 
         std::cout << "PASS: quote levels, PyBitmessage threads, reply quoting\n";
         return 0;
