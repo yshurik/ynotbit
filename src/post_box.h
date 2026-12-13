@@ -9,6 +9,7 @@
 // is for a width (fitTo) and starts the rows under it, and hears of a change of height
 // (heightChanged) to move the rows.
 #include <QFrame>
+#include <QRect>
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
@@ -50,6 +51,10 @@ class PostBox : public QFrame {
     // letter carries when it failed): the proof of work, the sending, sent, or why not. Empty for a
     // state that says nothing.
     static QString progressLine(const QString &state, const QString &error);
+    // The height of the Feed's view: the open box grows with its text up to it, all of it in sight.
+    void setRoom(int height);
+    // Puts away the toolbar over a selection: the Feed scrolled, and its place is stale.
+    void hideToolbar();
     // Shows what a post of this box is doing, in a line under it. `letter` is the post as
     // Session::message gives it; the box follows its own post as the session changes.
     void showProgress(const QVariantMap &letter);
@@ -57,6 +62,10 @@ class PostBox : public QFrame {
   signals:
     // The box is taller or shorter than it was: it opened or closed, or its text grew.
     void heightChanged();
+    // The reader opened the box (a click on the line that invites): the Feed shows all of it.
+    void opened();
+    // Where the caret is, in the box, after a key of the reader's: the Feed keeps it in sight.
+    void caretMoved(QRect caret);
     // A post was saved and sent; this is the id of its letter.
     void posted(QString hash);
     // Open in composer: the text was saved as a draft (a broadcast, as Session::message gives it),
@@ -92,6 +101,9 @@ class PostBox : public QFrame {
     bool emptyText() const;
     bool hasChoice(const QString &address) const;
     void growEditor();
+    int minEditor() const;
+    int chrome(int width) const;
+    void showCaret();
     // Whether the address is a subscription of the reader's, and the first post from an identity
     // makes it one (once).
     bool subscribed(const QString &address) const;
@@ -145,5 +157,6 @@ class PostBox : public QFrame {
     QString tracked_;    // the letter of the post whose progress shows
     QString meterColor_; // the colour the size meter has now
     bool canPost_ = false;
+    int room_ = 0; // the Feed's view, or none
 };
 } // namespace bm

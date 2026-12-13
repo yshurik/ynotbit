@@ -6091,9 +6091,14 @@ static void testMarkdownPane() {
     require(toolbar->isVisible(), "test sanity: and back with a selection");
     pane->hideToolbar();
     require(!toolbar->isVisible(), "the owner can put the toolbar away (its place went stale)");
+    edit->setTextCursor(QTextCursor(edit->document()));
     edit->selectAll();
-    pane->hide();
+    require(toolbar->isVisible(), "test sanity: a new selection, the toolbar again");
+    pane->hide(); // its toolbar is a window of its own: it does not hide with the pane by itself
     require(!toolbar->isVisible(), "a hidden pane has no toolbar");
+    edit->setTextCursor(QTextCursor(edit->document()));
+    edit->selectAll();
+    require(!toolbar->isVisible(), "...nor for a selection made while it is hidden");
     pane->show();
 
     // Room between paragraphs, as the reader shows them; a new paragraph has it too.
@@ -6301,8 +6306,9 @@ static void testPostBox(const QTemporaryDir &temp) {
     const int tall = box->height();
     editor->setPlainText(QString("a line\n").repeated(200));
     QTest::qWait(150);
-    require(box->height() == tall && editor->height() < 400 && cardY(id(24)) == tall + gap,
-            "...but not past a size: longer text scrolls inside the editor");
+    require(box->height() == tall && box->height() <= scroll->viewport()->height() &&
+                editor->verticalScrollBar()->maximum() > 0 && cardY(id(24)) == tall + gap,
+            "...but not past the Feed's view: longer text scrolls inside the editor");
     editor->clear();
     QTest::keyClick(editor, Qt::Key_Escape);
     require(QTest::qWaitFor([&] { return !box->expanded(); }, 3000), "test sanity: closed again");
@@ -7209,9 +7215,11 @@ static void testPostBoxEmptyFeed(const QTemporaryDir &temp) {
     require(box->expanded() && note->y() >= box->y() + box->height(),
             "...and the note goes down as the box opens");
     // A box taller than the list's window: the list is as tall as the box, so that all of it can
-    // be reached. (The main window does not get that small, a Feed of its own does.)
+    // be reached. The open box grows no taller than the window, but its editor keeps five lines:
+    // in a window lower than that the box is taller. (The main window does not get that small, a
+    // Feed of its own does.)
     bm::FeedView small(*world.session);
-    small.resize(900, 300);
+    small.resize(900, 160);
     small.setSource(bm::FeedView::kAll, "Feed");
     small.show();
     QTest::qWait(100);
@@ -7547,6 +7555,161 @@ static void testPostBoxEditor(const QTemporaryDir &temp) {
     for (auto block = text->document()->begin(); block.isValid(); block = block.next())
         require(block.blockFormat().bottomMargin() == 8,
                 "a draft that comes back has room under its paragraphs");
+}
+// Room to write: the open box starts five lines tall and grows with its text, without a scrollbar
+// of its own, until the whole box is as tall as the Feed's view; past that the editor scrolls
+// inside. A click on the line that invites shows the whole box; the Feed keeps the caret in sight
+// while the reader types; a wheel over a text that scrolls stays in it (one thing scrolls at a
+// time), and over a text all in sight it scrolls the Feed; the toolbar over a selection goes when
+// the Feed scrolls.
+static void testPostBoxRoom(const QTemporaryDir &temp) {
+    const auto ann = bm::Protocol::identity("postroom ann").address;
+    FeedWorld world(temp, "postbox-room", [&](bm::Mailbox &box) {
+        box.subscribe(ann, "Ann");
+        for (int i = 1; i <= 30; ++i) {
+            const auto id = QString("r-%1").arg(i);
+            box.store(id, ann, ann, QString("Post %1").arg(i),
+                      QString("Text of post %1.\n\nA second paragraph.").arg(i), 1800 + i,
+                      "Broadcasts");
+            box.markRead(id);
+        }
+    });
+    world.settle();
+    world.window->activateWindow();
+    QTest::qWait(50);
+    auto scroll = world.window->findChild<QScrollArea *>("feedScroll");
+    auto bar = scroll->verticalScrollBar();
+    auto box = world.window->findChild<bm::PostBox *>("postBox");
+    auto prompt = box->findChild<QPushButton *>("postPrompt");
+    auto editor = box->findChild<QTextEdit *>("postEditor");
+    require(scroll && box && prompt && editor && bar->maximum() > 400,
+            "test sanity: a Feed with a box and posts to scroll");
+    const int view = scroll->viewport()->height();
+
+    // The reader's screen starts a little inside the box; a click on the line opens it, all of it
+    // in sight. As the macOS style makes buttons: a click does not give the line the keys. (Here,
+    // Fusion's line takes them, and hands them on through the Feed's scroll area when it hides,
+    // which scrolls the Feed by itself.)
+    prompt->setFocusPolicy(Qt::TabFocus);
+    bar->setValue(40);
+    QTest::qWait(50);
+    QTest::mouseClick(prompt, Qt::LeftButton, {},
+                      QPoint(prompt->width() / 2, prompt->height() - 4));
+    require(QTest::qWaitFor([&] { return box->expanded(); }, 3000),
+            "test sanity: a click opens the box");
+    QTest::qWait(80);
+    require(bar->value() == 0, qPrintable(QString("the Feed shows the whole box when the reader "
+                                                  "opens it (screen at %1)")
+                                              .arg(bar->value())));
+    require(editor->height() >= 5 * editor->fontMetrics().lineSpacing() &&
+                editor->verticalScrollBar()->maximum() == 0,
+            qPrintable(QString("the open editor is five lines high at least, with no scrollbar "
+                               "(%1 px for lines of %2)")
+                           .arg(editor->height())
+                           .arg(editor->fontMetrics().lineSpacing())));
+
+    // A long text: the box as tall as the Feed's view, no taller; the editor scrolls inside.
+    editor->setFocus(Qt::MouseFocusReason);
+    editor->setPlainText(QString("a line\n").repeated(80) + "the end");
+    editor->moveCursor(QTextCursor::End);
+    QTest::qWait(150);
+    // The posts start under the box, a gap below it: the box and its gap fill the view exactly.
+    const auto first = world.view->card(world.view->shownHashes().value(0));
+    require(first, "test sanity: the newest post has a card");
+    const int gap = first->y() - box->height();
+    require(
+        box->height() + gap == view && gap > 0 && editor->verticalScrollBar()->maximum() > 0,
+        qPrintable(QString("a long text makes the box as tall as the Feed's view, with the gap "
+                           "under it, and no taller (%1 and %2 of %3); the editor scrolls inside")
+                       .arg(box->height())
+                       .arg(gap)
+                       .arg(view)));
+    // The screen moves on past the box; typing brings the caret back into sight.
+    bar->setValue(box->height() + 120);
+    QTest::qWait(80);
+    QTest::keyClick(editor, Qt::Key_X);
+    QTest::qWait(150);
+    const auto caret = [&] {
+        return editor->viewport()->mapTo(scroll->viewport(), editor->cursorRect().center());
+    };
+    require(scroll->viewport()->rect().contains(caret()),
+            qPrintable(QString("typing brings the caret back into the Feed's view (caret at %1 of "
+                               "%2)")
+                           .arg(caret().y())
+                           .arg(view)));
+
+    // A wheel over the editor, at the end of its text: the text stays, and so does the Feed. Real
+    // wheel events (spontaneous ones), which go on to the widgets round the one under the mouse
+    // when it does not take them.
+    const auto wheel = [&](int notches) {
+        const QPoint at = editor->viewport()->mapTo(world.window.get(), QPoint(30, 30));
+        QTest::wheelEvent(world.window->windowHandle(), QPointF(at), QPoint(0, -120 * notches));
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+    };
+    bar->setValue(0);
+    QTest::qWait(80);
+    auto own = editor->verticalScrollBar();
+    own->setValue(own->maximum());
+    wheel(3);
+    require(bar->value() == 0 && own->value() == own->maximum(),
+            "a wheel over a text that scrolls, at its end, leaves the Feed where it is");
+    own->setValue(0);
+    wheel(1);
+    require(own->value() > 0 && bar->value() == 0,
+            "...and before its end it scrolls the text, not the Feed");
+    editor->setPlainText("A short one");
+    QTest::qWait(150);
+    require(editor->verticalScrollBar()->maximum() == 0, "test sanity: a short text, all in sight");
+    wheel(2);
+    require(bar->value() > 0, "a wheel over a text all in sight scrolls the Feed");
+
+    // The toolbar over a selection goes when the Feed scrolls: its place would be stale.
+    bar->setValue(0);
+    QTest::qWait(80);
+    editor->setFocus(Qt::MouseFocusReason);
+    editor->selectAll();
+    auto toolbar = box->findChild<QWidget *>("floatingToolbar");
+    require(toolbar && toolbar->isVisible(), "test sanity: a selection shows the toolbar");
+    bar->setValue(30);
+    QTest::qWait(50);
+    require(!toolbar->isVisible(), "the toolbar goes when the Feed scrolls");
+
+    // A long text that came while the box was closed (a draft coming back): opened, the box
+    // fills the view.
+    box->setExpanded(false);
+    QTest::qWait(80);
+    editor->setPlainText(QString("a kept line\n").repeated(80));
+    QTest::qWait(150);
+    bar->setValue(0);
+    box->setExpanded(true);
+    const int atOnce = box->height(); // no frame is drawn at another height first
+    QTest::qWait(150);
+    require(atOnce + gap == view && box->height() + gap == view,
+            qPrintable(QString("a long text that came while the box was closed fills the view as "
+                               "it opens, at once (%1, then %2, and %3 of %4)")
+                           .arg(atOnce)
+                           .arg(box->height())
+                           .arg(gap)
+                           .arg(view)));
+    // A line of status comes under the full box (a file that is not a picture): the text gives it
+    // the room, the box stays as tall as the view.
+    QFile words(temp.filePath("postroom-not-a-picture.txt"));
+    require(words.open(QIODevice::WriteOnly) && words.write("only words") > 0,
+            "test sanity: a file that is not a picture");
+    words.close();
+    auto markdown = dynamic_cast<bm::MarkdownEdit *>(box->findChild<QTextEdit *>("postEditor"));
+    require(markdown && markdown->onInsertImageRequested, "test sanity: the editor takes pictures");
+    markdown->onInsertImageRequested(words.fileName());
+    QTest::qWait(150);
+    auto said = box->findChild<QLabel *>("postStatus");
+    require(said && said->isVisible(), "test sanity: the box says the file is not a picture");
+    require(box->height() + gap == view,
+            qPrintable(QString("a line of status under a full box takes its room from the text "
+                               "(%1 and %2 of %3)")
+                           .arg(box->height())
+                           .arg(gap)
+                           .arg(view)));
 }
 // In the feed a long post shows its first lines, and the reader opens it with Show more. The card
 // grows downward, so the post being read stays where it is; Show less from the bottom of a long
@@ -9859,6 +10022,7 @@ int main(int argc, char **argv) {
         testPostBoxToolIcons(temp);
         testPostBoxChipArrow(temp);
         testPostBoxEditor(temp);
+        testPostBoxRoom(temp);
         testFeedLongPosts(temp);
         testTorAndPeers(temp);
         std::cout << "PASS Tor detection and peer list\n";

@@ -169,13 +169,22 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     postBox_->hide();
     connect(postBox_, &PostBox::heightChanged, this, &FeedView::headResized);
     connect(postBox_, &PostBox::composerRequested, this, &FeedView::composerRequested);
+    // The reader opened the box: all of it in sight, from its top.
+    connect(postBox_, &PostBox::opened, this,
+            [this] { scroll_->verticalScrollBar()->setValue(0); });
+    // The reader writes: the caret in sight (the box is at the holder's top left).
+    connect(postBox_, &PostBox::caretMoved, this, [this](QRect caret) {
+        scroll_->ensureVisible(caret.center().x(), caret.center().y(), 0, caret.height() / 2 + 8);
+    });
     scroll_->setWidget(cardsHolder_);
     outer->addWidget(scroll_, 1);
     scroll_->viewport()->installEventFilter(this);
     // The cards follow the scroll bar, whatever moves it (wheel, keys, thumb): the rows that come
     // near are given cards, and the cards of the rows that left go back to the pool.
-    connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this,
-            [this] { placeCards(); });
+    connect(scroll_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        postBox_->hideToolbar(); // where it floats is not over the selection any more
+        placeCards();
+    });
     readTimer_ = new QTimer(this);
     readTimer_->setInterval(250);
     connect(readTimer_, &QTimer::timeout, this, &FeedView::trackReading);
@@ -402,6 +411,7 @@ bool FeedView::fitHead() {
     if (boxed()) {
         if (width_ <= 0)
             return false; // not laid out yet: the first pass fits it
+        postBox_->setRoom(scroll_->viewport()->height() - kGap);
         want = postBox_->fitTo(width_) + kGap;
     }
     if (want == heights_.head())

@@ -32,8 +32,8 @@ constexpr int kMargin = 12;     // inside the frame
 constexpr int kAvatar = 36;     // the identity's picture, and the height of the closed box's line
 constexpr int kSpacing = 10;    // between the picture and the rest
 constexpr int kRows = 8;        // between the rows of an open box
-constexpr int kMinEditor = 64;  // an empty editor is this high: room for a few lines
-constexpr int kMaxEditor = 320; // the editor grows with its text up to this, then it scrolls
+constexpr int kMinLines = 5;    // an open editor is this many lines high at least
+constexpr int kMaxEditor = 320; // no room given (a box not in a Feed): the editor grows to this
 constexpr int kToolButton = 36; // the buttons of the bottom row, and the height of Post
 constexpr int kToolIcon = 24;   // their icons: the size of the rail's on the left
 constexpr int kMeasureMs =
@@ -165,7 +165,11 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     prompt_->setFixedHeight(kAvatar);
     prompt_->setCursor(Qt::PointingHandCursor);
     prompt_->setFlat(true);
-    connect(prompt_, &QPushButton::clicked, this, [this] { setExpanded(true); });
+    connect(prompt_, &QPushButton::clicked, this, [this] {
+        setExpanded(true);
+        if (expanded_)
+            emit opened();
+    });
     column->addWidget(prompt_);
 
     // Open: who posts, the text, the buttons, and what became of the post.
@@ -195,7 +199,7 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
     const auto doc = editor_->document();
     pane_->spaceParagraphs(); // the first paragraph's room, which the next ones take from it
     doc->clearUndoRedoStacks();
-    editor_->setFixedHeight(kMinEditor);
+    editor_->setFixedHeight(minEditor());
     editor_->installEventFilter(this);
     editor_->onInsertImageRequested = [this](const QString &path) {
         if (!path.isEmpty()) {
@@ -368,9 +372,11 @@ void PostBox::contentChanged() {
 bool PostBox::event(QEvent *event) {
     const bool handled = QFrame::event(event);
     // Something inside changed its size or its place in the layout: the text grew, a line of
-    // status came.
-    if (event->type() == QEvent::LayoutRequest)
+    // status came. A line that comes or goes changes the room left for the text, first.
+    if (event->type() == QEvent::LayoutRequest) {
+        growEditor();
         contentChanged();
+    }
     return handled;
 }
 
@@ -378,6 +384,8 @@ bool PostBox::eventFilter(QObject *watched, QEvent *event) {
     if (watched != editor_)
         return QFrame::eventFilter(watched, event);
     if (event->type() == QEvent::KeyPress) {
+        // Once the editor has done with the key: where the caret went, for the Feed to show it.
+        QTimer::singleShot(0, this, [this] { showCaret(); });
         const auto key = static_cast<QKeyEvent *>(event);
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             // An empty box closes; one with a post being written is left as it is.
@@ -425,6 +433,8 @@ void PostBox::open(bool expanded, bool focus) {
     pane_->setVisible(expanded_);
     tools_->setVisible(expanded_);
     status_->setVisible(expanded_ && !status_->text().isEmpty());
+    if (expanded_)
+        growEditor(); // after the rows show: the room left for the text counts them all
     if (expanded_ && focus)
         editor_->setFocus();
     contentChanged();
@@ -591,10 +601,57 @@ bool PostBox::hasChoice(const QString &address) const {
                                              [&](const Choice &c) { return c.address == address; });
 }
 
+// What the open box has round its editor, for a width: its margins, the identity's row, the buttons
+// and the lines under them, and the room between those that show. (The layout's own total would
+// do, but while the text grows it still counts the editor's last height.)
+int PostBox::chrome(int width) const {
+    const auto rows = static_cast<QBoxLayout *>(layout());
+    const auto frame = contentsMargins(), margins = rows->contentsMargins();
+    const int inner = width - frame.left() - frame.right() - margins.left() - margins.right();
+    int height = frame.top() + frame.bottom() + margins.top() + margins.bottom(), shown = 0;
+    for (int i = 0; i < rows->count(); ++i) {
+        const auto item = rows->itemAt(i);
+        if (item->isEmpty())
+            continue;
+        ++shown;
+        if (item->widget() != pane_)
+            height +=
+                item->hasHeightForWidth() ? item->heightForWidth(inner) : item->sizeHint().height();
+    }
+    return height + rows->spacing() * std::max(0, shown - 1);
+}
+
+int PostBox::minEditor() const {
+    return kMinLines * editor_->fontMetrics().lineSpacing() +
+           2 * int(std::ceil(editor_->document()->documentMargin())) + 2 * editor_->frameWidth();
+}
+
+void PostBox::setRoom(int height) {
+    if (height == room_)
+        return;
+    room_ = height;
+    growEditor();
+}
+
+void PostBox::hideToolbar() {
+    pane_->hideToolbar();
+}
+
+void PostBox::showCaret() {
+    if (!expanded_ || !editor_->hasFocus())
+        return;
+    const auto caret = editor_->cursorRect();
+    emit caretMoved(QRect(editor_->viewport()->mapTo(this, caret.topLeft()), caret.size()));
+}
+
+// The editor is as tall as its text, from five lines up to what the rest of the open box leaves of
+// the Feed's view; past that the text scrolls inside it.
 void PostBox::growEditor() {
+    const int least = minEditor();
+    const int most = room_ > 0 && expanded_ ? room_ - chrome(width()) : kMaxEditor;
     const int wanted =
         std::clamp(int(std::ceil(editor_->document()->size().height())) + 2 * editor_->frameWidth(),
-                   kMinEditor, kMaxEditor);
+                   least, std::max(least, most));
     if (editor_->maximumHeight() != wanted)
         editor_->setFixedHeight(wanted);
 }

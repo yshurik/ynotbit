@@ -25,6 +25,7 @@
 #include <QTextList>
 #include <QToolButton>
 #include <QUrl>
+#include <QWheelEvent>
 #include <memory>
 
 namespace bm {
@@ -297,6 +298,13 @@ void MarkdownEdit::keyPressEvent(QKeyEvent *event) {
     if (keepQuotes(event))
         return;
     QTextEdit::keyPressEvent(event);
+}
+// A text that scrolls keeps the wheel, also at its end: the page round it (the Feed the post box is
+// in) does not scroll instead. One that shows all of it lets the wheel go on to that page.
+void MarkdownEdit::wheelEvent(QWheelEvent *event) {
+    QTextEdit::wheelEvent(event);
+    if (verticalScrollBar()->maximum() > 0)
+        event->accept();
 }
 void MarkdownEdit::insertFromMimeData(const QMimeData *source) {
     if (source->hasUrls()) {
