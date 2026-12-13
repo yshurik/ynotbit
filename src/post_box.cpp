@@ -384,8 +384,16 @@ bool PostBox::eventFilter(QObject *watched, QEvent *event) {
     if (watched != editor_)
         return QFrame::eventFilter(watched, event);
     if (event->type() == QEvent::KeyPress) {
-        // Once the editor has done with the key: where the caret went, for the Feed to show it.
-        QTimer::singleShot(0, this, [this] { showCaret(); });
+        // Once the editor has done with the key, if it moved the caret or changed the text: where
+        // the caret went, for the Feed to show it. A key that did neither (Shift, Cmd on its way to
+        // Cmd+Tab, a copy) leaves the Feed where the reader put it.
+        const int at = editor_->textCursor().position();
+        const int revision = editor_->document()->revision();
+        QTimer::singleShot(0, this, [this, at, revision] {
+            if (editor_->textCursor().position() != at ||
+                editor_->document()->revision() != revision)
+                showCaret();
+        });
         const auto key = static_cast<QKeyEvent *>(event);
         if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
             // An empty box closes; one with a post being written is left as it is.

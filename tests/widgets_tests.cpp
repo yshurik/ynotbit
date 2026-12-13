@@ -7637,6 +7637,33 @@ static void testPostBoxRoom(const QTemporaryDir &temp) {
                                "%2)")
                            .arg(caret().y())
                            .arg(view)));
+    // The screen moves on again, to read: a key that neither moves the caret nor changes the text
+    // (Shift, or Cmd on its way to Cmd+Tab, or a copy) leaves it there.
+    const int reading = box->height() + 120;
+    bar->setValue(reading);
+    QTest::qWait(80);
+    QTest::keyClick(editor, Qt::Key_Shift);
+    QTest::keyClick(editor, Qt::Key_Control);
+    QTest::keyClick(editor, Qt::Key_C, Qt::ControlModifier);
+    QTest::qWait(150);
+    require(
+        bar->value() == reading,
+        qPrintable(QString("a key that does not move the caret leaves the reader's screen where "
+                           "it is (at %1, was %2)")
+                       .arg(bar->value())
+                       .arg(reading)));
+    // A key that moves the caret without a change of text, and one that changes the text where
+    // the caret is: each brings the caret back into sight.
+    for (const auto key : {Qt::Key_Up, Qt::Key_Delete}) {
+        bar->setValue(reading);
+        QTest::qWait(80);
+        QTest::keyClick(editor, key);
+        QTest::qWait(150);
+        require(scroll->viewport()->rect().contains(caret()),
+                qPrintable(QString("%1 brings the caret back into the Feed's view (caret at %2)")
+                               .arg(key == Qt::Key_Up ? "Up" : "Delete")
+                               .arg(caret().y())));
+    }
 
     // A wheel over the editor, at the end of its text: the text stays, and so does the Feed. Real
     // wheel events (spontaneous ones), which go on to the widgets round the one under the mouse
