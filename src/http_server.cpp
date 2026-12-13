@@ -29,6 +29,7 @@ QByteArray httpReason(int status) {
     case 411: return "Length Required";
     case 413: return "Content Too Large";
     case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Content";
     case 423: return "Locked";
     case 429: return "Too Many Requests";
     case 431: return "Request Header Fields Too Large";
@@ -265,7 +266,9 @@ class HttpConnection : public QObject {
             if (!part.isEmpty())
                 request_.path << QUrl::fromPercentEncoding(part);
         if (question >= 0)
-            request_.query.setQuery(QString::fromUtf8(target.mid(question + 1)));
+            // A "+" in a query is a space, as HTML forms and most HTTP libraries write one.
+            request_.query.setQuery(
+                QString::fromUtf8(target.mid(question + 1)).replace('+', QStringLiteral("%20")));
         return true;
     }
     void write(int status, const QByteArray &body, const QByteArray &type,

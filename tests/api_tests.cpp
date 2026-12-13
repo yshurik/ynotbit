@@ -5,6 +5,7 @@
 #include "api_ops.h"
 #include "http_server.h"
 #include "letter_document.h"
+#include "local_api.h"
 #include "nick_client.h"
 #include "protocol.h"
 #include "session.h"
@@ -30,6 +31,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QUrl>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -1266,6 +1268,314 @@ static void opsNicknames() {
     passed("opsNicknames");
 }
 
+// --- Task 7: the REST API -----------------------------------------------------------------------
+
+static quint16 freePort() {
+    QTcpServer probe;
+    probe.listen(QHostAddress::LocalHost, 0);
+    return probe.serverPort();
+}
+// Alice's world with the REST API on, and a key that may do everything and one that may only read.
+struct Rest {
+    World w{fillWorld};
+    bm::LocalApi api{w.s()};
+    QString full, reader;
+    Rest() {
+        api.access().setPort(freePort());
+        api.access().setRestEnabled(true);
+        require(api.listening(), "test sanity: the API listens");
+        full = api.access().createKey("Full", bm::api::fullAccess());
+        reader = api.access().createKey("Reader", bm::api::readOnly());
+    }
+    quint16 port() const {
+        return api.port();
+    }
+};
+static QByteArray bearer(const QString &token) {
+    return "Authorization: Bearer " + token.toUtf8();
+}
+static QByteArray json(const QJsonObject &object) {
+    return QJsonDocument(object).toJson(QJsonDocument::Compact);
+}
+
+static void restAuth() {
+    Rest rest;
+    Client client(rest.port());
+    auto r = client.request("GET", "/v1/status");
+    require(r.status == 401 && r.errorCode() == "unauthorized" &&
+                r.headers.value("www-authenticate").startsWith("Bearer"),
+            "no key: 401, with the scheme to use");
+    r = client.request("GET", "/v1/status", {}, {"Authorization: Bearer ynb_" + QByteArray(43, 'A')});
+    require(r.status == 401, "an unknown key: 401");
+    r = client.request("GET", "/v1/status", {}, {bearer(rest.reader)});
+    require(r.status == 200 && r.json()["key"].toObject()["scopes"].toArray() == QJsonArray({"read"}) &&
+                r.json()["key"].toObject()["name"].toString() == "Reader",
+            "a key: its status, with what the key may do");
+    r = client.request("POST", "/v1/messages", json({{"to", kBob}, {"body", "x"}}),
+                       {bearer(rest.reader)});
+    require(r.status == 403 && r.errorCode() == "insufficient_scope",
+            "a key without the scope: 403 insufficient_scope");
+    require(rest.api.access().activity().first().action == "POST /v1/messages" &&
+                rest.api.access().activity().first().client == "Reader" &&
+                rest.api.access().activity().first().status == 403,
+            "each request is in the activity, with its key's name and its status");
+    for (const auto &key : rest.api.access().keys())
+        if (key.name == "Reader")
+            rest.api.access().revokeKey(key.id);
+    r = client.request("GET", "/v1/status", {}, {bearer(rest.reader)});
+    require(r.status == 401, "a revoked key: 401");
+    passed("restAuth");
+}
+
+static void restOriginAndHost() {
+    Rest rest;
+    Client client(rest.port());
+    const auto port = QByteArray::number(rest.port());
+    const auto get = [&](const QList<QByteArray> &headers) {
+        QByteArray raw = "GET /v1/status HTTP/1.1\r\n";
+        for (const auto &h : headers)
+            raw += h + "\r\n";
+        client.send(raw + bearer(rest.full) + "\r\n\r\n");
+        return client.next();
+    };
+    auto r = get({"Host: evil.example"});
+    require(r.status == 403 && r.errorCode() == "forbidden_origin",
+            "a Host that is not this computer (DNS rebinding): 403");
+    client.socket.abort();
+    Client again(rest.port());
+    const auto ask = [&](const QList<QByteArray> &headers) {
+        QByteArray raw = "GET /v1/status HTTP/1.1\r\n";
+        for (const auto &h : headers)
+            raw += h + "\r\n";
+        again.send(raw + bearer(rest.full) + "\r\n\r\n");
+        return again.next();
+    };
+    require(ask({"Host: localhost:" + port}).status == 200 &&
+                ask({"Host: 127.0.0.1:" + port}).status == 200 &&
+                ask({"Host: [::1]:" + port}).status == 200,
+            "localhost, 127.0.0.1 and [::1] are this computer");
+    require(ask({"Host: 127.0.0.1", "Origin: http://localhost:" + port}).status == 200,
+            "this server's own origin is let in");
+    for (const QByteArray origin : {QByteArray("https://evil.example"), QByteArray("null"),
+                                    QByteArray("http://localhost:1")}) {
+        Client page(rest.port());
+        page.send("GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: " + origin + "\r\n" +
+                  bearer(rest.full) + "\r\n\r\n");
+        const auto answer = page.next();
+        require(answer.status == 403 && answer.errorCode() == "forbidden_origin",
+                "a web page's request (another origin) is refused");
+    }
+    passed("restOriginAndHost");
+}
+
+static void restRoutes() {
+    Rest rest;
+    Client c(rest.port());
+    const auto auth = bearer(rest.full);
+    const auto call = [&](const QByteArray &method, const QByteArray &target,
+                          const QJsonObject &body = {}) {
+        return c.request(method, target, body.isEmpty() ? QByteArray() : json(body), {auth});
+    };
+    const auto me = rest.w.me.toUtf8(), bob = kBob.toUtf8(), carol = kCarol.toUtf8();
+    struct Expect {
+        QByteArray method, target;
+        QJsonObject body;
+        int status;
+    };
+    const QList<Expect> expected{
+        {"GET", "/v1/status", {}, 200},
+        {"GET", "/v1/identities", {}, 200},
+        {"POST", "/v1/identities", {{"label", "Work"}}, 201},
+        {"PATCH", "/v1/identities/" + me, {{"label", "Alice A."}}, 200},
+        {"GET", "/v1/identities/" + me + "/nickname", {}, 200},
+        {"GET", "/v1/contacts", {}, 200},
+        {"PUT", "/v1/contacts/" + carol, {{"label", "Carol"}}, 200},
+        {"DELETE", "/v1/contacts/" + carol, {}, 204},
+        {"GET", "/v1/messages?folder=inbox&unread=true&limit=10&offset=0", {}, 200},
+        {"GET", "/v1/messages/hello", {}, 200},
+        {"GET", "/v1/messages/files/attachments/file1", {}, 200},
+        {"GET", "/v1/messages/hello/delivery", {}, 200},
+        {"POST", "/v1/messages", {{"to", kBob}, {"subject", "Hi"}, {"body", "Hello Bob"}}, 202},
+        {"PATCH", "/v1/messages/hello", {{"read", true}, {"starred", true}}, 200},
+        {"PATCH", "/v1/messages/hello", {{"folder", "trash"}}, 200},
+        {"POST", "/v1/messages/hello/restore", {}, 200},
+        {"GET", "/v1/chats", {}, 200},
+        {"GET", "/v1/chats/" + me + "/" + bob + "?limit=5", {}, 200},
+        {"POST", "/v1/chats/" + me + "/" + bob, {{"body", "hello"}}, 202},
+        {"POST", "/v1/chats/" + me + "/" + bob + "/read", {}, 200},
+        {"GET", "/v1/chans", {}, 200},
+        {"POST", "/v1/chans", {{"passphrase", "rest chan"}, {"name", "Rest"}}, 201},
+        {"GET", "/v1/subscriptions", {}, 200},
+        {"POST", "/v1/subscriptions", {{"address", kBob}, {"label", "Bob"}}, 201},
+        {"DELETE", "/v1/subscriptions/" + bob, {}, 204},
+        {"GET", "/v1/posts?limit=5", {}, 200},
+        {"POST", "/v1/posts", {{"body", "A post"}}, 202},
+        {"GET", "/v1/nicknames", {}, 200},
+        {"GET", "/v1/nickbots", {}, 200},
+        {"POST", "/v1/nicknames/lookups", {{"nickname", "@alice_example"}}, 202},
+        {"GET", "/v1/nicknames/lookups", {}, 200},
+        {"POST", "/v1/identities/" + me + "/nickname", {{"nickname", "@alice_example"}}, 202},
+    };
+    for (const auto &e : expected) {
+        const auto r = call(e.method, e.target, e.body);
+        if (r.status != e.status)
+            std::cerr << e.method.constData() << ' ' << e.target.constData() << ": " << r.status
+                      << ' ' << r.body.constData() << '\n';
+        require(r.status == e.status, "each route answers with its status");
+        if (e.status == 204)
+            require(r.body.isEmpty(), "a 204 has no body");
+        else if (!e.target.contains("/attachments/"))
+            require(QJsonDocument::fromJson(r.body).isObject() ||
+                        QJsonDocument::fromJson(r.body).isArray(),
+                    "and JSON");
+    }
+    const auto file = call("GET", "/v1/messages/files/attachments/file1");
+    require(file.body == kPdf && file.headers.value("content-type") == "application/pdf" &&
+                file.headers.value("content-disposition").startsWith("attachment;") &&
+                file.headers.value("content-disposition").contains("report.pdf"),
+            "an attachment comes as its bytes, its type, and a name to save it as");
+    const auto sent = call("POST", "/v1/messages", {{"to", kBob}, {"body", "Second"}}).json();
+    require(!sent["id"].toString().isEmpty() && sent.contains("state"), "a send answers id and state");
+    const auto listed = call("GET", "/v1/identities").array();
+    require(listed.size() == 2, "the identity made through the API is listed");
+    passed("restRoutes");
+}
+
+static void restUnicodeRoundTrip() {
+    Rest rest;
+    Client c(rest.port());
+    const auto auth = bearer(rest.full);
+    const auto label = QString::fromUtf8("Борис 🐻 «друг»");
+    auto r = c.request("PUT", "/v1/contacts/" + kCarol.toUtf8(), json({{"label", label}}), {auth});
+    require(r.status == 200, "a contact with a Cyrillic and emoji name is kept");
+    bool found = false;
+    for (const auto &v : c.request("GET", "/v1/contacts", {}, {auth}).array())
+        found = found || v.toObject()["label"].toString() == label;
+    require(found, "and comes back the same");
+    const auto name = QString::fromUtf8("отчёт 2026.pdf");
+    r = c.request("POST", "/v1/messages",
+                  json({{"to", kBob},
+                        {"subject", QString::fromUtf8("Привет 👋")},
+                        {"body", QString::fromUtf8("Текст письма")},
+                        {"attachments", QJsonArray{QJsonObject{
+                                            {"name", name},
+                                            {"data", QString::fromLatin1(kPdf.toBase64())}}}}}),
+                  {auth});
+    require(r.status == 202, "a letter in Russian with a Russian file name is sent");
+    const auto id = r.json()["id"].toString().toUtf8();
+    const auto letter = c.request("GET", "/v1/messages/" + id, {}, {auth}).json();
+    require(letter["subject"].toString() == QString::fromUtf8("Привет 👋") &&
+                letter["text"].toString().startsWith(QString::fromUtf8("Текст письма")) &&
+                letter["attachments"].toArray()[0].toObject()["name"].toString() == name,
+            "and read back the same");
+    const auto file = c.request("GET", "/v1/messages/" + id + "/attachments/file1", {}, {auth});
+    require(file.headers.value("content-disposition").contains(
+                "filename*=UTF-8''" + QUrl::toPercentEncoding(name)) &&
+                file.headers.value("content-type") == "application/pdf",
+            "its file is named in UTF-8 to save, its type found from its name");
+    r = c.request("GET", "/v1/messages?search=" + QUrl::toPercentEncoding(QString::fromUtf8("Привет")),
+                  {}, {auth});
+    require(r.json()["total"].toInt() == 1, "a Cyrillic search, percent-encoded, finds the letter");
+    const auto renamed = QString::fromUtf8("Алиса ✨");
+    r = c.request("PATCH", "/v1/identities/" + QUrl::toPercentEncoding(rest.w.me),
+                  json({{"label", renamed}}), {auth});
+    require(r.status == 200 && r.json()["label"].toString() == renamed,
+            "an identity is relabelled with an emoji");
+    passed("restUnicodeRoundTrip");
+}
+
+static void restBadInput() {
+    Rest rest;
+    Client c(rest.port());
+    const auto auth = bearer(rest.full);
+    struct Bad {
+        QByteArray method, target, body;
+        int status;
+        QString code;
+    };
+    const QList<Bad> cases{
+        {"POST", "/v1/messages", "not json", 400, "bad_request"},
+        {"POST", "/v1/messages", "[1,2]", 400, "bad_request"},
+        {"POST", "/v1/messages", R"({"to":5,"body":"x"})", 400, "bad_request"},
+        {"GET", "/v1/messages?limit=abc", {}, 400, "bad_request"},
+        {"GET", "/v1/messages?unread=maybe", {}, 400, "bad_request"},
+        {"GET", "/v1/messages?folder=bogus", {}, 400, "bad_request"},
+        {"GET", "/v1/messages/missing", {}, 404, "not_found"},
+        {"GET", "/v1/nope", {}, 404, "not_found"},
+        {"GET", "/elsewhere", {}, 404, "not_found"},
+        {"DELETE", "/v1/messages", {}, 405, "method_not_allowed"},
+        {"PATCH", "/v1/messages/hello", R"({"read":"yes"})", 400, "bad_request"},
+        {"POST", "/v1/identities/import", R"({"keys_dat":42})", 400, "bad_request"},
+    };
+    for (const auto &b : cases) {
+        const auto r = c.request(b.method, b.target, b.body, {auth});
+        if (r.status != b.status || r.errorCode() != b.code)
+            std::cerr << b.method.constData() << ' ' << b.target.constData() << ": " << r.status
+                      << ' ' << r.body.constData() << '\n';
+        require(r.status == b.status && r.errorCode() == b.code, "bad input gets its 4xx");
+    }
+    const auto r = c.request("DELETE", "/v1/messages", {}, {auth});
+    require(r.headers.value("allow").contains("GET") && r.headers.value("allow").contains("POST"),
+            "a 405 says which methods there are");
+    passed("restBadInput");
+}
+
+static void restIdempotency() {
+    Rest rest;
+    Client c(rest.port());
+    const auto auth = bearer(rest.full);
+    const auto body = json({{"to", kBob}, {"body", "Only once"}});
+    const auto first = c.request("POST", "/v1/messages", body, {auth, "Idempotency-Key: k-1"});
+    const auto again = c.request("POST", "/v1/messages", body, {auth, "Idempotency-Key: k-1"});
+    require(first.status == 202 && again.status == 202 &&
+                again.json()["id"].toString() == first.json()["id"].toString() &&
+                again.headers.value("idempotent-replayed") == "true",
+            "the same send with the same key is answered once");
+    bm::MessageQuery outbox;
+    outbox.folder = "outbox";
+    require(rest.api.ops().messages(outbox)["total"].toInt() == 1, "and sent once");
+    const auto other = c.request("POST", "/v1/messages", json({{"to", kBob}, {"body", "Else"}}),
+                                 {auth, "Idempotency-Key: k-1"});
+    require(other.status == 422 && other.errorCode() == "idempotency_mismatch",
+            "the key with another request: 422");
+    const auto second = c.request("POST", "/v1/messages", body, {auth, "Idempotency-Key: k-2"});
+    require(second.status == 202 && second.json()["id"] != first.json()["id"],
+            "another key is another letter");
+    passed("restIdempotency");
+}
+
+static void restOffAndOn() {
+    Rest rest;
+    rest.api.access().setMcpEnabled(true);
+    rest.api.access().setRestEnabled(false);
+    require(rest.api.listening(), "with MCP on, the server still listens");
+    {
+        Client c(rest.port());
+        const auto r = c.request("GET", "/v1/status", {}, {bearer(rest.full)});
+        require(r.status == 403 && r.errorCode() == "rest_off", "the REST API off: 403 rest_off");
+    }
+    const auto port = rest.port();
+    rest.api.access().setMcpEnabled(false);
+    require(!rest.api.listening() && rest.api.port() == 0, "both off: nothing listens");
+    {
+        // Free again: another program may take it. (A connect would not tell: a client may be
+        // given the port it connects to and meet itself, TCP's simultaneous open.)
+        QTcpServer again;
+        require(again.listen(QHostAddress::LocalHost, port), "and the port is given back");
+    }
+    QTcpServer taken;
+    require(taken.listen(QHostAddress::LocalHost, freePort()), "a port is taken");
+    rest.api.access().setPort(taken.serverPort());
+    rest.api.access().setRestEnabled(true);
+    require(!rest.api.listening() &&
+                rest.api.problem().contains(QString::number(taken.serverPort())),
+            "a taken port: not listening, and the problem says which port");
+    taken.close();
+    rest.api.apply();
+    require(rest.api.listening() && rest.api.problem().isEmpty(), "freed, it listens again");
+    passed("restOffAndOn");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -1306,6 +1616,13 @@ int main(int argc, char **argv) {
         opsIdentities();
         opsBook();
         opsNicknames();
+        restAuth();
+        restOriginAndHost();
+        restRoutes();
+        restUnicodeRoundTrip();
+        restBadInput();
+        restIdempotency();
+        restOffAndOn();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

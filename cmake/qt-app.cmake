@@ -309,7 +309,7 @@ qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_ser
  src/i18n.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h
  src/nick_client.cpp src/nick_client.h src/appearance.cpp src/appearance.h
  src/letter_document.cpp src/letter_document.h src/quoting.cpp src/quoting.h
- src/api_ops.cpp src/api_ops.h)
+ src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h)
 target_include_directories(api_tests PRIVATE src)
 add_coolname(api_tests) # session.cpp names addresses
 target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
