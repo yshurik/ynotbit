@@ -7422,7 +7422,7 @@ static void testPostBoxChipArrow(const QTemporaryDir &temp) {
             "test sanity: a second identity comes");
     require(QTest::qWaitFor([&] { return chip->menu() != nullptr; }, 3000),
             "test sanity: with two the chip has a menu to choose from");
-    const QString name = "Yshurik, a name of some length";
+    const QString name = "Somebody, a name of some length";
     const auto menu = chip->menu();
     chip->setText(name);
     chip->setFixedSize(chip->sizeHint());
