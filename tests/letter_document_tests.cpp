@@ -44,6 +44,18 @@ static QStringList pictures(const QTextDocument &doc) {
                     urls << it.fragment().charFormat().toImageFormat().name();
     return urls;
 }
+// The files in a document, as "label|url" (one entry per file).
+static QStringList files(const QTextDocument &doc) {
+    QStringList found;
+    for (auto block = doc.begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto format = it.fragment().charFormat();
+            if (bm::isFileFormat(format))
+                for (int i = 0; i < it.fragment().length(); ++i)
+                    found << bm::fileLabel(format) + '|' + bm::fileUrl(format);
+        }
+    return found;
+}
 static QString pngUrl(const QImage &image) {
     QByteArray bytes;
     QBuffer buffer(&bytes);
@@ -180,6 +192,94 @@ int main(int argc, char **argv) {
             bm::loadLetter(&doc, "![x](https://example.com/a.png)", true);
             require(bm::letterImage(QUrl(pictures(doc).value(0))).isNull(),
                     "a remote picture in Markdown stays unloaded");
+        }
+        {
+            // Files: any kind, carried as data: URLs that name them, linked where they are.
+            const QByteArray pdf("%PDF-1.4\n\x00\x01\x02 binary \xff\xfe tail", 28);
+            const QString awkward = QString::fromUtf8("report v2;final,ok é.pdf");
+            const auto url = bm::fileDataUrl(awkward, "application/pdf", pdf);
+            require(url.startsWith("data:application/pdf;name=report%20v2%3Bfinal%2Cok%20%C3%A9.pdf;"
+                                   "base64,"),
+                    "a file's data: URL names its type and its name, the name percent-encoded");
+            require(bm::fileDataUrlLength(awkward, "application/pdf", pdf.size()) == url.size(),
+                    "the length of a file's URL is known before it is made");
+            bm::LetterFile file;
+            require(bm::parseFileDataUrl(url, &file) && file.name == awkward &&
+                        file.type == "application/pdf" && file.bytes == pdf &&
+                        file.size == pdf.size(),
+                    "the URL gives back the name, the type and the bytes");
+            require(bm::parseFileDataUrl(url, &file, false) && file.bytes.isEmpty() &&
+                        file.size == pdf.size() && file.name == awkward,
+                    "...and the size and name without decoding the bytes");
+            require(!bm::parseFileDataUrl("https://example.com/a.pdf", &file) &&
+                        !bm::parseFileDataUrl("data:text/plain,hello", &file) &&
+                        !bm::parseFileDataUrl("data:application/pdf;base64,@@@", &file),
+                    "only base64 data: URLs are files");
+            require(bm::parseFileDataUrl(bm::fileDataUrl("empty.txt", "text/plain", {}), &file) &&
+                        file.bytes.isEmpty() && file.size == 0 && file.name == "empty.txt",
+                    "an empty file is a file");
+
+            const auto zip = bm::fileDataUrl("notes.zip", "application/zip", "PK\x03\x04 zip");
+            const QString letter = "Here is the report:\n\n[report.pdf][file1]\n\n-- \nsent by ynotbit"
+                                   "\n\n[file1]: " + url;
+            same(letter, "a letter with a file round trips, the definition at the end");
+            QTextDocument doc;
+            bm::loadLetter(&doc, letter, true);
+            require(files(doc) == QStringList{"report.pdf|" + url} &&
+                        !doc.toPlainText().contains("data:") && !doc.toPlainText().contains("[file1]"),
+                    "the link becomes the file, one character, the definition gone from the text");
+
+            QImage icon(8, 8, QImage::Format_ARGB32);
+            icon.fill(Qt::red);
+            const auto dot = pngUrl(icon);
+            same("Look:\n\n![sky][img1]\n\n[report.pdf][file1] and [notes.zip][file2]\n\n[img1]: " + dot +
+                     "\n[file1]: " + url + "\n[file2]: " + zip,
+                 "pictures and files together: each numbered on its own, pictures first");
+
+            bm::loadLetter(&doc, "Twice: [a](" + zip + ") and [b](" + zip + ")", true);
+            require(files(doc) == QStringList{"a|" + zip, "b|" + zip},
+                    "inline links to data: URLs are files too");
+            require(bm::letterMarkdown(&doc) == "Twice: [a][file1] and [b][file1]\n\n[file1]: " + zip,
+                    "one definition for a file linked twice");
+
+            bm::loadLetter(&doc, "Hi\n\n> On Monday, Bob wrote:\n> [the notes][FILE1]\n\n[file1]: " + zip,
+                           true);
+            require(files(doc) == QStringList{"the notes|" + zip} &&
+                        bm::blockQuoteLevel(blockWith(doc, QString(QChar::ObjectReplacementCharacter))) == 1,
+                    "a quoted file resolves its definition at the end, labels case-insensitive");
+            bm::loadLetter(&doc, "[not a file][nothing] and [plain brackets]", true);
+            require(files(doc).isEmpty() && doc.toPlainText() == "[not a file][nothing] and [plain brackets]",
+                    "brackets that link to no file stay text");
+
+            // A name made of Markdown's own characters comes back exactly.
+            const QString marks = QString::fromUtf8("a [b] *c* _d_ `e` \\f ~g~ <h> & i!.txt");
+            QTextDocument made;
+            QTextCursor cursor(&made);
+            cursor.insertText("File: ");
+            cursor.insertText(QString(QChar::ObjectReplacementCharacter),
+                              bm::fileFormat(zip, marks));
+            // Typed after the file: plain text, not a link, not the file again.
+            cursor.insertText(" after");
+            const auto written = bm::letterMarkdown(&made);
+            require(written.startsWith("File: [") && written.contains("][file1] after\n\n[file1]: " + zip) &&
+                        written.count("data:") == 1,
+                    qPrintable("a file is written by reference, and the text after it is text: " +
+                               written.left(120)));
+            bm::loadLetter(&doc, written, true);
+            require(files(doc) == QStringList{marks + '|' + zip},
+                    qPrintable("a label with Markdown characters round trips: " + files(doc).join(", ")));
+
+            // A reply names the files and leaves their bytes out; pictures stay.
+            const auto reply = bm::withoutFiles("See [report.pdf][file1], [x](" + zip + ") and ![sky][img1]"
+                                                "\n\n> [old.pdf][file2]\n\n[img1]: " + dot +
+                                                "\n[file1]: " + url + "\n> [file2]: " + zip);
+            require(!reply.contains("base64") || reply.count("base64") == 1,
+                    "test sanity: only the picture's data is left");
+            require(reply.contains(QString::fromUtf8("See 📎 report.pdf, 📎 x and ![sky][img1]")) &&
+                        reply.contains(QString::fromUtf8("> 📎 old.pdf")) &&
+                        reply.contains("[img1]: " + dot) && !reply.contains("[file1]") &&
+                        !reply.contains("[file2]") && !reply.contains("application/"),
+                    qPrintable("a reply names the files, without them: " + reply.left(200)));
         }
         std::cout << "PASS: letter document round trips (plain, quoted Markdown, nesting, lists, code)\n";
         return 0;
