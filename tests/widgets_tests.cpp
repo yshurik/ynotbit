@@ -4556,13 +4556,15 @@ static void testFeedCardCut() {
                 .arg(hiddenLines)
                 .arg(firstCut)));
 
-    // The width decides: the same paragraph is whole on a wide card and cut on a narrow one.
+    // The width decides: the same paragraph is whole on a wide card and cut on a narrow one. (The
+    // widths are far apart, so that it holds with any platform's fonts: at 1000 px Windows' fonts
+    // wrap the paragraph into enough lines to cut it.)
     card.bind(feedLetter("paragraph", sender, "", QString("word ").repeated(170)), nullptr, false);
-    card.fitTo(1000);
+    card.fitTo(1600);
     require(!card.collapsible() && !more->isVisible(), "a wide card holds the paragraph whole");
     card.fitTo(380);
     require(card.collapsible() && more->isVisible(), "a narrow card cuts the same post");
-    card.fitTo(1000);
+    card.fitTo(1600);
     require(!card.collapsible() && !more->isVisible(), "...and wide again, whole again");
 
     // The cut text does not scroll inside its box (a key or a drag would make it): the rest of the
