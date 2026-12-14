@@ -154,8 +154,10 @@ a REST API with keys that each do only what you allow (read only, full access, o
 scopes such as sending letters, publishing posts or managing contacts), an event stream over
 WebSocket or Server-Sent Events that tells of new letters, chats and delivery changes as they
 happen, and an MCP server so that AI assistants such as Claude can read and, if you allow it,
-write. With **Ask me** on, nothing an assistant writes is sent before you press Allow. It listens
-on 127.0.0.1 only and is off until you turn it on: see [docs/local-api.md](docs/local-api.md).
+write. With **Ask me** on, nothing an assistant writes is sent before you press Allow. **Open the
+API explorer** shows the REST API's documentation in your browser, where each request can be
+tried (Swagger UI, built into the app). It listens on 127.0.0.1 only and is off until you turn it
+on: see [docs/local-api.md](docs/local-api.md).
 
 ## Features
 

@@ -3,7 +3,6 @@
   "info": {
     "title": "ynotbit local REST API",
     "version": "1",
-    "summary": "Read and send Bitmessage letters, chats and posts through the ynotbit app on this computer.",
     "description": "The REST API of the ynotbit app on this computer: programs read and send Bitmessage letters, chats and posts through it. The guide is [docs/local-api.md](https://github.com/yshurik/ynotbit/blob/main/docs/local-api.md).\n\n**Every request here is real.** *Try it out* and *Execute* send the request to the app as a program would: a letter sent from this page is sent, without the question that AI assistants get while **Ask me** is on. To look around, use a key with **Read only** access.\n\n**Authorize** with a key of the app (Settings → API & AI → **New key…**): press **Authorize**, paste the key, and the requests of this page carry it. The key stays in this page: it is stored nowhere, and a reload forgets it.\n\nThe examples of the requests that write to others or follow them (a letter, a post, a chan, a subscription, a question to a nickbot) hold placeholders such as `BM-...`: replace them, or the app refuses the request (`400`) and nothing happens.\n\nAnswers are JSON; times are ISO 8601 in UTC; a failure is a status and `{\"error\": {\"code\": \"...\", \"message\": \"...\"}}`.\n\n- [The events page](/docs/events) shows what `GET /v1/events` sends, as it happens.\n- [/v1/openapi.json](/v1/openapi.json) is this description, for tools that read OpenAPI."
   },
   "servers": [

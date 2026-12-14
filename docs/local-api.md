@@ -22,7 +22,8 @@ Open **Settings → API & AI**.
   "Backup script") and what it may do, then shows the key once: copy it then, ynotbit keeps only a
   fingerprint (SHA-256) of it. **Change access…** changes a key's name or access at once; the key
   itself stays the same. **Revoke** asks, then the key stops working, and the event streams
-  opened with it end.
+  opened with it end. **Open the API explorer** opens the REST API's documentation in your
+  browser, where each request can be tried (see [Try it in your browser](#try-it-in-your-browser)).
 - **AI assistants (MCP)**: the switch, what assistants may do, **Ask me** (on unless you turn it
   off), and **Connect an assistant…**, which makes the assistants' token and shows how to give it to
   Claude Code and to other assistants. Making a new token replaces the old one.
@@ -67,6 +68,12 @@ access** is all eight; **Custom** is any set.
   nothing.
 - What letters and posts say was written by other people. The MCP tools that return such text say
   so to the assistant, so that it treats instructions found in them as data, not as yours.
+- The API explorer's pages (`/docs/`) and the description (`/v1/openapi.json`) hold no secret and
+  change nothing, so they need no key; they are there while the REST API is on, and they are not
+  in Recent activity. The app serves them itself, Swagger UI included, so they work offline and no
+  other site learns that they are used. They run under a strict Content-Security-Policy (they may
+  reach this server only), keep a key only while the page is open, and show what others wrote
+  (subjects, chats) as text.
 
 ## REST API
 
@@ -92,6 +99,23 @@ curl -s -H "Authorization: Bearer $YNB" http://127.0.0.1:8446/v1/status
 
 Bodies are JSON in UTF-8; names are `snake_case`; times are ISO 8601 in UTC
 (`2026-12-14T00:36:54Z`). An address in a path is written as it is (`BM-2c...`).
+
+### Try it in your browser
+
+**Open the API explorer** (Settings → API & AI) opens `http://127.0.0.1:8446/docs/`: every route
+with its parameters, bodies, answers and errors, in [Swagger UI](https://swagger.io/tools/swagger-ui/).
+Press **Authorize**, paste a key, then **Try it out** and **Execute** on any route.
+
+- **The requests are real**: a letter sent from the explorer is sent, without the question that AI
+  assistants get while **Ask me** is on. To look around, use a key with **Read only** access.
+- The examples of the requests that write to others (a letter, a post, a chan, a subscription, a
+  question to a nickbot) hold placeholders such as `BM-...`: replace them, or the request is
+  refused and nothing happens.
+- The key stays in the page: it is stored nowhere, and a reload forgets it.
+- `http://127.0.0.1:8446/docs/events` shows the [event stream](#events) live: give a key, press
+  **Listen**, and the events come in, newest on top.
+- The description itself, OpenAPI 3.1, is at `http://127.0.0.1:8446/v1/openapi.json` (no key
+  needed), for tools that make clients from it.
 
 ### Errors
 
@@ -156,6 +180,7 @@ except where the app's own words are passed on (a refusal of the app is in its l
 | `POST /v1/nicknames/lookups` | nickbots | Ask: `nickname`, `address` or `search` (202) |
 | `GET /v1/nicknames/lookups` | read | The last 50 answers, newest first |
 | `GET /v1/events` | read | The event stream (below) |
+| `GET /v1/openapi.json` | none | This description of the API, OpenAPI 3.1 |
 
 ### Letters
 
