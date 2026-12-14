@@ -2,6 +2,7 @@
 #include "session.h"
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QFile>
 #include <QJsonDocument>
 #include <QPointer>
 #include <QUrl>
@@ -14,6 +15,25 @@ QByteArray compact(const QJsonValue &json) {
 }
 QByteArray failureBody(const QString &code, const QString &message) {
     return compact(QJsonObject{{"error", QJsonObject{{"code", code}, {"message", message}}}});
+}
+// The API explorer's pages may load what this server sends and reach this server, and nothing else.
+// Swagger UI sets styles inline; its images are data: URLs.
+constexpr const char *kExplorerPolicy =
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+    "frame-ancestors 'none'";
+// A file of the API explorer, from the app's resources; a page also gets the policy.
+void answerFile(HttpExchange *exchange, const QString &name, const QByteArray &type, bool page) {
+    QFile file(":/api-explorer/" + name);
+    if (!file.open(QIODevice::ReadOnly))
+        return exchange->respond(404, failureBody("not_found", "There is nothing here"));
+    HttpHeaders headers{{"X-Content-Type-Options", "nosniff"},
+                        {"Referrer-Policy", "no-referrer"},
+                        {"Cache-Control", "no-store"}};
+    if (page)
+        headers.append(
+            qMakePair(QByteArray("Content-Security-Policy"), QByteArray(kExplorerPolicy)));
+    exchange->respond(200, file.readAll(), type, headers);
 }
 // A field of a request's JSON: a string, or absent (empty).
 QString text(const QJsonObject &json, const char *name, bool required = false) {
@@ -182,6 +202,8 @@ void LocalApi::handle(HttpExchange *exchange) {
                                         "pages")});
     if (request.path == QStringList{"mcp"})
         return mcp(exchange);
+    if (request.path.value(0) == "docs")
+        return explorer(exchange);
     if (request.path.value(0) == "v1") {
         if (!access_.restEnabled())
             return finish(exchange, nobody,
@@ -190,6 +212,34 @@ void LocalApi::handle(HttpExchange *exchange) {
         return rest(exchange);
     }
     finish(exchange, nobody, {404, failureBody("not_found", "There is nothing here")});
+}
+// The API explorer, for a browser: Swagger UI, our pages, and the event stream's page. No key is
+// needed (they hold no secret and change nothing), they are not in the activity list, and they are
+// there while programs may use the REST API.
+void LocalApi::explorer(HttpExchange *exchange) {
+    const auto &request = exchange->request();
+    if (!access_.restEnabled())
+        return exchange->respond(
+            403, failureBody("rest_off", "The REST API is off: turn it on in Settings"));
+    if (request.method != "GET" && request.method != "HEAD")
+        return exchange->respond(405, failureBody("method_not_allowed", "Use GET, HEAD"),
+                                 HttpExchange::kJson, {{"Allow", "GET, HEAD"}});
+    static const QStringList files{"swagger-ui-bundle.js", "swagger-ui.css", "explorer.js",
+                                   "explorer.css", "events.js"};
+    const auto parts = request.path.mid(1);
+    QString name;
+    if (parts.isEmpty())
+        name = "index.html";
+    else if (parts == QStringList{"events"})
+        name = "events.html";
+    else if (parts.size() == 1 && files.contains(parts.first()))
+        name = parts.first();
+    if (name.isEmpty())
+        return exchange->respond(404, failureBody("not_found", "There is nothing here"));
+    const QByteArray type = name.endsWith(".html")  ? "text/html; charset=utf-8"
+                            : name.endsWith(".css") ? "text/css; charset=utf-8"
+                                                    : "text/javascript; charset=utf-8";
+    answerFile(exchange, name, type, name.endsWith(".html"));
 }
 void LocalApi::rest(HttpExchange *exchange) {
     const auto &request = exchange->request();

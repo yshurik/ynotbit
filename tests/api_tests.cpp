@@ -1601,6 +1601,81 @@ static void restOffAndOn() {
     passed("restOffAndOn");
 }
 
+// --- The API explorer -----------------------------------------------------------------------------
+
+static const QByteArray kExplorerPolicyExpected =
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+    "frame-ancestors 'none'";
+static QByteArray resource(const QString &name) {
+    QFile file(":/api-explorer/" + name);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+static void explorerPages() {
+    Rest rest;
+    const auto before = rest.api.access().activity().size();
+    Client c(rest.port());
+    auto r = c.request("GET", "/docs/");
+    require(r.status == 200 && r.headers.value("content-type") == "text/html; charset=utf-8" &&
+                r.body.contains("/docs/swagger-ui-bundle.js") &&
+                r.body.contains("/docs/explorer.js"),
+            "the explorer page, no key needed");
+    require(r.headers.value("content-security-policy") == kExplorerPolicyExpected &&
+                r.headers.value("x-content-type-options") == "nosniff" &&
+                r.headers.value("referrer-policy") == "no-referrer" &&
+                r.headers.value("cache-control") == "no-store",
+            "a strict policy, no sniffing, no referrer, no caching");
+    require(c.request("GET", "/docs").status == 200, "without the slash too");
+    r = c.request("GET", "/docs/swagger-ui-bundle.js");
+    require(r.status == 200 &&
+                r.headers.value("content-type") == "text/javascript; charset=utf-8" &&
+                r.body.size() > 1000000 && r.body == resource("swagger-ui-bundle.js") &&
+                r.headers.value("x-content-type-options") == "nosniff",
+            "Swagger UI, whole");
+    for (const auto *css : {"/docs/swagger-ui.css", "/docs/explorer.css"}) {
+        r = c.request("GET", css);
+        require(r.status == 200 && r.headers.value("content-type") == "text/css; charset=utf-8" &&
+                    !r.body.isEmpty(),
+                "the styles");
+    }
+    r = c.request("GET", "/docs/explorer.js");
+    require(r.status == 200 && r.body.contains("validatorUrl: null") &&
+                r.body.contains("queryConfigEnabled: false") &&
+                r.body.contains("persistAuthorization: false") &&
+                r.body.contains("/v1/openapi.json"),
+            "Swagger UI set up: no validator, nothing from the URL, no stored keys");
+    r = c.request("GET", "/docs/events");
+    require(r.status == 200 && r.headers.value("content-type") == "text/html; charset=utf-8" &&
+                r.body.contains("/docs/events.js") &&
+                r.headers.value("content-security-policy") == kExplorerPolicyExpected,
+            "the events page");
+    r = c.request("GET", "/docs/events.js");
+    require(r.status == 200 && r.body.contains("EventSource") && !r.body.contains("innerHTML"),
+            "the events page listens, and shows what others wrote as text only");
+    for (const auto *path :
+         {"/docs/nothing.js", "/docs/../v1/status", "/docs/%2e%2e/LICENSE", "/docs/events/x"}) {
+        r = c.request("GET", path);
+        require(r.status == 404 && r.errorCode() == "not_found", "nothing else is served");
+    }
+    r = c.request("POST", "/docs/");
+    require(r.status == 405 && r.headers.value("allow") == "GET, HEAD", "only read");
+    require(rest.api.access().activity().size() == before,
+            "the explorer's files are not in Recent activity");
+    {
+        Client page(rest.port());
+        page.send("GET /docs/ HTTP/1.1\r\nHost: evil.example\r\n\r\n");
+        r = page.next();
+        require(r.status == 403 && r.errorCode() == "forbidden_origin",
+                "a host name that is not this computer: 403");
+    }
+    rest.api.access().setMcpEnabled(true);
+    rest.api.access().setRestEnabled(false);
+    Client off(rest.port());
+    r = off.request("GET", "/docs/");
+    require(r.status == 403 && r.errorCode() == "rest_off", "the REST API off: 403 rest_off");
+    passed("explorerPages");
+}
+
 // --- Task 8: events -----------------------------------------------------------------------------
 
 // The mailbox opened a second time, as the node opens it to store what comes in.
@@ -2710,6 +2785,7 @@ int main(int argc, char **argv) {
         restBadInput();
         restIdempotency();
         restOffAndOn();
+        explorerPages();
         eventsArrivals();
         eventsStates();
         eventsReplay();

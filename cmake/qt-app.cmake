@@ -51,6 +51,17 @@ function(add_coolname target)
  qt_add_resources(${target} "coolname_data" PREFIX "/coolname" BASE ${COOLNAME_DIR}
   FILES ${COOLNAME_DATA} ${COOLNAME_DIR}/excluded.txt)
 endfunction()
+# The API explorer (Settings > API & AI): Swagger UI, pinned in third_party/swagger-ui, with our
+# pages; the app serves them at /docs/.
+set(SWAGGER_UI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/swagger-ui)
+set(API_EXPLORER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/api-explorer)
+function(add_api_explorer target)
+ qt_add_resources(${target} "api_explorer_swagger" PREFIX "/api-explorer" BASE ${SWAGGER_UI_DIR}
+  FILES ${SWAGGER_UI_DIR}/swagger-ui-bundle.js ${SWAGGER_UI_DIR}/swagger-ui.css)
+ qt_add_resources(${target} "api_explorer_pages" PREFIX "/api-explorer" BASE ${API_EXPLORER_DIR}
+  FILES ${API_EXPLORER_DIR}/index.html ${API_EXPLORER_DIR}/explorer.js ${API_EXPLORER_DIR}/explorer.css
+  ${API_EXPLORER_DIR}/events.html ${API_EXPLORER_DIR}/events.js)
+endfunction()
 qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src/quoting.cpp src/quoting.h src/letter_document.cpp src/letter_document.h src/letter_document.cpp src/letter_document.h src/session.cpp src/session.h
  assets/icons.qrc
  src/appearance.cpp src/appearance.h
@@ -58,6 +69,7 @@ qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(ynotbit PRIVATE third_party/qrcodegen)
 target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h src/mcp_stdio.cpp src/mcp_stdio.h)
+add_api_explorer(ynotbit)
 add_coolname(ynotbit)
 if(APPLE)
  set_source_files_properties(assets/ynotbit.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
@@ -314,6 +326,7 @@ qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_ser
  src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/api_page.cpp src/api_page.h src/mcp_stdio.cpp src/mcp_stdio.h)
 target_include_directories(api_tests PRIVATE src)
 add_coolname(api_tests) # session.cpp names addresses
+add_api_explorer(api_tests)
 target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME api COMMAND api_tests)
 set_tests_properties(api PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)

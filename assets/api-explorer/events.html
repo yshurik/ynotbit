@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ynotbit: live events</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/docs/explorer.css">
+</head>
+<body class="events">
+<h1>Live events</h1>
+<p>What <code>GET /v1/events</code> sends, as it happens: new letters and chats, delivery
+changes, the vault and the mailbox. Use a key that may read (Settings &rarr; API &amp; AI &rarr;
+New key&hellip;). <a href="/docs/">Back to the API explorer</a></p>
+<div class="controls">
+  <label>Key <input id="key" type="password" autocomplete="new-password" spellcheck="false"
+    placeholder="ynb_..."></label>
+  <label>Types <input id="types" type="text" autocomplete="off" spellcheck="false"
+    placeholder="all, or message.received,chat.received"></label>
+  <button id="start" type="button">Listen</button>
+  <button id="stop" type="button" disabled>Stop</button>
+  <button id="clear" type="button">Clear</button>
+</div>
+<p id="status" role="status">Not listening.</p>
+<ol id="events"></ol>
+<script src="/docs/events.js"></script>
+</body>
+</html>

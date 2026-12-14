@@ -1,0 +1,113 @@
+/* The events page. Swagger UI keeps its own look. */
+body.events {
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1b1b1b;
+  background: #fff;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 16px 20px 40px;
+}
+body.events h1 {
+  font-size: 22px;
+  margin: 8px 0 4px;
+}
+body.events code,
+.controls input,
+#events pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin: 14px 0 8px;
+}
+.controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #555;
+}
+.controls input {
+  font-size: 13px;
+  padding: 6px 8px;
+  min-width: 260px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  color: inherit;
+  background: inherit;
+}
+.controls button {
+  font: inherit;
+  padding: 6px 14px;
+  border: 1px solid #888;
+  border-radius: 6px;
+  background: #f4f4f4;
+  color: inherit;
+  cursor: pointer;
+}
+.controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#status {
+  color: #555;
+  margin: 6px 0 12px;
+}
+#events {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#events li {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  margin: 0 0 10px;
+  overflow: hidden;
+}
+.event-head {
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  background: #f6f6f6;
+}
+.event-head span {
+  color: #666;
+}
+#events pre {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+@media (prefers-color-scheme: dark) {
+  body.events {
+    color: #e6e6e6;
+    background: #1e1e1e;
+  }
+  .controls label,
+  #status,
+  .event-head span {
+    color: #aaa;
+  }
+  .controls input {
+    border-color: #555;
+  }
+  .controls button {
+    background: #2c2c2c;
+    border-color: #666;
+  }
+  #events li {
+    border-color: #3a3a3a;
+  }
+  .event-head {
+    background: #2a2a2a;
+  }
+  body.events a {
+    color: #8ab4f8;
+  }
+}

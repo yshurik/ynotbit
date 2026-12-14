@@ -89,6 +89,7 @@ class LocalApi : public QObject {
     void rest(HttpExchange *exchange);
     void listen(HttpExchange *exchange, const ApiKey &key);
     void mcp(HttpExchange *exchange);
+    void explorer(HttpExchange *exchange);
     bool allowed(const HttpRequest &request) const;
     void finish(HttpExchange *exchange, const QString &client, const Answer &answer);
 };
