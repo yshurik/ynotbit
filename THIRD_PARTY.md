@@ -37,6 +37,19 @@
 - miniz 3.0.2: https://github.com/richgel999/miniz, MIT (`licenses/miniz.txt`).
   Vendored unchanged in `third_party/miniz/`; it reads the ZIP archives users
   install as sound themes (`src/sound_theme.cpp`).
+- libsecp256k1 0.6.0: https://github.com/bitcoin-core/secp256k1, MIT
+  (`licenses/secp256k1.txt`). Built static, unchanged, from the `third_party/secp256k1`
+  submodule (tag `v0.6.0`), or from the checksummed release archive when the submodule
+  is not checked out; it does the ECDH that decrypting tries on every incoming message.
+- miniupnpc 2.3.3: https://github.com/miniupnp/miniupnp, BSD-3-Clause
+  (`licenses/miniupnpc.txt`). Built static, unchanged, from the `third_party/miniupnp`
+  submodule (tag `miniupnpc_2_3_3`), or from the checksummed release archive; it asks a
+  home router to open the node's port (UPnP IGD).
+- qrcodegen, the QR Code generator library (C++) by Project Nayuki:
+  https://github.com/nayuki/QR-Code-generator, MIT (`licenses/qrcodegen.txt`).
+  `qrcodegen.hpp` and `qrcodegen.cpp` are vendored unchanged in `third_party/qrcodegen/`
+  from commit `8329a7108fc22be3e1eec0a9f9318978579e3621` (after v1.8.0); they draw the
+  QR codes of addresses.
 - Swagger UI 5.36.0 (`swagger-ui-dist`): https://github.com/swagger-api/swagger-ui,
   Apache License 2.0 (`licenses/swagger-ui.txt`, with its NOTICE and the licences of
   the code its bundle contains). Vendored unchanged in `third_party/swagger-ui/`, whose
