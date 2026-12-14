@@ -174,7 +174,7 @@ except where the app's own words are passed on (a refusal of the app is in its l
 | `POST /v1/subscriptions` | subscriptions | `address`, `label` |
 | `DELETE /v1/subscriptions/{address}` | subscriptions | Unsubscribe (204) |
 | `GET /v1/posts` | read | Posts received (the Feed), in full: `from`, `limit`, `offset` |
-| `POST /v1/posts` | posts | Publish a post (202) |
+| `POST /v1/posts` | posts | Publish a post (202), `from` one of your identities (not a chan: `400`) |
 | `GET /v1/nicknames` | read | Nicknames known for addresses |
 | `GET /v1/nickbots` | read | The nickbots of Settings → Nickbots |
 | `POST /v1/nicknames/lookups` | nickbots | Ask: `nickname`, `address` or `search` (202) |
@@ -261,6 +261,9 @@ curl -s -H "Authorization: Bearer $YNB" -H "Content-Type: application/json" \
 ```
 
 - `from` is one of your identities or chans; your default identity when left out.
+- A post in a chan is a letter `to` the chan: `from` the chan itself to stay anonymous, as
+  PyBitmessage posts, or from one of your identities to sign it. A chan publishes no posts
+  (`POST /v1/posts`): no PyBitmessage reads a broadcast signed by a chan.
 - `body` is Markdown, as the app writes it. Files go inside the letter (Bitmessage has no
   attachments): `data` is base64, and the letter with its files must stay under 261,000 bytes.
 - `Idempotency-Key` makes a retry safe: the same key with the same body within 24 hours gets the

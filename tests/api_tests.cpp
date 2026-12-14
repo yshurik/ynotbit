@@ -1174,6 +1174,19 @@ static void opsPublishPost() {
     require(ops.message(ops.publishPost(post)["id"].toString())["subject"].toString() ==
                 "Own subject",
             "a subject given is kept");
+    // A chan posts with a letter to itself: no PyBitmessage reads a broadcast signed by a chan.
+    // Refused before anything is kept, so a program trying again leaves nothing behind.
+    const auto kept = [&] {
+        return w.s().messageHashes("Drafts").size() + w.s().messageHashes("Trash").size() +
+               w.s().messageHashes("Outbox").size();
+    };
+    const auto before = kept();
+    bm::LetterInput fromChan;
+    fromChan.from = kChan;
+    fromChan.body = "From the chan";
+    require(failureOf([&] { ops.publishPost(fromChan); }) == std::pair<int, QString>(400, "refused"),
+            "a chan cannot publish a post: 400");
+    require(kept() == before, "...and no draft, Trash entry or Outbox entry is left of it");
     passed("opsPublishPost");
 }
 
