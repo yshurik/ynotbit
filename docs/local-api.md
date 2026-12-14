@@ -21,7 +21,8 @@ Open **Settings → API & AI**.
 - **REST API**: the switch, and the keys. **New key…** asks for a name (what will use it, such as
   "Backup script") and what it may do, then shows the key once: copy it then, ynotbit keeps only a
   fingerprint (SHA-256) of it. **Change access…** changes a key's name or access at once; the key
-  itself stays the same. **Revoke** asks, then the key stops working.
+  itself stays the same. **Revoke** asks, then the key stops working, and the event streams
+  opened with it end.
 - **AI assistants (MCP)**: the switch, what assistants may do, **Ask me** (on unless you turn it
   off), and **Connect an assistant…**, which makes the assistants' token and shows how to give it to
   Claude Code and to other assistants. Making a new token replaces the old one.
@@ -327,6 +328,8 @@ Each event is one JSON object (one WebSocket text message, or one SSE `data:` li
   itself) and the ones you missed come first. When more were missed than are kept, or the app was
   restarted in between, `hello` says `"missed": true`: read what you need through the REST API.
 - The WebSocket server pings every 30 seconds; an SSE stream gets a comment line every 25 seconds.
+- A stream ends when its key is revoked or may no longer read (a WebSocket is closed with 1008),
+  and when the REST API is turned off (1001).
 - New letters are found as they are stored, within about a second and a half.
 
 Listening with curl, websocat and Python:

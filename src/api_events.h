@@ -8,6 +8,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <QTimer>
 #include <utility>
@@ -40,9 +41,15 @@ class ApiEvents : public QObject {
     // Keeps the event and sends it to everyone listening for its type; its id.
     qint64 publish(const QString &type, const QJsonObject &data);
     // A listener gets hello first, then the kept events after `since` (none when since < 0), then
-    // every new event of its types (of every type when the list is empty).
-    void addWebSocket(WebSocket *socket, const QStringList &types, qint64 since);
-    void addStream(HttpExchange *exchange, const QStringList &types, qint64 since);
+    // every new event of its types (of every type when the list is empty). `key` is the id of the
+    // key it listens with.
+    void addWebSocket(WebSocket *socket, const QStringList &types, qint64 since,
+                      const QString &key);
+    void addStream(HttpExchange *exchange, const QStringList &types, qint64 since,
+                   const QString &key);
+    // Ends the streams of every key that is not in `keys` (one revoked, or no longer allowed to
+    // read): a key that stops working stops a program listening with it, too.
+    void keepOnly(const QSet<QString> &keys);
     // Follows a letter (or chat) a program sent: each change of its delivery state is an event.
     void track(const QString &id, bool chat, const QString &identity = {},
                const QString &peer = {});
@@ -69,6 +76,7 @@ class ApiEvents : public QObject {
         QPointer<WebSocket> socket;
         QPointer<HttpExchange> stream;
         QStringList types;
+        QString key;
     };
     struct Followed {
         QString state, identity, peer;
@@ -93,6 +101,7 @@ class ApiEvents : public QObject {
     QHash<QString, Followed> letterStates_, chatStates_;
     QStringList letterOrder_, chatOrder_;
     QTimer poll_, comment_;
+    static void end(const Listener &listener, quint16 code, const QByteArray &reason);
     void schedule();
     void sessionState(bool tell);
     void prime();

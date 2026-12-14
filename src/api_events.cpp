@@ -93,8 +93,10 @@ void ApiEvents::setActive(bool active) {
         } catch (const std::exception &) {
         }
     } else {
-        // The server that carried the listeners is closed; what was followed is followed again
-        // from the next start.
+        // The REST API is off (or the server closed): its streams end, though the server may go
+        // on listening for assistants. What was followed is followed again from the next start.
+        for (const auto &l : std::as_const(listeners_))
+            end(l, 1001, "The REST API is off");
         listeners_.clear();
         forget();
         mailbox_.clear();
@@ -362,20 +364,24 @@ void ApiEvents::send(const Listener &listener, const Event &event) {
         listener.stream->sendEvent(event.json, QByteArray::number(event.id));
 }
 
-void ApiEvents::addWebSocket(WebSocket *socket, const QStringList &types, qint64 since) {
+void ApiEvents::addWebSocket(WebSocket *socket, const QStringList &types, qint64 since,
+                             const QString &key) {
     Listener l;
     l.socket = socket;
     l.types = types;
+    l.key = key;
     connect(socket, &WebSocket::closed, this, &ApiEvents::prune, Qt::QueuedConnection);
     connect(socket, &QObject::destroyed, this, &ApiEvents::prune, Qt::QueuedConnection);
     listen(l, since);
 }
-void ApiEvents::addStream(HttpExchange *exchange, const QStringList &types, qint64 since) {
+void ApiEvents::addStream(HttpExchange *exchange, const QStringList &types, qint64 since,
+                          const QString &key) {
     if (!exchange->startEvents())
         return;
     Listener l;
     l.stream = exchange;
     l.types = types;
+    l.key = key;
     connect(exchange, &HttpExchange::closed, this, &ApiEvents::prune, Qt::QueuedConnection);
     connect(exchange, &QObject::destroyed, this, &ApiEvents::prune, Qt::QueuedConnection);
     listen(l, since);
@@ -416,6 +422,24 @@ void ApiEvents::listen(Listener listener, qint64 since) {
     prune();
     // A listener means looking often; one may have come while the app had not looked yet.
     schedule();
+}
+
+void ApiEvents::keepOnly(const QSet<QString> &keys) {
+    const auto unwanted = [&](const Listener &l) { return !keys.contains(l.key); };
+    if (std::none_of(listeners_.cbegin(), listeners_.cend(), unwanted))
+        return;
+    for (const auto &l : std::as_const(listeners_))
+        if (unwanted(l))
+            end(l, 1008, "This key may no longer listen");
+    listeners_.removeIf(unwanted);
+    prune();
+}
+// A WebSocket gets a Close frame with the code; an event stream, which has none, ends.
+void ApiEvents::end(const Listener &listener, quint16 code, const QByteArray &reason) {
+    if (listener.socket)
+        listener.socket->close(code, reason);
+    else if (listener.stream)
+        listener.stream->finishEvents();
 }
 
 void ApiEvents::prune() {

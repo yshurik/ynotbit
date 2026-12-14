@@ -137,7 +137,13 @@ void LocalApi::apply() {
                        ? QString()
                        : tr("Port %1 cannot be used: %2").arg(access_.port()).arg(why);
     }
-    // Events are part of the REST API: looked for only while a program can listen.
+    // Events are part of the REST API: looked for only while a program can listen, and heard
+    // only with a key that still may read.
+    QSet<QString> readers;
+    for (const auto &key : access_.keys())
+        if (key.scopes.contains("read"))
+            readers.insert(key.id);
+    events_.keepOnly(readers);
     events_.setActive(server_.isListening() && access_.restEnabled());
     if (before != std::make_pair(server_.port(), problem_))
         emit stateChanged();
@@ -348,11 +354,11 @@ void LocalApi::listen(HttpExchange *exchange, const ApiKey &key) {
         const auto socket = exchange->acceptWebSocket(); // a broken upgrade is answered 400
         access_.record(key.name, "GET /v1/events", socket ? 101 : 400);
         if (socket)
-            events_.addWebSocket(socket, types, since);
+            events_.addWebSocket(socket, types, since, key.id);
         return;
     }
     access_.record(key.name, "GET /v1/events", 200);
-    events_.addStream(exchange, types, since);
+    events_.addStream(exchange, types, since, key.id);
 }
 
 void LocalApi::addRoutes() {

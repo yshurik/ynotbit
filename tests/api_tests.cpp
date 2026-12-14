@@ -1841,6 +1841,47 @@ static void eventsLockAndUnlock() {
     passed("eventsLockAndUnlock");
 }
 
+// A stream lasts only as long as its key may read, and the REST API is on.
+static void eventsEndWithTheKey() {
+    Rest rest;
+    const auto keyNamed = [&](const QString &name) {
+        for (const auto &key : rest.api.access().keys())
+            if (key.name == name)
+                return key;
+        return bm::ApiKey();
+    };
+    const auto listen = [&](const QString &token) {
+        auto client = std::make_unique<Client>(rest.port());
+        client->send("GET /v1/events?token=" + token.toUtf8() + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        require(client->waitFor([&] { return !sseEvents(*client).isEmpty(); }),
+                "test sanity: the stream is open");
+        return client;
+    };
+    auto reader = listen(rest.reader);
+    auto full = listen(rest.full);
+    WsClient ws(rest.port(), "/v1/events?token=" + rest.reader.toUtf8());
+    require(ws.handshake().status == 101 && ws.frame().opcode == bm::ws::Text,
+            "test sanity: the WebSocket listens");
+    rest.api.access().revokeKey(keyNamed("Reader").id);
+    require(QTest::qWaitFor([&] { return reader->closed(); }, 3000) && !full->closed(),
+            "a revoked key's stream ends, another key's goes on");
+    const auto close = ws.frame(3000);
+    require(close.opcode == bm::ws::Close && close.payload.size() >= 2 &&
+                ((quint8(close.payload[0]) << 8) | quint8(close.payload[1])) == 1008,
+            "a revoked key's WebSocket is closed (1008, policy)");
+    const auto fullKey = keyNamed("Full");
+    rest.api.access().setKeyAccess(fullKey.id, fullKey.name, {"messages"});
+    require(QTest::qWaitFor([&] { return full->closed(); }, 3000),
+            "a key that may no longer read: its stream ends");
+    rest.api.access().setKeyAccess(fullKey.id, fullKey.name, bm::api::fullAccess());
+    auto again = listen(rest.full);
+    rest.api.access().setMcpEnabled(true); // the server goes on listening for assistants
+    rest.api.access().setRestEnabled(false);
+    require(rest.api.listening() && QTest::qWaitFor([&] { return again->closed(); }, 3000),
+            "the REST API turned off: the streams end, though the server still listens");
+    passed("eventsEndWithTheKey");
+}
+
 static void eventsOverSse() {
     Rest rest;
     Client stream(rest.port());
@@ -2675,6 +2716,7 @@ int main(int argc, char **argv) {
         eventsFilter();
         eventsLockAndUnlock();
         eventsOverSse();
+        eventsEndWithTheKey();
         mcpInitialize();
         mcpToolsByScope();
         mcpReadTools();
