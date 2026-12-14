@@ -3127,6 +3127,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>撤銷</translation>
     </message>
     <message>
+        <source>Open the API explorer</source>
+        <translation>開啟 API 瀏覽器</translation>
+    </message>
+    <message>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
+        <translation>在瀏覽器中閱讀 REST API 的文件並試用</translation>
+    </message>
+    <message>
         <source>AI assistants (MCP)</source>
         <translation>AI 助理（MCP）</translation>
     </message>

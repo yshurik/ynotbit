@@ -57,6 +57,7 @@ class ApiPage : public QWidget {
     QCheckBox *rest_ = nullptr, *mcp_ = nullptr, *confirm_ = nullptr;
     QTableWidget *keys_ = nullptr;
     QPushButton *newKey_ = nullptr, *editKey_ = nullptr, *revoke_ = nullptr, *connect_ = nullptr;
+    QPushButton *explorer_ = nullptr; // opens the API explorer (/docs/) in the browser
     ScopeEditor *mcpScopes_ = nullptr;
     QListWidget *activity_ = nullptr;
     bool activityStale_ = false; // requests came while the page was hidden

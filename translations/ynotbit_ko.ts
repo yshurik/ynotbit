@@ -3127,6 +3127,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>폐기</translation>
     </message>
     <message>
+        <source>Open the API explorer</source>
+        <translation>API 탐색기 열기</translation>
+    </message>
+    <message>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
+        <translation>브라우저에서 REST API 문서를 읽고 직접 써 보기</translation>
+    </message>
+    <message>
         <source>AI assistants (MCP)</source>
         <translation>AI 어시스턴트(MCP)</translation>
     </message>

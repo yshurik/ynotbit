@@ -3127,6 +3127,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>取り消す</translation>
     </message>
     <message>
+        <source>Open the API explorer</source>
+        <translation>API エクスプローラーを開く</translation>
+    </message>
+    <message>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
+        <translation>REST API のドキュメントをブラウザーで読み、試す</translation>
+    </message>
+    <message>
         <source>AI assistants (MCP)</source>
         <translation>AI アシスタント（MCP）</translation>
     </message>

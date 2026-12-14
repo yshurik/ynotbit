@@ -3127,6 +3127,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Отозвать</translation>
     </message>
     <message>
+        <source>Open the API explorer</source>
+        <translation>Открыть обозреватель API</translation>
+    </message>
+    <message>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
+        <translation>Прочитать документацию REST API и опробовать его в браузере</translation>
+    </message>
+    <message>
         <source>AI assistants (MCP)</source>
         <translation>ИИ-ассистенты (MCP)</translation>
     </message>

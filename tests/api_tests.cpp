@@ -31,6 +31,7 @@
 #include <QDir>
 #include <QInputDialog>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -1730,7 +1731,8 @@ static void explorerDescription() {
     Client c(rest.port());
     auto r = c.request("GET", "/v1/openapi.json");
     const auto spec = r.json();
-    require(r.status == 200 && r.headers.value("content-type") == "application/json; charset=utf-8" &&
+    require(r.status == 200 &&
+                r.headers.value("content-type") == "application/json; charset=utf-8" &&
                 spec["openapi"].toString() == "3.1.0" &&
                 spec["servers"].toArray().first().toObject()["url"].toString() == "/v1",
             "the description, no key needed");
@@ -1807,9 +1809,9 @@ static void explorerExamplesSendNothing() {
     const auto before = state();
     for (const QString path :
          {"/messages", "/posts", "/chans", "/subscriptions", "/nicknames/lookups"}) {
-        const auto example = spec["paths"][path]["post"]["requestBody"]["content"]
-                                 ["application/json"]["example"]
-                                     .toObject();
+        const auto example =
+            spec["paths"][path]["post"]["requestBody"]["content"]["application/json"]["example"]
+                .toObject();
         require(!example.isEmpty(), "a write carries an example");
         const auto r = c.request("POST", "/v1" + path.toUtf8(), json(example),
                                  {key, "Content-Type: application/json"});
@@ -2591,6 +2593,45 @@ struct PageWorld {
     }
 };
 
+// Takes the addresses the app asks the system to open (QDesktopServices::setUrlHandler).
+class UrlCatcher : public QObject {
+    Q_OBJECT
+  public:
+    QList<QUrl> urls;
+  public slots:
+    void open(const QUrl &url) {
+        urls << url;
+    }
+};
+
+static void pageExplorerButton() {
+    PageWorld p;
+    UrlCatcher catcher;
+    QDesktopServices::setUrlHandler("http", &catcher, "open");
+    const auto button = child<QPushButton>(&p.page, "apiExplorerButton");
+    require(!button->isEnabled(), "greyed while the REST API is off");
+    {
+        // Another program holds the port: the address would open its page, not ours.
+        QTcpServer taken;
+        require(taken.listen(QHostAddress::LocalHost, p.api.access().port()), "a port is taken");
+        child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+        require(!p.api.listening() && !button->isEnabled(),
+                "the REST API on, but the port taken: greyed");
+        child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+    }
+    child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+    require(button->isEnabled(), "the REST API on: it can be pressed");
+    button->click();
+    require(catcher.urls ==
+                QList<QUrl>{QUrl(QString("http://127.0.0.1:%1/docs/").arg(p.api.port()))},
+            "it opens the explorer in the browser");
+    child<QCheckBox>(&p.page, "mcpEnabledCheck")->click();
+    child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+    require(p.api.listening() && !button->isEnabled(), "MCP alone on: greyed");
+    QDesktopServices::unsetUrlHandler("http");
+    passed("pageExplorerButton");
+}
+
 static void pageSwitches() {
     PageWorld p;
     const auto status = child<QLabel>(&p.page, "apiStatus");
@@ -2950,6 +2991,7 @@ int main(int argc, char **argv) {
         mcpBatchAndNotifications();
         mcpHttp();
         pageSwitches();
+        pageExplorerButton();
         pageKeys();
         pageMcp();
         approvalDialog();
@@ -2962,3 +3004,5 @@ int main(int argc, char **argv) {
     std::cout << "api tests passed\n";
     return 0;
 }
+
+#include "api_tests.moc"

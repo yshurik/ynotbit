@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -28,6 +29,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace bm {
@@ -285,6 +287,9 @@ ApiPage::ApiPage(LocalApi &api, QWidget *parent) : QWidget(parent), api_(api) {
     editKey_ = button(keyButtons, tr("Change access…"), "apiEditKeyButton");
     revoke_ = button(keyButtons, tr("Revoke"), "apiRevokeButton");
     keyButtons->addStretch(1);
+    // The API's documentation, with Swagger UI to try it, served by the app itself.
+    explorer_ = button(keyButtons, tr("Open the API explorer"), "apiExplorerButton");
+    explorer_->setToolTip(tr("Read the REST API's documentation and try it, in your browser"));
     column->addLayout(keyButtons);
 
     column->addWidget(heading(tr("AI assistants (MCP)")));
@@ -328,6 +333,9 @@ ApiPage::ApiPage(LocalApi &api, QWidget *parent) : QWidget(parent), api_(api) {
     connect(newKey_, &QPushButton::clicked, this, &ApiPage::newKey);
     connect(editKey_, &QPushButton::clicked, this, &ApiPage::editKey);
     connect(revoke_, &QPushButton::clicked, this, &ApiPage::revokeKey);
+    connect(explorer_, &QPushButton::clicked, this, [this] {
+        QDesktopServices::openUrl(QUrl(QString("http://127.0.0.1:%1/docs/").arg(api_.port())));
+    });
     connect(keys_, &QTableWidget::cellDoubleClicked, this, &ApiPage::editKey);
     connect(keys_, &QTableWidget::itemSelectionChanged, this, [this] {
         const bool chosen = !selectedKey().isEmpty();
@@ -356,6 +364,7 @@ void ApiPage::refresh() {
     }
     mcpScopes_->setScopes(access.mcpScopes());
     connect_->setEnabled(access.mcpEnabled());
+    explorer_->setEnabled(access.restEnabled() && api_.listening());
     if (!api_.problem().isEmpty())
         status_->setText(api_.problem());
     else if (api_.listening())
