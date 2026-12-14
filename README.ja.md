@@ -295,10 +295,7 @@ CPU の並列度の設定は実装されていません。
 
 `.github/workflows/release.yml` は、`v*` タグのプッシュ (または手動実行) のたびに Linux、macOS、
 Windows をビルド・テスト・パッケージ化し、3 つのアーカイブを GitHub Release に添付します。
-`docs/ci/build.yml` は、より軽い継続的ビルドとテストのワークフロー (すべてのプッシュと PR、
-パッケージ化なし) の古い未使用のテンプレートで、まだ `.github/workflows/` には組み込まれていません。
 
 [検証](docs/verification.md)、[アーキテクチャ](docs/design.md)、
-[実装計画](docs/superpowers/plans/2026-09-13-complete-messaging.md)、
 [サードパーティの帰属表示](THIRD_PARTY.md) もご覧ください (いずれも英語)。ynotbit 独自の
 コードは MIT ライセンスです。同梱のコンポーネントはそれぞれのライセンスに従います。

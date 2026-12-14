@@ -232,10 +232,8 @@ macOS 安装包面向 **Apple Silicon、macOS 15.6 及以上**，并自带运行
 附件（放在信中发送的图片除外）以及 CPU 并行度设置尚未实现。
 
 `.github/workflows/release.yml` 会在每次推送 `v*` 标签（或手动触发）时构建、测试并打包 Linux、
-macOS 和 Windows 版本，然后把三个压缩包附加到 GitHub Release。`docs/ci/build.yml` 是一个较旧、
-未使用的轻量持续构建与测试工作流模板（每次推送和 PR，不打包），尚未接入 `.github/workflows/`。
+macOS 和 Windows 版本，然后把三个压缩包附加到 GitHub Release。
 
-另请参阅[验证](docs/verification.md)、[架构](docs/design.md)、
-[实现计划](docs/superpowers/plans/2026-09-13-complete-messaging.md)和
+另请参阅[验证](docs/verification.md)、[架构](docs/design.md)和
 [第三方署名](THIRD_PARTY.md)（均为英文）。ynotbit 自身的代码采用 MIT 许可证；随附的组件
 保留各自的许可证。
