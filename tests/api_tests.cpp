@@ -9,6 +9,7 @@
 #include "letter_document.h"
 #include "local_api.h"
 #include "mcp_server.h"
+#include "mcp_stdio.h"
 #include "nick_client.h"
 #include "protocol.h"
 #include "session.h"
@@ -44,9 +45,14 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
 #include <cstring>
+#include <thread>
+#include <sstream>
+#include <mutex>
+#include <atomic>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -2487,6 +2493,135 @@ static void approvalDialog() {
     passed("approvalDialog");
 }
 
+// --- Task 11: MCP over stdio ------------------------------------------------------------------
+
+// Runs `work` on a thread of its own while this one keeps the app's event loop going, as the
+// forwarder runs beside the app.
+static QByteArray offThread(const std::function<QByteArray()> &work) {
+    QByteArray result;
+    std::atomic<bool> done{false};
+    std::unique_ptr<QThread> thread(QThread::create([&] {
+        result = work();
+        done = true;
+    }));
+    thread->start();
+    QTest::qWaitFor([&] { return done.load(); }, 20000);
+    thread->wait();
+    return result;
+}
+static QJsonObject objectOf(const QByteArray &line) {
+    return QJsonDocument::fromJson(line).object();
+}
+
+static void stdioForwards() {
+    McpRest rest;
+    const auto token = rest.token.toUtf8();
+    QString error;
+    const auto body = offThread([&] {
+        return bm::postMcp("127.0.0.1", rest.port(), token,
+                           json({{"jsonrpc", "2.0"},
+                                 {"id", 1},
+                                 {"method", "initialize"},
+                                 {"params", QJsonObject{{"protocolVersion", "2025-06-18"},
+                                                        {"capabilities", QJsonObject()},
+                                                        {"clientInfo", QJsonObject{{"name", "Stdio test"},
+                                                                                   {"version", "1"}}}}}}),
+                           &error);
+    });
+    require(error.isEmpty() && objectOf(body)["id"].toInt() == 1 &&
+                objectOf(body)["result"].toObject()["serverInfo"].toObject()["name"] == "ynotbit",
+            "postMcp: the app's answer to initialize");
+    const auto line = offThread([&] {
+        return bm::stdioAnswer(R"({"jsonrpc":"2.0","id":"a","method":"tools/list"})", rest.port(),
+                               token);
+    });
+    require(!line.contains('\n') && objectOf(line)["id"] == "a" &&
+                !objectOf(line)["result"].toObject()["tools"].toArray().isEmpty(),
+            "a line in, its answer out as one line");
+    const auto none = offThread([&] {
+        return bm::stdioAnswer(R"({"jsonrpc":"2.0","method":"notifications/initialized"})",
+                               rest.port(), token);
+    });
+    require(none.isEmpty(), "a notification: nothing to write back");
+    const auto refused = objectOf(offThread([&] {
+        return bm::stdioAnswer(R"({"jsonrpc":"2.0","id":2,"method":"ping"})", rest.port(),
+                               "ynb_" + QByteArray(43, 'A'));
+    }));
+    require(refused["id"].toInt() == 2 && refused["error"].toObject()["code"].toInt() == -32000 &&
+                refused["error"].toObject()["message"].toString().contains("Connect an assistant"),
+            "a token the app does not know: an error answer, with the app's reason");
+
+    // Lines are answered as they are done: a ping is not held up by a letter that waits for the
+    // user, and the assistant's cancel reaches the app.
+    rest.api.access().setMcpConfirm(true);
+    QPointer<bm::Approval> asked;
+    rest.api.mcp().setApprover([&](bm::Approval *a) { asked = a; });
+    std::istringstream input(rpcCall(5, "send_message", {{"to", kBob}, {"body", "Over stdio"}})
+                                 .toStdString() +
+                             "\n\n{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ping\"}\n");
+    std::mutex lock;
+    QList<QJsonObject> written;
+    std::atomic<bool> ended{false};
+    std::thread forwarder([&] {
+        bm::serveMcpLines(input,
+                          [&](const QByteArray &answer) {
+                              std::lock_guard<std::mutex> hold(lock);
+                              written << objectOf(answer);
+                          },
+                          rest.port(), token);
+        ended = true;
+    });
+    const auto answered = [&](int id) {
+        std::lock_guard<std::mutex> hold(lock);
+        for (const auto &a : written)
+            if (a["id"].toInt() == id)
+                return true;
+        return false;
+    };
+    require(QTest::qWaitFor([&] { return answered(6) && asked; }, 10000) && !answered(5) &&
+                !ended,
+            "the ping is answered while the letter waits for the user");
+    asked->answer(true);
+    require(QTest::qWaitFor([&] { return ended.load(); }, 10000) && answered(5),
+            "the letter's answer comes when the user allows it, and then the input's end ends it");
+    forwarder.join();
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        require(written.size() == 2, "and the empty line got no answer");
+    }
+    passed("stdioForwards");
+}
+
+static void stdioAppNotRunning() {
+    const auto port = freePort(); // nobody listens there
+    const auto answer = objectOf(
+        bm::stdioAnswer(R"({"jsonrpc":"2.0","id":7,"method":"tools/list"})", port, "ynb_x"));
+    require(answer["jsonrpc"] == "2.0" && answer["id"].toInt() == 7 &&
+                answer["error"].toObject()["code"].toInt() == -32000 &&
+                answer["error"].toObject()["message"].toString().contains("not running"),
+            "the app not running: an error answer with the request's id");
+    require(bm::stdioAnswer(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", port,
+                            "ynb_x")
+                .isEmpty(),
+            "a notification gets nothing");
+    const auto batch = QJsonDocument::fromJson(
+                           bm::stdioAnswer(R"([{"jsonrpc":"2.0","id":1,"method":"ping"},)"
+                                           R"({"jsonrpc":"2.0","method":"notifications/initialized"}])",
+                                           port, "ynb_x"))
+                           .array();
+    require(batch.size() == 1 && batch[0].toObject()["id"].toInt() == 1,
+            "a batch: an error for each request in it");
+    const auto broken = objectOf(bm::stdioAnswer("{not json", port, "ynb_x"));
+    require(broken["error"].toObject()["code"].toInt() == -32700 && broken["id"].isNull(),
+            "a line that is not JSON: a parse error");
+    const auto noToken =
+        objectOf(bm::stdioAnswer(R"({"jsonrpc":"2.0","id":3,"method":"ping"})", port, {}));
+    require(noToken["id"].toInt() == 3 &&
+                noToken["error"].toObject()["message"].toString().contains("YNOTBIT_MCP_TOKEN"),
+            "no token: the error says how to give one");
+    passed("stdioAppNotRunning");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -2553,6 +2688,8 @@ int main(int argc, char **argv) {
         pageKeys();
         pageMcp();
         approvalDialog();
+        stdioForwards();
+        stdioAppNotRunning();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

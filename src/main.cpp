@@ -4,6 +4,7 @@
 #include "i18n.h"
 #include "local_api.h"
 #include "mac_integration.h"
+#include "mcp_stdio.h"
 #include "single_instance.h"
 #include <QApplication>
 #include <QDir>
@@ -21,6 +22,10 @@ int ntb_daemon(int argc, char **argv);
 int main(int argc, char **argv) {
     if (argc > 1 && std::string(argv[1]) == "--node")
         return ntb_daemon(argc - 1, argv + 1);
+    // An AI assistant's line to the running app (Settings > API & AI): no window, no app of its own.
+    for (int i = 1; i < argc; ++i)
+        if (std::string(argv[i]) == "--mcp-stdio")
+            return bm::runMcpStdio(argc, argv);
     QApplication app(argc, argv);
     // An earlier version's identifier was NotbitDesktop/Notbit Desktop; what it left is moved to
     // the new one before anything reads it.

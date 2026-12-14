@@ -57,7 +57,7 @@ qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src
  src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/message_model.cpp src/message_model.h
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(ynotbit PRIVATE third_party/qrcodegen)
-target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h)
+target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h src/mcp_stdio.cpp src/mcp_stdio.h)
 add_coolname(ynotbit)
 if(APPLE)
  set_source_files_properties(assets/ynotbit.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
@@ -311,7 +311,7 @@ qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_ser
  src/i18n.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h
  src/nick_client.cpp src/nick_client.h src/appearance.cpp src/appearance.h
  src/letter_document.cpp src/letter_document.h src/quoting.cpp src/quoting.h
- src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/api_page.cpp src/api_page.h)
+ src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/api_page.cpp src/api_page.h src/mcp_stdio.cpp src/mcp_stdio.h)
 target_include_directories(api_tests PRIVATE src)
 add_coolname(api_tests) # session.cpp names addresses
 target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
