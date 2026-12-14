@@ -51,13 +51,25 @@ function(add_coolname target)
  qt_add_resources(${target} "coolname_data" PREFIX "/coolname" BASE ${COOLNAME_DIR}
   FILES ${COOLNAME_DATA} ${COOLNAME_DIR}/excluded.txt)
 endfunction()
+# The API explorer (Settings > API & AI): Swagger UI, pinned in third_party/swagger-ui, with our
+# pages; the app serves them at /docs/.
+set(SWAGGER_UI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/swagger-ui)
+set(API_EXPLORER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/api-explorer)
+function(add_api_explorer target)
+ qt_add_resources(${target} "api_explorer_swagger" PREFIX "/api-explorer" BASE ${SWAGGER_UI_DIR}
+  FILES ${SWAGGER_UI_DIR}/swagger-ui-bundle.js ${SWAGGER_UI_DIR}/swagger-ui.css)
+ qt_add_resources(${target} "api_explorer_pages" PREFIX "/api-explorer" BASE ${API_EXPLORER_DIR}
+  FILES ${API_EXPLORER_DIR}/index.html ${API_EXPLORER_DIR}/explorer.js ${API_EXPLORER_DIR}/explorer.css
+  ${API_EXPLORER_DIR}/events.html ${API_EXPLORER_DIR}/events.js ${API_EXPLORER_DIR}/openapi.json)
+endfunction()
 qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src/quoting.cpp src/quoting.h src/letter_document.cpp src/letter_document.h src/letter_document.cpp src/letter_document.h src/session.cpp src/session.h
  assets/icons.qrc
  src/appearance.cpp src/appearance.h
  src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/message_model.cpp src/message_model.h
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(ynotbit PRIVATE third_party/qrcodegen)
-target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h)
+target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h src/mcp_stdio.cpp src/mcp_stdio.h)
+add_api_explorer(ynotbit)
 add_coolname(ynotbit)
 if(APPLE)
  set_source_files_properties(assets/ynotbit.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
@@ -177,7 +189,9 @@ target_link_libraries(chat_scroll_bench PRIVATE Qt6::Widgets)
 foreach(desktop_target ynotbit desktop_tests readme_screenshots feed_scroll_bench)
  target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/new_chat_dialog.cpp src/new_chat_dialog.h
   src/join_channel_dialog.cpp src/join_channel_dialog.h src/subscribe_dialog.cpp src/subscribe_dialog.h src/tray_icon.cpp src/tray_icon.h src/desktop_entry.cpp src/desktop_entry.h src/data_migration.cpp src/data_migration.h
-  src/app_badge.cpp src/app_badge.h src/rail_badge.cpp src/rail_badge.h src/pybm_import_dialog.cpp src/pybm_import_dialog.h src/nick_client.cpp src/nick_client.h src/nickbots_page.cpp src/nickbots_page.h src/nickname_dialog.cpp src/nickname_dialog.h src/find_people_dialog.cpp src/find_people_dialog.h src/sound_notifier.cpp src/sound_notifier.h assets/sounds.qrc)
+  src/app_badge.cpp src/app_badge.h src/rail_badge.cpp src/rail_badge.h src/pybm_import_dialog.cpp src/pybm_import_dialog.h src/nick_client.cpp src/nick_client.h src/nickbots_page.cpp src/nickbots_page.h src/nickname_dialog.cpp src/nickname_dialog.h src/find_people_dialog.cpp src/find_people_dialog.h src/sound_notifier.cpp src/sound_notifier.h assets/sounds.qrc
+  src/http_server.cpp src/http_server.h src/websocket.cpp src/websocket.h src/api_access.cpp src/api_access.h src/api_ops.cpp src/api_ops.h
+  src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/local_api.cpp src/local_api.h src/api_page.cpp src/api_page.h)
  target_link_libraries(${desktop_target} PRIVATE Qt6::Multimedia)
  if(APPLE)
   # The Dock icon and bringing the app forward (src/mac_integration.mm).
@@ -242,7 +256,7 @@ foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
 endforeach()
 qt_add_lupdate(TS_FILES ${YNOTBIT_TS_FILES}
- SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/session.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/i18n/error_catalog.cpp
+ SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/session.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
  LUPDATE_TARGET update_translations
  OPTIONS -no-obsolete -locations none)
 qt_add_lrelease(TS_FILES ${YNOTBIT_TS_FILES} QM_FILES_OUTPUT_VARIABLE YNOTBIT_QM_FILES
@@ -302,6 +316,20 @@ if(UNIX AND NOT APPLE)
   endforeach()
  endif()
 endif()
+# The local API, its events and the MCP server (docs/local-api.md), against real sockets on the
+# loopback interface and a real offline Session.
+qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_server.h
+ src/websocket.cpp src/websocket.h src/api_access.cpp src/api_access.h
+ src/i18n.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h
+ src/nick_client.cpp src/nick_client.h src/appearance.cpp src/appearance.h
+ src/letter_document.cpp src/letter_document.h src/quoting.cpp src/quoting.h
+ src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/api_page.cpp src/api_page.h src/mcp_stdio.cpp src/mcp_stdio.h)
+target_include_directories(api_tests PRIVATE src)
+add_coolname(api_tests) # session.cpp names addresses
+add_api_explorer(api_tests)
+target_link_libraries(api_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
+add_test(NAME api COMMAND api_tests)
+set_tests_properties(api PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
 # Looking for Tor on this computer (src/tor_detector.cpp), against a fake SOCKS server.
 qt_add_executable(tor_detector_tests tests/tor_detector_tests.cpp)
 target_link_libraries(tor_detector_tests PRIVATE bmcore Qt6::Network Qt6::Test)
@@ -330,6 +358,8 @@ if(APPLE)
 endif()
 if(Python3_Interpreter_FOUND)
  add_test(NAME translations COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-translations.py)
+ # The API explorer's Swagger UI ships with its licence, its NOTICE and its bundle's notices.
+ add_test(NAME swagger-ui-notice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-swagger-ui-notice.py)
 endif()
 foreach(target ynotbit desktop_tests readme_screenshots i18n_tests)
  add_dependencies(${target} ynotbit_lrelease)

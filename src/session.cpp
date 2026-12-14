@@ -276,6 +276,34 @@ void Session::attempt(const std::function<void()> &f) {
     busy_ = false;
     emit changed();
 }
+std::pair<quint64, qint64> Session::mailboxStamp() const {
+    if (!mailboxOpen())
+        return {};
+    try {
+        return {mailbox_.messageRevision(), mailbox_.dataVersion()};
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+QString Session::forProgram(const std::function<void()> &f) {
+    const auto shown = error_;
+    // The window's action that is waiting (busy_) is not this one: attempt() would refuse it.
+    const bool waiting = std::exchange(busy_, false);
+    error_.clear();
+    QString failure;
+    try {
+        f();
+        failure = error_;
+    } catch (const std::exception &e) {
+        failure = errorText(e);
+    }
+    busy_ = waiting;
+    if (error_ != shown) {
+        error_ = shown;
+        emit changed(); // the window shows its own line again
+    }
+    return failure;
+}
 void Session::acquireVault(const QString &p) {
     vaultLock_ = lockVaultFile(p);
 }
@@ -757,7 +785,8 @@ static QVariantMap listRow(const Mailbox &mailbox, const Message &m,
         {"unread", mailbox.unread(m.hash)},
         {"starred", mailbox.starred(m.hash)},
         {"kind", out.kind.isEmpty() ? mailbox.setting("draftkind:" + m.hash, "direct") : out.kind},
-        {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))}};
+        {"received", formatDateTime(QDateTime::fromSecsSinceEpoch(m.received))},
+        {"storedAt", m.received}};
 }
 QVariantList Session::messagePage(const QString &folder, const QString &search, int offset,
                                   int limit, const QString &recipient, bool unreadOnly,
@@ -1175,6 +1204,7 @@ QVariantList Session::deliveryHistory(QString id) {
         for (const auto &e : mailbox_.events(id))
             result << QVariantMap{
                 {"time", formatDateTime(QDateTime::fromSecsSinceEpoch(e.timestamp), true)},
+                {"timestamp", e.timestamp},
                 {"state", e.state},
                 {"detail", e.detail}};
     } catch (const std::exception &e) {
@@ -1591,6 +1621,41 @@ void Session::renameIdentity(QString address) {
         if (ok)
             vault_.renameIdentity(address, label);
     });
+}
+void Session::relabelIdentity(QString address, QString label) {
+    attempt([&] {
+        check(unlocked(), tr("Unlock a vault first"));
+        vault_.renameIdentity(address, label.trimmed());
+    });
+}
+QString Session::createRandomIdentity(QString label) {
+    QString address;
+    attempt([&] {
+        check(unlocked(), tr("Unlock a vault first"));
+        address = vault_.addIdentity(label.trimmed());
+        if (mailboxOpen())
+            mailbox_.advance(0);
+        activity_ = tr("Identity created. Retained objects will be inspected again.");
+    });
+    return address;
+}
+QStringList Session::importIdentitiesFrom(QString path) {
+    QStringList added;
+    attempt([&] {
+        check(unlocked(), tr("Unlock a vault first"));
+        QSet<QString> before;
+        for (const auto &identity : vault_.identities())
+            before.insert(identity.address);
+        vault_.importKeys(path);
+        for (const auto &identity : vault_.identities())
+            if (!before.contains(identity.address))
+                added << identity.address;
+        if (mailboxOpen() && !added.isEmpty())
+            mailbox_.advance(0);
+        activity_ =
+            tr("Identities imported into the encrypted vault. The source file was preserved.");
+    });
+    return added;
 }
 void Session::copyAddress(QString address) {
     QApplication::clipboard()->setText(address);

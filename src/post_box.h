@@ -1,4 +1,5 @@
 #pragma once
+#include "letter_document.h"
 // The box at the top of the Feed to write a post, as a social feed has one: collapsed it is one
 // line that invites ("What's on your mind?"); a click opens it in place, with the identity to post
 // from, ynotbit's own Markdown editor, a few formatting buttons and Post. A post is a Bitmessage
@@ -36,7 +37,7 @@ class PostBox : public QFrame {
     // (the Markdown marks off, the spaces folded), not cut. A post's card compares its title to it.
     static QString firstLine(const QString &body);
     // The most characters of the first line a subject keeps, the "…" not counted.
-    static constexpr int kSubjectChars = 80;
+    static constexpr int kSubjectChars = kPostSubjectChars;
     // The box takes this width and the height that goes with it, which it returns.
     int fitTo(int width);
     bool expanded() const {

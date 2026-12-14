@@ -6,6 +6,8 @@
 #include "pybm_import_dialog.h"
 #include "rail_badge.h"
 #include "settings_pane.h"
+#include "api_page.h"
+#include "local_api.h"
 #include "new_vault_dialog.h"
 #include "nickname_dialog.h"
 #include "coolname.h"
@@ -2637,7 +2639,7 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
         if (folder == "Settings" && !settings_) {
             // Made when first opened: its Sending page looks for a GPU, which
             // takes a second.
-            settings_ = new SettingsPane(session_, appearance_, listDensity_, sounds_);
+            settings_ = new SettingsPane(session_, appearance_, listDensity_, sounds_, api_);
             connect(settings_, &SettingsPane::densityChosen, this, &DesktopWindow::setListDensity);
             static_cast<QVBoxLayout *>(reader_->layout())->addWidget(settings_, 1);
         }
@@ -3438,6 +3440,17 @@ void DesktopWindow::bringToFront() {
         raise(); // one that was shown may be behind others; one just shown is in front
     activateWindow();
     mac::activateApp();
+}
+void DesktopWindow::setLocalApi(LocalApi *api) {
+    api_ = api;
+    if (!api)
+        return;
+    const auto ask = dialogApprover(
+        this, [this](const QString &address) { return session_.names().value(address); });
+    api->mcp().setApprover([ask](Approval *approval) {
+        ask(approval);
+        mac::activateApp(); // in front, though the app may be asleep in the notification area
+    });
 }
 void DesktopWindow::setQuitHandlerForTesting(std::function<void()> handler) {
     quitHandler() = handler ? std::move(handler) : [] { QCoreApplication::quit(); };

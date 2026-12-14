@@ -2334,6 +2334,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SettingsPane</name>
     <message>
+        <source>API &amp; AI</source>
+        <translation>API と AI</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
@@ -3062,6 +3066,331 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>The post could not be sent: %1</source>
         <translation>投稿を送信できませんでした：%1</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>このコンピューター上のプログラムや AI アシスタントは ynotbit を使えます。メールを読み、許可した範囲でメール、チャット、投稿を送信できます。ほかのコンピューターやウェブページからは接続できません。</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>プログラムやアシスタントからの使い方</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>ポート</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>プログラムに REST API とイベントストリームの使用を許可する</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>プログラムはリクエストごとにこれらのキーのいずれかを送り、そのキーで許可されたことだけを行えます。キーを取り消すと、そのプログラムは接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>アクセス</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>作成日時</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>最終使用</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>新しいキー…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>アクセスを変更…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>取り消す</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>API エクスプローラーを開く</translation>
+    </message>
+    <message>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
+        <translation>REST API のドキュメントをブラウザーで読み、試す</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI アシスタント（MCP）</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>AI アシスタントに ynotbit の使用を許可する（MCP）</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude など MCP に対応したアシスタントは、ここで許可したことを行えます。秘密鍵を見たり作ったりできるツールはありません。</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>アシスタントがメール・チャット・投稿を送信する前やニックネームを登録する前に確認する</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>アシスタントを接続…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>最近のアクティビティ</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>最近のリクエスト（アプリを終了するまで保持）</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>オン：http://127.0.0.1:%1（このコンピューターのみ）</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>使うもの（例：バックアップスクリプト）</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>新しいキー</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>作成したキー</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>今すぐキーをコピーしてプログラムに渡してください。表示されるのはこの一度だけです。ynotbit はキーのフィンガープリントだけを保存します。</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>試すには：</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>アクセスを変更</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>キーを取り消す</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>キー「%1」を取り消しますか？このキーを使うプログラムは接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>アシスタントを接続</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>新しいトークンを作成しますか？前のトークンを渡したアシスタントは、新しいトークンを渡すまで接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>新しいトークンを作成</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>このトークンをアシスタントに渡してください。表示されるのはこの一度だけです。アプリが起動していて保管庫のロックが解除されている間、アシスタントは ynotbit を使えます。</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code：ターミナルで実行</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>HTTP で接続するアシスタント（JSON の設定）</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>プログラムを起動するアシスタント（Claude Desktop など、JSON の設定）</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>既定の ID</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>アシスタントに許可しますか？</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>AI アシスタントがチャットメッセージの送信を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>AI アシスタントが購読者への投稿の公開を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>AI アシスタントがニックネームの登録を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>AI アシスタントがメールの送信を求めています</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>自称「%1」。</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>ニックネーム</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>差出人</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>宛先</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>件名</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>%1 分以内に応答がなければ、何も送信されません。</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>許可</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>拒否</translation>
+    </message>
+</context>
+<context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>ポート %1 を使用できません：%2</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>読み取りのみ</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>フルアクセス</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>カスタム</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>アクセス：</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>読み取り</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>メールとチャット</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>チャンネル</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>購読</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>連絡先</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>ニックボット</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>メール、チャット、投稿、連絡先、IDを見る</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>メールとチャットを送信し、既読にする・移動する・スターを付ける</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>購読者に投稿を公開する</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>IDを作成・インポート・名前変更する</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>チャンネルに参加する</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>購読と購読解除</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>連絡先を追加・名前変更・削除する</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>ニックネームを調べ、IDにニックネームを登録する</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>なし</translation>
     </message>
 </context>
 </TS>

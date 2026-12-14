@@ -11,6 +11,7 @@ class QStackedWidget;
 class QTableWidget;
 namespace bm {
 class Appearance;
+class LocalApi;
 class Session;
 class SoundNotifier;
 // Every setting, as a page of the main window: sections on the left, the
@@ -19,8 +20,9 @@ class SoundNotifier;
 class SettingsPane : public QWidget {
     Q_OBJECT
   public:
+    // With `api`, an API & AI page for the local API and the MCP server.
     SettingsPane(Session &session, Appearance &appearance, QString density, SoundNotifier &sounds,
-                 QWidget *parent = nullptr);
+                 LocalApi *api = nullptr, QWidget *parent = nullptr);
     void showPage(const QString &id);
     // The letter list's density changed elsewhere (its own switch).
     void showDensity(const QString &density);
