@@ -60,7 +60,7 @@ function(add_api_explorer target)
   FILES ${SWAGGER_UI_DIR}/swagger-ui-bundle.js ${SWAGGER_UI_DIR}/swagger-ui.css)
  qt_add_resources(${target} "api_explorer_pages" PREFIX "/api-explorer" BASE ${API_EXPLORER_DIR}
   FILES ${API_EXPLORER_DIR}/index.html ${API_EXPLORER_DIR}/explorer.js ${API_EXPLORER_DIR}/explorer.css
-  ${API_EXPLORER_DIR}/events.html ${API_EXPLORER_DIR}/events.js)
+  ${API_EXPLORER_DIR}/events.html ${API_EXPLORER_DIR}/events.js ${API_EXPLORER_DIR}/openapi.json)
 endfunction()
 qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src/quoting.cpp src/quoting.h src/letter_document.cpp src/letter_document.h src/letter_document.cpp src/letter_document.h src/session.cpp src/session.h
  assets/icons.qrc

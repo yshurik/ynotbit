@@ -1,0 +1,1570 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ynotbit local REST API",
+    "version": "1",
+    "summary": "Read and send Bitmessage letters, chats and posts through the ynotbit app on this computer.",
+    "description": "The REST API of the ynotbit app on this computer: programs read and send Bitmessage letters, chats and posts through it. The guide is [docs/local-api.md](https://github.com/yshurik/ynotbit/blob/main/docs/local-api.md).\n\n**Every request here is real.** *Try it out* and *Execute* send the request to the app as a program would: a letter sent from this page is sent, without the question that AI assistants get while **Ask me** is on. To look around, use a key with **Read only** access.\n\n**Authorize** with a key of the app (Settings → API & AI → **New key…**): press **Authorize**, paste the key, and the requests of this page carry it. The key stays in this page: it is stored nowhere, and a reload forgets it.\n\nThe examples of the requests that write to others or follow them (a letter, a post, a chan, a subscription, a question to a nickbot) hold placeholders such as `BM-...`: replace them, or the app refuses the request (`400`) and nothing happens.\n\nAnswers are JSON; times are ISO 8601 in UTC; a failure is a status and `{\"error\": {\"code\": \"...\", \"message\": \"...\"}}`.\n\n- [The events page](/docs/events) shows what `GET /v1/events` sends, as it happens.\n- [/v1/openapi.json](/v1/openapi.json) is this description, for tools that read OpenAPI."
+  },
+  "servers": [
+    {
+      "url": "/v1",
+      "description": "The app on this computer"
+    }
+  ],
+  "tags": [
+    {"name": "Status", "description": "The app's state"},
+    {"name": "Letters", "description": "The letters of the mailbox's folders, and sending them"},
+    {"name": "Chats", "description": "Chat conversations"},
+    {"name": "Posts", "description": "Posts (broadcasts): the Feed, and publishing to your subscribers"},
+    {"name": "Identities", "description": "Your addresses"},
+    {"name": "Contacts", "description": "The address book"},
+    {"name": "Chans", "description": "Chans: addresses shared by everyone who knows the passphrase"},
+    {"name": "Subscriptions", "description": "The addresses whose posts you follow"},
+    {"name": "Nicknames", "description": "Nicknames, and the nickbots that know them"},
+    {"name": "Events", "description": "New letters and chats, and delivery changes, as they happen"}
+  ],
+  "paths": {
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "tags": ["Status"],
+        "summary": "The app's state",
+        "description": "The app, the vault, the mailbox, the network, unread counts, and the key used. Any key may ask.",
+        "security": [{"bearer": []}],
+        "responses": {
+          "200": {
+            "description": "The state",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Status"},
+                "example": {
+                  "app": {"name": "ynotbit", "version": "0.8.4"},
+                  "vault": {"name": "personal.bmvault", "unlocked": true},
+                  "mailbox": {"name": "personal.bmmail", "open": true},
+                  "network": {"online": true, "objects": 12034, "status": "Online · 8 peers"},
+                  "nickbots": {"enabled": true},
+                  "unread": {"inbox": 2, "channels": 0, "subscriptions": 1, "chats": 1, "total": 4},
+                  "key": {"name": "Backup script", "scopes": ["read"]},
+                  "api": {"rest": true, "mcp": false, "port": 8446}
+                }
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"}
+        }
+      }
+    },
+    "/identities": {
+      "get": {
+        "operationId": "listIdentities",
+        "tags": ["Identities"],
+        "summary": "Your identities",
+        "description": "Your identities, not chans (those are in `GET /chans`). Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The identities",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Identity"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "createIdentity",
+        "tags": ["Identities"],
+        "summary": "Make an identity",
+        "description": "With random keys; or, with `passphrase`, a deterministic one: the same passphrase makes the same address on any computer. Scope: `identities`.",
+        "security": [{"bearer": ["identities"]}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewIdentity"},
+              "example": {"label": "Shop"}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The identity made",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Identity"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/identities/import": {
+      "post": {
+        "operationId": "importIdentities",
+        "tags": ["Identities"],
+        "summary": "Import identities from a keys.dat",
+        "description": "`keys_dat` is the text of a PyBitmessage or notbit `keys.dat`. The answer lists the addresses added. Scope: `identities`.",
+        "security": [{"bearer": ["identities"]}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/ImportIdentities"},
+              "example": {"keys_dat": "[BM-...]\nlabel = ...\nenabled = true\n..."}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The addresses added",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Imported"},
+                "example": {"added": ["BM-2cT9VwJjhyLDgKzJHZnfBwiA9kKXXgeWc1"]}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/identities/{address}": {
+      "patch": {
+        "operationId": "updateIdentity",
+        "tags": ["Identities"],
+        "summary": "Rename an identity, or make it the default",
+        "description": "`label` renames it; `default: true` makes it the identity letters are sent from when a request names none. Scope: `identities`.",
+        "security": [{"bearer": ["identities"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/IdentityChange"},
+              "example": {"label": "Work"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The identity",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Identity"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/identities/{address}/nickname": {
+      "get": {
+        "operationId": "getNicknameRegistration",
+        "tags": ["Nicknames"],
+        "summary": "An identity's nickname registration",
+        "description": "Where the registration of a nickname for this identity stands at the nickbot. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "responses": {
+          "200": {
+            "description": "The registration",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Registration"},
+                "example": {"state": "none"}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "registerNickname",
+        "tags": ["Nicknames"],
+        "summary": "Register a nickname for an identity",
+        "description": "Asks the default nickbot, by a chat message from this identity, for `nickname`: `@`, `/` or `#` and a name of 3 to 32 characters. The answer comes by Bitmessage within minutes: see the `GET`. Scope: `nickbots`.",
+        "security": [{"bearer": ["nickbots"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NicknameRequest"},
+              "example": {"nickname": "@..."}
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked: the registration now waits for the nickbot",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Registration"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/contacts": {
+      "get": {
+        "operationId": "listContacts",
+        "tags": ["Contacts"],
+        "summary": "The address book",
+        "description": "Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The contacts",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Contact"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/contacts/{address}": {
+      "put": {
+        "operationId": "saveContact",
+        "tags": ["Contacts"],
+        "summary": "Add a contact, or rename one",
+        "description": "Without `label` the contact is named by its address. Scope: `contacts`.",
+        "security": [{"bearer": ["contacts"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/ContactChange"},
+              "example": {"label": "Bob"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The contact",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Labelled"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "delete": {
+        "operationId": "removeContact",
+        "tags": ["Contacts"],
+        "summary": "Remove a contact",
+        "description": "Scope: `contacts`.",
+        "security": [{"bearer": ["contacts"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "responses": {
+          "204": {"description": "Removed"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages": {
+      "get": {
+        "operationId": "listMessages",
+        "tags": ["Letters"],
+        "summary": "The letters of a folder",
+        "description": "Newest first, a page at a time, with `total`. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "The folder; `starred` takes no `search`, `source` or `unread`",
+            "schema": {"$ref": "#/components/schemas/Folder"}
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words the letters contain",
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Only the letters of this chan or this sender",
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "description": "Only the unread letters",
+            "schema": {"type": "boolean", "default": false}
+          },
+          {"$ref": "#/components/parameters/limit"},
+          {"$ref": "#/components/parameters/offset"}
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of letters",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/MessagePage"},
+                "example": {
+                  "messages": [
+                    {
+                      "id": "e3b0c442...",
+                      "folder": "inbox",
+                      "kind": "direct",
+                      "from": "BM-2cX9bw7Fizr5BZtHXLViNRNxsJmpk4kq3q",
+                      "from_name": "Bob",
+                      "from_nickname": null,
+                      "to": "BM-2cT9VwJjhyLDgKzJHZnfBwiA9kKXXgeWc1",
+                      "to_name": "Alice",
+                      "to_nickname": null,
+                      "subject": "Report",
+                      "preview": "See the report: 📎 report.pdf",
+                      "received_at": "2026-12-14T00:36:54Z",
+                      "unread": true,
+                      "starred": false,
+                      "state": null,
+                      "delivery_error": null
+                    }
+                  ],
+                  "total": 1,
+                  "offset": 0,
+                  "limit": 50
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "sendMessage",
+        "tags": ["Letters"],
+        "summary": "Send a letter",
+        "description": "**Replace the example's `to`** with the address to write to: as given, the request is refused and nothing is sent.\n\nAnswers `202` at once. The letter then goes through the app's delivery, as one written in the app (proof of work can take minutes); its states come as `message.state` events and in `GET /messages/{id}/delivery`. `from` is one of your identities or chans, the default identity when left out; `body` is Markdown; files go inside the letter (`data` in base64), and the letter with its files must stay under 261,000 bytes. Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewLetter"},
+              "example": {"to": "BM-...", "subject": "Hello", "body": "Written with **Markdown**."}
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued for delivery",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Queued"},
+                "example": {"id": "draft-47656f1d-d2c4-4d95-b9ff-22db86acbd55", "state": "queued"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "422": {"$ref": "#/components/responses/IdempotencyMismatch"},
+          "423": {"$ref": "#/components/responses/Locked"},
+          "429": {"$ref": "#/components/responses/TooMany"}
+        }
+      }
+    },
+    "/messages/{id}": {
+      "get": {
+        "operationId": "getMessage",
+        "tags": ["Letters"],
+        "summary": "A letter, in full",
+        "description": "The fields of the list, its `text` (Markdown, with the data of its files taken out) and its `attachments`. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {
+          "200": {
+            "description": "The letter",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Message"}}
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "patch": {
+        "operationId": "updateMessage",
+        "tags": ["Letters"],
+        "summary": "Mark a letter read, star it, or move it",
+        "description": "Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/MessageChange"},
+              "example": {"read": true}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The letter",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/MessageRow"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages/{id}/attachments/{ref}": {
+      "get": {
+        "operationId": "getAttachment",
+        "tags": ["Letters"],
+        "summary": "A file of a letter",
+        "description": "The file's bytes, of its type, with its name in `Content-Disposition`. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [
+          {"$ref": "#/components/parameters/id"},
+          {"$ref": "#/components/parameters/ref"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "description": "`attachment` and the file's name",
+                "schema": {"type": "string"}
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {"type": "string", "contentMediaType": "application/octet-stream"}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages/{id}/delivery": {
+      "get": {
+        "operationId": "getDelivery",
+        "tags": ["Letters"],
+        "summary": "A letter's delivery history",
+        "description": "The states an outgoing letter went through: `queued`, `awaiting_pubkey`, `calculating_ack`, `calculating_message`, `ready`, `publishing`, `awaiting_ack`, then `acknowledged` (a letter) or `published` (a post, or a letter to a chan); or `failed`, `expired`, `cancelled`. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {
+          "200": {
+            "description": "The history, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/DeliveryStep"}}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages/{id}/restore": {
+      "post": {
+        "operationId": "restoreMessage",
+        "tags": ["Letters"],
+        "summary": "Take a letter back from the Trash",
+        "description": "Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {
+          "200": {
+            "description": "The letter",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/MessageRow"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages/{id}/cancel": {
+      "post": {
+        "operationId": "cancelMessage",
+        "tags": ["Letters"],
+        "summary": "Stop a letter's delivery",
+        "description": "Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {
+          "200": {
+            "description": "The letter",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/MessageRow"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/messages/{id}/retry": {
+      "post": {
+        "operationId": "retryMessage",
+        "tags": ["Letters"],
+        "summary": "Send a failed, expired or cancelled letter again",
+        "description": "Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {
+          "200": {
+            "description": "The letter",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/MessageRow"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/chats": {
+      "get": {
+        "operationId": "listChats",
+        "tags": ["Chats"],
+        "summary": "Chat conversations",
+        "description": "Newest first, each with its last message. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The conversations",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Conversation"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/chats/{identity}/{peer}": {
+      "get": {
+        "operationId": "getChat",
+        "tags": ["Chats"],
+        "summary": "A conversation's newest messages",
+        "description": "Oldest first; `more` says older ones are left. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [
+          {"$ref": "#/components/parameters/identity"},
+          {"$ref": "#/components/parameters/peer"},
+          {"$ref": "#/components/parameters/limit"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The conversation",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Chat"}}
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "sendChat",
+        "tags": ["Chats"],
+        "summary": "Send a chat message",
+        "description": "From `identity` (one of yours, not a chan) to `peer`. Answers `202` at once; the states come as `chat.state` events. Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [
+          {"$ref": "#/components/parameters/identity"},
+          {"$ref": "#/components/parameters/peer"},
+          {"$ref": "#/components/parameters/IdempotencyKey"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewChat"},
+              "example": {"body": "On my way"}
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued for delivery",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Queued"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "422": {"$ref": "#/components/responses/IdempotencyMismatch"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/chats/{identity}/{peer}/read": {
+      "post": {
+        "operationId": "markChatRead",
+        "tags": ["Chats"],
+        "summary": "Mark a conversation read",
+        "description": "Scope: `messages`.",
+        "security": [{"bearer": ["messages"]}],
+        "parameters": [
+          {"$ref": "#/components/parameters/identity"},
+          {"$ref": "#/components/parameters/peer"}
+        ],
+        "responses": {
+          "200": {
+            "description": "How many messages were marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"marked": {"type": "integer"}}
+                },
+                "example": {"marked": 2}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/chans": {
+      "get": {
+        "operationId": "listChans",
+        "tags": ["Chans"],
+        "summary": "Chans",
+        "description": "The chans of the mailbox; `joined` says the vault holds the chan's keys. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The chans",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Chan"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "joinChan",
+        "tags": ["Chans"],
+        "summary": "Join a chan, or make one",
+        "description": "**Replace the example's placeholders**, or remove `address`: as given, the request is refused.\n\n`passphrase` makes the chan's address; `name` is how it is shown; `address`, when given, must be the address the passphrase makes, a check against a typo. Scope: `chans`.",
+        "security": [{"bearer": ["chans"]}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewChan"},
+              "example": {"passphrase": "...", "name": "...", "address": "BM-..."}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Joined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"address": {"type": "string"}, "name": {"type": "string"}}
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/subscriptions": {
+      "get": {
+        "operationId": "listSubscriptions",
+        "tags": ["Subscriptions"],
+        "summary": "The addresses you follow",
+        "description": "With the nickname and the time of the last post. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Subscription"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "subscribe",
+        "tags": ["Subscriptions"],
+        "summary": "Follow an address",
+        "description": "**Replace the example's `address`**: as given, the request is refused.\n\nIts posts then come into the Feed. Scope: `subscriptions`.",
+        "security": [{"bearer": ["subscriptions"]}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewSubscription"},
+              "example": {"address": "BM-...", "label": "Carol"}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Followed",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Labelled"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/subscriptions/{address}": {
+      "delete": {
+        "operationId": "unsubscribe",
+        "tags": ["Subscriptions"],
+        "summary": "Stop following an address",
+        "description": "Scope: `subscriptions`.",
+        "security": [{"bearer": ["subscriptions"]}],
+        "parameters": [{"$ref": "#/components/parameters/address"}],
+        "responses": {
+          "204": {"description": "Unsubscribed"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/posts": {
+      "get": {
+        "operationId": "listPosts",
+        "tags": ["Posts"],
+        "summary": "Posts received (the Feed)",
+        "description": "In full, newest first, a page at a time, with `total`. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only the posts of this address",
+            "schema": {"type": "string"}
+          },
+          {"$ref": "#/components/parameters/limit"},
+          {"$ref": "#/components/parameters/offset"}
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of posts",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/PostPage"}}
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      },
+      "post": {
+        "operationId": "publishPost",
+        "tags": ["Posts"],
+        "summary": "Publish a post",
+        "description": "**Replace the example's `from`**, or leave it out to post from the default identity: as given, the request is refused.\n\nTo your subscribers, from one of your identities or chans. The subject is the post's first line unless `subject` is given. Answers `202` at once; the states come as `message.state` events. Scope: `posts`.",
+        "security": [{"bearer": ["posts"]}],
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/NewPost"},
+              "example": {"from": "BM-...", "body": "Release notes\n\nWhat is new this week."}
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued for publishing",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Queued"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "413": {"$ref": "#/components/responses/TooLarge"},
+          "422": {"$ref": "#/components/responses/IdempotencyMismatch"},
+          "423": {"$ref": "#/components/responses/Locked"},
+          "429": {"$ref": "#/components/responses/TooMany"}
+        }
+      }
+    },
+    "/nicknames": {
+      "get": {
+        "operationId": "listNicknames",
+        "tags": ["Nicknames"],
+        "summary": "Known nicknames",
+        "description": "The nicknames the app knows for addresses, and the nickbot each came from. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The nicknames",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/Nickname"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/nickbots": {
+      "get": {
+        "operationId": "listNickbots",
+        "tags": ["Nicknames"],
+        "summary": "The nickbots",
+        "description": "Those of Settings → Nickbots; the first is the default. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The nickbots",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/Nickbots"}}
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/nicknames/lookups": {
+      "get": {
+        "operationId": "listNicknameLookups",
+        "tags": ["Nicknames"],
+        "summary": "The nickbots' answers",
+        "description": "The last 50 answers since the app started, newest first. Scope: `read`.",
+        "security": [{"bearer": ["read"]}],
+        "responses": {
+          "200": {
+            "description": "The answers",
+            "content": {
+              "application/json": {
+                "schema": {"type": "array", "items": {"$ref": "#/components/schemas/LookupAnswer"}}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"}
+        }
+      },
+      "post": {
+        "operationId": "askNickbot",
+        "tags": ["Nicknames"],
+        "summary": "Ask a nickbot",
+        "description": "**Replace the example's `nickname`**: as given, the request is refused.\n\nOne of `nickname` (whose address is it?), `address` (its nicknames) or `search` (nicknames like it), asked of the default nickbot by a chat message. The answer comes by Bitmessage within minutes, as a `nickname.lookup` event and in `GET /nicknames/lookups`. Scope: `nickbots`.",
+        "security": [{"bearer": ["nickbots"]}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "#/components/schemas/LookupRequest"},
+              "example": {"nickname": "@..."}
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queued": {"type": "boolean"},
+                    "kind": {"type": "string", "enum": ["nickname", "address", "search"]},
+                    "key": {"type": "string", "description": "What was asked"}
+                  }
+                },
+                "example": {"queued": true, "kind": "nickname", "key": "@ben"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "423": {"$ref": "#/components/responses/Locked"}
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "listenToEvents",
+        "tags": ["Events"],
+        "summary": "The event stream",
+        "description": "**Execute here waits for an end that never comes**: watch the events on [the events page](/docs/events) instead.\n\nA WebSocket when the request asks to upgrade, Server-Sent Events otherwise. Each event is one JSON object (see `Event` below); `hello` comes first. The last 500 events are kept: reconnect with `since` (or `Last-Event-ID`) and the missed ones come first. Scope: `read`; a browser's `EventSource` and `WebSocket` cannot send headers, so this route also takes the key as `token`.",
+        "security": [{"bearer": ["read"]}],
+        "parameters": [
+          {
+            "name": "types",
+            "in": "query",
+            "description": "Only these types (and `hello`), separated by commas",
+            "schema": {"type": "string"},
+            "example": "message.received,chat.received"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The id of the last event received: the ones after it come first",
+            "schema": {"type": "integer"}
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "As `since`; `EventSource` sends it by itself when it reconnects",
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The key, for a browser; programs send it in `Authorization`",
+            "schema": {"type": "string"}
+          }
+        ],
+        "responses": {
+          "101": {"description": "A WebSocket: one event per text message"},
+          "200": {
+            "description": "Server-Sent Events: one `data:` line per event, with its `id:`",
+            "content": {
+              "text/event-stream": {
+                "schema": {"type": "string"},
+                "example": "id: 1765673814123\ndata: {\"id\":1765673814123,\"type\":\"message.received\",\"time\":\"2026-12-14T00:36:54Z\",\"data\":{...}}\n\n"
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key of Settings → API & AI (`ynb_...`). An operation names the scope a key needs."
+      }
+    },
+    "parameters": {
+      "address": {
+        "name": "address",
+        "in": "path",
+        "required": true,
+        "description": "A Bitmessage address, as it is",
+        "schema": {"type": "string"},
+        "example": "BM-..."
+      },
+      "identity": {
+        "name": "identity",
+        "in": "path",
+        "required": true,
+        "description": "One of your identities",
+        "schema": {"type": "string"},
+        "example": "BM-..."
+      },
+      "peer": {
+        "name": "peer",
+        "in": "path",
+        "required": true,
+        "description": "The address of the other side",
+        "schema": {"type": "string"},
+        "example": "BM-..."
+      },
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "A letter's `id`, as `GET /messages` gives it",
+        "schema": {"type": "string"}
+      },
+      "ref": {
+        "name": "ref",
+        "in": "path",
+        "required": true,
+        "description": "An attachment's `id`, as `GET /messages/{id}` gives it",
+        "schema": {"type": "string"}
+      },
+      "limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "How many, at most 500",
+        "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}
+      },
+      "offset": {
+        "name": "offset",
+        "in": "query",
+        "description": "How many to skip",
+        "schema": {"type": "integer", "minimum": 0, "default": 0}
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "description": "Makes a retry safe: the same key with the same body within 24 hours gets the first answer again and sends nothing more; with another body, `422`",
+        "schema": {"type": "string"}
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request is wrong (`bad_request`), an address is not a Bitmessage address (`bad_address`), or the app refused (`refused`: its message says why)",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "example": {"error": {"code": "bad_address", "message": "\"to\" is not a Bitmessage address"}}
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No key, or one the app does not know: it may have been revoked (`unauthorized`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "Forbidden": {
+        "description": "The key may not do this (`insufficient_scope`: the message names the scope), the REST API is off (`rest_off`), or the request came from a web page or for a host name that is not this computer (`forbidden_origin`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "NotFound": {
+        "description": "No such letter, file, identity, contact or subscription (`not_found`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "Conflict": {
+        "description": "The identity or chan is there already (`exists`), or nicknames are off or no nickbot can be asked (`unavailable`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "TooLarge": {
+        "description": "The letter is over the 261,000 bytes Bitmessage carries, or the body over 8 MB (`too_large`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "IdempotencyMismatch": {
+        "description": "This `Idempotency-Key` came before with another body (`idempotency_mismatch`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "Locked": {
+        "description": "The vault is locked (`locked`) or no mailbox is open (`no_mailbox`): unlock it, or open one, in the app",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      },
+      "TooMany": {
+        "description": "100 letters already wait in the Outbox (`too_many`)",
+        "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string", "description": "In English, except where the app's own words are passed on"}
+            }
+          }
+        }
+      },
+      "Scope": {
+        "type": "string",
+        "enum": ["read", "messages", "posts", "identities", "chans", "subscriptions", "contacts", "nickbots"]
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+          },
+          "vault": {
+            "type": "object",
+            "properties": {"name": {"type": ["string", "null"]}, "unlocked": {"type": "boolean"}}
+          },
+          "mailbox": {
+            "type": "object",
+            "properties": {"name": {"type": ["string", "null"]}, "open": {"type": "boolean"}}
+          },
+          "network": {
+            "type": "object",
+            "properties": {
+              "online": {"type": "boolean"},
+              "objects": {"type": "integer"},
+              "status": {"type": "string"}
+            }
+          },
+          "nickbots": {
+            "type": "object",
+            "properties": {"enabled": {"type": "boolean"}}
+          },
+          "unread": {
+            "type": "object",
+            "properties": {
+              "inbox": {"type": "integer"},
+              "channels": {"type": "integer"},
+              "subscriptions": {"type": "integer"},
+              "chats": {"type": "integer"},
+              "total": {"type": "integer"}
+            }
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "scopes": {"type": "array", "items": {"$ref": "#/components/schemas/Scope"}}
+            }
+          },
+          "api": {
+            "type": "object",
+            "properties": {
+              "rest": {"type": "boolean"},
+              "mcp": {"type": "boolean"},
+              "port": {"type": "integer"}
+            }
+          }
+        }
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "label": {"type": "string"},
+          "default": {"type": "boolean"},
+          "nickname": {"type": ["string", "null"]}
+        }
+      },
+      "NewIdentity": {
+        "type": "object",
+        "properties": {
+          "label": {"type": "string"},
+          "passphrase": {"type": "string", "description": "Makes a deterministic identity"}
+        }
+      },
+      "IdentityChange": {
+        "type": "object",
+        "properties": {
+          "label": {"type": "string"},
+          "default": {"type": "boolean", "const": true, "description": "Makes it the default identity"}
+        }
+      },
+      "ImportIdentities": {
+        "type": "object",
+        "required": ["keys_dat"],
+        "properties": {
+          "keys_dat": {"type": "string", "description": "The text of a keys.dat"}
+        }
+      },
+      "Imported": {
+        "type": "object",
+        "properties": {
+          "added": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "Registration": {
+        "type": "object",
+        "properties": {
+          "state": {"type": "string", "enum": ["none", "waiting", "registered", "refused", "noanswer"]},
+          "nick": {"type": "string"},
+          "bot": {"type": "string", "description": "The nickbot asked"},
+          "error": {"type": "string", "description": "Why the nickbot refused"},
+          "chat": {"type": "string", "description": "The id of the chat message that asked"},
+          "sent": {"type": "number", "description": "When it was asked, in seconds since 1970"},
+          "after": {"type": "number"}
+        }
+      },
+      "NicknameRequest": {
+        "type": "object",
+        "required": ["nickname"],
+        "properties": {
+          "nickname": {"type": "string"}
+        }
+      },
+      "Contact": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "label": {"type": "string"},
+          "nickname": {"type": ["string", "null"]}
+        }
+      },
+      "ContactChange": {
+        "type": "object",
+        "properties": {
+          "label": {"type": "string"}
+        }
+      },
+      "Labelled": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "label": {"type": "string"}
+        }
+      },
+      "Folder": {
+        "type": "string",
+        "enum": ["inbox", "sent", "outbox", "drafts", "channels", "subscriptions", "archive", "trash", "starred"],
+        "default": "inbox"
+      },
+      "MessageRow": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "folder": {"$ref": "#/components/schemas/Folder"},
+          "kind": {"type": "string", "description": "`direct` (a letter) or `broadcast` (a post)"},
+          "from": {"type": "string"},
+          "from_name": {"type": ["string", "null"]},
+          "from_nickname": {"type": ["string", "null"]},
+          "to": {"type": "string"},
+          "to_name": {"type": ["string", "null"]},
+          "to_nickname": {"type": ["string", "null"]},
+          "subject": {"type": "string"},
+          "preview": {"type": "string", "description": "The start of the letter, files named"},
+          "received_at": {"type": ["string", "null"], "format": "date-time"},
+          "unread": {"type": "boolean"},
+          "starred": {"type": "boolean"},
+          "state": {"type": ["string", "null"], "description": "An outgoing letter's delivery state"},
+          "delivery_error": {"type": ["string", "null"]}
+        }
+      },
+      "Message": {
+        "allOf": [
+          {"$ref": "#/components/schemas/MessageRow"},
+          {
+            "type": "object",
+            "properties": {
+              "text": {"type": "string", "description": "Markdown, with the data of its files taken out"},
+              "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/Attachment"}}
+            }
+          }
+        ]
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "description": "For `GET /messages/{id}/attachments/{ref}`"},
+          "name": {"type": "string"},
+          "type": {"type": "string"},
+          "size": {"type": "integer"},
+          "image": {"type": "boolean", "description": "Shown in the letter as a picture"}
+        }
+      },
+      "MessagePage": {
+        "type": "object",
+        "properties": {
+          "messages": {"type": "array", "items": {"$ref": "#/components/schemas/MessageRow"}},
+          "total": {"type": "integer"},
+          "offset": {"type": "integer"},
+          "limit": {"type": "integer"}
+        }
+      },
+      "NewFile": {
+        "type": "object",
+        "required": ["name", "data"],
+        "properties": {
+          "name": {"type": "string"},
+          "type": {"type": "string", "description": "Its media type; guessed when left out"},
+          "data": {"type": "string", "contentEncoding": "base64"}
+        }
+      },
+      "NewLetter": {
+        "type": "object",
+        "required": ["to"],
+        "properties": {
+          "to": {"type": "string", "description": "An address, or a chan's"},
+          "from": {"type": "string", "description": "One of your identities or chans; the default identity when left out"},
+          "subject": {"type": "string"},
+          "body": {"type": "string", "description": "Markdown; needed unless files are given"},
+          "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/NewFile"}}
+        }
+      },
+      "NewPost": {
+        "type": "object",
+        "properties": {
+          "from": {"type": "string", "description": "One of your identities or chans; the default identity when left out"},
+          "subject": {"type": "string", "description": "The first line of the body when left out"},
+          "body": {"type": "string", "description": "Markdown; needed unless files are given"},
+          "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/NewFile"}}
+        }
+      },
+      "Queued": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "state": {"type": "string"}
+        }
+      },
+      "MessageChange": {
+        "type": "object",
+        "properties": {
+          "read": {"type": "boolean", "const": true, "description": "A letter is marked read, not unread"},
+          "starred": {"type": "boolean"},
+          "folder": {"type": "string", "enum": ["inbox", "archive", "trash"]}
+        }
+      },
+      "DeliveryStep": {
+        "type": "object",
+        "properties": {
+          "state": {"type": "string"},
+          "time": {"type": ["string", "null"], "format": "date-time"},
+          "detail": {"type": ["string", "null"]}
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "identity": {"type": "string"},
+          "identity_name": {"type": "string"},
+          "peer": {"type": "string"},
+          "peer_name": {"type": "string"},
+          "unread": {"type": "integer"},
+          "last": {
+            "type": "object",
+            "properties": {
+              "body": {"type": "string"},
+              "outgoing": {"type": "boolean"},
+              "state": {"type": ["string", "null"]},
+              "time": {"type": ["string", "null"], "format": "date-time"}
+            }
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "body": {"type": "string"},
+          "outgoing": {"type": "boolean"},
+          "state": {"type": ["string", "null"]},
+          "time": {"type": ["string", "null"], "format": "date-time"},
+          "expires_at": {"type": ["string", "null"], "format": "date-time"},
+          "json": {"type": "string", "description": "A bot's line for programs, when the message has one"}
+        }
+      },
+      "Chat": {
+        "type": "object",
+        "properties": {
+          "identity": {"type": "string"},
+          "peer": {"type": "string"},
+          "messages": {"type": "array", "items": {"$ref": "#/components/schemas/ChatMessage"}},
+          "more": {"type": "boolean", "description": "Older messages are left"}
+        }
+      },
+      "NewChat": {
+        "type": "object",
+        "required": ["body"],
+        "properties": {
+          "body": {"type": "string"}
+        }
+      },
+      "Chan": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "name": {"type": "string"},
+          "joined": {"type": "boolean"},
+          "unread": {"type": "integer"}
+        }
+      },
+      "NewChan": {
+        "type": "object",
+        "required": ["passphrase"],
+        "properties": {
+          "passphrase": {"type": "string"},
+          "name": {"type": "string"},
+          "address": {"type": "string", "description": "The address the passphrase must make"}
+        }
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "label": {"type": "string"},
+          "nickname": {"type": ["string", "null"]},
+          "updates": {"type": "boolean"},
+          "last_post": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
+      "NewSubscription": {
+        "type": "object",
+        "required": ["address"],
+        "properties": {
+          "address": {"type": "string"},
+          "label": {"type": "string"}
+        }
+      },
+      "PostPage": {
+        "type": "object",
+        "properties": {
+          "posts": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}},
+          "total": {"type": "integer"},
+          "offset": {"type": "integer"},
+          "limit": {"type": "integer"}
+        }
+      },
+      "Nickname": {
+        "type": "object",
+        "properties": {
+          "address": {"type": "string"},
+          "nickname": {"type": "string"},
+          "nickbot": {"type": ["string", "null"]}
+        }
+      },
+      "Nickbots": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "nickbots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {"type": "string"},
+                "label": {"type": "string"},
+                "default": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      },
+      "LookupRequest": {
+        "type": "object",
+        "description": "One of the three",
+        "properties": {
+          "nickname": {"type": "string", "description": "`@`, `/` or `#` and a name: its address"},
+          "address": {"type": "string", "description": "An address: its nicknames"},
+          "search": {"type": "string", "description": "Part of a name: the nicknames like it"}
+        }
+      },
+      "LookupAnswer": {
+        "type": "object",
+        "properties": {
+          "kind": {"type": "string", "description": "What the nickbot answered: `address` (the address of a nickname), `nickname` (the nicknames of addresses) or `search`"},
+          "key": {"type": "string", "description": "The question"},
+          "nickbot": {"type": "string"},
+          "result": {"type": "object", "description": "`found`, `nick`, `address` for `address`; `results` for `nickname`; `hits`, `more` for `search`; `error` when the nickbot refused"},
+          "time": {"type": "string", "format": "date-time"}
+        }
+      },
+      "Event": {
+        "type": "object",
+        "description": "One event of `GET /events`",
+        "properties": {
+          "id": {"type": "integer", "description": "Increasing; take it as opaque"},
+          "type": {
+            "type": "string",
+            "enum": ["hello", "message.received", "message.state", "chat.received", "chat.state", "vault.locked", "vault.unlocked", "mailbox.opened", "mailbox.closed", "nickname.lookup"]
+          },
+          "time": {"type": "string", "format": "date-time"},
+          "data": {"type": "object", "description": "`message.received`: a letter's row; `message.state`: the row and `previous_state`; `chat.received`: the message, `identity`, `peer`, `peer_name`; `chat.state`: `id`, `identity`, `peer`, `state`, `previous_state`; `mailbox.*`: `name`; `hello`: `app`, `vault`, `mailbox`, `types`, `replayed`, `missed`"}
+        }
+      }
+    }
+  }
+}

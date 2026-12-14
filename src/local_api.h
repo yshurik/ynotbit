@@ -16,6 +16,13 @@
 
 namespace bm {
 class Session;
+// A REST route: its method, its path under /v1 ("messages/*/attachments/*", where "*" stands for
+// any one part) and the scope a key needs (empty: any key).
+struct ApiRoute {
+    QByteArray method;
+    QString path;
+    QString scope;
+};
 class LocalApi : public QObject {
     Q_OBJECT
   public:
@@ -45,6 +52,9 @@ class LocalApi : public QObject {
     QString problem() const {
         return problem_;
     }
+    // The REST routes, which the API's description (/v1/openapi.json) must document. The event
+    // stream (/v1/events) is answered apart and is not among them.
+    QList<ApiRoute> routes() const;
 
   signals:
     void stateChanged();

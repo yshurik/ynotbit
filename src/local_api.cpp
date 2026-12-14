@@ -243,6 +243,14 @@ void LocalApi::explorer(HttpExchange *exchange) {
 }
 void LocalApi::rest(HttpExchange *exchange) {
     const auto &request = exchange->request();
+    // The API's description, for the API explorer and for tools that read OpenAPI: no key, as the
+    // explorer's pages, and not in the activity list.
+    if (request.path == QStringList{"v1", "openapi.json"}) {
+        if (request.method != "GET" && request.method != "HEAD")
+            return exchange->respond(405, failureBody("method_not_allowed", "Use GET, HEAD"),
+                                     HttpExchange::kJson, {{"Allow", "GET, HEAD"}});
+        return answerFile(exchange, "openapi.json", HttpExchange::kJson, false);
+    }
     static const QString nobody = QString::fromUtf8("—");
     const bool events = request.path.mid(1) == QStringList{"events"};
     auto token = request.header("authorization").trimmed();
@@ -411,6 +419,12 @@ void LocalApi::listen(HttpExchange *exchange, const ApiKey &key) {
     events_.addStream(exchange, types, since, key.id);
 }
 
+QList<ApiRoute> LocalApi::routes() const {
+    QList<ApiRoute> out;
+    for (const auto &route : routes_)
+        out.append({route.method, route.pattern.join('/'), route.scope});
+    return out;
+}
 void LocalApi::addRoutes() {
     const auto json = [](int status, const QJsonValue &value) {
         return Answer{status, compact(value)};

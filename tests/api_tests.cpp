@@ -1675,6 +1675,151 @@ static void explorerPages() {
     require(r.status == 403 && r.errorCode() == "rest_off", "the REST API off: 403 rest_off");
     passed("explorerPages");
 }
+// The operations of an OpenAPI description, as "METHOD path scope": the path's {parameters} as
+// "*", the scope from the operation's bearer security ("-" when any key will do).
+static QStringList operationsOf(const QJsonObject &spec) {
+    static const QRegularExpression parameter("\\{[^}]+\\}");
+    QStringList out;
+    const auto paths = spec["paths"].toObject();
+    for (auto p = paths.begin(); p != paths.end(); ++p) {
+        auto path = p.key().mid(1);
+        path.replace(parameter, "*");
+        const auto item = p.value().toObject();
+        for (const QString method : {"get", "post", "put", "patch", "delete"}) {
+            if (!item.contains(method))
+                continue;
+            // No security at all would let anyone in: "none", which no route has.
+            const auto security = item[method].toObject()["security"].toArray();
+            QString scope = "none";
+            if (!security.isEmpty()) {
+                const auto scopes = security.at(0).toObject()["bearer"].toArray();
+                scope = scopes.isEmpty() ? QString("-") : scopes.at(0).toString();
+            }
+            out << method.toUpper() + ' ' + path + ' ' + scope;
+        }
+    }
+    out.sort();
+    return out;
+}
+static void refsOf(const QJsonValue &value, QStringList &out) {
+    if (value.isArray()) {
+        for (const auto &v : value.toArray())
+            refsOf(v, out);
+    } else if (value.isObject()) {
+        const auto object = value.toObject();
+        if (object.contains("$ref"))
+            out << object["$ref"].toString();
+        for (const auto &v : object)
+            refsOf(v, out);
+    }
+}
+static bool resolves(const QJsonObject &spec, const QString &ref) {
+    if (!ref.startsWith("#/"))
+        return false;
+    QJsonValue at = spec;
+    for (const auto &part : ref.mid(2).split('/')) {
+        if (!at.isObject() || !at.toObject().contains(part))
+            return false;
+        at = at.toObject()[part];
+    }
+    return true;
+}
+static void explorerDescription() {
+    Rest rest;
+    const auto before = rest.api.access().activity().size();
+    Client c(rest.port());
+    auto r = c.request("GET", "/v1/openapi.json");
+    const auto spec = r.json();
+    require(r.status == 200 && r.headers.value("content-type") == "application/json; charset=utf-8" &&
+                spec["openapi"].toString() == "3.1.0" &&
+                spec["servers"].toArray().first().toObject()["url"].toString() == "/v1",
+            "the description, no key needed");
+    const auto scheme = spec["components"]["securitySchemes"]["bearer"].toObject();
+    require(scheme["type"].toString() == "http" && scheme["scheme"].toString() == "bearer",
+            "keys go as bearer tokens");
+    QStringList routes{"GET events read"};
+    for (const auto &route : rest.api.routes())
+        routes << QString::fromLatin1(route.method) + ' ' + route.path + ' ' +
+                      (route.scope.isEmpty() ? QString("-") : route.scope);
+    routes.sort();
+    const auto ops = operationsOf(spec);
+    for (const auto &op : ops)
+        if (!routes.contains(op))
+            std::cerr << "described, but no such route: " << qPrintable(op) << '\n';
+    for (const auto &route : routes)
+        if (!ops.contains(route))
+            std::cerr << "a route, not described: " << qPrintable(route) << '\n';
+    require(ops == routes, "the description has exactly the server's routes, with their scopes");
+    QSet<QString> ids;
+    bool complete = true;
+    const auto paths = spec["paths"].toObject();
+    for (const auto &item : paths) {
+        for (const auto &value : item.toObject()) {
+            const auto op = value.toObject();
+            const auto id = op["operationId"].toString();
+            bool success = false;
+            for (const auto &status : op["responses"].toObject().keys())
+                success = success || status.startsWith('2');
+            if (id.isEmpty() || ids.contains(id) || op["summary"].toString().isEmpty() ||
+                op["tags"].toArray().isEmpty() || !success) {
+                std::cerr << "incomplete: " << qPrintable(id) << '\n';
+                complete = false;
+            }
+            ids.insert(id);
+        }
+    }
+    require(complete, "every operation: a unique operationId, a summary, tags, a 2xx answer");
+    QStringList refs;
+    refsOf(spec, refs);
+    bool all = !refs.isEmpty();
+    for (const auto &ref : refs)
+        if (!resolves(spec, ref)) {
+            std::cerr << "unresolved: " << qPrintable(ref) << '\n';
+            all = false;
+        }
+    require(all, "every $ref resolves");
+    r = c.request("POST", "/v1/openapi.json");
+    require(r.status == 405 && r.headers.value("allow") == "GET, HEAD", "only read");
+    require(rest.api.access().activity().size() == before,
+            "the description is not in Recent activity");
+    rest.api.access().setMcpEnabled(true);
+    rest.api.access().setRestEnabled(false);
+    Client off(rest.port());
+    r = off.request("GET", "/v1/openapi.json");
+    require(r.status == 403 && r.errorCode() == "rest_off", "the REST API off: 403 rest_off");
+    passed("explorerDescription");
+}
+// Pressing Execute on an example as given must not send a letter, publish a post, join a chan,
+// subscribe or ask a nickbot: the examples hold placeholders the server refuses.
+static void explorerExamplesSendNothing() {
+    Rest rest;
+    Client c(rest.port());
+    const auto spec = c.request("GET", "/v1/openapi.json").json();
+    const auto key = bearer(rest.full);
+    const auto state = [&] {
+        return QList<int>{
+            c.request("GET", "/v1/messages?folder=outbox", {}, {key}).json()["total"].toInt(),
+            c.request("GET", "/v1/messages?folder=sent", {}, {key}).json()["total"].toInt(),
+            int(c.request("GET", "/v1/subscriptions", {}, {key}).array().size()),
+            int(c.request("GET", "/v1/chans", {}, {key}).array().size()),
+            int(c.request("GET", "/v1/nicknames/lookups", {}, {key}).array().size())};
+    };
+    const auto before = state();
+    for (const QString path :
+         {"/messages", "/posts", "/chans", "/subscriptions", "/nicknames/lookups"}) {
+        const auto example = spec["paths"][path]["post"]["requestBody"]["content"]
+                                 ["application/json"]["example"]
+                                     .toObject();
+        require(!example.isEmpty(), "a write carries an example");
+        const auto r = c.request("POST", "/v1" + path.toUtf8(), json(example),
+                                 {key, "Content-Type: application/json"});
+        if (r.status != 400)
+            std::cerr << qPrintable(path) << ": " << r.status << ' ' << r.body.constData() << '\n';
+        require(r.status == 400, "an example as given is refused");
+    }
+    require(state() == before, "and nothing was sent, published, followed or asked");
+    passed("explorerExamplesSendNothing");
+}
 
 // --- Task 8: events -----------------------------------------------------------------------------
 
@@ -2786,6 +2931,8 @@ int main(int argc, char **argv) {
         restIdempotency();
         restOffAndOn();
         explorerPages();
+        explorerDescription();
+        explorerExamplesSendNothing();
         eventsArrivals();
         eventsStates();
         eventsReplay();
