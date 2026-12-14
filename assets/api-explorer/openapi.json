@@ -850,7 +850,7 @@
         "operationId": "publishPost",
         "tags": ["Posts"],
         "summary": "Publish a post",
-        "description": "**Replace the example's `from`**, or leave it out to post from the default identity: as given, the request is refused.\n\nTo your subscribers, from one of your identities or chans. The subject is the post's first line unless `subject` is given. Answers `202` at once; the states come as `message.state` events. Scope: `posts`.",
+        "description": "**Replace the example's `from`**, or leave it out to post from the default identity: as given, the request is refused.\n\nTo your subscribers, from one of your identities. Not from a chan (`400`): no PyBitmessage reads a broadcast signed by a chan, so a chan posts with a letter to itself (`POST /messages`). The subject is the post's first line unless `subject` is given. Answers `202` at once; the states come as `message.state` events. Scope: `posts`.",
         "security": [{"bearer": ["posts"]}],
         "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
         "requestBody": {
@@ -1386,7 +1386,7 @@
       "NewPost": {
         "type": "object",
         "properties": {
-          "from": {"type": "string", "description": "One of your identities or chans; the default identity when left out"},
+          "from": {"type": "string", "description": "One of your identities, not a chan; the default identity when left out"},
           "subject": {"type": "string", "description": "The first line of the body when left out"},
           "body": {"type": "string", "description": "Markdown; needed unless files are given"},
           "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/NewFile"}}

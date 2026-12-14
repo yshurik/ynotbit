@@ -520,6 +520,12 @@ void ApiOps::follow(const QString &address) {
 QJsonObject ApiOps::publishPost(const LetterInput &in) {
     requireMailbox();
     const auto from = sender(in.from, true);
+    // No PyBitmessage reads a broadcast signed by a chan (the core refuses one too): said before
+    // anything is kept, with the way that works.
+    if (!own(from, false))
+        throw ApiFailure(400, "refused",
+                         from + " is a chan: a chan cannot publish posts. To post in it, send a "
+                                "letter to it");
     const auto body = withFiles(in.body, in.files);
     const auto subject = in.subject.trimmed().isEmpty() ? postSubject(body) : in.subject.trimmed();
     auto result = queue(from, {}, subject, body, "broadcast");

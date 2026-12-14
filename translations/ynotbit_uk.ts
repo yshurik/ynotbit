@@ -163,16 +163,20 @@
         <translation>Публічний лист</translation>
     </message>
     <message>
-        <source>Encrypted to the channel&apos;s shared address. Anyone who knows the channel phrase can read it.</source>
-        <translation>Зашифровано для спільної адреси каналу. Прочитати зможе будь-хто, хто знає фразу каналу.</translation>
+        <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
+        <translation>Підписано вашою власною адресою: будь-хто, хто знає фразу каналу, зможе прочитати й побачить, хто написав.</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>Зашифровано для одного одержувача. Прочитати зможе лише він.</translation>
     </message>
     <message>
-        <source>Sent as the channel to everyone subscribed. Your own identity isn&apos;t revealed.</source>
-        <translation>Надсилається від імені каналу всім підписникам. Ваша ідентичність не розкривається.</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>Підписано спільною адресою каналу: будь-хто, хто знає фразу каналу, зможе прочитати, але ніхто не дізнається, хто написав.</translation>
+    </message>
+    <message>
+        <source>Make an identity of your own to sign posts with it.</source>
+        <translation>Створіть власну ідентичність, щоб підписувати нею публікації.</translation>
     </message>
     <message>
         <source>Sent to everyone subscribed to your address. Anyone can read it.</source>
@@ -1181,6 +1185,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Letter is too large</source>
         <translation>Лист завеликий</translation>
+    </message>
+    <message>
+        <source>A chan cannot send public mail</source>
+        <translation>Канал не може надсилати публічні листи</translation>
     </message>
     <message>
         <source>Only drafts can be edited</source>

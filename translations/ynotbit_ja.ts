@@ -163,16 +163,20 @@
         <translation>公開メール</translation>
     </message>
     <message>
-        <source>Encrypted to the channel&apos;s shared address. Anyone who knows the channel phrase can read it.</source>
-        <translation>チャンネルの共有アドレス宛てに暗号化されます。チャンネルのフレーズを知っている人なら誰でも読めます。</translation>
+        <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
+        <translation>あなた自身のアドレスで署名されます。チャンネルのフレーズを知っている人なら誰でも読めて、誰が書いたかもわかります。</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>1 人の受信者宛てに暗号化されます。その人だけが読めます。</translation>
     </message>
     <message>
-        <source>Sent as the channel to everyone subscribed. Your own identity isn&apos;t revealed.</source>
-        <translation>チャンネル名義で購読者全員に送信されます。あなた自身の ID は明かされません。</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>チャンネルの共有アドレスで署名されます。チャンネルのフレーズを知っている人なら誰でも読めますが、誰が書いたかは誰にもわかりません。</translation>
+    </message>
+    <message>
+        <source>Make an identity of your own to sign posts with it.</source>
+        <translation>投稿に署名するには、自分の ID を作成してください。</translation>
     </message>
     <message>
         <source>Sent to everyone subscribed to your address. Anyone can read it.</source>
@@ -1181,6 +1185,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Letter is too large</source>
         <translation>メールが大きすぎます</translation>
+    </message>
+    <message>
+        <source>A chan cannot send public mail</source>
+        <translation>チャンネルは公開メールを送信できません</translation>
     </message>
     <message>
         <source>Only drafts can be edited</source>

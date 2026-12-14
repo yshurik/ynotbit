@@ -106,12 +106,17 @@ bool Client::markChatMessageRead(const std::string &id) {
 void Client::sendLetter(const std::string &id, int64_t now) {
     require(mailbox_->isOpen(), "Open a mailbox first");
     const auto m = mailbox_->message(id);
-    bool own = false;
+    bool own = false, chan = false;
     for (const auto &i : vault_->identities())
-        if (i.address == m.from)
+        if (i.address == m.from) {
             own = true;
+            chan = i.chan;
+        }
     require(own, "Choose a sender from this vault");
     const auto kind = mailbox_->setting("draftkind:" + id, "direct");
+    // A chan posts with a letter to its own address, as PyBitmessage does: no PyBitmessage reads a
+    // broadcast signed by a chan (it decrypts the broadcasts of its subscriptions only).
+    require(kind != "broadcast" || !chan, "A chan cannot send public mail");
     require(kind == "broadcast" || Wire::validAddress(m.to),
             "Enter a valid Bitmessage recipient address");
     require(m.subject.find_first_of("\r\n") == std::string::npos, "Subject must be one line");

@@ -86,8 +86,8 @@ the star off and the post goes from it. A post you archive stays in **Starred** 
 button is off), and one you put in the trash is not shown there.
 
 The top of **Feed** has a box to write a post of your own: click "What's on your mind?" and it
-opens with the identity to post from (not a chan: its posts are anonymous, so those stay in the
-composer), the composer's Markdown editor with its bold, italic, code, link and picture buttons,
+opens with the identity to post from (not a chan: a chan has no followers; write in it from its
+page), the composer's Markdown editor with its bold, italic, code, link and picture buttons,
 and **Post** (Ctrl+Enter, Cmd+Enter on a Mac). The first line of the text is the subject of the
 post. What you type is kept as a draft of the mailbox a moment after you stop, so that leaving the
 page or quitting does not lose it, and the box has it back the next time; emptying the box puts
@@ -183,7 +183,9 @@ on: see [docs/local-api.md](docs/local-api.md).
   (`bitmessage` is `#bitmessage`); a secret one has a name of your own and a phrase
   typed hidden. Older `[chan] <phrase>` names become `#<phrase>` when the vault opens.
   Channels have a named selector, separate message lists and search, and a Write to channel
-  action. The chan list collapses to a column of identicons with unread dots.
+  action. A post in a chan is a letter to it, as PyBitmessage sends one: **Anonymous**
+  (signed by the chan itself, the default) or **Personal** (signed by one of your identities).
+  The chan list collapses to a column of identicons with unread dots.
   BM-addresses use a fixed-width font; each address has a GitHub-style identicon.
 - The reader frames each letter by kind (personal, chan personal, anonymous chan
   post, broadcast) and offers plain, text, Markdown and hex views, detecting
