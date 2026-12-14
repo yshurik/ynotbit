@@ -360,6 +360,10 @@ if(Python3_Interpreter_FOUND)
  add_test(NAME translations COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-translations.py)
  # The API explorer's Swagger UI ships with its licence, its NOTICE and its bundle's notices.
  add_test(NAME swagger-ui-notice COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-swagger-ui-notice.py)
+ # The libraries built into the app ship with their licences, read from the sources built.
+ add_test(NAME third-party-licences COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-third-party-licences.py
+  ${secp256k1_SOURCE_DIR} ${miniupnpc_SOURCE_DIR})
 endif()
 foreach(target ynotbit desktop_tests readme_screenshots i18n_tests)
  add_dependencies(${target} ynotbit_lrelease)
