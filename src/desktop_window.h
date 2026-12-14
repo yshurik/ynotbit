@@ -26,6 +26,7 @@ class QToolButton;
 class QTreeView;
 namespace bm {
 class Session;
+class LocalApi;
 class FeedView;
 class ChatsPane;
 class SettingsPane;
@@ -45,6 +46,9 @@ class DesktopWindow : public QMainWindow {
     // Brings the window forward from wherever it is: hidden in the notification area, minimized,
     // behind others.
     void bringToFront();
+    // The local API and MCP server (owned by the caller, alive as long as the window): Settings
+    // gets an API & AI page for it, and an assistant's questions to the user show as dialogs.
+    void setLocalApi(LocalApi *api);
     // The icon in the notification area, where the window goes when it is closed.
     TrayIcon *trayIcon() const { return tray_; }
     // For tests: what Quit does, in place of ending the app. Empty is the real thing.
@@ -98,6 +102,7 @@ class DesktopWindow : public QMainWindow {
     QMenu *recentVaultsMenu_ = nullptr, *recentMailboxesMenu_ = nullptr;
     QVariantList shownRecentVaults_, shownRecentMailboxes_; // what the two lists were filled with
     SettingsPane *settings_ = nullptr; // made when Settings is first opened
+    LocalApi *api_ = nullptr;
     LetterPane *pane_; // the selected letter
     QWidget *reader_, *identities_, *contacts_;
     ChatsPane *chats_ = nullptr;

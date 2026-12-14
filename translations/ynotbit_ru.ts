@@ -2334,6 +2334,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SettingsPane</name>
     <message>
+        <source>API &amp; AI</source>
+        <translation>API и ИИ</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Настройки</translation>
     </message>
@@ -3062,6 +3066,323 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>The post could not be sent: %1</source>
         <translation>Не удалось отправить пост: %1</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>Программы и ИИ-ассистенты на этом компьютере могут пользоваться ynotbit: читать вашу почту и, насколько вы разрешите, отправлять письма, чаты и посты. Другие компьютеры и веб-страницы подключиться не могут.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>Как программы и ассистенты им пользуются</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>Разрешить программам пользоваться REST API и потоком событий</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>Программа отправляет один из этих ключей с каждым запросом и может делать только то, что разрешает её ключ. Отзовите ключ — и программа больше не сможет подключиться.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Название</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Доступ</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>Создан</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Последнее использование</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>Новый ключ…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>Изменить доступ…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>Отозвать</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>ИИ-ассистенты (MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>Разрешить ИИ-ассистентам пользоваться ynotbit (MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude и другие ассистенты, работающие по MCP, могут делать то, что вы разрешите здесь. Ни один инструмент не может видеть или создавать закрытые ключи.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>Спрашивать меня, прежде чем ассистент отправит письмо, чат или пост либо зарегистрирует псевдоним</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>Подключить ассистента…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>Недавние запросы</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>Последние запросы; хранятся до выхода из приложения</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>Включено: http://127.0.0.1:%1 (только этот компьютер)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выключено</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Никогда</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>Что им пользуется, например «Скрипт резервного копирования»</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>Новый ключ</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>Ваш новый ключ</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>Скопируйте ключ сейчас и передайте его программе: он показывается только один раз. ynotbit хранит лишь его отпечаток.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>Чтобы попробовать:</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>Изменить доступ</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>Отозвать ключ</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>Отозвать ключ «%1»? Программа, которая им пользуется, больше не сможет подключиться.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>Подключить ассистента</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>Создать новый токен? Ассистент, которому вы дали прежний, не сможет подключиться, пока вы не дадите ему новый.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>Создать новый токен</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>Передайте этот токен ассистенту: он показывается только один раз. Ассистент может пользоваться ynotbit, пока приложение запущено, а хранилище разблокировано.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code: выполните в терминале</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>Ассистенты, подключающиеся по HTTP (настройка в JSON)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>Ассистенты, запускающие программу, например Claude Desktop (настройка в JSON)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>ваша идентичность по умолчанию</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>Разрешить ассистенту?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>ИИ-ассистент просит отправить сообщение в чат</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>ИИ-ассистент просит опубликовать пост для ваших подписчиков</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>ИИ-ассистент просит зарегистрировать псевдоним</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>ИИ-ассистент просит отправить письмо</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>Он называет себя «%1».</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Идентичность</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдоним</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>От</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>Кому</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Файлы</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>Если не ответить за %1 минут, ничего не будет отправлено.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Разрешить</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Запретить</translation>
+    </message>
+</context>
+<context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>Порт %1 нельзя использовать: %2</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>Только чтение</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>Полный доступ</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Выборочно</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>Доступ:</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Чтение</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>Письма и чаты</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публикации</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>Идентичности</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>Каналы</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Подписки</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Контакты</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>Никботы</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>Видеть письма, чаты, публикации, контакты и идентичности</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>Отправлять письма и чаты; отмечать, перемещать и добавлять в избранное</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>Публиковать посты для ваших подписчиков</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>Создавать, импортировать и переименовывать идентичности</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>Вступать в каналы</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>Подписываться и отписываться</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>Добавлять, переименовывать и удалять контакты</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>Искать псевдонимы и регистрировать псевдоним для идентичности</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Ничего</translation>
     </message>
 </context>
 </TS>

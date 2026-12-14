@@ -1,4 +1,5 @@
 #include "settings_pane.h"
+#include "api_page.h"
 #include "app_badge.h"
 #include "appearance.h"
 #include "gpu_pow.h"
@@ -48,7 +49,7 @@ QLabel *note(const QString &text, const QString &name = {}) {
 }
 } // namespace
 SettingsPane::SettingsPane(Session &session, Appearance &appearance, QString density,
-                           SoundNotifier &sounds, QWidget *parent)
+                           SoundNotifier &sounds, LocalApi *api, QWidget *parent)
     : QWidget(parent), session_(session), appearance_(appearance), sounds_(sounds) {
     setObjectName("settingsPane");
     // Headed like the other whole-pane pages, Identities and Contacts.
@@ -79,6 +80,8 @@ SettingsPane::SettingsPane(Session &session, Appearance &appearance, QString den
     addPage("appearance", tr("Appearance"), appearancePage(density));
     addPage("notifications", tr("Notifications"), notificationsPage());
     addPage("nickbots", tr("Nickbots"), new NickbotsPage(session_));
+    if (api)
+        addPage("api", tr("API & AI"), new ApiPage(*api));
     addPage("security", tr("Security"), securityPage());
     sections_->setCurrentRow(0);
     connect(&session_, &Session::changed, this, &SettingsPane::refresh);

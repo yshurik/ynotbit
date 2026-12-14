@@ -2334,6 +2334,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SettingsPane</name>
     <message>
+        <source>API &amp; AI</source>
+        <translation>API 및 AI</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>설정</translation>
     </message>
@@ -3062,6 +3066,323 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>The post could not be sent: %1</source>
         <translation>게시물을 보내지 못했습니다: %1</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>이 컴퓨터의 프로그램과 AI 어시스턴트는 ynotbit를 사용할 수 있습니다. 메일을 읽고, 허용한 범위에서 편지, 채팅, 게시물을 보낼 수 있습니다. 다른 컴퓨터와 웹 페이지는 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>프로그램과 어시스턴트의 사용 방법</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>포트</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>프로그램이 REST API와 이벤트 스트림을 사용하도록 허용</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>프로그램은 요청마다 이 키 중 하나를 보내며, 그 키가 허용하는 일만 할 수 있습니다. 키를 폐기하면 그 프로그램은 더 이상 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>접근 권한</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>만든 날짜</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>마지막 사용</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>새 키…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>접근 권한 변경…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>폐기</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI 어시스턴트(MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>AI 어시스턴트가 ynotbit를 사용하도록 허용(MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude 및 MCP를 지원하는 다른 어시스턴트는 여기서 허용한 일을 할 수 있습니다. 어떤 도구도 개인 키를 보거나 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>어시스턴트가 편지, 채팅, 게시물을 보내거나 별명을 등록하기 전에 묻기</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>어시스턴트 연결…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>최근 활동</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>최근 요청, 앱을 종료할 때까지 보관</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>켜짐, http://127.0.0.1:%1 (이 컴퓨터만)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>사용하는 곳 (예: 백업 스크립트)</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>새 키</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>새로 만든 키</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>지금 키를 복사해 프로그램에 넘겨 주세요. 키는 이번 한 번만 표시됩니다. ynotbit는 키의 지문만 보관합니다.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>사용해 보기:</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>접근 권한 변경</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>키 폐기</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>키 “%1”을(를) 폐기할까요? 이 키를 쓰는 프로그램은 더 이상 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>어시스턴트 연결</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>새 토큰을 만들까요? 이전 토큰을 받은 어시스턴트는 새 토큰을 줄 때까지 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>새 토큰 만들기</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>이 토큰을 어시스턴트에게 주세요. 토큰은 이번 한 번만 표시됩니다. 앱이 실행 중이고 보관함이 잠금 해제되어 있는 동안 어시스턴트는 ynotbit를 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code: 터미널에서 실행</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>HTTP로 연결하는 어시스턴트 (JSON 설정)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>프로그램을 실행하는 어시스턴트, 예: Claude Desktop (JSON 설정)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>기본 신원</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>어시스턴트를 허용할까요?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>AI 어시스턴트가 채팅 메시지를 보내려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>AI 어시스턴트가 구독자에게 게시물을 게시하려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>AI 어시스턴트가 별명을 등록하려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>AI 어시스턴트가 편지를 보내려고 합니다</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>스스로를 “%1”(이)라고 부릅니다.</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>신원</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>별명</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>보낸 사람</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>받는 사람</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>%1분 안에 답하지 않으면 아무것도 보내지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>거부</translation>
+    </message>
+</context>
+<context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>포트 %1을(를) 사용할 수 없습니다: %2</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>읽기 전용</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>전체 접근</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>사용자 지정</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>접근 권한:</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>읽기</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>편지와 채팅</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>게시물</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>신원</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>채널</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>구독</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>연락처</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>닉봇</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>편지, 채팅, 게시물, 연락처, 신원 보기</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>편지와 채팅 보내기, 표시·이동·별표 추가</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>구독자에게 게시물 게시</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>신원 만들기, 가져오기, 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>채널 가입</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>구독 및 구독 취소</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>연락처 추가, 이름 바꾸기, 삭제</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>별명 찾기, 신원에 별명 등록</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>없음</translation>
     </message>
 </context>
 </TS>

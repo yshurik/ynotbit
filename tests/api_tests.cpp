@@ -3,6 +3,7 @@
 // operations against a real Session (offline) on a vault and a mailbox made here.
 #include "api_access.h"
 #include "api_events.h"
+#include "api_page.h"
 #include "api_ops.h"
 #include "http_server.h"
 #include "letter_document.h"
@@ -15,6 +16,16 @@
 #include "websocket.h"
 #include <QApplication>
 #include <QBuffer>
+#include <QTableWidget>
+#include <QSpinBox>
+#include <QPushButton>
+#include <QPlainTextEdit>
+#include <QMessageBox>
+#include <QListWidget>
+#include <QLineEdit>
+#include <QLabel>
+#include <QComboBox>
+#include <QCheckBox>
 #include <QImage>
 #include <QDir>
 #include <QInputDialog>
@@ -2276,6 +2287,206 @@ static void mcpHttp() {
     passed("mcpHttp");
 }
 
+// --- Task 10: the settings page and the approval dialog ---------------------------------------
+
+// Acts on the next modal dialog whose object name is `name`, once.
+static void whenDialogNamed(const QString &name, const std::function<void(QWidget *)> &act) {
+    auto timer = new QTimer;
+    QObject::connect(timer, &QTimer::timeout, [timer, act, name] {
+        const auto modal = QApplication::activeModalWidget();
+        if (modal && modal->objectName() == name) {
+            timer->stop();
+            timer->deleteLater();
+            act(modal);
+        }
+    });
+    timer->start(5);
+}
+template <class T> static T *child(QObject *parent, const char *name) {
+    const auto found = parent->findChild<T *>(name);
+    require(found, "test sanity: the widget is there");
+    return found;
+}
+static void choosePreset(QWidget *editor, const char *preset) {
+    const auto box = child<QComboBox>(editor, "scopePreset");
+    box->setCurrentIndex(box->findData(preset));
+    emit box->activated(box->currentIndex());
+}
+// Alice's world with the page open on it.
+struct PageWorld {
+    World w{fillWorld};
+    bm::LocalApi api{w.s()};
+    bm::ApiPage page{api};
+    PageWorld() {
+        api.access().setPort(freePort());
+        page.resize(820, 1000);
+        page.show();
+    }
+};
+
+static void pageSwitches() {
+    PageWorld p;
+    const auto status = child<QLabel>(&p.page, "apiStatus");
+    require(!p.api.listening() && !status->text().isEmpty(), "off at first, and the status says so");
+    child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+    require(p.api.access().restEnabled() && p.api.listening() &&
+                status->text().contains(QString::number(p.api.port())),
+            "the REST API on: it listens, and the status names the port");
+    const auto other = freePort();
+    const auto spin = child<QSpinBox>(&p.page, "apiPortSpin");
+    spin->setValue(other);
+    emit spin->editingFinished();
+    require(p.api.port() == other && status->text().contains(QString::number(other)),
+            "another port: it listens there");
+    {
+        Client c(other);
+        c.request("GET", "/v1/status");
+    }
+    require(QTest::qWaitFor(
+                [&] { return child<QListWidget>(&p.page, "apiActivityList")->count() >= 1; }, 2000),
+            "a request shows in Recent activity");
+    child<QCheckBox>(&p.page, "restEnabledCheck")->click();
+    require(!p.api.listening() && !status->text().contains(QString::number(other)),
+            "off: it stops listening");
+    passed("pageSwitches");
+}
+
+static void pageKeys() {
+    PageWorld p;
+    QString token;
+    whenDialogNamed("apiKeyDialog", [&](QWidget *d) {
+        child<QLineEdit>(d, "apiKeyNameEdit")->setText("Backup script");
+        choosePreset(d, "full");
+        whenDialogNamed("apiTokenDialog", [&](QWidget *t) {
+            token = child<QLineEdit>(t, "apiTokenEdit")->text();
+            static_cast<QDialog *>(t)->reject();
+        });
+        static_cast<QDialog *>(d)->accept();
+    });
+    child<QPushButton>(&p.page, "apiNewKeyButton")->click();
+    const auto keys = p.api.access().keys();
+    require(keys.size() == 1 && keys[0].name == "Backup script" &&
+                keys[0].scopes == bm::api::fullAccess(),
+            "New key…: a key with its name and the access chosen");
+    require(token.startsWith("ynb_") && p.api.access().keyFor(token.toUtf8()),
+            "its token is shown once, and it works");
+    const auto table = child<QTableWidget>(&p.page, "apiKeysTable");
+    require(table->rowCount() == 1 && table->item(0, 0)->text() == "Backup script" &&
+                table->item(0, 1)->text() == "Full access",
+            "the table lists it with its access");
+    table->selectRow(0);
+    whenDialogNamed("apiKeyDialog", [&](QWidget *d) {
+        choosePreset(d, "read");
+        static_cast<QDialog *>(d)->accept();
+    });
+    child<QPushButton>(&p.page, "apiEditKeyButton")->click();
+    require(p.api.access().keys().value(0).scopes == bm::api::readOnly(),
+            "Change access…: now the key may only read");
+    table->selectRow(0);
+    QString question;
+    whenDialog([&](QWidget *box) {
+        question = qobject_cast<QMessageBox *>(box)->text();
+        qobject_cast<QMessageBox *>(box)->button(QMessageBox::Yes)->click();
+    });
+    child<QPushButton>(&p.page, "apiRevokeButton")->click();
+    require(question.contains("Backup script") && p.api.access().keys().isEmpty() &&
+                table->rowCount() == 0,
+            "Revoke asks, naming the key, then the key is gone");
+    passed("pageKeys");
+}
+
+static void pageMcp() {
+    PageWorld p;
+    const auto connectButton = child<QPushButton>(&p.page, "mcpConnectButton");
+    require(!connectButton->isEnabled(), "Connect an assistant… waits for MCP to be on");
+    child<QCheckBox>(&p.page, "mcpEnabledCheck")->click();
+    require(p.api.access().mcpEnabled() && p.api.listening() && connectButton->isEnabled(),
+            "MCP on: the server listens");
+    const auto scopes = child<bm::ScopeEditor>(&p.page, "mcpScopes");
+    require(scopes->scopes() == bm::api::readOnly(), "assistants may only read at first");
+    child<QCheckBox>(scopes, "scope_messages")->click();
+    require(p.api.access().mcpScopes() == QStringList({"read", "messages"}) &&
+                child<QComboBox>(scopes, "scopePreset")->currentData() == "custom",
+            "a box more: Custom, saved at once");
+    const auto confirm = child<QCheckBox>(&p.page, "mcpConfirmCheck");
+    require(confirm->isChecked(), "Ask me is on at first");
+    confirm->click();
+    require(!p.api.access().mcpConfirm(), "and can be turned off");
+    QString token, all;
+    whenDialogNamed("mcpSetupDialog", [&](QWidget *d) {
+        token = child<QLineEdit>(d, "apiTokenEdit")->text();
+        for (const auto e : d->findChildren<QPlainTextEdit *>())
+            all += e->toPlainText() + "\n";
+        static_cast<QDialog *>(d)->reject();
+    });
+    connectButton->click();
+    require(p.api.access().isMcpToken(token.toUtf8()), "Connect an assistant…: a token that works");
+    const auto port = QString::number(p.api.port());
+    require(all.contains("claude mcp add") && all.contains("127.0.0.1:" + port + "/mcp") &&
+                all.contains("--mcp-stdio") && all.contains("YNOTBIT_MCP_TOKEN") &&
+                all.contains(token),
+            "with the setup for Claude Code, for assistants that start a command, and for HTTP");
+    QString second;
+    whenDialog([&](QWidget *box) {
+        whenDialogNamed("mcpSetupDialog", [&](QWidget *d) {
+            second = child<QLineEdit>(d, "apiTokenEdit")->text();
+            static_cast<QDialog *>(d)->reject();
+        });
+        qobject_cast<QMessageBox *>(box)->button(QMessageBox::Yes)->click();
+    });
+    connectButton->click();
+    require(!second.isEmpty() && second != token && !p.api.access().isMcpToken(token.toUtf8()),
+            "a second time asks, then a new token replaces the old");
+    passed("pageMcp");
+}
+
+static void approvalDialog() {
+    const auto ask = bm::dialogApprover(nullptr);
+    const auto dialogOf = []() -> QWidget * {
+        for (const auto w : QApplication::topLevelWidgets())
+            if (w->objectName() == "apiApprovalDialog" && w->isVisible())
+                return w;
+        return nullptr;
+    };
+    const bm::ApprovalRequest letter{"letter", "Example Assistant", "BM-from", kBob,
+                                     "Lunch?", "Shall we meet at noon?", {"menu.pdf"}};
+    std::optional<bool> answer;
+    const auto asked = [&] {
+        const auto approval = new bm::Approval(letter);
+        QObject::connect(approval, &bm::Approval::answered, [&](bool allowed) { answer = allowed; });
+        answer.reset();
+        ask(approval);
+        return approval;
+    };
+    asked();
+    auto dialog = dialogOf();
+    require(dialog, "the question is shown in a dialog");
+    QString shown;
+    for (const auto l : dialog->findChildren<QLabel *>())
+        shown += l->text() + "\n";
+    for (const auto e : dialog->findChildren<QPlainTextEdit *>())
+        shown += e->toPlainText();
+    require(shown.contains("Example Assistant") && shown.contains(kBob) && shown.contains("Lunch?") &&
+                shown.contains("Shall we meet at noon?") && shown.contains("menu.pdf"),
+            "with who asks, the recipient, the subject, the text and the files");
+    require(child<QPushButton>(dialog, "apiDenyButton")->isDefault(),
+            "Deny is the default button: a stray Enter allows nothing");
+    child<QPushButton>(dialog, "apiAllowButton")->click();
+    require(answer == true && QTest::qWaitFor([&] { return !dialogOf(); }, 2000),
+            "Allow: allowed, and the dialog closes");
+    asked();
+    child<QPushButton>(dialogOf(), "apiDenyButton")->click();
+    require(answer == false && QTest::qWaitFor([&] { return !dialogOf(); }, 2000), "Deny: denied");
+    asked();
+    dialogOf()->close();
+    require(answer == false, "closing the dialog denies");
+    const auto withdrawn = asked();
+    withdrawn->withdraw();
+    require(!dialogOf() && !answer.has_value(),
+            "a withdrawn question closes its dialog at once, unanswered");
+    passed("approvalDialog");
+}
+
 int main(int argc, char **argv) {
     std::cout << std::unitbuf;
     QApplication app(argc, argv);
@@ -2338,6 +2549,10 @@ int main(int argc, char **argv) {
         mcpErrors();
         mcpBatchAndNotifications();
         mcpHttp();
+        pageSwitches();
+        pageKeys();
+        pageMcp();
+        approvalDialog();
     } catch (const std::exception &e) {
         std::cerr << "api tests failed: " << e.what() << '\n';
         return 1;

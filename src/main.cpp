@@ -2,6 +2,7 @@
 #include "appearance.h"
 #include "desktop_window.h"
 #include "i18n.h"
+#include "local_api.h"
 #include "mac_integration.h"
 #include "single_instance.h"
 #include <QApplication>
@@ -96,6 +97,9 @@ int main(int argc, char **argv) {
         }
         bm::Session session(root, args.contains("--offline"));
         bm::DesktopWindow window(session);
+        // Programs and AI assistants on this computer, when the user turned them on in Settings.
+        bm::LocalApi api(session);
+        window.setLocalApi(&api);
         bm::SingleInstance instance(instanceKey);
         QObject::connect(&instance, &bm::SingleInstance::woken, &window,
                          &bm::DesktopWindow::bringToFront);

@@ -2334,6 +2334,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SettingsPane</name>
     <message>
+        <source>API &amp; AI</source>
+        <translation>API 與 AI</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
@@ -3062,6 +3066,323 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>The post could not be sent: %1</source>
         <translation>無法傳送貼文：%1</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>這台電腦上的程式和 AI 助理可以使用 ynotbit：閱讀你的郵件，並在你允許的範圍內傳送信件、聊天和貼文。其他電腦和網頁無法連線。</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>程式和助理如何使用它</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>連接埠</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>允許程式使用 REST API 和事件串流</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>程式在每個請求中傳送其中一把金鑰，且只能做該金鑰允許的事。撤銷金鑰後，該程式就無法再連線。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>權限</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>建立於</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>上次使用</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>新增金鑰…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>變更權限…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>撤銷</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI 助理（MCP）</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>允許 AI 助理使用 ynotbit（MCP）</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude 以及其他支援 MCP 的助理可以做你在這裡允許的事。任何工具都無法檢視或產生私鑰。</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>在助理傳送信件、聊天或貼文，或註冊暱稱之前先問我</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>連接助理…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>最近活動</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>最近的請求，保留到應用程式結束為止</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>已開啟，位於 http://127.0.0.1:%1（僅限本機）</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>已關閉</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>從未</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>由什麼使用，例如：備份指令碼</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>新增金鑰</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>新金鑰</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>現在就複製這把金鑰並交給程式：它只顯示這一次。ynotbit 只保留它的指紋。</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>試用看看：</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>變更權限</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>撤銷金鑰</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>要撤銷金鑰「%1」嗎？使用它的程式將無法再連線。</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>連接助理</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>要產生新權杖嗎？拿到上一個權杖的助理將無法連線，直到你把新權杖交給它。</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>產生新權杖</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>把這個權杖交給你的助理：它只顯示這一次。只要應用程式在執行且保險庫已解鎖，助理就可以使用 ynotbit。</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code：在終端機中執行</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>透過 HTTP 連線的助理（JSON 設定）</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>啟動程式的助理，例如 Claude Desktop（JSON 設定）</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>你的預設身分</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>允許助理嗎？</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>一個 AI 助理請求傳送聊天訊息</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>一個 AI 助理請求向你的訂閱者發佈貼文</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>一個 AI 助理請求註冊暱稱</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>一個 AI 助理請求傳送信件</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>它自稱「%1」。</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>身分</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>暱稱</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>寄件人</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>收件人</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>主題</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>檔案</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>如果 %1 分鐘內沒有回答，將不會傳送任何內容。</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>允許</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>拒絕</translation>
+    </message>
+</context>
+<context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>無法使用連接埠 %1：%2</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>唯讀</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>完整存取</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自訂</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>權限：</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>讀取</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>信件與聊天</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>貼文</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>身分</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>頻道</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>訂閱</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>聯絡人</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>暱稱機器人</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>檢視信件、聊天、貼文、聯絡人與身分</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>傳送信件與聊天；標示、移動和加星號</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>向你的訂閱者發佈貼文</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>建立、匯入和重新命名身分</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>加入頻道</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>訂閱和取消訂閱</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>新增、重新命名和移除聯絡人</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>查詢暱稱，並為身分註冊暱稱</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>無</translation>
     </message>
 </context>
 </TS>
