@@ -316,6 +316,13 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # The macOS, Windows and AppImage packages carry Qt's build of FFmpeg 7.1 (licenses/ffmpeg.txt),
+      # whose LGPL asks that its source go with them: the release attaches it, checked against its hash.
+      - name: FFmpeg source
+        run: |
+          curl -sSfL --retry 3 -o dist/ffmpeg-7.1.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz
+          echo "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6  dist/ffmpeg-7.1.tar.xz" | sha256sum -c -
+
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*

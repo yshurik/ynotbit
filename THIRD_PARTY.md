@@ -22,6 +22,12 @@
   modules. Qt's license terms apply to those components; obtain the corresponding
   source from https://download.qt.io/archive/qt/6.8/6.8.3/single/ . The source
   project and build instructions allow rebuilding/relinking this application.
+- FFmpeg 7.1: https://ffmpeg.org, LGPL 2.1 or later (`licenses/ffmpeg.txt`). Not used
+  by ynotbit's code: Qt Multimedia's FFmpeg media plugin uses it, and Qt's packaging
+  tools put Qt's build of it (libavcodec, libavformat, libavutil, libswresample,
+  libswscale; unchanged, dynamically linked) into the macOS, Windows and AppImage
+  packages. Each release attaches its source, `ffmpeg-7.1.tar.xz`. The Snap and the
+  Flatpak take Qt, and with it FFmpeg, from the KDE runtime instead.
 - libsodium 1.0.20: https://github.com/jedisct1/libsodium, ISC license, commit
   `9511c982fb1d046470a8b42aa36556cdb7da15de`.
 - SQLCipher 4.6.1: https://github.com/sqlcipher/sqlcipher, BSD-style license,
