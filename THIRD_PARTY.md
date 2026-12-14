@@ -37,6 +37,11 @@
 - miniz 3.0.2: https://github.com/richgel999/miniz, MIT (`licenses/miniz.txt`).
   Vendored unchanged in `third_party/miniz/`; it reads the ZIP archives users
   install as sound themes (`src/sound_theme.cpp`).
+- Swagger UI 5.36.0 (`swagger-ui-dist`): https://github.com/swagger-api/swagger-ui,
+  Apache License 2.0 (`licenses/swagger-ui.txt`, with its NOTICE and the licences of
+  the code its bundle contains). Vendored unchanged in `third_party/swagger-ui/`, whose
+  README lists the checksums; the app serves it at `/docs/` for the API explorer
+  (Settings → API & AI).
 
 The built-in sound theme's clips are synthesized by `scripts/make-default-theme.py`,
 which is part of this project, so they carry no third party's rights and ship under
