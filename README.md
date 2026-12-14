@@ -149,6 +149,14 @@ chat, asks the default nickbot for it. Lookups
 are sent from a chan that every ynotbit has, so the nickbot cannot tell who asks; they take a few
 minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickbot.md).
 
+**Programs and AI assistants.** **Settings → API & AI** lets programs on this computer use ynotbit:
+a REST API with keys that each do only what you allow (read only, full access, or any of eight
+scopes such as sending letters, publishing posts or managing contacts), an event stream over
+WebSocket or Server-Sent Events that tells of new letters, chats and delivery changes as they
+happen, and an MCP server so that AI assistants such as Claude can read and, if you allow it,
+write. With **Ask me** on, nothing an assistant writes is sent before you press Allow. It listens
+on 127.0.0.1 only and is off until you turn it on: see [docs/local-api.md](docs/local-api.md).
+
 ## Features
 
 - Portable vault: Argon2id (64 MiB, 3 passes) and XChaCha20-Poly1305; guarded key
@@ -241,9 +249,9 @@ minutes. The service itself is `nickbot/` (Go): see [docs/nickbot.md](docs/nickb
   **Settings → Appearance** (applies after a restart). Dates follow the chosen language.
 - Peer count, offline mode, node restart, and a **Settings** page of the main window (the
   gear in the rail, or **File → Settings…**) with Network (additional peer, SOCKS5 proxy,
-  incoming connections, router port), Storage, Sending, Appearance, Notifications and
-  Security sections; configurable network-cache retention, recent document paths, and
-  combined backup.
+  incoming connections, router port), Storage, Sending, Appearance, Notifications, Nickbots,
+  API & AI and Security sections; configurable network-cache retention, recent document
+  paths, and combined backup.
 
 Delivery distinguishes **queued → requesting key → preparing receipt → proof of
 work → waiting for peers → awaiting acknowledgment → acknowledged**. Broadcasts
