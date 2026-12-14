@@ -1183,6 +1183,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>メールが大きすぎます</translation>
     </message>
     <message>
+        <source>A chan cannot send public mail</source>
+        <translation>チャンネルは公開メールを送信できません</translation>
+    </message>
+    <message>
         <source>Only drafts can be edited</source>
         <translation>編集できるのは下書きだけです</translation>
     </message>

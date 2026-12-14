@@ -13,6 +13,7 @@ static const char *const kErrorCatalog[] = {
     QT_TRANSLATE_NOOP("bm::Errors", "Write a message before sending"),
     QT_TRANSLATE_NOOP("bm::Errors", "Message is too large"),
     QT_TRANSLATE_NOOP("bm::Errors", "Invalid chat message or expiry"),
+    QT_TRANSLATE_NOOP("bm::Errors", "A chan cannot send public mail"),
     QT_TRANSLATE_NOOP("bm::Errors", "Subject must be one line"),
     QT_TRANSLATE_NOOP("bm::Errors", "Letter is too large"),
     QT_TRANSLATE_NOOP("bm::Errors", "Invalid outgoing object"),

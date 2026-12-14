@@ -1183,6 +1183,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Письмо слишком большое</translation>
     </message>
     <message>
+        <source>A chan cannot send public mail</source>
+        <translation>Канал не может отправлять публичные письма</translation>
+    </message>
+    <message>
         <source>Only drafts can be edited</source>
         <translation>Изменять можно только черновики</translation>
     </message>

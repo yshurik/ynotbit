@@ -284,6 +284,26 @@ TEST(a_letter_is_checked_before_it_is_queued) {
     CHECK_EQ(f.mailbox->outgoing(news).kind, std::string("broadcast"));
 }
 
+// A chan posts the way PyBitmessage does, with a letter to its own address. A broadcast signed by
+// a chan reaches no PyBitmessage (it decrypts the broadcasts of its subscriptions only, and joining
+// a chan subscribes to nothing), so none is sent, whoever asks for it.
+TEST(a_chan_posts_with_a_letter_never_a_broadcast) {
+    Fixture f;
+    const auto now = bmc::now();
+
+    const auto news = f.mailbox->saveDraft({}, f.chan, {}, "News", "Everyone");
+    f.mailbox->setSetting("draftkind:" + news, "broadcast");
+    CHECK_EQ(threwMessage([&] { f.client->sendLetter(news, now); }),
+             std::string("A chan cannot send public mail"));
+    CHECK(f.mailbox->outbox().empty());
+    CHECK_EQ(f.mailbox->message(news).folder, std::string("Drafts"));
+
+    const auto post = f.mailbox->saveDraft({}, f.chan, f.chan, "Post", "To the chan");
+    f.client->sendLetter(post, now);
+    CHECK_EQ(f.mailbox->outgoing(post).kind, std::string("direct"));
+    CHECK_EQ(f.mailbox->message(post).folder, std::string("Outbox"));
+}
+
 // A person the user deals with is listened to for broadcasts, with no subscription listed until
 // they post (Mailbox::watch): a letter or a chat from them, and one to them, is such dealing.
 TEST(a_letter_from_a_person_makes_a_pending_subscription_to_them) {

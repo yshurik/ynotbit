@@ -1183,6 +1183,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>편지가 너무 큽니다</translation>
     </message>
     <message>
+        <source>A chan cannot send public mail</source>
+        <translation>채널은 공개 편지를 보낼 수 없습니다</translation>
+    </message>
+    <message>
         <source>Only drafts can be edited</source>
         <translation>임시 보관 편지만 편집할 수 있습니다</translation>
     </message>
