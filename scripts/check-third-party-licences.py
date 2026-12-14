@@ -10,6 +10,11 @@ the one in the library's sources, and THIRD_PARTY.md must name the library and t
 Every directory of third_party/ and every library fetched with FetchContent must have an entry
 in SHIPPED, so that nothing new is built in without a licence that ships.
 
+The macOS, Windows and AppImage packages also carry Qt's own build of FFmpeg (LGPL 2.1 or later),
+which Qt Multimedia's media plugin brings: licenses/ffmpeg.txt must name that FFmpeg and the Qt
+the packages are built with (release.yml's QT_VERSION, so a new Qt asks for a new look), hold the
+LGPL 2.1, and the release must attach that FFmpeg's source.
+
 Usage: check-third-party-licences.py SECP256K1_SOURCE_DIR MINIUPNPC_SOURCE_DIR
 CMake passes the directories it builds the two from: the submodules, or the fetched releases.
 """
@@ -47,6 +52,31 @@ def comment_notice(path):
         return ""
     lines = text[2 : text.index("*/")].splitlines()
     return "\n".join(re.sub(r"^\s*\*\s?", "", line) for line in lines)
+
+
+def ffmpeg_problems(third_party):
+    notice = read(ROOT / "licenses" / "ffmpeg.txt")
+    workflow = read(ROOT / ".github" / "workflows" / "release.yml")
+    if not notice.strip():
+        return ["licenses/ffmpeg.txt, the licence of the FFmpeg in the packages, is missing"]
+    problems = []
+    for part in ("GNU LESSER GENERAL PUBLIC LICENSE", "Version 2.1, February 1999",
+                 "END OF TERMS AND CONDITIONS"):
+        if part not in notice:
+            problems.append(f"licenses/ffmpeg.txt lacks the LGPL 2.1 ({part!r})")
+    qt = re.search(r'QT_VERSION: "(\d+\.\d+\.\d+)"', workflow)
+    if not qt:
+        problems.append("release.yml does not say which Qt the packages are built with")
+    elif f"Qt {qt.group(1)}" not in notice:
+        problems.append(f"licenses/ffmpeg.txt does not name Qt {qt.group(1)}, whose FFmpeg ships")
+    version = re.search(r"\bFFmpeg (\d+\.\d+(?:\.\d+)?)\b", notice)
+    if not version:
+        return problems + ["licenses/ffmpeg.txt does not say which FFmpeg ships"]
+    if f"FFmpeg {version.group(1)}" not in third_party:
+        problems.append(f"THIRD_PARTY.md does not name FFmpeg {version.group(1)}")
+    if f"ffmpeg-{version.group(1)}.tar.xz" not in workflow:
+        problems.append(f"release.yml does not attach ffmpeg-{version.group(1)}.tar.xz, its source")
+    return problems
 
 
 def main(argv):
@@ -93,6 +123,7 @@ def main(argv):
     third_party = read(ROOT / "THIRD_PARTY.md")
     problems += [f"THIRD_PARTY.md does not name {name}"
                  for name in names if name not in third_party]
+    problems += ffmpeg_problems(third_party)
 
     for problem in problems:
         print(problem, file=sys.stderr)
