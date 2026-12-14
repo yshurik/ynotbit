@@ -398,6 +398,15 @@ class Composer : public QDialog {
     QPushButton *send_;
     QTimer autosave_, measure_;
     bool dirty_ = false, bodyEdited_ = false;
+    // Who may sign what: the vault's chans; the user's own identity a personal chan post or public
+    // mail goes from (the default one, else the first; empty with none) and the one last chosen
+    // here. chanPost_: the letter goes to one of the chans, so the switch picks who signs it.
+    QSet<QString> chans_;
+    QString ownDefault_, ownSender_;
+    bool chanPost_ = false, syncing_ = false;
+    QString kind() const {
+        return !chanPost_ && modePublic_->isChecked() ? "broadcast" : "direct";
+    }
     QString bodyText() const {
         // ynotbit's own Markdown writer: Qt's export drops quoting from
         // headings and joins the line after a list into the list.
@@ -466,8 +475,7 @@ class Composer : public QDialog {
             return true;
         auto body = bodyText();
         auto id = session_.saveLetter(id_, sender_->currentData().toString(), to_->text(),
-                                      subject_->text(), body,
-                                      modePublic_->isChecked() ? "broadcast" : "direct");
+                                      subject_->text(), body, kind());
         if (id.isEmpty()) {
             status_->setText(session_.error());
             status_->show();
@@ -535,11 +543,20 @@ class Composer : public QDialog {
         sender_ = new QComboBox;
         sender_->setFont(addressFont());
         sender_->setObjectName("senderSelector");
-        auto identities = session.identities();
-        for (auto value : identities) {
+        QString firstOwn;
+        for (auto value : session.identities()) {
             auto identity = value.toMap();
-            sender_->addItem(identity["label"].toString(), identity["address"]);
+            const auto address = identity["address"].toString();
+            sender_->addItem(identity["label"].toString(), address);
+            if (identity["chan"].toBool())
+                chans_.insert(address);
+            else if (identity["default"].toBool())
+                ownDefault_ = address;
+            else if (firstOwn.isEmpty())
+                firstOwn = address;
         }
+        if (ownDefault_.isEmpty())
+            ownDefault_ = firstOwn;
         auto from = letter[reply ? "to" : "from"].toString();
         int n = sender_->findData(from);
         if (n >= 0)
@@ -558,35 +575,7 @@ class Composer : public QDialog {
         fields->addWidget(fieldLabel(DesktopWindow::tr("From:"), sender_), 0, 0);
         fields->addWidget(sender_, 0, 1);
         layout->addLayout(fields);
-        auto updateModeLabels = [this, identities, modeHint, kindFrame] {
-            bool channel = false;
-            for (auto value : identities) {
-                auto identity = value.toMap();
-                if (identity["address"] == sender_->currentData()) {
-                    channel = identity["chan"].toBool();
-                    break;
-                }
-            }
-            const bool privately = modePrivate_->isChecked();
-            kindFrame->setKind(channel ? (privately ? LetterKind::ChanPersonal : LetterKind::ChanAnonymous)
-                                       : (privately ? LetterKind::Personal : LetterKind::Broadcast));
-            modePrivate_->setText(channel ? DesktopWindow::tr("Personal") : DesktopWindow::tr("Private mail"));
-            modePublic_->setText(channel ? DesktopWindow::tr("Anonymous") : DesktopWindow::tr("Public mail"));
-            if (modePrivate_->isChecked())
-                modeHint->setText(channel
-                                       ? DesktopWindow::tr("Encrypted to the channel's shared address. Anyone who "
-                                         "knows the channel phrase can read it.")
-                                       : DesktopWindow::tr("Encrypted to one recipient. Only they can read it."));
-            else
-                modeHint->setText(
-                    channel
-                        ? DesktopWindow::tr("Sent as the channel to everyone subscribed. Your own identity isn't "
-                          "revealed.")
-                        : DesktopWindow::tr("Sent to everyone subscribed to your address. Anyone can read it."));
-        };
-        updateModeLabels();
-        connect(sender_, &QComboBox::currentIndexChanged, this, updateModeLabels);
-        connect(modePrivate_, &QPushButton::toggled, this, updateModeLabels);
+        // The mode of mail; a letter to a chan gets its own once the recipient is known (sync).
         modePublic_->setChecked(!reply && letter["kind"] == "broadcast");
         modePrivate_->setChecked(reply || letter["kind"] != "broadcast");
         to_ = new QLineEdit;
@@ -797,19 +786,84 @@ class Composer : public QDialog {
         measure();
         connect(to_, &QLineEdit::textEdited, this, changed);
         connect(subject_, &QLineEdit::textEdited, this, changed);
-        connect(sender_, &QComboBox::currentIndexChanged, this, changed);
-        // Public mail has no recipient: the whole To row goes.
-        auto showRecipient = [this, toLabel, pickerButton, hasContacts = !contacts.isEmpty()] {
-            const bool shown = !modePublic_->isChecked();
+        // The recipient decides what the switch is. To one of the vault's chans it picks who signs
+        // the post: Personal (one of the user's own identities) or Anonymous (the chan itself);
+        // both are a letter to the chan, as PyBitmessage posts, for no PyBitmessage reads a
+        // broadcast signed by a chan. To anyone else it is private or public mail, and public mail
+        // never goes from a chan. Public mail has no recipient: the whole To row goes.
+        auto sync = [this, kindFrame, modeHint, toLabel, pickerButton,
+                     hasContacts = !contacts.isEmpty()] {
+            if (syncing_)
+                return;
+            syncing_ = true;
+            const auto chan = to_->text().trimmed();
+            const bool chanPost = chans_.contains(chan);
+            const bool own = !ownDefault_.isEmpty();
+            if (chanPost != chanPost_) {
+                // Into a chan post the sender brings the mode; out of one, private mail keeps the
+                // recipient field there while it is typed in.
+                const bool signedByChan = chans_.contains(sender_->currentData().toString());
+                (chanPost ? (signedByChan || !own ? modePublic_ : modePrivate_) : modePrivate_)
+                    ->setChecked(true);
+                chanPost_ = chanPost;
+            }
+            if (!own) // nobody to sign a personal post or public mail
+                (chanPost ? modePublic_ : modePrivate_)->setChecked(true);
+            modePrivate_->setEnabled(own || !chanPost);
+            modePublic_->setEnabled(own || chanPost);
+            modePrivate_->setToolTip(
+                chanPost && !own ? DesktopWindow::tr("Make an identity of your own to sign posts with it.")
+                                 : QString());
+            const bool personal = modePrivate_->isChecked();
+            // A chan signs a private letter or its own anonymous post, nothing else.
+            const bool chansMaySign = !chanPost && personal;
+            if (auto model = qobject_cast<QStandardItemModel *>(sender_->model()))
+                for (int i = 0; i < sender_->count(); ++i)
+                    model->item(i)->setEnabled(chansMaySign ||
+                                               !chans_.contains(sender_->itemData(i).toString()));
+            if (chanPost && !personal)
+                sender_->setCurrentIndex(sender_->findData(chan));
+            else if (!chansMaySign && own && chans_.contains(sender_->currentData().toString()))
+                sender_->setCurrentIndex(
+                    sender_->findData(ownSender_.isEmpty() ? ownDefault_ : ownSender_));
+            sender_->setEnabled(!chanPost || personal);
+            kindFrame->setKind(chanPost ? (personal ? LetterKind::ChanPersonal : LetterKind::ChanAnonymous)
+                                        : (personal ? LetterKind::Personal : LetterKind::Broadcast));
+            modePrivate_->setText(chanPost ? DesktopWindow::tr("Personal") : DesktopWindow::tr("Private mail"));
+            modePublic_->setText(chanPost ? DesktopWindow::tr("Anonymous") : DesktopWindow::tr("Public mail"));
+            modeHint->setText(
+                chanPost ? (personal ? DesktopWindow::tr("Signed with your own address: anyone who knows "
+                                                         "the channel phrase can read it and see who "
+                                                         "wrote it.")
+                                     : DesktopWindow::tr("Signed with the channel's shared address: anyone "
+                                                         "who knows the channel phrase can read it, and "
+                                                         "nobody can tell who wrote it."))
+                         : (personal ? DesktopWindow::tr("Encrypted to one recipient. Only they can read it.")
+                                     : DesktopWindow::tr("Sent to everyone subscribed to your address. "
+                                                         "Anyone can read it.")));
+            const bool shown = chanPost || personal;
             to_->setVisible(shown);
             toLabel->setVisible(shown);
             pickerButton->setVisible(shown && hasContacts);
+            syncing_ = false;
         };
-        connect(modePublic_, &QPushButton::toggled, this, [showRecipient, changed] {
-            showRecipient();
+        sync();
+        // A draft that an older version kept as a chan broadcast is kept as a letter from now on,
+        // so that it sends.
+        if (!id_.isEmpty() && letter["kind"] == "broadcast" && kind() == "direct")
+            dirty_ = true;
+        connect(to_, &QLineEdit::textChanged, this, sync);
+        connect(sender_, &QComboBox::currentIndexChanged, this, [this, sync, changed] {
+            const auto address = sender_->currentData().toString();
+            if (!syncing_ && !chans_.contains(address))
+                ownSender_ = address; // the user's choice, for a personal post later
+            sync();
             changed();
         });
-        showRecipient();
+        connect(modePrivate_, &QPushButton::toggled, this, [sync, changed] {
+            sync();
+            changed();
+        });
         connect(&session_, &Session::aboutToCloseMailbox, this, [this] {
             if (save())
                 accept();

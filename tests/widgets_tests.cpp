@@ -10452,6 +10452,171 @@ static void testTorAndPeers(QTemporaryDir &temp) {
                 QTest::qWaitFor([&] { return lastStart().contains(viaTor); }, 8000),
             "switched on, the node goes through Tor at once");
 }
+// A post in a chan is what PyBitmessage sends and reads: a letter to the chan, signed by the chan
+// (Anonymous) or by one of the user's own identities (Personal); no PyBitmessage reads a broadcast
+// signed by a chan. The recipient decides the switch: a chan of the vault gives Personal and
+// Anonymous, anything else Private mail and Public mail.
+struct ComposerParts {
+    QDialog *dialog = nullptr;
+    QComboBox *from = nullptr;
+    QLineEdit *to = nullptr;
+    QPushButton *personal = nullptr, *anonymous = nullptr, *send = nullptr;
+    QWidget *stripe = nullptr;
+    QLabel *hint = nullptr;
+    explicit ComposerParts(bm::DesktopWindow &window) {
+        dialog = window.findChild<QDialog *>("composer");
+        require(dialog, "test sanity: the composer opens");
+        from = dialog->findChild<QComboBox *>("senderSelector");
+        to = dialog->findChild<QLineEdit *>("recipientField");
+        personal = dialog->findChild<QPushButton *>("modePrivateButton");
+        anonymous = dialog->findChild<QPushButton *>("modePublicButton");
+        send = dialog->findChild<QPushButton *>("sendButton");
+        stripe = dialog->findChild<QWidget *>("composerKindStripe");
+        hint = dialog->findChild<QLabel *>("modeHint");
+    }
+    QString sender() const { return from->currentData().toString(); }
+    // Whether the From list lets that address be chosen.
+    bool offered(const QString &address) const {
+        auto model = qobject_cast<QStandardItemModel *>(from->model());
+        const int row = from->findData(address);
+        return model && row >= 0 && model->item(row)->isEnabled();
+    }
+    // The border, as LetterKind numbers it: Personal, ChanPersonal, ChanAnonymous, Broadcast.
+    int kind() const { return stripe->property("letterKind").toInt(); }
+};
+static void testChanPosts(const QTemporaryDir &temp) {
+    const QString anonymousHint = "Signed with the channel's shared address: anyone who knows the "
+                                  "channel phrase can read it, and nobody can tell who wrote it.";
+    const QString personalHint = "Signed with your own address: anyone who knows the channel "
+                                 "phrase can read it and see who wrote it.";
+    {
+        QString chan, second;
+        FeedWorld world(
+            temp, "chanposts", [](bm::Mailbox &) {},
+            [&](bm::Vault &vault) {
+                second = vault.addIdentity("Second");
+                chan = vault.addChannel("chan posts test", "#news", {});
+            });
+        auto &s = *world.session;
+        auto &window = *world.window;
+        QString mine;
+        for (const auto &v : s.identities())
+            if (v.toMap()["default"].toBool())
+                mine = v.toMap()["address"].toString();
+        require(!mine.isEmpty() && mine != second && mine != chan,
+                "test sanity: the first identity is the default");
+        const auto open = [&](const QVariantMap &letter) {
+            window.compose(letter);
+            return ComposerParts(window);
+        };
+        const auto close = [&](const ComposerParts &c) {
+            c.dialog->reject();
+            waitComposerGone(window);
+        };
+        // Writes a subject and a line, sends, and returns the letter that went to the Outbox.
+        const auto sendIt = [&](const ComposerParts &c, const QString &subject) {
+            const auto before = s.messageHashes("Outbox");
+            QTest::keyClicks(c.dialog->findChild<QLineEdit *>("subjectField"), subject);
+            QTest::keyClicks(c.dialog->findChild<QTextEdit *>("bodyField"), "Text");
+            c.send->click();
+            waitComposerGone(window);
+            QVariantMap sent;
+            for (const auto &hash : s.messageHashes("Outbox"))
+                if (!before.contains(hash))
+                    sent = s.message(hash);
+            return sent;
+        };
+
+        // The Channels page writes with the chan as sender and recipient: an anonymous post.
+        auto c = open({{"to", chan}, {"from", chan}});
+        require(c.personal->text() == "Personal" && c.anonymous->text() == "Anonymous",
+                "a letter to a chan offers Personal and Anonymous");
+        require(c.anonymous->isChecked() && c.sender() == chan && !c.from->isEnabled() &&
+                    c.kind() == 2 && c.to->isVisible() && c.hint->text() == anonymousHint,
+                "it opens Anonymous: from the chan, which cannot be changed, with its border");
+        c.personal->click();
+        require(c.sender() == mine && c.from->isEnabled() && !c.offered(chan) && c.kind() == 1 &&
+                    c.to->isVisible() && c.hint->text() == personalHint,
+                "Personal signs with the default identity, and the chan cannot be chosen then");
+        c.from->setCurrentIndex(c.from->findData(second));
+        c.anonymous->click();
+        require(c.sender() == chan, "Anonymous goes back to the chan");
+        c.personal->click();
+        require(c.sender() == second, "...and Personal to the identity chosen last");
+        auto sent = sendIt(c, "Signed");
+        require(sent["from"].toString() == second && sent["to"].toString() == chan &&
+                    sent["kind"].toString() == "direct",
+                "a personal post is a letter to the chan from that identity");
+        sent = sendIt(open({{"to", chan}, {"from", chan}}), "Unsigned");
+        require(sent["from"].toString() == chan && sent["to"].toString() == chan &&
+                    sent["kind"].toString() == "direct",
+                "an anonymous post is a letter to the chan from the chan, as PyBitmessage posts");
+
+        // Mail: a chan may sign a private letter, as in PyBitmessage, but never public mail.
+        c = open({{"from", chan}});
+        require(c.personal->text() == "Private mail" && c.personal->isChecked() &&
+                    c.sender() == chan && c.from->isEnabled(),
+                "a letter from a chan to no chan is private mail, from the chan");
+        c.anonymous->click();
+        require(c.sender() == mine && !c.offered(chan) && c.kind() == 3,
+                "public mail moves the sender off the chan, to the default identity");
+        close(c);
+
+        // A chan's address typed in makes a chan post, the sender deciding the mode; typed away, it
+        // is private mail again, and the recipient field stays to be typed in.
+        c = open({});
+        c.from->setCurrentIndex(c.from->findData(mine));
+        c.to->setText(chan);
+        require(c.personal->text() == "Personal" && c.personal->isChecked() && c.sender() == mine,
+                "a chan typed in as recipient: Personal, from the identity already chosen");
+        c.anonymous->click();
+        c.to->setText("");
+        require(c.personal->text() == "Private mail" && c.personal->isChecked() &&
+                    c.to->isVisible(),
+                "typed away: private mail, with the recipient field still shown");
+        close(c);
+
+        // A draft that an older version kept as a chan broadcast opens as an anonymous post and is
+        // kept as a letter from then on, so that it sends.
+        const auto legacy = s.saveLetter({}, chan, chan, "Old", "Kept before", "broadcast");
+        require(s.message(legacy)["kind"].toString() == "broadcast",
+                "test sanity: the draft is kept as a broadcast");
+        c = open(s.message(legacy));
+        require(c.anonymous->isChecked() && c.anonymous->text() == "Anonymous" &&
+                    c.sender() == chan,
+                "an old chan broadcast draft opens as an anonymous post");
+        close(c);
+        require(s.message(legacy)["kind"].toString() == "direct", "...and is kept as a letter");
+    }
+    {
+        // With no identity of one's own there is nobody to sign a personal post or public mail.
+        QString only;
+        FeedWorld world(
+            temp, "chanonly", [](bm::Mailbox &) {},
+            [&](bm::Vault &vault) {
+                only = vault.addChannel("only a chan test", "#only", {});
+                for (const auto &identity : vault.identities())
+                    if (!identity.chan)
+                        vault.deleteIdentity(identity.address);
+            });
+        auto &window = *world.window;
+        window.compose({{"to", only}, {"from", only}});
+        ComposerParts c(window);
+        require(c.personal->text() == "Personal" && !c.personal->isEnabled() &&
+                    c.personal->toolTip() == "Make an identity of your own to sign posts with it." &&
+                    c.anonymous->isChecked(),
+                "no identity of one's own: Personal is off and says why");
+        c.dialog->reject();
+        waitComposerGone(window);
+        window.compose({});
+        ComposerParts mail(window);
+        require(mail.personal->text() == "Private mail" && !mail.anonymous->isEnabled(),
+                "...and so is public mail");
+        mail.dialog->reject();
+        waitComposerGone(window);
+    }
+    std::cout << "PASS chan posts are letters to the chan, signed by it or by an own identity\n";
+}
 int main(int argc, char **argv) {
     if (argc > 1 && !std::strcmp(argv[1], "--node"))
         return fakeNode(argc, argv);
@@ -10528,6 +10693,7 @@ int main(int argc, char **argv) {
         testPostBoxProgress(temp);
         testPostBoxMailboxes(temp);
         testPostBoxFailure(temp);
+        testChanPosts(temp);
         testPostBoxComposerFails(temp);
         testPostBoxEmptyFeed(temp);
         testPostBoxColours(temp);
@@ -12214,14 +12380,15 @@ int main(int argc, char **argv) {
             auto chanModePublic = dialog->findChild<QPushButton *>("modePublicButton");
             require(chanModePrivate && chanModePublic, "mode buttons exist for channel compose");
             require(chanModePrivate->text() == "Personal" && chanModePublic->text() == "Anonymous",
-                    "channel sender shows Personal/Anonymous labels");
+                    "a letter to a channel shows Personal/Anonymous labels");
             // Kinds as LetterKind numbers them: Personal, ChanPersonal, ChanAnonymous, Broadcast.
             auto stripe = dialog->findChild<QWidget *>("composerKindStripe");
-            require(stripe && stripe->property("letterKind").toInt() == 1,
-                    "a personal chan post gets the chan-personal border");
-            chanModePublic->click();
-            require(stripe->property("letterKind").toInt() == 2,
-                    "switching to Anonymous changes the border to chan-anonymous");
+            require(stripe && chanModePublic->isChecked() &&
+                        stripe->property("letterKind").toInt() == 2,
+                    "a post from the channel opens anonymous, with the chan-anonymous border");
+            chanModePrivate->click();
+            require(stripe->property("letterKind").toInt() == 1,
+                    "switching to Personal changes the border to chan-personal");
             dialog->reject();
         });
         window.findChild<QPushButton *>("writeButton")->click();

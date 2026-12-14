@@ -163,16 +163,20 @@
         <translation>Публичное письмо</translation>
     </message>
     <message>
-        <source>Encrypted to the channel&apos;s shared address. Anyone who knows the channel phrase can read it.</source>
-        <translation>Зашифровано для общего адреса канала. Прочитать сможет любой, кто знает фразу канала.</translation>
+        <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
+        <translation>Подписано вашим собственным адресом: любой, кто знает фразу канала, сможет прочитать и увидит, кто написал.</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>Зашифровано для одного получателя. Прочитать сможет только он.</translation>
     </message>
     <message>
-        <source>Sent as the channel to everyone subscribed. Your own identity isn&apos;t revealed.</source>
-        <translation>Отправляется от имени канала всем подписчикам. Ваша идентичность не раскрывается.</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>Подписано общим адресом канала: любой, кто знает фразу канала, сможет прочитать, но никто не узнает, кто написал.</translation>
+    </message>
+    <message>
+        <source>Make an identity of your own to sign posts with it.</source>
+        <translation>Создайте собственную идентичность, чтобы подписывать ею публикации.</translation>
     </message>
     <message>
         <source>Sent to everyone subscribed to your address. Anyone can read it.</source>

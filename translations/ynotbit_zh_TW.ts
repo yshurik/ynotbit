@@ -163,16 +163,20 @@
         <translation>公開郵件</translation>
     </message>
     <message>
-        <source>Encrypted to the channel&apos;s shared address. Anyone who knows the channel phrase can read it.</source>
-        <translation>使用頻道的共享地址加密。任何知道頻道通關密語的人都能閱讀。</translation>
+        <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
+        <translation>使用你自己的地址簽署：任何知道頻道通關密語的人都能閱讀，並能看到是誰寫的。</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>為單個收件人加密。只有對方能閱讀。</translation>
     </message>
     <message>
-        <source>Sent as the channel to everyone subscribed. Your own identity isn&apos;t revealed.</source>
-        <translation>以頻道名義傳送給所有訂閱者。不會暴露你自己的身分。</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>使用頻道的共享地址簽署：任何知道頻道通關密語的人都能閱讀，但沒有人能知道是誰寫的。</translation>
+    </message>
+    <message>
+        <source>Make an identity of your own to sign posts with it.</source>
+        <translation>請新建你自己的身分，用它為貼文簽署。</translation>
     </message>
     <message>
         <source>Sent to everyone subscribed to your address. Anyone can read it.</source>

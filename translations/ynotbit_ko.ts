@@ -163,16 +163,20 @@
         <translation>공개 편지</translation>
     </message>
     <message>
-        <source>Encrypted to the channel&apos;s shared address. Anyone who knows the channel phrase can read it.</source>
-        <translation>채널의 공유 주소로 암호화됩니다. 채널 문구를 아는 사람은 누구나 읽을 수 있습니다.</translation>
+        <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
+        <translation>내 주소로 서명됩니다. 채널 문구를 아는 사람은 누구나 읽을 수 있고, 누가 썼는지도 알 수 있습니다.</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>한 명의 받는 사람에게 암호화됩니다. 그 사람만 읽을 수 있습니다.</translation>
     </message>
     <message>
-        <source>Sent as the channel to everyone subscribed. Your own identity isn&apos;t revealed.</source>
-        <translation>채널 이름으로 모든 구독자에게 보냅니다. 내 신원은 드러나지 않습니다.</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>채널의 공유 주소로 서명됩니다. 채널 문구를 아는 사람은 누구나 읽을 수 있지만, 누가 썼는지는 아무도 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Make an identity of your own to sign posts with it.</source>
+        <translation>게시물에 서명하려면 내 신원을 만드세요.</translation>
     </message>
     <message>
         <source>Sent to everyone subscribed to your address. Anyone can read it.</source>
