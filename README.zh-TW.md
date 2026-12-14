@@ -234,10 +234,8 @@ Winsock 層（`third_party/notbit/src/ntb-win32.c`）執行 notbit 引擎。Wind
 是一個 AppImage。附件（放在信中傳送的圖片除外）以及 CPU 平行度設定尚未實作。
 
 `.github/workflows/release.yml` 會在每次推送 `v*` 標籤（或手動觸發）時建置、測試並封裝 Linux、
-macOS 和 Windows 版本，然後把三個壓縮檔附加到 GitHub Release。`docs/ci/build.yml` 是一個較舊、
-未使用的輕量持續建置與測試工作流程範本（每次推送和 PR，不封裝），尚未接入 `.github/workflows/`。
+macOS 和 Windows 版本，然後把三個壓縮檔附加到 GitHub Release。
 
-另請參閱[驗證](docs/verification.md)、[架構](docs/design.md)、
-[實作計畫](docs/superpowers/plans/2026-09-13-complete-messaging.md)和
+另請參閱[驗證](docs/verification.md)、[架構](docs/design.md)和
 [第三方姓名標示](THIRD_PARTY.md)（皆為英文）。ynotbit 本身的程式碼採用 MIT 授權；隨附的元件
 保留各自的授權。

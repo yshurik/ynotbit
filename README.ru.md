@@ -301,10 +301,7 @@ Windows запускает движок notbit — через небольшую
 
 `.github/workflows/release.yml` собирает, тестирует и упаковывает Linux, macOS и Windows при
 каждом пуше тега `v*` (или ручном запуске) и прикладывает три архива к GitHub Release.
-`docs/ci/build.yml` — старый неиспользуемый шаблон более лёгкой непрерывной сборки и тестов (на
-каждый пуш и PR, без упаковки); в `.github/workflows/` он пока не подключён.
 
-См. также [проверку](docs/verification.md), [архитектуру](docs/design.md),
-[план реализации](docs/superpowers/plans/2026-09-13-complete-messaging.md) и
+См. также [проверку](docs/verification.md), [архитектуру](docs/design.md) и
 [сторонние компоненты](THIRD_PARTY.md) (всё на английском). Собственный код ynotbit
 распространяется по лицензии MIT; включённые компоненты сохраняют свои лицензии.

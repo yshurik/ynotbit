@@ -280,10 +280,7 @@ macOS용 패키지는 **Apple Silicon, macOS 15.6 이상**을 대상으로 하�
 
 `.github/workflows/release.yml`은 `v*` 태그를 푸시할 때마다(또는 수동으로 실행할 때) Linux,
 macOS, Windows를 빌드·테스트·패키징하고, 세 개의 압축 파일을 GitHub Release에 첨부합니다.
-`docs/ci/build.yml`은 더 가벼운 지속적 빌드·테스트 워크플로(모든 푸시와 PR, 패키징 없음)의
-오래되고 쓰이지 않는 템플릿이며, 아직 `.github/workflows/`에 연결되어 있지 않습니다.
 
 [검증](docs/verification.md), [아키텍처](docs/design.md),
-[구현 계획](docs/superpowers/plans/2026-09-13-complete-messaging.md),
 [서드파티 저작자 표시](THIRD_PARTY.md)도 참고하세요(모두 영어). ynotbit 고유의 코드는 MIT
 라이선스입니다. 함께 포함된 구성 요소는 각자의 라이선스를 따릅니다.

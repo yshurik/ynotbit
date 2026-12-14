@@ -356,11 +356,8 @@ carried inside a letter) and configurable CPU parallelism are not implemented.
 
 `.github/workflows/release.yml` builds, tests, and packages Linux, macOS, and
 Windows on every `v*` tag push (or manual dispatch), then attaches the three
-archives to a GitHub Release. `docs/ci/build.yml` is an older, unused template
-for a lighter continuous build-and-test workflow (every push/PR, no packaging);
-it's not wired into `.github/workflows/` yet.
+archives to a GitHub Release.
 
 See [verification](docs/verification.md), [architecture](docs/design.md),
-[implementation plan](docs/superpowers/plans/2026-09-13-complete-messaging.md),
 and [third-party attribution](THIRD_PARTY.md). Original ynotbit code is MIT
 licensed; vendored components retain their own licenses.
