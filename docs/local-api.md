@@ -86,7 +86,7 @@ curl -s -H "Authorization: Bearer $YNB" http://127.0.0.1:8446/v1/status
 
 ```json
 {
-  "app": {"name": "ynotbit", "version": "0.8.4"},
+  "app": {"name": "ynotbit", "version": "0.9.0"},
   "vault": {"name": "personal.bmvault", "unlocked": true},
   "mailbox": {"name": "personal.bmmail", "open": true},
   "network": {"online": true, "objects": 12034, "status": "Online · 8 peers"},
