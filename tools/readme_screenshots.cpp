@@ -1,5 +1,6 @@
 // Renders the README screenshots from a throwaway demo vault and mailbox:
-//   readme_screenshots <output-dir> [language: ja, ko, zh_CN, zh_TW, ru, uk, or another for English letters]
+//   readme_screenshots <output-dir> [language: de, es, fr, pt_BR, ja, ko, zh_CN, zh_TW, ru, uk,
+//                                    or another for English letters]
 // Not a test: it only builds realistic sample data and grabs the window.
 #include "desktop_window.h"
 #include "i18n.h"
@@ -271,7 +272,7 @@ int main(int argc, char **argv) {
     folders->setCurrentRow(4);
     settle();
     for (auto chip : window.findChildren<QPushButton *>("channelChip"))
-        if (chip->text() == "[chan] general")
+        if (chip->text() == "#general")
             chip->click();
     settle();
     if (list->model()->rowCount() > 0) {
@@ -305,38 +306,35 @@ int main(int argc, char **argv) {
     folders->setCurrentRow(9);
     shot("contacts.png");
 
-    // Writing to a contact.
-    QTimer::singleShot(200, &window, [&] {
-        if (auto dialog = window.findChild<QDialog *>("composer")) {
-            dialog->findChild<QLineEdit *>("subjectField")->setText(text("Thursday", "木曜日"));
-            if (auto body = dialog->findChild<QTextEdit *>("bodyField"))
-                body->setPlainText(text("Looking forward to it -- see you at ten.",
-                                        "楽しみにしています。10 時にお会いしましょう。"));
-            settle();
-            dialog->grab().save(out + "/composer.png");
-            std::cout << (out + "/composer.png").toStdString() << "\n";
-            dialog->reject();
-        }
-    });
+    // Writing to a contact. The composer opens beside the window, not as a
+    // modal dialog, so it is there as soon as compose() returns.
     window.compose({{"to", alice}});
+    if (auto dialog = window.findChild<QDialog *>("composer")) {
+        dialog->findChild<QLineEdit *>("subjectField")->setText(text("Thursday", "木曜日"));
+        if (auto body = dialog->findChild<QTextEdit *>("bodyField"))
+            body->setPlainText(text("Looking forward to it -- see you at ten.",
+                                    "楽しみにしています。10 時にお会いしましょう。"));
+        settle();
+        dialog->grab().save(out + "/composer.png");
+        std::cout << (out + "/composer.png").toStdString() << "\n";
+        delete dialog; // at once, so the reply below is the only composer
+    }
 
     // Replying: the letter is quoted in the same editor, one level deeper.
     QString notes;
     for (const auto &m : session.messagePage("Inbox", {}, 0, 100))
         if (m.toMap()["subject"].toString() == notesSubject)
             notes = m.toMap()["hash"].toString();
-    QTimer::singleShot(200, &window, [&] {
-        if (auto dialog = window.findChild<QDialog *>("composer")) {
-            if (auto body = dialog->findChild<QTextEdit *>("bodyField")) {
-                body->moveCursor(QTextCursor::Start);
-                body->insertPlainText(answer);
-            }
-            settle();
-            dialog->grab().save(out + "/reply.png");
-            std::cout << (out + "/reply.png").toStdString() << "\n";
-            dialog->reject();
-        }
-    });
     window.compose(session.message(notes), true);
+    if (auto dialog = window.findChild<QDialog *>("composer")) {
+        if (auto body = dialog->findChild<QTextEdit *>("bodyField")) {
+            body->moveCursor(QTextCursor::Start);
+            body->insertPlainText(answer);
+        }
+        settle();
+        dialog->grab().save(out + "/reply.png");
+        std::cout << (out + "/reply.png").toStdString() << "\n";
+        delete dialog;
+    }
     return 0;
 }
