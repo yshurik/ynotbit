@@ -7,9 +7,10 @@
 namespace bm {
 const QVector<Language> &languages() {
     static const QVector<Language> all{
-        {"en", "English"},        {"zh_CN", "简体中文"}, {"zh_TW", "繁體中文"},
-        {"ja", "日本語"},          {"ko", "한국어"},      {"ru", "Русский"},
-        {"uk", "Українська"},
+        {"en", "English"},       {"de", "Deutsch"},  {"es", "Español"},
+        {"fr", "Français"},      {"pt_BR", "Português (Brasil)"},
+        {"zh_CN", "简体中文"},   {"zh_TW", "繁體中文"}, {"ja", "日本語"},
+        {"ko", "한국어"},         {"ru", "Русский"},  {"uk", "Українська"},
     };
     return all;
 }
@@ -26,6 +27,8 @@ QString resolveLanguage(const QString &choice) {
                                  territory == QLocale::Macao;
         return traditional ? "zh_TW" : "zh_CN";
     }
+    if (system.language() == QLocale::Portuguese)
+        return "pt_BR"; // the one Portuguese shipped, for Portugal too
     const auto code = QLocale::languageToCode(system.language(), QLocale::ISO639Part1);
     for (const auto &language : languages())
         if (language.code == code)

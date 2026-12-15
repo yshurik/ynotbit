@@ -30,12 +30,15 @@ int main(int argc, char **argv) {
                 require(!text.isEmpty() && text != source,
                         "every language translates every context");
             }
-            QTranslator qt;
-            require(qt.load(":/i18n/qtbase_" + language.code),
-                    "Qt's own translations ship for standard buttons and dialogs");
         }
         require(translated("ru", "bm::DesktopWindow", "Inbox") == "Входящие",
                 "Russian names the Inbox");
+        for (auto [code, inbox] : {std::pair{"de", "Posteingang"},
+                                   {"es", "Bandeja de entrada"},
+                                   {"fr", "Boîte de réception"},
+                                   {"pt_BR", "Caixa de entrada"}})
+            require(translated(code, "bm::DesktopWindow", "Inbox") == QString::fromUtf8(inbox),
+                    "German, Spanish, French and Portuguese name the Inbox");
         {
             QTranslator ru;
             require(ru.load(":/i18n/ynotbit_ru"), "Russian loads");
@@ -49,7 +52,10 @@ int main(int argc, char **argv) {
         } cases[] = {{"ru_RU", "ru"},       {"uk_UA", "uk"},      {"ja_JP", "ja"},
                      {"ko_KR", "ko"},       {"zh_CN", "zh_CN"},   {"zh_SG", "zh_CN"},
                      {"zh_TW", "zh_TW"},    {"zh_HK", "zh_TW"},   {"zh_Hant_US", "zh_TW"},
-                     {"de_DE", "en"},       {"en_US", "en"}};
+                     {"de_DE", "de"},       {"de_AT", "de"},      {"es_ES", "es"},
+                     {"es_MX", "es"},       {"fr_FR", "fr"},      {"fr_CA", "fr"},
+                     {"pt_BR", "pt_BR"},    {"pt_PT", "pt_BR"},   {"it_IT", "en"},
+                     {"en_US", "en"}};
         for (const auto &c : cases) {
             QLocale::setDefault(QLocale(c.locale));
             require(bm::resolveLanguage({}) == c.expect,
@@ -64,6 +70,14 @@ int main(int argc, char **argv) {
         QLocale::setDefault(QLocale("ru_RU"));
         require(bm::formatDateTime(when) == "29.09.2026 · 10:55",
                 "other languages use their own short date");
+        // Last, so a build without Qt's .qm files still runs every check above.
+        for (const auto &language : bm::languages()) {
+            if (language.code == "en")
+                continue;
+            QTranslator qt;
+            require(qt.load(":/i18n/qtbase_" + language.code),
+                    "Qt's own translations ship for standard buttons and dialogs");
+        }
         std::cout << "PASS: translations load for every language; system language mapping\n";
         return 0;
     } catch (const std::exception &e) {
