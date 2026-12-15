@@ -1,6 +1,6 @@
 # ynotbit — why not bit?
 
-[English](README.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
+[English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 一个基于 [notbit](https://github.com/bpeel/notbit) 的小巧桌面 Bitmessage 客户端，
 作者 [yshurik](https://github.com/yshurik)。**当前版本：0.8.4**
@@ -148,7 +148,7 @@ ynotbit 都有的一个频道发出的，因此昵称机器人无法得知是谁
   一封信。阅读窗口会显示这些图片，也会显示 PyBitmessage 的内嵌图片；只加载 PNG、JPEG、GIF 和
   WebP。显示的消息使用安全的 Markdown 文档，不会读取本地文件或远程图片。外观默认跟随系统配色，
   也可以设为浅色或深色。
-- 界面支持英语、简体中文、繁体中文、日语、韩语、俄语和乌克兰语。默认跟随系统语言，也可以在
+- 界面支持英语、德语、西班牙语、法语、巴西葡萄牙语、简体中文、繁体中文、日语、韩语、俄语和乌克兰语。默认跟随系统语言，也可以在
   **设置 → 外观** 中选择（重启后生效）。日期按所选语言的格式显示。
 - 对等节点数量、离线模式、重启节点，以及主窗口中的 **设置** 页面（左侧按钮栏里的齿轮，或
   **文件 → 设置…**），包含网络（额外的对等节点、SOCKS5 代理、传入连接、路由器端口）、存储、

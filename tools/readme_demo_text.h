@@ -660,6 +660,531 @@ inline QHash<QString, QString> readmeDemoText(const QString &language) {
             {"See you at the station at 10.",
              "Побачимося на вокзалі о десятій."},
         };
+    } else if (language.startsWith("de")) {
+        return {
+            {"Notes for Thursday",
+             "Notizen für Donnerstag"},
+            {"Photos from Saturday",
+             "Fotos vom Samstag"},
+            {"Mesh networking notes",
+             "Mesh-Netze"},
+            {"Sounds good. I will bring the release checklist.",
+             "Klingt gut. Ich bringe die Release-Checkliste mit."},
+            {"Personal",
+             "Persönlich"},
+            {"They came out great -- here is the best one:\n"
+             "\n"
+             "![Saturday at the beach][img1]\n"
+             "\n"
+             "More next week.",
+             "Sie sind toll geworden – hier ist das schönste:\n"
+             "\n"
+             "![Samstag am Strand][img1]\n"
+             "\n"
+             "Mehr nächste Woche."},
+            {"Re: node on the Raspberry Pi",
+             "Re: Knoten auf dem Raspberry Pi"},
+            {"It has been up for nine days now and relays happily. Memory stays under 60 MB.",
+             "Er läuft jetzt seit neun Tagen und leitet fleißig weiter. Der Speicher bleibt unter 60 MB."},
+            {"Hi,\n"
+             "\n"
+             "Here is the plan for **Thursday**:\n"
+             "\n"
+             "## Agenda\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date\n"
+             "3. Anything else you bring\n"
+             "\n"
+             "> Keep it short -- we have the room for an hour.\n"
+             "\n"
+             "See you there,\n"
+             "Alice",
+             "Hallo,\n"
+             "\n"
+             "hier ist der Plan für **Donnerstag**:\n"
+             "\n"
+             "## Tagesordnung\n"
+             "\n"
+             "1. Das neue Adressbuch durchgehen\n"
+             "2. Den Release-Termin festlegen\n"
+             "3. Alles, was du mitbringst\n"
+             "\n"
+             "> Bitte kurz halten – wir haben den Raum nur für eine Stunde.\n"
+             "\n"
+             "Bis dann,\n"
+             "Anna"},
+            {"Welcome to the general chan",
+             "Willkommen im Kanal general"},
+            {"Say hello, share what you are working on, and be kind.",
+             "Sag Hallo, erzähl, woran du arbeitest, und sei freundlich."},
+            {"Anyone running ynotbit on Windows?",
+             "Nutzt jemand ynotbit unter Windows?"},
+            {"Curious how the new release behaves there.",
+             "Mich interessiert, wie sich die neue Version dort schlägt."},
+            {"Yes -- the network engine is the same as on Linux now. Works well.",
+             "Ja – die Netzwerk-Engine ist jetzt dieselbe wie unter Linux. Läuft gut."},
+            {"A month on a solar-powered relay",
+             "Ein Monat mit einem Solar-Knoten"},
+            {"The Raspberry Pi node has now run for **31 days** on a 20 W panel.\n"
+             "\n"
+             "- Uptime: 99.2%, two short stops on cloudy mornings\n"
+             "- Memory: under 60 MB the whole time\n"
+             "- Objects relayed: about 14,000 a day\n"
+             "\n"
+             "Next: a second node at the allotment.",
+             "Der Knoten auf dem Raspberry Pi läuft jetzt seit **31 Tagen** an einem 20-W-Modul.\n"
+             "\n"
+             "- Laufzeit: 99,2 %, zwei kurze Ausfälle an bewölkten Morgen\n"
+             "- Speicher: die ganze Zeit unter 60 MB\n"
+             "- Weitergeleitete Objekte: etwa 14.000 am Tag\n"
+             "\n"
+             "Als Nächstes: ein zweiter Knoten im Schrebergarten."},
+            {"Bitmessage over Tor, revisited",
+             "Bitmessage über Tor, noch einmal"},
+            {"Routing the node through a local Tor proxy still works well.\n"
+             "\n"
+             "## Two tips\n"
+             "\n"
+             "- Expect slower first contact with peers, then normal traffic\n"
+             "- Keep incoming connections off when running behind Tor",
+             "Den Knoten über einen lokalen Tor-Proxy zu leiten, funktioniert weiterhin gut.\n"
+             "\n"
+             "## Zwei Tipps\n"
+             "\n"
+             "- Der erste Kontakt zu Peers dauert länger, danach läuft alles normal\n"
+             "- Hinter Tor eingehende Verbindungen ausgeschaltet lassen"},
+            {"Reading list",
+             "Leseliste"},
+            {"## This week\n"
+             "\n"
+             "1. How proof of work keeps the network quiet\n"
+             "2. Chans: shared addresses, shared keys\n"
+             "3. Why every message reaches every node",
+             "## Diese Woche\n"
+             "\n"
+             "1. Wie der Arbeitsnachweis das Netz ruhig hält\n"
+             "2. Kanäle: gemeinsame Adressen, gemeinsame Schlüssel\n"
+             "3. Warum jede Nachricht jeden Knoten erreicht"},
+            {"Alice Liddell",
+             "Anna Becker"},
+            {"Bob",
+             "Ben"},
+            {"Carol",
+             "Clara"},
+            {"Thursday",
+             "Donnerstag"},
+            {"Looking forward to it -- see you at ten.",
+             "Ich freu mich – bis um zehn."},
+            {"Hi! Are we still on for **Thursday**?",
+             "Hi! Bleibt es bei **Donnerstag**?"},
+            {"Perfect. Here is the agenda:\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date",
+             "Perfekt. Hier ist die Tagesordnung:\n"
+             "\n"
+             "1. Das neue Adressbuch durchgehen\n"
+             "2. Den Release-Termin festlegen"},
+            {"Lunch tomorrow?",
+             "Mittagessen morgen?"},
+            {"See you at the station at 10.",
+             "Wir sehen uns um 10 am Bahnhof."},
+        };
+    } else if (language.startsWith("es")) {
+        return {
+            {"Notes for Thursday",
+             "Notas para el jueves"},
+            {"Photos from Saturday",
+             "Fotos del sábado"},
+            {"Mesh networking notes",
+             "Redes mesh"},
+            {"Sounds good. I will bring the release checklist.",
+             "Me parece bien. Llevaré la lista de tareas de la versión."},
+            {"Personal",
+             "Personal"},
+            {"They came out great -- here is the best one:\n"
+             "\n"
+             "![Saturday at the beach][img1]\n"
+             "\n"
+             "More next week.",
+             "Han quedado geniales. Aquí va la mejor:\n"
+             "\n"
+             "![Sábado en la playa][img1]\n"
+             "\n"
+             "Más la semana que viene."},
+            {"Re: node on the Raspberry Pi",
+             "Re: nodo en la Raspberry Pi"},
+            {"It has been up for nine days now and relays happily. Memory stays under 60 MB.",
+             "Lleva nueve días funcionando y retransmite sin problemas. La memoria no pasa de 60 MB."},
+            {"Hi,\n"
+             "\n"
+             "Here is the plan for **Thursday**:\n"
+             "\n"
+             "## Agenda\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date\n"
+             "3. Anything else you bring\n"
+             "\n"
+             "> Keep it short -- we have the room for an hour.\n"
+             "\n"
+             "See you there,\n"
+             "Alice",
+             "Hola:\n"
+             "\n"
+             "Este es el plan para el **jueves**:\n"
+             "\n"
+             "## Orden del día\n"
+             "\n"
+             "1. Repasar la nueva libreta de direcciones\n"
+             "2. Decidir la fecha de lanzamiento\n"
+             "3. Lo que quieras traer\n"
+             "\n"
+             "> Seamos breves: tenemos la sala solo una hora.\n"
+             "\n"
+             "Nos vemos allí,\n"
+             "Lucía"},
+            {"Welcome to the general chan",
+             "Bienvenidos al canal general"},
+            {"Say hello, share what you are working on, and be kind.",
+             "Saluda, cuenta en qué estás trabajando y sé amable."},
+            {"Anyone running ynotbit on Windows?",
+             "¿Alguien usa ynotbit en Windows?"},
+            {"Curious how the new release behaves there.",
+             "Tengo curiosidad por ver cómo va allí la nueva versión."},
+            {"Yes -- the network engine is the same as on Linux now. Works well.",
+             "Sí, ahora el motor de red es el mismo que en Linux. Funciona bien."},
+            {"A month on a solar-powered relay",
+             "Un mes con un repetidor solar"},
+            {"The Raspberry Pi node has now run for **31 days** on a 20 W panel.\n"
+             "\n"
+             "- Uptime: 99.2%, two short stops on cloudy mornings\n"
+             "- Memory: under 60 MB the whole time\n"
+             "- Objects relayed: about 14,000 a day\n"
+             "\n"
+             "Next: a second node at the allotment.",
+             "El nodo de la Raspberry Pi lleva **31 días** funcionando con un panel de 20 W.\n"
+             "\n"
+             "- Tiempo activo: 99,2 %, dos paradas cortas en mañanas nubladas\n"
+             "- Memoria: menos de 60 MB todo el tiempo\n"
+             "- Objetos retransmitidos: unos 14 000 al día\n"
+             "\n"
+             "Lo siguiente: un segundo nodo en el huerto."},
+            {"Bitmessage over Tor, revisited",
+             "Bitmessage por Tor, otra vez"},
+            {"Routing the node through a local Tor proxy still works well.\n"
+             "\n"
+             "## Two tips\n"
+             "\n"
+             "- Expect slower first contact with peers, then normal traffic\n"
+             "- Keep incoming connections off when running behind Tor",
+             "Pasar el nodo por un proxy Tor local sigue funcionando bien.\n"
+             "\n"
+             "## Dos consejos\n"
+             "\n"
+             "- El primer contacto con los pares es más lento; luego, tráfico normal\n"
+             "- Detrás de Tor, mantén desactivadas las conexiones entrantes"},
+            {"Reading list",
+             "Lecturas"},
+            {"## This week\n"
+             "\n"
+             "1. How proof of work keeps the network quiet\n"
+             "2. Chans: shared addresses, shared keys\n"
+             "3. Why every message reaches every node",
+             "## Esta semana\n"
+             "\n"
+             "1. Cómo la prueba de trabajo mantiene la red tranquila\n"
+             "2. Canales: direcciones compartidas, claves compartidas\n"
+             "3. Por qué cada mensaje llega a cada nodo"},
+            {"Alice Liddell",
+             "Lucía Romero"},
+            {"Bob",
+             "Pablo"},
+            {"Carol",
+             "Carla"},
+            {"Thursday",
+             "Jueves"},
+            {"Looking forward to it -- see you at ten.",
+             "¡Qué ganas! Nos vemos a las diez."},
+            {"Hi! Are we still on for **Thursday**?",
+             "¡Hola! ¿Sigue en pie lo del **jueves**?"},
+            {"Perfect. Here is the agenda:\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date",
+             "Perfecto. Este es el orden del día:\n"
+             "\n"
+             "1. Repasar la nueva libreta de direcciones\n"
+             "2. Decidir la fecha de lanzamiento"},
+            {"Lunch tomorrow?",
+             "¿Comemos mañana?"},
+            {"See you at the station at 10.",
+             "Nos vemos en la estación a las 10."},
+        };
+    } else if (language.startsWith("fr")) {
+        // French puts a no-break space (\u00a0) before : ; ? ! and inside « ».
+        return {
+            {"Notes for Thursday",
+             "Notes pour jeudi"},
+            {"Photos from Saturday",
+             "Photos de samedi"},
+            {"Mesh networking notes",
+             "Réseaux maillés"},
+            {"Sounds good. I will bring the release checklist.",
+             "Ça me va. J’apporterai la liste de contrôle de la version."},
+            {"Personal",
+             "Personnel"},
+            {"They came out great -- here is the best one:\n"
+             "\n"
+             "![Saturday at the beach][img1]\n"
+             "\n"
+             "More next week.",
+             "Elles sont superbes – voici la meilleure\u00a0:\n"
+             "\n"
+             "![Samedi à la plage][img1]\n"
+             "\n"
+             "La suite la semaine prochaine."},
+            {"Re: node on the Raspberry Pi",
+             "Re: nœud sur le Raspberry Pi"},
+            {"It has been up for nine days now and relays happily. Memory stays under 60 MB.",
+             "Il tourne depuis neuf jours et relaie sans broncher. La mémoire reste sous 60\u00a0Mo."},
+            {"Hi,\n"
+             "\n"
+             "Here is the plan for **Thursday**:\n"
+             "\n"
+             "## Agenda\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date\n"
+             "3. Anything else you bring\n"
+             "\n"
+             "> Keep it short -- we have the room for an hour.\n"
+             "\n"
+             "See you there,\n"
+             "Alice",
+             "Bonjour,\n"
+             "\n"
+             "Voici le programme de **jeudi**\u00a0:\n"
+             "\n"
+             "## Ordre du jour\n"
+             "\n"
+             "1. Passer en revue le nouveau carnet d’adresses\n"
+             "2. Fixer la date de sortie\n"
+             "3. Tout ce que tu apportes\n"
+             "\n"
+             "> Soyons brefs – on n’a la salle que pour une heure.\n"
+             "\n"
+             "À jeudi,\n"
+             "Camille"},
+            {"Welcome to the general chan",
+             "Bienvenue sur le canal general"},
+            {"Say hello, share what you are working on, and be kind.",
+             "Dites bonjour, racontez sur quoi vous travaillez et soyez bienveillants."},
+            {"Anyone running ynotbit on Windows?",
+             "Quelqu’un utilise ynotbit sous Windows\u00a0?"},
+            {"Curious how the new release behaves there.",
+             "Je me demande comment la nouvelle version s’y comporte."},
+            {"Yes -- the network engine is the same as on Linux now. Works well.",
+             "Oui – le moteur réseau est désormais le même que sous Linux. Ça marche bien."},
+            {"A month on a solar-powered relay",
+             "Un mois sur un relais solaire"},
+            {"The Raspberry Pi node has now run for **31 days** on a 20 W panel.\n"
+             "\n"
+             "- Uptime: 99.2%, two short stops on cloudy mornings\n"
+             "- Memory: under 60 MB the whole time\n"
+             "- Objects relayed: about 14,000 a day\n"
+             "\n"
+             "Next: a second node at the allotment.",
+             "Le nœud sur Raspberry Pi tourne depuis **31\u00a0jours** sur un panneau de 20\u00a0W.\n"
+             "\n"
+             "- Disponibilité\u00a0: 99,2\u00a0%, deux courts arrêts par matin nuageux\n"
+             "- Mémoire\u00a0: sous 60\u00a0Mo tout du long\n"
+             "- Objets relayés\u00a0: environ 14\u00a0000 par jour\n"
+             "\n"
+             "Prochaine étape\u00a0: un second nœud au jardin partagé."},
+            {"Bitmessage over Tor, revisited",
+             "Bitmessage via Tor, le retour"},
+            {"Routing the node through a local Tor proxy still works well.\n"
+             "\n"
+             "## Two tips\n"
+             "\n"
+             "- Expect slower first contact with peers, then normal traffic\n"
+             "- Keep incoming connections off when running behind Tor",
+             "Faire passer le nœud par un proxy Tor local fonctionne toujours bien.\n"
+             "\n"
+             "## Deux conseils\n"
+             "\n"
+             "- Le premier contact avec les pairs est plus lent, puis le trafic redevient normal\n"
+             "- Derrière Tor, gardez les connexions entrantes désactivées"},
+            {"Reading list",
+             "À lire"},
+            {"## This week\n"
+             "\n"
+             "1. How proof of work keeps the network quiet\n"
+             "2. Chans: shared addresses, shared keys\n"
+             "3. Why every message reaches every node",
+             "## Cette semaine\n"
+             "\n"
+             "1. Comment la preuve de travail garde le réseau calme\n"
+             "2. Canaux\u00a0: adresses partagées, clés partagées\n"
+             "3. Pourquoi chaque message atteint chaque nœud"},
+            {"Alice Liddell",
+             "Camille Laurent"},
+            {"Bob",
+             "Paul"},
+            {"Carol",
+             "Claire"},
+            {"Thursday",
+             "Jeudi"},
+            {"Looking forward to it -- see you at ten.",
+             "J’ai hâte – à dix heures."},
+            {"Hi! Are we still on for **Thursday**?",
+             "Salut\u00a0! On maintient **jeudi**\u00a0?"},
+            {"Perfect. Here is the agenda:\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date",
+             "Parfait. Voici l’ordre du jour\u00a0:\n"
+             "\n"
+             "1. Passer en revue le nouveau carnet d’adresses\n"
+             "2. Fixer la date de sortie"},
+            {"Lunch tomorrow?",
+             "On déjeune demain\u00a0?"},
+            {"See you at the station at 10.",
+             "Rendez-vous à la gare à 10\u00a0h."},
+        };
+    } else if (language.startsWith("pt")) {
+        return {
+            {"Notes for Thursday",
+             "Anotações para quinta-feira"},
+            {"Photos from Saturday",
+             "Fotos de sábado"},
+            {"Mesh networking notes",
+             "Redes mesh"},
+            {"Sounds good. I will bring the release checklist.",
+             "Combinado. Vou levar a checklist da versão."},
+            {"Personal",
+             "Pessoal"},
+            {"They came out great -- here is the best one:\n"
+             "\n"
+             "![Saturday at the beach][img1]\n"
+             "\n"
+             "More next week.",
+             "Ficaram ótimas — aqui está a melhor:\n"
+             "\n"
+             "![Sábado na praia][img1]\n"
+             "\n"
+             "Mais na semana que vem."},
+            {"Re: node on the Raspberry Pi",
+             "Re: nó no Raspberry Pi"},
+            {"It has been up for nine days now and relays happily. Memory stays under 60 MB.",
+             "Já está no ar há nove dias e retransmite sem problemas. A memória fica abaixo de 60 MB."},
+            {"Hi,\n"
+             "\n"
+             "Here is the plan for **Thursday**:\n"
+             "\n"
+             "## Agenda\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date\n"
+             "3. Anything else you bring\n"
+             "\n"
+             "> Keep it short -- we have the room for an hour.\n"
+             "\n"
+             "See you there,\n"
+             "Alice",
+             "Oi,\n"
+             "\n"
+             "Segue o plano para **quinta-feira**:\n"
+             "\n"
+             "## Pauta\n"
+             "\n"
+             "1. Revisar o novo catálogo de endereços\n"
+             "2. Decidir a data de lançamento\n"
+             "3. O que mais você trouxer\n"
+             "\n"
+             "> Vamos ser breves — temos a sala só por uma hora.\n"
+             "\n"
+             "Até lá,\n"
+             "Ana"},
+            {"Welcome to the general chan",
+             "Bem-vindos ao canal general"},
+            {"Say hello, share what you are working on, and be kind.",
+             "Diga olá, conte no que está trabalhando e seja gentil."},
+            {"Anyone running ynotbit on Windows?",
+             "Alguém usando o ynotbit no Windows?"},
+            {"Curious how the new release behaves there.",
+             "Fiquei curioso para saber como a nova versão se comporta lá."},
+            {"Yes -- the network engine is the same as on Linux now. Works well.",
+             "Sim — o motor de rede agora é o mesmo do Linux. Funciona bem."},
+            {"A month on a solar-powered relay",
+             "Um mês com um repetidor solar"},
+            {"The Raspberry Pi node has now run for **31 days** on a 20 W panel.\n"
+             "\n"
+             "- Uptime: 99.2%, two short stops on cloudy mornings\n"
+             "- Memory: under 60 MB the whole time\n"
+             "- Objects relayed: about 14,000 a day\n"
+             "\n"
+             "Next: a second node at the allotment.",
+             "O nó no Raspberry Pi já funciona há **31 dias** com um painel de 20 W.\n"
+             "\n"
+             "- Tempo no ar: 99,2%, duas paradas curtas em manhãs nubladas\n"
+             "- Memória: abaixo de 60 MB o tempo todo\n"
+             "- Objetos retransmitidos: cerca de 14.000 por dia\n"
+             "\n"
+             "Próximo passo: um segundo nó na horta comunitária."},
+            {"Bitmessage over Tor, revisited",
+             "Bitmessage pelo Tor, de novo"},
+            {"Routing the node through a local Tor proxy still works well.\n"
+             "\n"
+             "## Two tips\n"
+             "\n"
+             "- Expect slower first contact with peers, then normal traffic\n"
+             "- Keep incoming connections off when running behind Tor",
+             "Passar o nó por um proxy Tor local continua funcionando bem.\n"
+             "\n"
+             "## Duas dicas\n"
+             "\n"
+             "- O primeiro contato com os pares é mais lento, depois o tráfego fica normal\n"
+             "- Atrás do Tor, mantenha as conexões de entrada desativadas"},
+            {"Reading list",
+             "Para ler"},
+            {"## This week\n"
+             "\n"
+             "1. How proof of work keeps the network quiet\n"
+             "2. Chans: shared addresses, shared keys\n"
+             "3. Why every message reaches every node",
+             "## Esta semana\n"
+             "\n"
+             "1. Como a prova de trabalho mantém a rede tranquila\n"
+             "2. Canais: endereços compartilhados, chaves compartilhadas\n"
+             "3. Por que cada mensagem chega a cada nó"},
+            {"Alice Liddell",
+             "Ana Souza"},
+            {"Bob",
+             "Beto"},
+            {"Carol",
+             "Carla"},
+            {"Thursday",
+             "Quinta-feira"},
+            {"Looking forward to it -- see you at ten.",
+             "Mal posso esperar — até as dez."},
+            {"Hi! Are we still on for **Thursday**?",
+             "Oi! Ainda está de pé para **quinta-feira**?"},
+            {"Perfect. Here is the agenda:\n"
+             "\n"
+             "1. Walk through the new address book\n"
+             "2. Decide on the release date",
+             "Perfeito. Segue a pauta:\n"
+             "\n"
+             "1. Revisar o novo catálogo de endereços\n"
+             "2. Decidir a data de lançamento"},
+            {"Lunch tomorrow?",
+             "Almoço amanhã?"},
+            {"See you at the station at 10.",
+             "Te vejo na estação às 10."},
+        };
     }
     return {};
 }

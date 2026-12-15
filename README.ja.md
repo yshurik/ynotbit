@@ -1,6 +1,6 @@
 # ynotbit — why not bit?
 
-[English](README.md) | **日本語** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
+[English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | **日本語** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 [notbit](https://github.com/bpeel/notbit) をベースにした、コンパクトなデスクトップ版 Bitmessage
 クライアントです。作者は [yshurik](https://github.com/yshurik)。**現在のリリース: 0.8.4**
@@ -191,7 +191,7 @@ PyBitmessage は動かしたままで構いません。もう一度実行する�
   表示します。読み込むのは PNG、JPEG、GIF、WebP だけです。表示するメッセージには、
   ローカルファイルやリモートの画像を読み込まない安全な Markdown ドキュメントを使います。
   外観は既定でシステムの配色に従い、ライトかダークにも設定できます。
-- 画面は英語、簡体字中国語、繁体字中国語、日本語、韓国語、ロシア語、ウクライナ語に対応して
+- 画面は英語、ドイツ語、スペイン語、フランス語、ポルトガル語 (ブラジル)、簡体字中国語、繁体字中国語、日本語、韓国語、ロシア語、ウクライナ語に対応して
   います。システムの言語に従うほか、**設定 → 外観** で選ぶこともできます (再起動後に適用)。
   日付は選んだ言語の形式で表示されます。
 - ピア数、オフラインモード、ノードの再起動。メインウィンドウの **設定** ページ (左のボタン列の

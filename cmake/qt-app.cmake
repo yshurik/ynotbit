@@ -250,7 +250,7 @@ set_tests_properties(delivery PROPERTIES TIMEOUT 120)
 # --target update_translations` refreshes them from the sources (including the
 # storage/protocol error catalogue). Compiled .qm files, plus Qt's own qtbase
 # translations for standard buttons and dialogs, are embedded under :/i18n.
-set(YNOTBIT_LANGUAGES zh_CN zh_TW ja ko ru uk)
+set(YNOTBIT_LANGUAGES de es fr pt_BR zh_CN zh_TW ja ko ru uk)
 set(YNOTBIT_TS_FILES)
 foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
