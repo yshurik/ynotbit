@@ -1,6 +1,6 @@
 # ynotbit — why not bit?
 
-[English](README.md) | [日本語](README.ja.md) | **한국어** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
+[English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | **한국어** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 [notbit](https://github.com/bpeel/notbit)을 기반으로 한 작고 가벼운 데스크톱 Bitmessage
 클라이언트입니다. 만든 사람은 [yshurik](https://github.com/yshurik)입니다. **현재 릴리스: 0.8.4**
@@ -181,7 +181,7 @@ PyBitmessage가 개인 키를 포함한 데이터를 암호화하지 않고 저�
   보여 줍니다. PNG, JPEG, GIF, WebP만 불러옵니다. 표시되는 메시지는 로컬 파일이나 원격 그림을
   불러오지 않는 안전한 Markdown 문서를 사용합니다. 모양은 기본적으로 시스템 색 구성을 따르며,
   밝게나 어둡게로 정할 수도 있습니다.
-- 화면은 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 러시아어, 우크라이나어를 지원합니다.
+- 화면은 영어, 독일어, 스페인어, 프랑스어, 브라질 포르투갈어, 중국어 간체, 중국어 번체, 일본어, 한국어, 러시아어, 우크라이나어를 지원합니다.
   시스템 언어를 따르거나 **설정 → 모양**에서 고를 수 있습니다(다시 시작한 뒤 적용). 날짜는
   고른 언어의 형식으로 표시됩니다.
 - 피어 수, 오프라인 모드, 노드 다시 시작. 메인 창의 **설정** 페이지(왼쪽 버튼 열의 톱니바퀴

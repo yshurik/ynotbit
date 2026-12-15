@@ -1,6 +1,6 @@
 # ynotbit — why not bit?
 
-**English** | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
+**English** | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 A compact desktop Bitmessage client based on [notbit](https://github.com/bpeel/notbit),
 by [yshurik](https://github.com/yshurik). **Current release: 0.8.4.**
@@ -248,9 +248,10 @@ on: see [docs/local-api.md](docs/local-api.md).
   Rendered messages use a safe Markdown document that does not fetch local files
   or remote images. Appearance follows the system color scheme by default and can
   be set to light or dark.
-- Interface in English, Simplified and Traditional Chinese, Japanese, Korean,
-  Russian and Ukrainian. It follows the system language, or pick one under
-  **Settings → Appearance** (applies after a restart). Dates follow the chosen language.
+- Interface in English, German, Spanish, French, Brazilian Portuguese, Simplified and
+  Traditional Chinese, Japanese, Korean, Russian and Ukrainian. It follows the system
+  language, or pick one under **Settings → Appearance** (applies after a restart). Dates
+  follow the chosen language.
 - Peer count, offline mode, node restart, and a **Settings** page of the main window (the
   gear in the rail, or **File → Settings…**) with Network (additional peer, SOCKS5 proxy,
   incoming connections, router port), Storage, Sending, Appearance, Notifications, Nickbots,
@@ -302,8 +303,8 @@ collected by `scripts/update-error-catalog.py`.
 The README screenshots come from demo data, not a real mailbox. Regenerate them
 with `cmake --build build --target readme_screenshots` and
 `QT_QPA_PLATFORM=offscreen build/readme_screenshots docs/images`; each translated
-set, with demo letters in its language, with `... docs/images/<lang> <lang>` for `ja`, `ko`,
-`zh_CN`, `zh_TW`, `ru` and `uk`.
+set, with demo letters in its language, with `... docs/images/<lang> <lang>` for `de`, `es`,
+`fr`, `pt_BR`, `ja`, `ko`, `zh_CN`, `zh_TW`, `ru` and `uk`.
 
 To package a build for redistribution, with Qt's runtime libraries bundled in:
 
