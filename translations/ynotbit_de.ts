@@ -366,7 +366,7 @@
     </message>
     <message>
         <source>+ Join or create…</source>
-        <translation>+ Beitreten oder erstellen…</translation>
+        <translation>+ Kanal hinzufügen…</translation>
     </message>
     <message>
         <source>Search this folder</source>
