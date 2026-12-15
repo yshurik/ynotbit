@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | **Español** | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 Un cliente de Bitmessage compacto para escritorio, basado en [notbit](https://github.com/bpeel/notbit),
-de [yshurik](https://github.com/yshurik). **Versión actual: 0.8.4.**
+de [yshurik](https://github.com/yshurik). **Versión actual: 0.9.0.**
 
 ynotbit guarda las claves de las identidades en una bóveda protegida con contraseña y la
 correspondencia en un documento de buzón aparte y cifrado. Su repetidor sin claves sigue
@@ -22,7 +22,7 @@ objetos conservados y guarda en el buzón las cartas que te corresponden.
 
 ## Descarga
 
-[**Versión v0.8.4**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4): descargas ya
+[**Versión v0.9.0**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0): descargas ya
 compiladas y probadas en CI para Linux (x86_64), macOS (Apple Silicon) y Windows (x86_64).
 Consulta [Límites actuales](#límites-actuales) más abajo para saber qué garantiza cada compilación
 y qué no.

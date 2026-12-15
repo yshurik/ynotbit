@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 一个基于 [notbit](https://github.com/bpeel/notbit) 的小巧桌面 Bitmessage 客户端，
-作者 [yshurik](https://github.com/yshurik)。**当前版本：0.8.4**
+作者 [yshurik](https://github.com/yshurik)。**当前版本：0.9.0**
 
 ynotbit 把身份密钥保存在受密码保护的保险库中，把往来信件保存在另一个加密的邮箱文档中。
 不持有密钥的中继在保险库锁定时也会继续收集网络对象。解锁后，它会检查保留下来的对象，
@@ -21,7 +21,7 @@ ynotbit 把身份密钥保存在受密码保护的保险库中，把往来信件
 
 ## 下载
 
-[**v0.8.4 版本**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4)：适用于 Linux（x86_64）、
+[**v0.9.0 版本**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0)：适用于 Linux（x86_64）、
 macOS（Apple Silicon）和 Windows（x86_64）的预编译安装包，均经过 CI 测试。
 各个版本能保证什么、不能保证什么，请参阅下方的[当前的局限](#当前的局限)。
 
@@ -230,7 +230,7 @@ macOS 安装包面向 **Apple Silicon、macOS 15.6 及以上**，并自带运行
 签名，没有 Developer ID 签名，也没有经过公证。从 0.5.0 起，Windows 版也通过一个小的 Winsock 层
 （`third_party/notbit/src/ntb-win32.c`）运行 notbit 引擎。Windows 上没有能让应用干净地停止节点的
 信号，所以退出时节点会被强制终止，存储层已排队但尚未写入的工作会丢失。Linux 下载是一个 AppImage。
-附件（放在信中发送的图片除外）以及 CPU 并行度设置尚未实现。
+CPU 并行度设置尚未实现。
 
 `.github/workflows/release.yml` 会在每次推送 `v*` 标签（或手动触发）时构建、测试并打包 Linux、
 macOS 和 Windows 版本，然后把三个压缩包附加到 GitHub Release。

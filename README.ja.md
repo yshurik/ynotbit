@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | **日本語** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 [notbit](https://github.com/bpeel/notbit) をベースにした、コンパクトなデスクトップ版 Bitmessage
-クライアントです。作者は [yshurik](https://github.com/yshurik)。**現在のリリース: 0.8.4**
+クライアントです。作者は [yshurik](https://github.com/yshurik)。**現在のリリース: 0.9.0**
 
 ynotbit は ID の鍵をパスワードで保護された保管庫に、やり取りしたメールを別の暗号化された
 メールボックスに保存します。鍵を持たないリレーは、保管庫がロックされている間もネットワーク
@@ -22,7 +22,7 @@ ynotbit は ID の鍵をパスワードで保護された保管庫に、やり�
 
 ## ダウンロード
 
-[**v0.8.4 リリース**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4) — Linux (x86_64)、
+[**v0.9.0 リリース**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0) — Linux (x86_64)、
 macOS (Apple Silicon)、Windows (x86_64) 向けの、ビルド済みで CI テスト済みのパッケージです。
 各ビルドが保証すること・しないことは、下の[現在の制限](#現在の制限)を参照してください。
 
@@ -292,8 +292,7 @@ macOS 用のパッケージは **Apple Silicon、macOS 15.6 以降** が対象�
 からは Windows 版でも、小さな Winsock 層 (`third_party/notbit/src/ntb-win32.c`) を通して notbit
 エンジンが動きます。Windows にはアプリからノードをきれいに停止させるシグナルがないため、
 終了時にノードは強制終了され、ストアがキューに入れたままでまだ書き込んでいない処理は失われます。
-Linux 版のダウンロードは AppImage 1 つです。添付ファイル (メールの中に入れて送る画像を除く) と、
-CPU の並列度の設定は実装されていません。
+Linux 版のダウンロードは AppImage 1 つです。CPU の並列度の設定は実装されていません。
 
 `.github/workflows/release.yml` は、`v*` タグのプッシュ (または手動実行) のたびに Linux、macOS、
 Windows をビルド・テスト・パッケージ化し、3 つのアーカイブを GitHub Release に添付します。

@@ -3,7 +3,7 @@
 [English](README.md) | **Deutsch** | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 Ein kompakter Bitmessage-Client für den Desktop auf Basis von [notbit](https://github.com/bpeel/notbit),
-von [yshurik](https://github.com/yshurik). **Aktuelle Version: 0.8.4.**
+von [yshurik](https://github.com/yshurik). **Aktuelle Version: 0.9.0.**
 
 ynotbit bewahrt die Schlüssel der Identitäten in einem passwortgeschützten Tresor auf und die
 Korrespondenz in einem eigenen, verschlüsselten Postfach-Dokument. Sein Relay ohne Schlüssel
@@ -22,7 +22,7 @@ aufbewahrten Objekte und speichert passende Briefe im Postfach.
 
 ## Download
 
-[**Version v0.8.4**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4) — fertige, in CI
+[**Version v0.9.0**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0) — fertige, in CI
 getestete Downloads für Linux (x86_64), macOS (Apple Silicon) und Windows (x86_64). Was jeder
 Build garantiert und was nicht, steht unten unter [Aktuelle Grenzen](#aktuelle-grenzen).
 

@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 一個以 [notbit](https://github.com/bpeel/notbit) 為基礎的輕巧桌面 Bitmessage 用戶端，
-作者 [yshurik](https://github.com/yshurik)。**目前版本：0.8.4**
+作者 [yshurik](https://github.com/yshurik)。**目前版本：0.9.0**
 
 ynotbit 把身分金鑰存放在受密碼保護的保險庫中，把往來信件存放在另一個加密的信箱文件中。
 不持有金鑰的中繼在保險庫鎖定時也會繼續收集網路物件。解鎖後，它會檢查保留下來的物件，
@@ -21,7 +21,7 @@ ynotbit 把身分金鑰存放在受密碼保護的保險庫中，把往來信件
 
 ## 下載
 
-[**v0.8.4 版本**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4)：適用於 Linux（x86_64）、
+[**v0.9.0 版本**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0)：適用於 Linux（x86_64）、
 macOS（Apple Silicon）和 Windows（x86_64）的預先建置套件，皆經過 CI 測試。
 各個版本能保證什麼、不能保證什麼，請參閱下方的[目前的限制](#目前的限制)。
 
@@ -232,7 +232,7 @@ macOS 套件以 **Apple Silicon、macOS 15.6 以上** 為對象，並內含執�
 （ad-hoc）簽章，沒有 Developer ID 簽章，也沒有經過公證。從 0.5.0 起，Windows 版也透過一個小型
 Winsock 層（`third_party/notbit/src/ntb-win32.c`）執行 notbit 引擎。Windows 沒有能讓應用程式乾淨地
 停止節點的訊號，所以結束時節點會被強制終止，儲存層已排入佇列但尚未寫入的工作會遺失。Linux 下載
-是一個 AppImage。附件（放在信中傳送的圖片除外）以及 CPU 平行度設定尚未實作。
+是一個 AppImage。CPU 平行度設定尚未實作。
 
 `.github/workflows/release.yml` 會在每次推送 `v*` 標籤（或手動觸發）時建置、測試並封裝 Linux、
 macOS 和 Windows 版本，然後把三個壓縮檔附加到 GitHub Release。

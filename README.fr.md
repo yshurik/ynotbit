@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | **Français** | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 Un client Bitmessage de bureau compact, basé sur [notbit](https://github.com/bpeel/notbit),
-par [yshurik](https://github.com/yshurik). **Version actuelle : 0.8.4.**
+par [yshurik](https://github.com/yshurik). **Version actuelle : 0.9.0.**
 
 ynotbit garde les clés des identités dans un coffre protégé par mot de passe et la correspondance
 dans un document de boîte aux lettres séparé et chiffré. Son relais sans clés continue de
@@ -22,7 +22,7 @@ les objets conservés et enregistre dans la boîte aux lettres les lettres qui v
 
 ## Téléchargement
 
-[**Version v0.8.4**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4) : des builds prêts
+[**Version v0.9.0**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0) : des builds prêts
 à l’emploi et testés en CI pour Linux (x86_64), macOS (Apple Silicon) et Windows (x86_64). Ce que
 chaque build garantit, ou non, est décrit plus bas dans [Limites actuelles](#limites-actuelles).
 

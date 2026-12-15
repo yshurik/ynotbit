@@ -3,7 +3,7 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | **한국어** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский](README.ru.md) | [Українська](README.uk.md)
 
 [notbit](https://github.com/bpeel/notbit)을 기반으로 한 작고 가벼운 데스크톱 Bitmessage
-클라이언트입니다. 만든 사람은 [yshurik](https://github.com/yshurik)입니다. **현재 릴리스: 0.8.4**
+클라이언트입니다. 만든 사람은 [yshurik](https://github.com/yshurik)입니다. **현재 릴리스: 0.9.0**
 
 ynotbit은 신원 키를 비밀번호로 보호되는 보관함에, 주고받은 편지는 별도의 암호화된 메일함
 문서에 저장합니다. 키를 갖지 않는 릴레이는 보관함이 잠겨 있는 동안에도 네트워크 객체를 계속
@@ -21,7 +21,7 @@ ynotbit은 신원 키를 비밀번호로 보호되는 보관함에, 주고받은
 
 ## 다운로드
 
-[**v0.8.4 릴리스**](https://github.com/yshurik/ynotbit/releases/tag/v0.8.4) — Linux (x86_64),
+[**v0.9.0 릴리스**](https://github.com/yshurik/ynotbit/releases/tag/v0.9.0) — Linux (x86_64),
 macOS (Apple Silicon), Windows (x86_64)용으로 미리 빌드하고 CI에서 테스트한 패키지입니다.
 각 빌드가 보장하는 것과 보장하지 않는 것은 아래 [현재의 한계](#현재의-한계)를 참고하세요.
 
@@ -277,8 +277,8 @@ macOS용 패키지는 **Apple Silicon, macOS 15.6 이상**을 대상으로 하�
 않았습니다. 0.5.0부터는 Windows 빌드에서도 작은 Winsock 계층
 (`third_party/notbit/src/ntb-win32.c`)을 통해 notbit 엔진이 동작합니다. Windows에는 앱이 노드를
 깔끔하게 멈추게 할 신호가 없어서 종료할 때 노드가 강제로 끝나며, 저장소가 대기열에 넣었지만
-아직 쓰지 않은 작업은 사라집니다. Linux 다운로드는 AppImage 하나입니다. 첨부 파일(편지 안에 넣어
-보내는 그림은 제외)과 CPU 병렬 처리 정도 설정은 구현되어 있지 않습니다.
+아직 쓰지 않은 작업은 사라집니다. Linux 다운로드는 AppImage 하나입니다. CPU 병렬 처리 정도 설정은
+구현되어 있지 않습니다.
 
 `.github/workflows/release.yml`은 `v*` 태그를 푸시할 때마다(또는 수동으로 실행할 때) Linux,
 macOS, Windows를 빌드·테스트·패키징하고, 세 개의 압축 파일을 GitHub Release에 첨부합니다.
