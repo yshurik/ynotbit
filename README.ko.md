@@ -13,7 +13,7 @@ ynotbit은 신원 키를 비밀번호로 보호되는 보관함에, 주고받은
 
 | 채팅 | 구독 | 편지 속 그림 | 답장 |
 |---|---|---|---|
-| ![채팅 목록과, Markdown 메시지에 전달 표시가 붙은 대화](docs/images/ko/chats.png) | ![팔로우하는 발신자와 그 발신자의 게시물 피드](docs/images/ko/subscriptions.png) | ![그림이 들어 있는 편지](docs/images/ko/pictures.png) | ![같은 편집기 안에서 원래 편지를 인용하는 답장](docs/images/ko/reply.png) |
+| ![채팅 목록과, Markdown 메시지에 전달 표시가 붙은 대화](docs/images/ko/chats.png) | ![팔로우하는 모든 발신자의 게시물을 하나로 모은 피드와 그 위의 게시물 작성 상자](docs/images/ko/subscriptions.png) | ![그림이 들어 있는 편지](docs/images/ko/pictures.png) | ![같은 편집기 안에서 원래 편지를 인용하는 답장](docs/images/ko/reply.png) |
 
 | 채널 | 연락처 | 연락처에게 편지 쓰기 |
 |---|---|---|

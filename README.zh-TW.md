@@ -13,7 +13,7 @@ ynotbit 把身分金鑰存放在受密碼保護的保險庫中，把往來信件
 
 | 聊天 | 訂閱 | 信中的圖片 | 回覆 |
 |---|---|---|---|
-| ![聊天清單，以及帶有送達標記的 Markdown 訊息對話](docs/images/zh_TW/chats.png) | ![關注的寄件人，以及其中一位的貼文動態](docs/images/zh_TW/subscriptions.png) | ![附有圖片的信件](docs/images/zh_TW/pictures.png) | ![在同一個編輯器中引用原信的回覆](docs/images/zh_TW/reply.png) |
+| ![聊天清單，以及帶有送達標記的 Markdown 訊息對話](docs/images/zh_TW/chats.png) | ![動態：所有關注的寄件人的貼文匯成一條動態，上方是發文框](docs/images/zh_TW/subscriptions.png) | ![附有圖片的信件](docs/images/zh_TW/pictures.png) | ![在同一個編輯器中引用原信的回覆](docs/images/zh_TW/reply.png) |
 
 | 頻道 | 聯絡人 | 寫信給聯絡人 |
 |---|---|---|

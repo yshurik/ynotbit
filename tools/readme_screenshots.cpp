@@ -282,12 +282,11 @@ int main(int argc, char **argv) {
     }
     shot("channels.png");
 
-    // Subscriptions: the senders followed, one sender's posts as a feed.
+    // Subscriptions open on the Feed: every followed sender's posts in one stream, newest
+    // first, with the box that writes a post on top.
     folders->setCurrentRow(5);
     settle();
-    for (auto chip : window.findChildren<QPushButton *>("channelChip"))
-        if (chip->text() == newsLabel)
-            chip->click();
+    settle();
     shot("subscriptions.png");
 
     // A picture carried inside a letter.

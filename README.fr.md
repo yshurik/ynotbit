@@ -14,7 +14,7 @@ les objets conservés et enregistre dans la boîte aux lettres les lettres qui v
 
 | Discussions | Abonnements | Images dans une lettre | Réponse |
 |---|---|---|---|
-| ![Une discussion : messages Markdown avec coches de remise, à côté de la liste des discussions](docs/images/fr/chats.png) | ![Les expéditeurs suivis et les publications de l’un d’eux sous forme de fil](docs/images/fr/subscriptions.png) | ![Une lettre avec une image](docs/images/fr/pictures.png) | ![Une réponse qui cite la lettre dans le même éditeur](docs/images/fr/reply.png) |
+| ![Une discussion : messages Markdown avec coches de remise, à côté de la liste des discussions](docs/images/fr/chats.png) | ![Le fil d’actualité : les publications de tous les expéditeurs suivis dans un seul flux, sous une zone pour écrire une publication](docs/images/fr/subscriptions.png) | ![Une lettre avec une image](docs/images/fr/pictures.png) | ![Une réponse qui cite la lettre dans le même éditeur](docs/images/fr/reply.png) |
 
 | Canaux | Contacts | Écrire à un contact |
 |---|---|---|

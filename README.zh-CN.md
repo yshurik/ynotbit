@@ -13,7 +13,7 @@ ynotbit 把身份密钥保存在受密码保护的保险库中，把往来信件
 
 | 聊天 | 订阅 | 信中的图片 | 回复 |
 |---|---|---|---|
-| ![聊天列表，以及带有送达标记的 Markdown 消息会话](docs/images/zh_CN/chats.png) | ![关注的发件人，以及其中一位的帖子信息流](docs/images/zh_CN/subscriptions.png) | ![带有图片的信件](docs/images/zh_CN/pictures.png) | ![在同一个编辑器中引用原信的回复](docs/images/zh_CN/reply.png) |
+| ![聊天列表，以及带有送达标记的 Markdown 消息会话](docs/images/zh_CN/chats.png) | ![动态：所有关注的发件人的帖子汇成一条信息流，上方是发帖框](docs/images/zh_CN/subscriptions.png) | ![带有图片的信件](docs/images/zh_CN/pictures.png) | ![在同一个编辑器中引用原信的回复](docs/images/zh_CN/reply.png) |
 
 | 频道 | 联系人 | 给联系人写信 |
 |---|---|---|

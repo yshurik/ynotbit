@@ -14,7 +14,7 @@ aufbewahrten Objekte und speichert passende Briefe im Postfach.
 
 | Chats | Abonnements | Bilder in einem Brief | Antworten |
 |---|---|---|---|
-| ![Ein Chat: Markdown-Nachrichten mit Zustellhäkchen, neben der Liste der Chats](docs/images/de/chats.png) | ![Abonnierte Absender und die Beiträge eines Absenders als Feed](docs/images/de/subscriptions.png) | ![Ein Brief mit einem Bild](docs/images/de/pictures.png) | ![Eine Antwort, die den Brief im selben Editor zitiert](docs/images/de/reply.png) |
+| ![Ein Chat: Markdown-Nachrichten mit Zustellhäkchen, neben der Liste der Chats](docs/images/de/chats.png) | ![Der Feed: die Beiträge aller abonnierten Absender in einem Strom, darüber das Feld für einen eigenen Beitrag](docs/images/de/subscriptions.png) | ![Ein Brief mit einem Bild](docs/images/de/pictures.png) | ![Eine Antwort, die den Brief im selben Editor zitiert](docs/images/de/reply.png) |
 
 | Kanäle | Kontakte | An einen Kontakt schreiben |
 |---|---|---|

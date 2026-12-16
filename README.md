@@ -14,7 +14,7 @@ and saves matching letters to the mailbox.
 
 | Chats | Subscriptions | Pictures in a letter | Replying |
 |---|---|---|---|
-| ![A chat: Markdown messages with delivery ticks, beside the list of chats](docs/images/chats.png) | ![Followed senders and one sender's posts as a feed](docs/images/subscriptions.png) | ![A letter carrying a picture](docs/images/pictures.png) | ![A reply quoting the letter in the same editor](docs/images/reply.png) |
+| ![A chat: Markdown messages with delivery ticks, beside the list of chats](docs/images/chats.png) | ![The Feed: the posts of every followed sender in one stream, under a box that writes a post](docs/images/subscriptions.png) | ![A letter carrying a picture](docs/images/pictures.png) | ![A reply quoting the letter in the same editor](docs/images/reply.png) |
 
 | Chans | Contacts | Writing to a contact |
 |---|---|---|

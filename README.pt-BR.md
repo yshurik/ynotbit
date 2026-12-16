@@ -14,7 +14,7 @@ retidos e salva na caixa de correio as cartas que são para você.
 
 | Chats | Assinaturas | Imagens em uma carta | Resposta |
 |---|---|---|---|
-| ![Um chat: mensagens em Markdown com marcas de entrega, ao lado da lista de chats](docs/images/pt_BR/chats.png) | ![Os remetentes seguidos e as publicações de um deles como feed](docs/images/pt_BR/subscriptions.png) | ![Uma carta com uma imagem](docs/images/pt_BR/pictures.png) | ![Uma resposta que cita a carta no mesmo editor](docs/images/pt_BR/reply.png) |
+| ![Um chat: mensagens em Markdown com marcas de entrega, ao lado da lista de chats](docs/images/pt_BR/chats.png) | ![O Feed: as publicações de todos os remetentes seguidos em um só fluxo, abaixo de uma caixa para escrever uma publicação](docs/images/pt_BR/subscriptions.png) | ![Uma carta com uma imagem](docs/images/pt_BR/pictures.png) | ![Uma resposta que cita a carta no mesmo editor](docs/images/pt_BR/reply.png) |
 
 | Canais | Contatos | Escrever para um contato |
 |---|---|---|

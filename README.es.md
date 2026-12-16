@@ -14,7 +14,7 @@ objetos conservados y guarda en el buzón las cartas que te corresponden.
 
 | Chats | Suscripciones | Imágenes en una carta | Respuesta |
 |---|---|---|---|
-| ![Un chat: mensajes en Markdown con marcas de entrega, junto a la lista de chats](docs/images/es/chats.png) | ![Los remitentes seguidos y las publicaciones de uno de ellos como novedades](docs/images/es/subscriptions.png) | ![Una carta con una imagen](docs/images/es/pictures.png) | ![Una respuesta que cita la carta en el mismo editor](docs/images/es/reply.png) |
+| ![Un chat: mensajes en Markdown con marcas de entrega, junto a la lista de chats](docs/images/es/chats.png) | ![Novedades: las publicaciones de todos los remitentes seguidos en un solo flujo, bajo un cuadro para escribir una publicación](docs/images/es/subscriptions.png) | ![Una carta con una imagen](docs/images/es/pictures.png) | ![Una respuesta que cita la carta en el mismo editor](docs/images/es/reply.png) |
 
 | Canales | Contactos | Escribir a un contacto |
 |---|---|---|

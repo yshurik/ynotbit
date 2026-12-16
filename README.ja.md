@@ -14,7 +14,7 @@ ynotbit は ID の鍵をパスワードで保護された保管庫に、やり�
 
 | チャット | 購読 | メールの中の画像 | 返信 |
 |---|---|---|---|
-| ![チャットの一覧と、Markdown のメッセージに配信のチェックマークが付いた会話](docs/images/ja/chats.png) | ![フォロー中の送信者と、その投稿のフィード](docs/images/ja/subscriptions.png) | ![画像の入ったメール](docs/images/ja/pictures.png) | ![同じエディター内でメールを引用する返信](docs/images/ja/reply.png) |
+| ![チャットの一覧と、Markdown のメッセージに配信のチェックマークが付いた会話](docs/images/ja/chats.png) | ![フォロー中のすべての送信者の投稿を 1 つにまとめたフィードと、その上の投稿欄](docs/images/ja/subscriptions.png) | ![画像の入ったメール](docs/images/ja/pictures.png) | ![同じエディター内でメールを引用する返信](docs/images/ja/reply.png) |
 
 | チャンネル | 連絡先 | 連絡先にメールを書く |
 |---|---|---|
