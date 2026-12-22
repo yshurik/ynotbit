@@ -158,6 +158,10 @@ if(Python3_Interpreter_FOUND)
  # Which tags the release workflow pushes the SDK image under (scripts/sdk_tags.py).
  add_test(NAME sdk-tags COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk_tags_test.py)
  set_tests_properties(sdk-tags PROPERTIES TIMEOUT 60)
+ # The test vectors of groups are what the second implementation of docs/groups.md makes. A Python
+ # without RIPEMD-160 cannot tell (77).
+ add_test(NAME group-vectors COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/group_vectors.py --check)
+ set_tests_properties(group-vectors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 endif()
 if(NOT WIN32)
  # The bot library, the chat bot's engine and chat_responder, the reference bot on the library's C
