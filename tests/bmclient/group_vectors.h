@@ -1,7 +1,9 @@
 // The test vectors of docs/groups.md, for the tests of groups. tests/group_vectors.py makes them.
 #pragma once
+#include <bmc/identity.h>
 #include <bmc/json.h>
 #include <bmc/test.h>
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -21,5 +23,18 @@ inline const json::Value &groupVectors() {
 inline const json::Value &groupRuleVectors() {
     static const json::Value vectors = goldenJson("group-rules.json");
     return vectors;
+}
+// Somebody of `people`, with their address and private keys.
+inline Identity groupPerson(const std::string &name) {
+    const auto &person = groupVectors().at("people").at(name);
+    Identity identity;
+    identity.address = person.at("address").toString();
+    const auto signing = unhex(person.at("signing").toString());
+    const auto encryption = unhex(person.at("encryption").toString());
+    if (signing.size() != 32 || encryption.size() != 32)
+        fail(__FILE__, __LINE__, "no such person in the vectors: " + name);
+    std::memcpy(identity.keys.data(), signing.data(), 32);
+    std::memcpy(identity.keys.data() + 32, encryption.data(), 32);
+    return identity;
 }
 } // namespace bmc::test

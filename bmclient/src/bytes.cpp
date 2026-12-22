@@ -57,6 +57,26 @@ Bytes unhex(std::string_view text) {
     return out;
 }
 
+std::string base64(ByteView b) {
+    // The length libsodium counts has room for a NUL at the end, which the string does not keep.
+    std::string out(sodium_base64_ENCODED_LEN(b.size(), sodium_base64_VARIANT_ORIGINAL), '\0');
+    sodium_bin2base64(out.data(), out.size(), b.data(), b.size(), sodium_base64_VARIANT_ORIGINAL);
+    out.pop_back();
+    return out;
+}
+
+std::optional<Bytes> unbase64(std::string_view text) {
+    // Never more than three bytes for four characters, and never an empty buffer.
+    Bytes out(text.size() / 4 * 3 + 3);
+    size_t size = 0;
+    // No characters are skipped and the end is not asked for, so anything left over fails it.
+    if (sodium_base642bin(out.data(), out.size(), text.data(), text.size(), nullptr, &size, nullptr,
+                          sodium_base64_VARIANT_ORIGINAL) != 0)
+        return {};
+    out.resize(size);
+    return out;
+}
+
 void putBE(Bytes &out, uint64_t value, int bytes) {
     for (int i = bytes - 1; i >= 0; --i)
         out.push_back(uint8_t(value >> (i * 8)));
