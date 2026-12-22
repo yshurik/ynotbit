@@ -426,7 +426,7 @@ func searchNames(t *testing.T, s *Store, term string, limit int) ([]string, bool
 
 func TestSearchFindsPartsOfNamesWhateverTheCase(t *testing.T) {
 	s, _ := open(t)
-	for i, text := range []string{"@benjamin", "@ben_x", "/benbot", "@abenaki", "@xyzzy", "#Benches"} {
+	for i, text := range []string{"@benjamin", "@ben_x", "/benbot", "@abenaki", "@xyzzy", "#Benches", "+Benders"} {
 		address := fmt.Sprintf("BM-test%02d", i)
 		if _, err := s.Reg().Register(must(t, text), address, RegisterOptions{Static: text[0] == '#'}); err != nil {
 			t.Fatal(err)
@@ -443,6 +443,9 @@ func TestSearchFindsPartsOfNamesWhateverTheCase(t *testing.T) {
 		{"/benb", []string{"/benbot"}},
 		{"@benb", nil}, // the sigil narrows the search
 		{"#benc", []string{"#Benches"}},
+		{"+bend", []string{"+Benders"}},
+		{"bend", nil}, // a group is not found without its +
+		{"@bend", nil},
 		{"nomatch", nil},
 	} {
 		got, more := searchNames(t, s, tc.term, 10)
@@ -488,6 +491,24 @@ func TestSearchCutsAtTheLimitAndSaysThereIsMore(t *testing.T) {
 	names, more = searchNames(t, s, "zzcat14", 1)
 	if more || len(names) != 1 {
 		t.Errorf("zzcat14 = %v (more %v)", names, more)
+	}
+}
+
+// Twelve groups begin with the term, so they come first: taken out only after the limit, they would
+// leave no room for the one person.
+func TestGroupsTakeNoPlaceInASearchForPeople(t *testing.T) {
+	s, _ := open(t)
+	for i := 0; i < 12; i++ {
+		register(t, s, fmt.Sprintf("+crowd%02d", i), fmt.Sprintf("BM-crowd%02d", i))
+	}
+	register(t, s, "@my_crowd", "BM-mine")
+	names, more := searchNames(t, s, "crowd", 10)
+	if more || fmt.Sprint(names) != "[@my_crowd]" {
+		t.Errorf("crowd = %v (more %v), want [@my_crowd]", names, more)
+	}
+	names, more = searchNames(t, s, "+crowd", 10)
+	if !more || len(names) != 10 {
+		t.Errorf("+crowd = %v (more %v), want 10 groups and more", names, more)
 	}
 }
 

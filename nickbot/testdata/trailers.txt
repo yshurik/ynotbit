@@ -22,3 +22,9 @@
 /register #room	nickbot: {"v":1,"cmd":"register","ok":false,"error":"not_chan","query":"#room"}
 /help	nickbot: {"v":1,"cmd":"help","ok":true}
 hello	nickbot: {"v":1,"cmd":"","ok":false,"error":"unknown_command"}
+/register +Friends	nickbot: {"v":1,"cmd":"register","ok":true,"query":"+Friends","nick":"+Friends","address":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo"}
+/address +friends	nickbot: {"v":1,"cmd":"address","ok":true,"query":"+friends","found":true,"nick":"+Friends","address":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo"}
+/search +frie	nickbot: {"v":1,"cmd":"search","ok":true,"query":"+frie","results":[{"nick":"+Friends","address":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo"}],"more":false}
+/search frie	nickbot: {"v":1,"cmd":"search","ok":true,"query":"frie","results":[],"more":false}
+/nickname BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo	nickbot: {"v":1,"cmd":"nickname","ok":true,"query":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo","results":[{"address":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo","nicks":[]}]}
+/register @carol	nickbot: {"v":1,"cmd":"register","ok":true,"query":"@carol","nick":"@carol","address":"BM-2cUqyPSNiBCvTg51hztE4uWrxET3386Ezo"}

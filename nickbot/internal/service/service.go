@@ -240,7 +240,10 @@ func (s *Service) register(c *call) outcome {
 			o.p.Already = true
 		case res.Replaced != "":
 			o.lines = []string{fmt.Sprintf("Registered %s for %s (it replaces %s).", res.Entry.Nick, from, res.Replaced)}
-			o.p.Replaced = res.Replaced
+			// An app up to 0.9.0 drops a trailer with a group, so only a + command's may have one.
+			if n.Sigil == nick.Group || !nick.IsGroup(res.Replaced) {
+				o.p.Replaced = res.Replaced
+			}
 		default:
 			o.lines = []string{fmt.Sprintf("Registered %s for %s.", res.Entry.Nick, from)}
 		}
@@ -374,7 +377,10 @@ func (s *Service) nickname(c *call) outcome {
 		}
 		names := make([]string, 0, len(list))
 		for _, e := range list {
-			names = append(names, e.Nick)
+			// No + in this command, so no group: an app up to 0.9.0 drops a whole trailer with one.
+			if !nick.IsGroup(e.Nick) {
+				names = append(names, e.Nick)
+			}
 		}
 		results = append(results, nickResult{Address: a, Nicks: names})
 		if len(names) == 0 {

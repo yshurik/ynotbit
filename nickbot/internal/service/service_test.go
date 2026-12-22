@@ -288,8 +288,15 @@ func TestRegisterRefusals(t *testing.T) {
 
 func TestReservedNames(t *testing.T) {
 	f := newFixture(t)
-	if err := f.store.Seed([]store.SeedEntry{{Nick: mustNick(t, "@admin")}, {Nick: mustNick(t, "/echobot"), Address: addrBot}}); err != nil {
+	if err := f.store.Seed([]store.SeedEntry{{Nick: mustNick(t, "@admin")}, {Nick: mustNick(t, "+general")}, {Nick: mustNick(t, "/echobot"), Address: addrBot}}); err != nil {
 		t.Fatal(err)
+	}
+	// A group's name is held back like any other, whatever its case, and @general is another name.
+	if r := f.chat(addrA, "/register +General"); r.Code != "reserved" || firstLine(r) != "+General is reserved." {
+		t.Errorf("+General: code %q, %q", r.Code, firstLine(r))
+	}
+	if r := f.chat(addrB, "/register @general"); r.Code != "" {
+		t.Errorf("@general: code %q", r.Code)
 	}
 	if r := f.chat(addrA, "/register @admin"); r.Code != "reserved" {
 		t.Errorf("code %q", r.Code)
@@ -335,6 +342,61 @@ func TestAChanDerivationFailureIsInternal(t *testing.T) {
 	})
 	if r := f.chat(addrA, "/register #room"); r.Code != "internal" {
 		t.Errorf("code %q", r.Code)
+	}
+}
+
+func TestAGroupsNameIsHeldLikeAnyOther(t *testing.T) {
+	f := newFixture(t)
+	r := f.chat(addrA, "/register +Friends")
+	if m := trailer(t, r); m["nick"] != "+Friends" {
+		t.Errorf("register: trailer = %v", m)
+	}
+	r = f.chat(addrB, "/address +FRIENDS")
+	if m := trailer(t, r); m["found"] != true || m["nick"] != "+Friends" || m["address"] != addrA {
+		t.Errorf("address: trailer = %v", m)
+	}
+	r = f.chat(addrB, "/search +frie")
+	m := trailer(t, r)
+	if list := m["results"].([]any); len(list) != 1 || m["query"] != "+frie" {
+		t.Errorf("search: trailer = %v", m)
+	}
+	if r := f.chat(addrB, "/register +friends"); r.Code != "taken" {
+		t.Errorf("another address registering it: code %q", r.Code)
+	}
+	r = f.chat(addrA, "/register +others")
+	if m := trailer(t, r); m["replaced"] != "+Friends" {
+		t.Errorf("change: trailer = %v", m)
+	}
+	if r := f.chat(addrB, "/register +friends"); r.Code != "" {
+		t.Errorf("the name the address gave up: code %q", r.Code)
+	}
+}
+
+// An app up to 0.9.0 drops a whole trailer that has a + name in it, and then waits for an answer in
+// vain. So a group stands in a trailer only when the command had a + itself.
+func TestAnswersToOlderAppsHaveNoGroupInThem(t *testing.T) {
+	f := newFixture(t)
+	f.chat(addrA, "/register +benders")
+	f.chat(addrB, "/register @benedict")
+	for _, tc := range []struct{ text, first string }{
+		{"/search bend", `No names for "bend".`},
+		{"/search @bend", `No names for "@bend".`},
+		{"/search bene", `1 name for "bene":`},
+		{"/nickname " + addrA, addrA + " has no nickname."},
+		{"/nickname " + addrA + " " + addrB, addrA + " has no nickname."},
+	} {
+		r := f.chat(addrAnon, tc.text)
+		if firstLine(r) != tc.first || strings.Contains(r.Text, "+") {
+			t.Errorf("%q: want the first line %q and no group at all, got %q", tc.text, tc.first, r.Text)
+		}
+	}
+	// The words may name the group that made way: only the last line is for programs.
+	r := f.chat(addrA, "/register @ben")
+	if got := firstLine(r); got != "Registered @ben for "+addrA+" (it replaces +benders)." {
+		t.Errorf("first line = %q", got)
+	}
+	if m := trailer(t, r); m["nick"] != "@ben" || m["replaced"] != nil {
+		t.Errorf("trailer = %v", m)
 	}
 }
 
