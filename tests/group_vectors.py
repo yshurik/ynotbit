@@ -1201,6 +1201,8 @@ def message_vectors(people, friends, created):
                 undo={"admin": ben.address, "since": created, "except": [dave.address]},
                 takeOver=b64(sha256(b"state")), changeKey=True, close=True),
         message("order", **said, name=""),
+        message("order", **said, admins=[],
+                undo={"admin": ben.address, "since": created, "except": []}),
     ]
     chat, add, hide = good[0], good[2], good[7]
     invite = {"v": 1, "cmd": "invite", "group": friends.address, "title": "Friends",
@@ -1252,6 +1254,9 @@ def message_vectors(people, friends, created):
             (message("order", **said, kind="secret"), "a kind nobody knows"),
             (message("order", **said, name="friends"), "a name without its sign"),
             (message("order", **said, close=False), "an order not to close"),
+            (message("order", **said, allow=""), "an order to allow nothing"),
+            (message("order", **said, undo={"admin": ben.address, "except": []}),
+             "an undo that does not say since when"),
             (chat[:-1], "a text that ends too early"),
             ("Hello", "words"),
         ],
