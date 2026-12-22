@@ -62,12 +62,14 @@ TEST(nicknames_follow_the_table_the_go_service_is_tested_with) {
 
 TEST(a_nickname_has_a_kind_a_name_and_a_key) {
     const auto person = parseNick("@Ben"), bot = parseNick("/Ben"), chan = parseNick("#Ben"),
-               chanLower = parseNick("#ben");
-    CHECK(person && bot && chan && chanLower);
+               chanLower = parseNick("#ben"), group = parseNick("+Ben");
+    CHECK(person && bot && chan && chanLower && group);
     CHECK(person->sigil == Sigil::Person && bot->sigil == Sigil::Bot && chan->sigil == Sigil::Chan);
+    CHECK(group->sigil == Sigil::Group);
     CHECK_EQ(person->name, "Ben");
     CHECK(person->key() != bot->key());
     CHECK(chan->key() != chanLower->key()); // two chans
+    CHECK_EQ(group->key(), "+ben");         // a group ignores case
     CHECK_EQ(parseNick("@bEN")->key(), person->key());
     CHECK_EQ(kMinName, 3);
     CHECK_EQ(kMaxName, 32);
@@ -89,7 +91,8 @@ TEST(search_terms_have_a_least_length_and_a_narrow_alphabet) {
         {"@", TermResult::TooShort, 0, ""},         {"abc%", TermResult::Syntax, 0, ""},
         {"ab cd", TermResult::Syntax, 0, ""},       {"';DROP", TermResult::Syntax, 0, ""},
         {"\\", TermResult::Syntax, 0, ""},          {"@@bena", TermResult::Syntax, 0, ""},
-        {"b\xc3\xa9na", TermResult::Syntax, 0, ""},
+        {"b\xc3\xa9na", TermResult::Syntax, 0, ""}, {"+Bena", TermResult::Ok, '+', "bena"},
+        {"+ben", TermResult::TooShort, 0, ""},      {"++bena", TermResult::Syntax, 0, ""},
     };
     for (const auto &c : cases) {
         Term term;
