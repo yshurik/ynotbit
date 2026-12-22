@@ -75,11 +75,11 @@ nickbot: {"v":1,"cmd":"address","ok":true,"query":"@ben","found":true,"nick":"@b
 Error codes: `usage`, `unknown_command`, `syntax`, `too_short`, `reserved`, `taken`, `not_chan`, `anonymous`, `static`,
 `not_yours`, `not_found`, `rate_limited`, `busy`, `internal`.
 
-The name of a group (`+`) is in the last line of an answer only when the command itself had a `+` (`/address +name`,
-`/search +term`, `/register +name`, `/unregister +name`). The reason: ynotbit up to 0.9.0 ignores the whole last line if it
-gives a nickname with a sigil that the app does not know, and then it keeps waiting for the answer. So when `/register @ben`
-takes the place of a group's name, the words say so, but the last line has no `replaced`. `/whoami`, by which an address asks
-for its own name, is the one command without a `+` whose last line can name a group; ynotbit does not send it.
+Apart from `/whoami`, the name of a group (`+`) is in the last line of an answer only when the command itself had a `+`
+(`/address +name`, `/search +term`, `/register +name`, `/unregister +name`). The reason: ynotbit up to 0.9.0 ignores the
+whole last line if it gives a nickname with a sigil that the app does not know, and then it keeps waiting for the answer. So
+when `/register @ben` takes the place of a group's name, the words say so, but the last line has no `replaced`. `/whoami`
+tells an address its own name, a group's too; ynotbit does not send this command.
 
 ## Privacy
 
