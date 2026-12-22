@@ -17,7 +17,7 @@ bool isNameChar(char c) {
     return isLetter(c) || (c >= '0' && c <= '9') || c == '_' || c == '-';
 }
 bool isSigil(char c) {
-    return c == '@' || c == '/' || c == '#';
+    return c == '@' || c == '/' || c == '#' || c == '+';
 }
 std::string lower(std::string s) {
     for (auto &c : s)

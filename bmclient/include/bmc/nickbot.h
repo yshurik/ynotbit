@@ -23,13 +23,14 @@ inline constexpr std::string_view kAnonymousAddress = "BM-2cW4RJRRtqNDx32Qq5P7Vv
 // replayed from the network later.
 constexpr int64_t kLookupTtlSeconds = 3600;
 
-enum class Sigil : char { Person = '@', Bot = '/', Chan = '#' };
+enum class Sigil : char { Person = '@', Bot = '/', Chan = '#', Group = '+' };
 
 struct Nick {
     Sigil sigil = Sigil::Person;
     std::string name;         // as it was written
     std::string text() const; // "@Ben"
-    // What makes two nicknames the same: a person and a bot ignore case, a chan is its passphrase.
+    // What makes two nicknames the same: a person, a bot and a group ignore case, a chan is its
+    // passphrase.
     std::string key() const;
 };
 

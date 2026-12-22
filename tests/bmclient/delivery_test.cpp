@@ -390,6 +390,41 @@ TEST(a_letter_reaches_the_other_side_and_its_acknowledgment_comes_back) {
     CHECK_EQ(b.mailbox.messages().size(), size_t(1));
 }
 
+// Everyone who has joined a chan reads what is sent to it. If each of them published the
+// acknowledgment such a message carries, its sender could watch where on the network it comes from,
+// and so learn whose computers read the chan. ynotbit puts none into a message to a chan, but
+// another sender can, and the chan of the nickname lookups (a service's) is one that everybody
+// shares. The letter to Bob himself is acknowledged as ever.
+TEST(the_acknowledgment_in_a_message_to_a_chan_is_not_published) {
+    Side a("alice", "Alice"), b("bob", "Bob");
+    b.vault.addChannel("an ordinary chan of the acknowledgment test", "", "");
+    const auto service = b.vault.addChannel("a service chan of the acknowledgment test", "", "");
+    b.delivery->setServiceAddresses({service});
+
+    // One message to each of Bob's three addresses, each with an acknowledgment the network would
+    // take: its proof of work is done.
+    std::map<std::string, bmc::Bytes> carried; // by recipient
+    uint8_t mark = 0;
+    for (const auto &to : b.vault.identities()) {
+        bmc::ProofOfWork pow;
+        pow.start(bmc::Wire::acknowledgment(bmc::Bytes(32, ++mark), kNow() + 3600));
+        while (!pow.done())
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        carried[to.address] = pow.take();
+        fake::cacheObject(b.root, bmc::Wire::encodeMessage(a.vault.identities()[0],
+                                                           bmc::Wire::publicIdentity(to), "Hello",
+                                                           "Who reads this?", kNow() + 3600,
+                                                           carried[to.address]));
+    }
+    b.delivery->scan(*b.cache, b.mailbox, b.vault, kNow());
+
+    CHECK_EQ(b.mailbox.messages().size(), size_t(3)); // all of them are read
+    const auto jobs = b.mailbox.jobs();
+    CHECK_EQ(jobs.size(), size_t(1));
+    CHECK_EQ(jobs[0].kind, std::string("incoming-ack"));
+    CHECK(jobs[0].payload == carried[b.identity]);
+}
+
 TEST(a_cancelled_letter_loses_its_jobs_and_a_retry_queues_it_again) {
     Side a("alice", "Alice"), b("bob", "Bob");
     const auto id = a.mailbox.saveDraft({}, a.identity, b.identity, "Hello Bob", "Body");

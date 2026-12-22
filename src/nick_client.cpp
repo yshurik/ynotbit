@@ -48,6 +48,23 @@ const bmc::Identity *laneIdentity(const bmc::Vault &vault) {
 bool madeByTheApp(const bmc::Identity &i) {
     return i.chan && i.label == bmc::channelName(kLaneLabel);
 }
+// A nickname the app takes, for an identity or a contact. A group's is not one: the app has no
+// groups yet, and an address has one nickname, so an identity that took "+friends" would lose its
+// own.
+std::optional<nb::Nick> acceptedNick(const QString &text) {
+    const auto n = nb::parseNick(st(text));
+    return n && n->sigil != nb::Sigil::Group ? n : std::nullopt;
+}
+// The nickbot's answer in this chat, if it can be the answer to a registration the app asked for.
+// An answer about a group cannot: the app asks for no group, so the user typed that command.
+std::optional<nb::Reply> registrationAnswer(const bmc::ChatMessage &m) {
+    if (m.outgoing)
+        return {};
+    auto reply = nb::parseTrailer(m.body);
+    if (!reply || reply->cmd != "register" || reply->query.starts_with('+'))
+        return {};
+    return reply;
+}
 } // namespace
 
 QColor nickbotColor(int index) {
@@ -249,7 +266,7 @@ QString NickClient::ask(Pending pending, int later) {
 }
 
 QString NickClient::lookupAddress(const QString &text, const QString &bot) {
-    const auto n = nb::parseNick(st(text));
+    const auto n = acceptedNick(text);
     if (!n)
         return tr(
             "That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to "
@@ -286,8 +303,10 @@ QString NickClient::lookupNicknames(const QStringList &addresses, const QString 
 }
 
 QString NickClient::search(const QString &text, const QString &bot) {
+    const auto asked = text.trimmed();
     nb::Term term;
-    switch (nb::parseTerm(st(text.trimmed()), &term)) {
+    // The app has no groups to look for: a + at the start is refused like any other odd character.
+    switch (asked.startsWith('+') ? nb::TermResult::Syntax : nb::parseTerm(st(asked), &term)) {
     case nb::TermResult::TooShort:
         return tr("Search for at least %1 letters, digits, _ or -").arg(nb::kMinTerm);
     case nb::TermResult::Syntax:
@@ -389,7 +408,7 @@ bool NickClient::known(const QString &address) const {
 
 // A nickname set by hand or built in is confirmed by a nickbot, never replaced by one.
 bool NickClient::learn(const QString &address, const QString &nick, const QString &bot) {
-    if (!known(address))
+    if (!known(address) || !acceptedNick(nick))
         return false;
     const auto have = setting(updates::kNicknameSetting + address);
     const auto vouched = setting(kVouchedBySetting + address);
@@ -486,7 +505,7 @@ QString NickClient::registerNickname(const QString &identity, const QString &tex
                                      const QString &bot) {
     if (!session_.mailboxOpen())
         return tr("Open a mailbox first");
-    const auto n = nb::parseNick(st(text));
+    const auto n = acceptedNick(text);
     if (!n)
         return tr(
             "That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to "
@@ -568,10 +587,8 @@ void NickClient::checkRegistrations() {
                 past = q(m.id) == after;
                 continue;
             }
-            if (m.outgoing)
-                continue;
-            const auto reply = nb::parseTrailer(m.body);
-            if (!reply || reply->cmd != "register")
+            const auto reply = registrationAnswer(m);
+            if (!reply)
                 continue;
             if (reply->ok) {
                 state["state"] = "registered";
@@ -589,8 +606,8 @@ void NickClient::checkRegistrations() {
         // The id was not in the window: everything in it is newer.
         if (verdict.isEmpty() && !past) {
             for (const auto &m : chats) {
-                const auto reply = m.outgoing ? std::nullopt : nb::parseTrailer(m.body);
-                if (!reply || reply->cmd != "register")
+                const auto reply = registrationAnswer(m);
+                if (!reply)
                     continue;
                 state["state"] = reply->ok ? "registered" : "refused";
                 state["error"] = reply->ok ? "" : q(reply->error);

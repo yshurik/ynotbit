@@ -382,13 +382,14 @@ func (r *Reg) record(q querier, now int64, address, action, nickname, detail str
 // Search finds names that contain the term (a lower-case string), those that begin with it first,
 // then by name, at most limit of them; more says there were others. The term is only ever a bound
 // parameter and is looked for with instr(), not LIKE, so nothing in it is a wildcard.
+// A group is found only by a term with a +: an app up to 0.9.0 drops a trailer that names one.
 func (r *Reg) Search(term nick.Term, limit int) (list []Entry, more bool, err error) {
 	sigil := ""
 	if term.Sigil != 0 {
 		sigil = string(term.Sigil)
 	}
 	rows, err := r.reader().Query("SELECT "+entryColumns+" FROM nicks "+
-		"WHERE instr(name_lc, ?1) > 0 AND (?2 = '' OR sigil = ?2) "+
+		"WHERE instr(name_lc, ?1) > 0 AND (sigil = ?2 OR (?2 = '' AND sigil <> '+')) "+
 		"ORDER BY (substr(name_lc, 1, length(?1)) = ?1) DESC, name_lc, nick_key LIMIT ?3",
 		term.Text, sigil, limit+1)
 	if err != nil {
@@ -549,15 +550,15 @@ func (s *Store) History(address string, limit int) ([]HistoryRow, error) {
 
 // Stats counts the registry.
 type Stats struct {
-	Total, People, Bots, Chans, Addresses, Reserved int
+	Total, People, Bots, Chans, Groups, Addresses, Reserved int
 }
 
 // Stats counts what is registered.
 func (s *Store) Stats() (Stats, error) {
 	var st Stats
 	err := s.db.QueryRow(`SELECT COUNT(*),
-		COALESCE(SUM(sigil='@'),0), COALESCE(SUM(sigil='/'),0), COALESCE(SUM(sigil='#'),0),
-		COUNT(DISTINCT address) FROM nicks`).Scan(&st.Total, &st.People, &st.Bots, &st.Chans, &st.Addresses)
+		COALESCE(SUM(sigil='@'),0), COALESCE(SUM(sigil='/'),0), COALESCE(SUM(sigil='#'),0), COALESCE(SUM(sigil='+'),0),
+		COUNT(DISTINCT address) FROM nicks`).Scan(&st.Total, &st.People, &st.Bots, &st.Chans, &st.Groups, &st.Addresses)
 	if err != nil {
 		return st, err
 	}

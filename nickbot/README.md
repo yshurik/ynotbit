@@ -1,7 +1,8 @@
 # nickbot
 
-Nicknames for Bitmessage addresses: `@ben` for a person, `/echobot` for a bot, `#general` for a chan. A Go service on
-[`libbmbot`](../bmbot/README.md) (cgo), with its registry in SQLite. It answers chats from ynotbit and letters from any client.
+Nicknames for Bitmessage addresses: `@ben` for a person, `/echobot` for a bot, `#general` for a chan, `+friends` for a group.
+A Go service on [`libbmbot`](../bmbot/README.md) (cgo), with its registry in SQLite. It answers chats from ynotbit and letters
+from any client.
 The protocol, the rules and how to run it are in [`docs/nickbot.md`](../docs/nickbot.md); the design is in
 [`docs/superpowers/specs/2026-10-25-nickbot-design.md`](../docs/superpowers/specs/2026-10-25-nickbot-design.md).
 

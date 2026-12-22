@@ -62,12 +62,14 @@ TEST(nicknames_follow_the_table_the_go_service_is_tested_with) {
 
 TEST(a_nickname_has_a_kind_a_name_and_a_key) {
     const auto person = parseNick("@Ben"), bot = parseNick("/Ben"), chan = parseNick("#Ben"),
-               chanLower = parseNick("#ben");
-    CHECK(person && bot && chan && chanLower);
+               chanLower = parseNick("#ben"), group = parseNick("+Ben");
+    CHECK(person && bot && chan && chanLower && group);
     CHECK(person->sigil == Sigil::Person && bot->sigil == Sigil::Bot && chan->sigil == Sigil::Chan);
+    CHECK(group->sigil == Sigil::Group);
     CHECK_EQ(person->name, "Ben");
     CHECK(person->key() != bot->key());
     CHECK(chan->key() != chanLower->key()); // two chans
+    CHECK_EQ(group->key(), "+ben");         // a group ignores case
     CHECK_EQ(parseNick("@bEN")->key(), person->key());
     CHECK_EQ(kMinName, 3);
     CHECK_EQ(kMaxName, 32);
@@ -89,7 +91,8 @@ TEST(search_terms_have_a_least_length_and_a_narrow_alphabet) {
         {"@", TermResult::TooShort, 0, ""},         {"abc%", TermResult::Syntax, 0, ""},
         {"ab cd", TermResult::Syntax, 0, ""},       {"';DROP", TermResult::Syntax, 0, ""},
         {"\\", TermResult::Syntax, 0, ""},          {"@@bena", TermResult::Syntax, 0, ""},
-        {"b\xc3\xa9na", TermResult::Syntax, 0, ""},
+        {"b\xc3\xa9na", TermResult::Syntax, 0, ""}, {"+Bena", TermResult::Ok, '+', "bena"},
+        {"+ben", TermResult::TooShort, 0, ""},      {"++bena", TermResult::Syntax, 0, ""},
     };
     for (const auto &c : cases) {
         Term term;
@@ -150,7 +153,7 @@ TEST(addresses_are_asked_for_eight_at_a_time_each_once) {
 
 TEST(the_trailers_the_go_service_wrote_are_read) {
     const auto rows = tabbed("trailers.txt");
-    CHECK_EQ(rows.size(), size_t(22));
+    CHECK_EQ(rows.size(), size_t(28));
     std::vector<Reply> r;
     for (const auto &row : rows) {
         const auto reply = parseTrailer("some words\n" + row.at(1));
@@ -189,6 +192,14 @@ TEST(the_trailers_the_go_service_wrote_are_read) {
     CHECK(!r[19].ok && r[19].error == "not_chan");
     CHECK(r[20].cmd == "help" && r[20].ok);
     CHECK(!r[21].ok && r[21].error == "unknown_command" && r[21].cmd.empty());
+    CHECK(r[22].ok && r[22].nick == "+Friends" && r[22].address == C);
+    CHECK(r[23].found.value_or(false) && r[23].nick == "+Friends" && r[23].address == C);
+    CHECK(r[24].hits.size() == 1 && r[24].hits[0].nick == "+Friends" && r[24].query == "+frie");
+    // A group stays out of an answer to a command without a +: an app up to 0.9.0 would drop it.
+    CHECK(r[25].ok && r[25].hits.empty());
+    CHECK(r[26].byAddress.size() == 1 && r[26].byAddress[0].address == C &&
+          r[26].byAddress[0].nicks.empty());
+    CHECK(r[27].ok && r[27].nick == "@carol" && r[27].replaced.empty());
 }
 
 namespace {
@@ -296,6 +307,8 @@ TEST(a_request_and_its_answer_share_a_key) {
     CHECK_EQ(*keyOfReply(reply(8)), keyOfNicknameRequest({A, C}));
     CHECK_EQ(*keyOfReply(reply(9)), keyOfNicknameRequest({A}));
     CHECK_EQ(*keyOfReply(reply(10)), keyOfSearchRequest(Term{0, "benn"}));
+    CHECK_EQ(*keyOfReply(reply(23)), keyOfAddressRequest(*parseNick("+friends")));
+    CHECK_EQ(*keyOfReply(reply(24)), keyOfSearchRequest(Term{'+', "frie"}));
     CHECK(!keyOfReply(reply(12))
                .has_value()); // an error carries no key: the request is told apart by the command
     CHECK(!keyOfReply(reply(0)).has_value()); // nor does a register

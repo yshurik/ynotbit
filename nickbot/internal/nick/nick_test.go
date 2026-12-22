@@ -89,7 +89,7 @@ func TestControlAndSpaceCharactersAreRefused(t *testing.T) {
 	}
 }
 
-func TestKeyFoldsCaseOnlyForPeopleAndBots(t *testing.T) {
+func TestKeyKeepsCaseOnlyForChans(t *testing.T) {
 	a, _ := Parse("@Ben")
 	b, _ := Parse("@bEN")
 	if a.Key() != b.Key() {
@@ -107,10 +107,18 @@ func TestKeyFoldsCaseOnlyForPeopleAndBots(t *testing.T) {
 }
 
 func TestSigilsAndKinds(t *testing.T) {
-	for sigil, want := range map[string]Sigil{"@": Person, "/": Bot, "#": Chan} {
+	for sigil, want := range map[string]Sigil{"@": Person, "/": Bot, "#": Chan, "+": Group} {
 		n, err := Parse(sigil + "name")
 		if err != nil || n.Sigil != want || n.Name != "name" {
 			t.Errorf("Parse(%qname) = %+v, %v", sigil, n, err)
+		}
+	}
+}
+
+func TestIsGroup(t *testing.T) {
+	for text, want := range map[string]bool{"+friends": true, "@friends": false, "/friends": false, "#friends": false, "": false} {
+		if IsGroup(text) != want {
+			t.Errorf("IsGroup(%q) = %v", text, !want)
 		}
 	}
 }
@@ -127,10 +135,12 @@ func TestParseTerm(t *testing.T) {
 		{"@bena", Person, "bena", nil},
 		{"/bena", Bot, "bena", nil},
 		{"#Bena", Chan, "bena", nil},
+		{"+Bena", Group, "bena", nil},
 		{"1234", 0, "1234", nil},
 		{"_-_-", 0, "_-_-", nil},
 		{"ben", 0, "", ErrTooShort},
 		{"@ben", 0, "", ErrTooShort},
+		{"+ben", 0, "", ErrTooShort},
 		{"", 0, "", ErrTooShort},
 		{"@", 0, "", ErrTooShort},
 		{"abc%", 0, "", ErrSyntax},
@@ -139,6 +149,7 @@ func TestParseTerm(t *testing.T) {
 		{"'; DROP TABLE nicks;--", 0, "", ErrSyntax},
 		{"\\", 0, "", ErrSyntax},
 		{"@@bena", 0, "", ErrSyntax},
+		{"++bena", 0, "", ErrSyntax},
 		{strings.Repeat("a", 32), 0, strings.Repeat("a", 32), nil},
 		{strings.Repeat("a", 33), 0, "", ErrSyntax},
 		{"béna", 0, "", ErrSyntax},

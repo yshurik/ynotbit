@@ -1,4 +1,5 @@
-// Package nick is the syntax of a nickname: a sigil and a name, "@ben", "/echobot", "#general".
+// Package nick is the syntax of a nickname: a sigil and a name, "@ben", "/echobot", "#general",
+// "+friends".
 //
 // The name is a letter followed by letters, digits, "_" and "-", 3 to 32 characters long, ASCII only.
 // The same rules are in the C++ core (bmc/nickbot.h), and both are tested against
@@ -17,6 +18,7 @@ const (
 	Person Sigil = '@' // a user
 	Bot    Sigil = '/' // a bot or a service
 	Chan   Sigil = '#' // a chan: the name is its passphrase
+	Group  Sigil = '+' // a group
 )
 
 const (
@@ -40,7 +42,7 @@ type Nick struct {
 }
 
 func validSigil(c byte) bool {
-	return c == byte(Person) || c == byte(Bot) || c == byte(Chan)
+	return c == byte(Person) || c == byte(Bot) || c == byte(Chan) || c == byte(Group)
 }
 
 func isLetter(c byte) bool {
@@ -49,6 +51,11 @@ func isLetter(c byte) bool {
 
 func isNameByte(c byte) bool {
 	return isLetter(c) || c >= '0' && c <= '9' || c == '_' || c == '-'
+}
+
+// IsGroup says whether a written nickname is a group's. It looks at the sigil only.
+func IsGroup(nickname string) bool {
+	return len(nickname) > 0 && Sigil(nickname[0]) == Group
 }
 
 // Parse reads exactly one nickname; it trims nothing.
@@ -71,8 +78,8 @@ func Parse(s string) (Nick, error) {
 // String is the nickname as it was written.
 func (n Nick) String() string { return string(n.Sigil) + n.Name }
 
-// Key is what makes two nicknames the same one: a person and a bot are case-insensitive, a chan is
-// its passphrase and keeps its case.
+// Key is what makes two nicknames the same one: a person, a bot and a group are case-insensitive, a
+// chan is its passphrase and keeps its case.
 func (n Nick) Key() string {
 	if n.Sigil == Chan {
 		return string(n.Sigil) + n.Name

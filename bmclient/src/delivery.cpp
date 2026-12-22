@@ -586,12 +586,14 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                         saveKey(m, *key, h->expires);
         }
         std::optional<DecodedEnvelope> decoded;
-        bool chanBroadcast = false;
+        bool chanBroadcast = false, toChan = false;
         if (h->type == 2 && token.empty())
             for (const auto &i : v.identities()) {
                 decoded = Wire::decodeMessage(data, i);
-                if (decoded)
+                if (decoded) {
+                    toChan = i.chan;
                     break;
+                }
             }
         if (h->type == 3)
             decoded = decodeBroadcast(data, watch_, publisher, &v, &chanBroadcast);
@@ -603,7 +605,9 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
             const auto id = ackToken.empty() ? o.hash : hex(hash(Digest::Sha256, material));
             saveKey(m, d.sender, time + 28 * 86400);
             // Persist ACK job first: retrying this object after a crash remains idempotent.
-            if (!d.acknowledgment.empty() && ProofOfWork::valid(d.acknowledgment, time))
+            // Never for a chan: everyone who has joined it reads the message, and whoever sent it
+            // could see whose nodes publish the acknowledgment. PyBitmessage does the same.
+            if (!toChan && !d.acknowledgment.empty() && ProofOfWork::valid(d.acknowledgment, time))
                 addJob(m, {}, "incoming-ack", Protocol::inventoryHash(d.acknowledgment),
                        d.acknowledgment, 1000, 1000, "ready");
             noteRelease(m, d, publisher);

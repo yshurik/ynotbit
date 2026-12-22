@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,30 @@ func TestParseSeedRefusesWhatItCannotReadAndSaysWhere(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "line ") {
 			t.Errorf("%s: the error does not say which line: %v", name, err)
+		}
+	}
+}
+
+// The seed file that comes with the service keeps names of groups free: nobody can register them.
+func TestTheExampleSeedKeepsGroupNamesFree(t *testing.T) {
+	file, err := os.Open("../../seed.example.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	entries, err := parseSeed(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := map[string]bool{}
+	for _, e := range entries {
+		if e.Address == "" {
+			free[e.Nick.String()] = true
+		}
+	}
+	for _, name := range []string{"+bitmessage", "+general", "+ynotbit"} {
+		if !free[name] {
+			t.Errorf("%s is not kept free", name)
 		}
 	}
 }

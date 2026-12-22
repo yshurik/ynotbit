@@ -39,6 +39,13 @@ func TestTrailersAreTheOnesTheCoreReads(t *testing.T) {
 		{addrB, "/register #room"},
 		{addrB, "/help"},
 		{addrB, "hello"},
+		// A group: named where the command has a +, left out where it has none.
+		{addrC, "/register +Friends"},
+		{addrB, "/address +friends"},
+		{addrB, "/search +frie"},
+		{addrB, "/search frie"},
+		{addrB, "/nickname " + addrC},
+		{addrC, "/register @carol"},
 	}
 	var got []string
 	for _, step := range script {

@@ -35,12 +35,16 @@ func runAdminOn(t *testing.T, db string, args ...string) (string, error) {
 
 func TestAdminStats(t *testing.T) {
 	db, st := adminRig(t)
+	group, _ := nick.Parse("+friends")
+	if _, err := st.Reg().Register(group, "BM-group", store.RegisterOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	st.Close()
 	out, err := runAdminOn(t, db, "stats")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"names: 3", "people: 2", "bots: 1", "chans: 0", "addresses: 3", "reserved: 0"} {
+	for _, want := range []string{"names: 4", "people: 2", "bots: 1", "chans: 0", "groups: 1", "addresses: 4", "reserved: 0"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stats lack %q:\n%s", want, out)
 		}
