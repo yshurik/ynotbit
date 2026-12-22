@@ -127,7 +127,9 @@ The box of a **public** group has `letIn` (for each member, in the order of `mem
 
 `members` and `banned` are in the order of the hashes, and of the versions where two hashes are the same. Nobody stands in a
 list twice, nobody banned is a member, and the owner and all admins are members. `by` holds the owner, then the others in the
-order in which `members` and then `banned` name them. At most 256 stand there; whoever finds no place counts as the owner.
+order in which `members` and then `banned` name them. At most 256 stand there; whoever finds no place counts as the owner. A
+reader wants the owner in front, nobody twice and no place without a name. It minds neither the order of the others nor a name
+that nothing points to, and it takes the admins in any order.
 
 What a writer keeps to: 200 members in a private group and 1000 in a public one, 10 admins, 500 banned, 2000 tags in `applied`,
 100 in `held` for each admin, 500 code points in `about`, and 190,000 bytes for the whole body. A reader takes what is there.

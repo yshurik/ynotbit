@@ -390,10 +390,9 @@ std::string withBox(const json::Value &row, const std::function<std::string(std:
 TEST(group_state_read) {
     const auto &coordinator = friends();
     const auto dave = groupPerson("dave");
-    int rows = 0;
-    for (const char *list : {"states", "otherStates"})
+    for (const char *list : {"states", "otherStates"}) {
+        CHECK(!groupVectors().at(list).items().empty());
         for (const auto &row : groupVectors().at(list).items()) {
-            ++rows;
             const auto body = row.at("body").toString();
             const auto sha256 = row.at("sha256").toString();
             const auto reader = groupPerson(row.at("reader").toString());
@@ -420,7 +419,7 @@ TEST(group_state_read) {
             CHECK(again.has_value());
             sameState(*again, row.at("opened"));
         }
-    CHECK_EQ(rows, 7);
+    }
 }
 
 TEST(group_state_written) {

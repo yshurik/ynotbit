@@ -481,7 +481,7 @@ def state_parts(state):
     private = state["kind"] == "private"
     members = sorted(state["members"], key=lambda m: by_hash(m["address"]))
     banned = sorted(state["banned"], key=lambda b: by_hash(b["address"]))
-    by = [state["owner"]["address"]]
+    by = list(state.get("by", [state["owner"]["address"]]))
     for entry in members + banned:
         if entry["by"] not in by and len(by) < 256:
             by.append(entry["by"])
@@ -1031,7 +1031,10 @@ def state_vectors(dice, people, friends, created):
              "carol", cases[0][2], backwards),
             ("limits that are too high count as the highest allowed", "ben",
              {**public, "limits": high}, dict),
-            ("more words than a writer takes", "carol", {**private, "about": "word " * 200}, dict)):
+            ("more words than a writer takes", "carol", {**private, "about": "word " * 200}, dict),
+            ("admins and names in another order, and a name that nothing points to", "carol",
+             {**private, "admins": [people["carol"].address, ben.address],
+              "by": [people[name].address for name in ("alice", "zoe", "ben")]}, dict)):
         clear, box = (change(part) for part in state_parts(state))
         body, _ = seal_state(clear, box, readers_of(state, friends), friends.address, dice)
         vectors["otherStates"].append({
