@@ -41,6 +41,8 @@ A nickname is a sigil and a name: `@ben`, `/echobot`, `#general`.
 | `/` | a bot or service | the owner of any address |
 | `#` | a chan | only the chan's own address, see 3.2 |
 
+*Revised 2026-12-22:* `+` for a group, see [section 11 of the group chats design](2026-12-18-group-chats-design.md#11-names).
+
 The name after the sigil is a letter followed by letters, digits, `_` and `-`: `[A-Za-z][A-Za-z0-9_-]*`. **(my call)** It is 3 to 32 characters long (`@ben` is the shortest the brief shows). The brief says "for now just these symbols, maybe it is enough"; ASCII only also keeps look-alike characters out. The syntax is one function in each language (`nick` in Go, `bmc::nickbot` in the C++ core) and both are tested with the same table of cases.
 
 **(my call)** Uniqueness is case-insensitive for `@` and `/` (`@Ben` and `@ben` are one name; the spelling the owner registered is kept for display). A chan name is its passphrase, and passphrases are case-sensitive, so `#Chan` and `#chan` are two different chans and two different nicknames.

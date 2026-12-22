@@ -14,15 +14,17 @@ A nickname is a sigil and a name.
 | `@` | a person | the owner of any address |
 | `/` | a bot or a service | the owner of any address |
 | `#` | a chan | only the chan's own address; permanent |
+| `+` | a group | the owner of any address |
 
 The name is 3 to 32 characters, ASCII only: a letter, then letters, digits, `_` and `-`. `@Ben` and `@ben` are one
-name for a person or a bot (the spelling registered is kept for show); `#Chan` and `#chan` are two chans, since a chan's name is
-its passphrase.
+name for a person, a bot or a group (the spelling registered is kept for show); `#Chan` and `#chan` are two chans, since a chan's
+name is its passphrase.
 
 - A nickname has one address and an address has one nickname, of any sigil. Registering another nickname replaces the first.
 - A name an address gives up, by changing or by `/unregister`, is free at once, for anyone. Nothing is held back for the old owner.
 - A chan registers its name from its own address: the bot makes the address from the passphrase `#name` and the command must come
   from it. The name is then permanent, and the chan's address has no other name.
+- ynotbit does not register groups yet. It will register a group's name from the address of the group's coordinator.
 - The operator's *seed file* keeps names free or gives them to an address for good, one name to an address
   (`nickbot/seed.example.txt`).
 
@@ -36,8 +38,8 @@ Commands are case-insensitive.
 | `/register @nick` | gives the sender's address the nickname |
 | `/unregister @nick` | takes it away, if it is the sender's |
 | `/address @nick` | the address of a nickname |
-| `/nickname BM-... [BM-... ...]` | the nicknames of up to 8 addresses |
-| `/search term` | names that contain the term: 4 or more letters, digits, `_` or `-`, with an optional sigil in front that narrows it; at most 10 are returned |
+| `/nickname BM-... [BM-... ...]` | the nicknames of up to 8 addresses; the name of a group is left out |
+| `/search term` | names that contain the term: 4 or more letters, digits, `_` or `-`, with an optional sigil in front that narrows it; at most 10 are returned; a group is found only by a term that begins with `+` |
 | `/whoami` | the sender's own nickname |
 | `/help` | the commands |
 
@@ -64,13 +66,19 @@ nickbot: {"v":1,"cmd":"address","ok":true,"query":"@ben","found":true,"nick":"@b
 | `error` | the error code, when not `ok` |
 | `query` | what was asked, only when it was valid (the bot never repeats text it has not checked) |
 | `found`, `nick`, `address` | the result of `address`; `nick` and `address` also in `register` and `unregister` |
-| `already`, `replaced` | for `register`: the name was the sender's already; the name it took the place of (of any sigil) |
+| `already`, `replaced` | for `register`: the name was the sender's already; the name it took the place of (of any sigil, except as said below for groups) |
 | `nicks` | for `whoami`: a list with the sender's name, or with none (a program reads it as a list) |
 | `results` | for `nickname`: `[{"address","nicks":[...]}]` in the order asked; for `search`: `[{"nick","address"}]` |
 | `more` | for `search`: there were more than the 10 returned |
 
 Error codes: `usage`, `unknown_command`, `syntax`, `too_short`, `reserved`, `taken`, `not_chan`, `anonymous`, `static`,
 `not_yours`, `not_found`, `rate_limited`, `busy`, `internal`.
+
+The name of a group (`+`) is in the last line of an answer only when the command itself had a `+` (`/address +name`,
+`/search +term`, `/register +name`, `/unregister +name`), or when an address asks for its own name with `/whoami`. The reason:
+ynotbit up to 0.9.0 ignores the whole last line if it gives a nickname with a sigil that the app does not know, and then it
+keeps waiting for the answer. So when `/register @ben` takes the place of a group's name, the words say so, but the last line has
+no `replaced`.
 
 ## Privacy
 
@@ -219,6 +227,8 @@ docker exec nickbot nickbot admin -db /data/nickbot.sqlite reserve @someone     
 docker exec nickbot nickbot admin -db /data/nickbot.sqlite history BM-...
 ```
 
+`stats` counts groups too.
+
 An event the library hands out twice (after a crash) is answered with the same words and done once: the id of a handled event and
 its answer are kept for seven days in the same transaction as the change.
 
@@ -226,6 +236,9 @@ A registry from before 2026-11-03 gets its second migration at the first start: 
 were held are free, and an index makes the one-name rule the file's own. The first version let an address have a name of each sigil;
 if one has two, the step fails, nothing is changed and the service does not start. Remove all but one of them with the old
 version's `nickbot admin remove`, then start the new one.
+
+An image from before groups does not start with a seed file that has a `+` line, and its searches would find groups. So to go
+back to it, remove the `+` names with the newer image (`admin export` lists them), then put the older seed file back.
 
 ## Tests
 

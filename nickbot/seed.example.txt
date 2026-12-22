@@ -16,3 +16,8 @@
 @ynotbit
 @bitmessage
 @nickbot
+
+# Names of groups that nobody should be able to take.
++bitmessage
++general
++ynotbit

@@ -679,15 +679,16 @@ func TestStatsExportAndAdminRemoval(t *testing.T) {
 	s, _ := open(t)
 	register(t, s, "@ben", addrA)
 	register(t, s, "/benbot", addrB)
+	register(t, s, "+friends", "BM-group")
 	if _, err := s.Reg().Register(must(t, "#room"), addrD, RegisterOptions{Static: true}); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.Stats()
-	if err != nil || st.Total != 3 || st.People != 1 || st.Bots != 1 || st.Chans != 1 || st.Addresses != 3 {
+	if err != nil || st.Total != 4 || st.People != 1 || st.Bots != 1 || st.Chans != 1 || st.Groups != 1 || st.Addresses != 4 {
 		t.Errorf("stats = %+v, %v", st, err)
 	}
 	all, err := s.Export()
-	if err != nil || len(all) != 3 || all[0].Nick != "#room" {
+	if err != nil || len(all) != 4 || all[0].Nick != "#room" {
 		t.Errorf("export = %+v, %v; sorted by key", all, err)
 	}
 	// An operator removes any name, static ones too, and nobody is held to it.

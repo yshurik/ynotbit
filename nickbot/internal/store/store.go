@@ -550,15 +550,15 @@ func (s *Store) History(address string, limit int) ([]HistoryRow, error) {
 
 // Stats counts the registry.
 type Stats struct {
-	Total, People, Bots, Chans, Addresses, Reserved int
+	Total, People, Bots, Chans, Groups, Addresses, Reserved int
 }
 
 // Stats counts what is registered.
 func (s *Store) Stats() (Stats, error) {
 	var st Stats
 	err := s.db.QueryRow(`SELECT COUNT(*),
-		COALESCE(SUM(sigil='@'),0), COALESCE(SUM(sigil='/'),0), COALESCE(SUM(sigil='#'),0),
-		COUNT(DISTINCT address) FROM nicks`).Scan(&st.Total, &st.People, &st.Bots, &st.Chans, &st.Addresses)
+		COALESCE(SUM(sigil='@'),0), COALESCE(SUM(sigil='/'),0), COALESCE(SUM(sigil='#'),0), COALESCE(SUM(sigil='+'),0),
+		COUNT(DISTINCT address) FROM nicks`).Scan(&st.Total, &st.People, &st.Bots, &st.Chans, &st.Groups, &st.Addresses)
 	if err != nil {
 		return st, err
 	}
