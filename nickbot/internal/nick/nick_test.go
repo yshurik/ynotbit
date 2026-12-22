@@ -89,7 +89,7 @@ func TestControlAndSpaceCharactersAreRefused(t *testing.T) {
 	}
 }
 
-func TestKeyFoldsCaseOnlyForPeopleAndBots(t *testing.T) {
+func TestKeyKeepsCaseOnlyForChans(t *testing.T) {
 	a, _ := Parse("@Ben")
 	b, _ := Parse("@bEN")
 	if a.Key() != b.Key() {

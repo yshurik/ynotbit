@@ -2025,6 +2025,12 @@ static void testNickbots(const QTemporaryDir &temp) {
                 nick.registration(me)["state"].toString() == "waiting",
             "a new try starts again");
     now += 5;
+    // The answer to a command about a group, typed by hand in this chat, comes first. The app asks
+    // for no group, so it is not the answer to the request: the one that follows is.
+    incoming(R"({"v":1,"cmd":"register","ok":true,"query":"+friends","nick":"+friends"})");
+    nick.tick();
+    require(nick.registration(me)["state"].toString() == "waiting",
+            "an answer about a group is not the answer to an identity's request");
     incoming(R"({"v":1,"cmd":"register","ok":true,"query":"@mine2","nick":"@mine2","address":")" +
              me + R"("})");
     nick.tick();

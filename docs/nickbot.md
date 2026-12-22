@@ -24,7 +24,8 @@ name is its passphrase.
 - A name an address gives up, by changing or by `/unregister`, is free at once, for anyone. Nothing is held back for the old owner.
 - A chan registers its name from its own address: the bot makes the address from the passphrase `#name` and the command must come
   from it. The name is then permanent, and the chan's address has no other name.
-- ynotbit does not register groups yet. It will register a group's name from the address of the group's coordinator.
+- ynotbit does not register groups or look them up yet. It will register a group's name from the address of the group's
+  coordinator, which is the address that runs the group: it sends the invites and keeps the list of members.
 - The operator's *seed file* keeps names free or gives them to an address for good, one name to an address
   (`nickbot/seed.example.txt`).
 
@@ -75,10 +76,10 @@ Error codes: `usage`, `unknown_command`, `syntax`, `too_short`, `reserved`, `tak
 `not_yours`, `not_found`, `rate_limited`, `busy`, `internal`.
 
 The name of a group (`+`) is in the last line of an answer only when the command itself had a `+` (`/address +name`,
-`/search +term`, `/register +name`, `/unregister +name`), or when an address asks for its own name with `/whoami`. The reason:
-ynotbit up to 0.9.0 ignores the whole last line if it gives a nickname with a sigil that the app does not know, and then it
-keeps waiting for the answer. So when `/register @ben` takes the place of a group's name, the words say so, but the last line has
-no `replaced`.
+`/search +term`, `/register +name`, `/unregister +name`). The reason: ynotbit up to 0.9.0 ignores the whole last line if it
+gives a nickname with a sigil that the app does not know, and then it keeps waiting for the answer. So when `/register @ben`
+takes the place of a group's name, the words say so, but the last line has no `replaced`. `/whoami`, by which an address asks
+for its own name, is the one command without a `+` whose last line can name a group; ynotbit does not send it.
 
 ## Privacy
 
@@ -237,8 +238,10 @@ were held are free, and an index makes the one-name rule the file's own. The fir
 if one has two, the step fails, nothing is changed and the service does not start. Remove all but one of them with the old
 version's `nickbot admin remove`, then start the new one.
 
-An image from before groups does not start with a seed file that has a `+` line, and its searches would find groups. So to go
-back to it, remove the `+` names with the newer image (`admin export` lists them), then put the older seed file back.
+An image from before groups does not start with a seed file that has a `+` line. Its answers would also name groups when the
+command had no `+` (to a search, to `/nickname` or in `replaced`), and ynotbit up to 0.9.0 ignores the last line of such an
+answer. So to go back to it, remove the `+` names with the newer image (`admin export` lists them), then put the older seed
+file back.
 
 ## Tests
 

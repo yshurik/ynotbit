@@ -351,6 +351,10 @@ func TestAGroupsNameIsHeldLikeAnyOther(t *testing.T) {
 	if m := trailer(t, r); m["nick"] != "+Friends" {
 		t.Errorf("register: trailer = %v", m)
 	}
+	r = f.chat(addrA, "/whoami")
+	if nicks, ok := trailer(t, r)["nicks"].([]any); !ok || len(nicks) != 1 || nicks[0] != "+Friends" {
+		t.Errorf("whoami: trailer = %v", trailer(t, r))
+	}
 	r = f.chat(addrB, "/address +FRIENDS")
 	if m := trailer(t, r); m["found"] != true || m["nick"] != "+Friends" || m["address"] != addrA {
 		t.Errorf("address: trailer = %v", m)
@@ -373,7 +377,8 @@ func TestAGroupsNameIsHeldLikeAnyOther(t *testing.T) {
 }
 
 // An app up to 0.9.0 drops a whole trailer that has a + name in it, and then waits for an answer in
-// vain. So a group stands in a trailer only when the command had a + itself.
+// vain. So a group stands in a trailer only when the command had a + itself, or when an address asks
+// for its own name with /whoami. No released app sends /whoami, so none waits for that answer.
 func TestAnswersToOlderAppsHaveNoGroupInThem(t *testing.T) {
 	f := newFixture(t)
 	f.chat(addrA, "/register +benders")

@@ -55,6 +55,16 @@ std::optional<nb::Nick> acceptedNick(const QString &text) {
     const auto n = nb::parseNick(st(text));
     return n && n->sigil != nb::Sigil::Group ? n : std::nullopt;
 }
+// The nickbot's answer in this chat, if it can be the answer to a registration the app asked for.
+// An answer about a group cannot: the app asks for no group, so the user typed that command.
+std::optional<nb::Reply> registrationAnswer(const bmc::ChatMessage &m) {
+    if (m.outgoing)
+        return {};
+    auto reply = nb::parseTrailer(m.body);
+    if (!reply || reply->cmd != "register" || reply->query.starts_with('+'))
+        return {};
+    return reply;
+}
 } // namespace
 
 QColor nickbotColor(int index) {
@@ -577,10 +587,8 @@ void NickClient::checkRegistrations() {
                 past = q(m.id) == after;
                 continue;
             }
-            if (m.outgoing)
-                continue;
-            const auto reply = nb::parseTrailer(m.body);
-            if (!reply || reply->cmd != "register")
+            const auto reply = registrationAnswer(m);
+            if (!reply)
                 continue;
             if (reply->ok) {
                 state["state"] = "registered";
@@ -598,8 +606,8 @@ void NickClient::checkRegistrations() {
         // The id was not in the window: everything in it is newer.
         if (verdict.isEmpty() && !past) {
             for (const auto &m : chats) {
-                const auto reply = m.outgoing ? std::nullopt : nb::parseTrailer(m.body);
-                if (!reply || reply->cmd != "register")
+                const auto reply = registrationAnswer(m);
+                if (!reply)
                     continue;
                 state["state"] = reply->ok ? "registered" : "refused";
                 state["error"] = reply->ok ? "" : q(reply->error);
