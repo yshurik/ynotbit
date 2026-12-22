@@ -421,12 +421,13 @@ void NewVaultDialog::updateFile() {
     }
     validate();
 }
-// The nickname to register, if one is asked for, is one the nickbot can take from an identity.
+// The nickname to register, if one is asked for, is a person's or a bot's: a chan's is registered
+// from the chan, and the app has no groups yet.
 bool NewVaultDialog::registerOk() const {
     if (!registerOffered_ || !registerBox_->isChecked())
         return true;
     const auto n = bmc::nickbot::parseNick(registerField_->text().trimmed().toStdString());
-    return n && n->sigil != bmc::nickbot::Sigil::Chan;
+    return n && (n->sigil == bmc::nickbot::Sigil::Person || n->sigil == bmc::nickbot::Sigil::Bot);
 }
 void NewVaultDialog::validate() {
     const auto &address = identity_.address;

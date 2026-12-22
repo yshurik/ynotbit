@@ -1791,6 +1791,13 @@ static void testNickbots(const QTemporaryDir &temp) {
                 s.nickname(ann) == "@ann" && nick.nicknameOf(ben).text.isEmpty(),
             "a contact gets the first nickname, in the colour of the nickbot that said it");
     finished.clear();
+    // Everybody who looks names up hears every answer, also one about a group.
+    answer(
+        bot,
+        R"({"v":1,"cmd":"address","ok":true,"query":"+friends","found":true,"nick":"+friends","address":")" +
+            ann + R"("})");
+    nick.tick();
+    require(nick.nicknameOf(ann).text == "@ann", "a group's name is no contact's nickname");
     // A nickname typed or built in is never replaced, only confirmed.
     s.setNickname(cy, "/cyber");
     answer(bot, R"({"v":1,"cmd":"nickname","ok":true,"results":[{"address":")" + cy +
@@ -1937,6 +1944,13 @@ static void testNickbots(const QTemporaryDir &temp) {
                 !nick.search("b%n_").isEmpty() && !nick.lookupAddress("@ben", second).isEmpty(),
             "a bad nickname, a bad address, a short or odd term and a nickbot that is not listed "
             "are refused");
+    require(
+        nick.lookupAddress("+friends") == nick.lookupAddress("ben") &&
+            nick.search("+frie") == nick.search("b%n_") &&
+            nick.search("+fr") == nick.search("b%n_") &&
+            nick.registerNickname(me, "+friends") == nick.registerNickname(me, "mine"),
+        "so is the name of a group, in the same words: an identity that took one would lose its "
+        "own nickname");
     // What the dialog that asks for a nickname says before anything is typed.
     require(nick.registrationProblem().isEmpty(),
             "with nickbots on and listed nothing is in the way");
@@ -2569,6 +2583,8 @@ static void testNicknameDialog(const QTemporaryDir &temp) {
                         bm::NicknameDialog::tr(
                             "# is for chans. Start with @ for a person or / for a bot."),
                 "a chan's sigil is refused for an identity, and the dialog says why");
+        field->setText("+mine");
+        require(!ok->isEnabled(), "nor can an identity ask for a group's name");
         field->setText("/mine_bot");
         require(ok->isEnabled() && !problem->isVisible(), "a bot's nickname is fine");
         field->setText("@mine_dialog");
@@ -10249,6 +10265,8 @@ static void testNewIdentityRegisters(const QTemporaryDir &temp) {
                 "a nickname that is none stops Create, and the dialog says what one is");
         field->setText("#chan");
         require(!create->isEnabled(), "a chan's name is not asked for an identity");
+        field->setText("+group");
+        require(!create->isEnabled(), "nor is a group's");
         box->setChecked(false);
         require(create->isEnabled() && !problem->isVisible(),
                 "with the box off the nickname does not matter");

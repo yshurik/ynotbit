@@ -124,7 +124,7 @@ NicknameDialog::NicknameDialog(Session &session, const QString &address, const Q
 }
 
 // Register is on for a nickname that is good, is not the one that stands, and can be asked for at
-// all; what is in the way is said.
+// all; what is in the way is said. A group's name is not good here: the app has no groups yet.
 void NicknameDialog::check() {
     const auto text = field_->text().trimmed();
     auto problem = session_.nicks().registrationProblem();
@@ -134,7 +134,7 @@ void NicknameDialog::check() {
         if (nick && nick->sigil == bmc::nickbot::Sigil::Chan)
             problem = tr("# is for chans. Start with @ for a person or / for a bot.");
         else
-            good = nick.has_value() && text != standing_;
+            good = nick && nick->sigil != bmc::nickbot::Sigil::Group && text != standing_;
     }
     problem_->setText(problem);
     problem_->setVisible(!problem.isEmpty());
