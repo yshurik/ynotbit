@@ -20,9 +20,8 @@ namespace {
 // What a writer keeps to (docs/groups.md, "The state"). A reader takes what is there.
 constexpr size_t kMaxPrivate = 200, kMaxPublic = 1000; // members
 constexpr size_t kMaxAdmins = 10, kMaxBanned = 500, kMaxApplied = 2000;
-// 100 for each admin. A writer does not know whose a tag is, and old ones may stay of somebody who
-// is an admin no more, so they are counted together.
-constexpr size_t kMaxHeld = 100 * kMaxAdmins;
+// `held` has no total here. The 100 for each admin are the rules' to keep (group_rules.h), and tags
+// of an older state may stay in front of those for 28 days. The size of the body bounds it.
 constexpr size_t kMaxAbout = 500; // code points
 constexpr size_t kMaxBody = 190000;
 
@@ -431,8 +430,7 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     refuseUnless(list.members.size() <= (isPublic ? kMaxPublic : kMaxPrivate), "too many members");
     refuseUnless(list.admins.size() <= kMaxAdmins, "more than 10 admins");
     refuseUnless(list.banned->size() <= kMaxBanned, "more than 500 banned");
-    refuseUnless(list.applied.size() <= kMaxApplied && list.held.size() <= kMaxHeld,
-                 "too many tags");
+    refuseUnless(list.applied.size() <= kMaxApplied, "more than 2000 applied");
     refuseUnless(codePoints(state.about) <= kMaxAbout, "about of more than 500 characters");
     refuseUnless(list.owner == state.owner.address, "the list and the record name two owners");
     refuseUnless(isPublic || state.chan.has_value(), "a private group takes the keys of its chan");

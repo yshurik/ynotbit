@@ -76,13 +76,16 @@ struct State {
 struct Opener {
     ByteView reader, content; // 32 bytes, or nothing
 };
+// The caller has checked who sent the broadcast, and `coordinator` is that sender: a private state
+// whose box stays closed does not show whose it is.
 // nullopt for what is no state of this coordinator, for one with anything wrong, and when `content`
 // does not open the box. A `reader` it is not wrapped for gets the state with the box closed.
 std::optional<State> readState(std::string_view body, std::string_view coordinator,
                                const Opener &opener = {});
 // The body of the broadcast. The box is wrapped for the coordinator and for the owner, the admins
 // or members whose key is known; a private group needs the keys of all. Throws Error(Argument) for
-// more than docs/groups.md lets a writer put in, and for what readState() would refuse.
+// more than docs/groups.md lets a writer put in (of `held` only the size of the body is bounded)
+// and for what readState() would refuse.
 std::string writeState(const State &state, IdentityRef coordinator, const Seal &seal);
 
 // Which of two states of a group counts (docs/groups.md, "Which state is newer").

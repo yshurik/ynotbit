@@ -507,23 +507,23 @@ TEST(group_state_refused_more) {
     };
     refused(inBy({"BM-ben"}), "a name in by that is no address");
     refused(inBy({owner}), "a name in by twice");
-    // The same names in the same places, but not as a list.
-    refused(withBox(named,
-                    [](std::string text) {
-                        const auto at = text.find("\"by\":[") + 5;
-                        const auto end = text.find(']', at);
-                        const auto doc = json::parse(text);
-                        const auto &names = doc->at("by").items();
-                        std::string object = "{";
-                        for (size_t i = 0; i < names.size(); ++i)
-                            object += std::string(i ? "," : "") + '"' + std::to_string(i) +
-                                      "\":\"" + names[i].toString() + '"';
-                        return text.replace(at, end + 1 - at, object + "}");
-                    }),
-            "by that is no list");
-    const auto names = json::parse(boxOf(named))->at("by").items().size();
+    // Something else where `by` stands.
+    const auto byIs = [&](const std::string &value) {
+        return withBox(named, [&](std::string text) {
+            const auto at = text.find("\"by\":[") + 5;
+            return text.replace(at, text.find(']', at) + 1 - at, value);
+        });
+    };
+    refused(byIs("[]"), "nobody in by");
+    const auto box = json::parse(boxOf(named));
+    const auto &by = box->at("by").items();
+    std::string object; // the same names in the same places, but not as a list
+    for (size_t i = 0; i < by.size(); ++i)
+        object +=
+            std::string(i ? "," : "{") + '"' + std::to_string(i) + "\":\"" + by[i].toString() + '"';
+    refused(byIs(object + "}"), "by that is no list");
     std::vector<std::string> strangers;
-    for (uint32_t i = 0; names + strangers.size() < 257; ++i)
+    for (uint32_t i = 0; by.size() + strangers.size() < 257; ++i)
         strangers.push_back(countedAddress(i));
     refused(inBy(strangers), "257 names in by");
     strangers.pop_back();
@@ -535,6 +535,22 @@ TEST(group_state_refused_more) {
                         return text.replace(at, end + 1 - at, "\"banned\":null");
                     }),
             "no list of the banned");
+
+    // A place one past the end of `by`, and nothing else wrong: a ban, a member of a private
+    // group, a member of a public one.
+    const auto pastBy = [&](const json::Value &row, const std::string &list, size_t at) {
+        return withBox(row, [&](std::string text) {
+            const auto doc = json::parse(text);
+            const auto value = doc->at(list).toString();
+            auto records = *bmc::unbase64(value);
+            records.at(at) = uint8_t(doc->at("by").items().size());
+            return replaced(text, "\"" + list + "\":\"" + value,
+                            "\"" + list + "\":\"" + base64(records));
+        });
+    };
+    refused(pastBy(named, "banned", 21), "a ban by nobody");
+    refused(pastBy(gapped, "members", 56), "a member of a private group let in by nobody");
+    refused(pastBy(named, "letIn", 0), "a member of a public group let in by nobody");
 
     const auto nameless = [&](const std::string &what, const std::string &with) {
         return withBox(gapped, [&](std::string text) { return replaced(text, what, with); });
@@ -582,6 +598,9 @@ TEST(group_state_chan) {
 TEST(group_state_full) {
     for (const auto kind : {Kind::Public, Kind::Private}) {
         auto written = fullState(kind);
+        // More than 100 for each of the 10 admins: tags of an older state may be waiting too.
+        for (uint64_t i = written.list.held.size(); i < 1500; ++i)
+            written.list.held.push_back(0xb000000000000000ULL + i);
         const auto seal = Seal::draw();
         const auto body = writeState(written, friends(), seal);
         CHECK(body.size() <= 190000);
@@ -615,7 +634,8 @@ TEST(group_state_too_much) {
         (*state.list.banned)[another] = state.owner.address; // 501
     }));
     CHECK(refusedWith(Kind::Public, [](State &state) { state.list.applied.push_back(1); }));
-    CHECK(refusedWith(Kind::Public, [](State &state) { state.list.held.push_back(1); }));
+    // `held` has no count of its own: what bounds it is the size of the body.
+    CHECK(refusedWith(Kind::Public, [](State &state) { state.list.held.resize(10000); }));
     CHECK(refusedWith(Kind::Private, [](State &state) { state.about += "a"; })); // 501
     CHECK(refusedWith(Kind::Private, [](State &state) { state.title = "two\nlines"; }));
     CHECK(refusedWith(Kind::Public, [](State &state) { state.title = std::string(65, 'a'); }));
