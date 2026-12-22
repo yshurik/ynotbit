@@ -400,10 +400,13 @@ def owner_bytes(owner, coordinator, created):
     return b"ynotbit group owner v1" + coordinator.encode() + be(created, 8) + owner.encode()
 
 
-def owner_record(owner, coordinator, created):
-    return {"address": owner.address, "signing": b64(owner.signing_key),
+def owner_record(owner, coordinator, created, address=None):
+    """The record that says who owns a group. With another's address it is a forgery: everything
+    is right in it, except that the keys do not make the address."""
+    address = address or owner.address
+    return {"address": address, "signing": b64(owner.signing_key),
             "encryption": b64(owner.encryption_key),
-            "signature": b64(sign(owner.signing, owner_bytes(owner.address, coordinator, created)))}
+            "signature": b64(sign(owner.signing, owner_bytes(address, coordinator, created)))}
 
 
 def owner_valid(record, coordinator, created):
@@ -1104,8 +1107,7 @@ def bad_states(dice, people, friends, private, public):
         ("public", "an owner who signed for another time",
          put(0, "owner", owner_record(alice, friends.address, private["created"] + 1))),
         ("public", "an owner with the keys of somebody else",
-         put(0, "owner", {**owner_record(ben, friends.address, private["created"]),
-                          "address": alice.address})),
+         put(0, "owner", owner_record(ben, friends.address, private["created"], alice.address))),
         ("public", "limits without a number", deep(0, "limits", "keyChanges", None)),
         ("public", "a limit below nothing",
          deep(0, "limits", "chat", {**LIMITS["chat"], "hour": -1})),
