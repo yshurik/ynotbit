@@ -1,7 +1,6 @@
 #include "group_json.h"
 #include <algorithm>
 #include <array>
-#include <bmc/error.h>
 #include <bmc/group_state.h>
 #include <bmc/hash.h>
 #include <bmc/wire.h>
@@ -27,18 +26,12 @@ constexpr size_t kMaxBody = 190000;
 
 // The records of the lists, in bytes. An address in them is its version and then the 20 bytes of
 // its hash, a day takes 2 and a place in `by` 1.
-constexpr size_t kAddress = 21, kPublicKey = 33, kTag = 8;
+constexpr size_t kAddress = 21, kPublicKey = 33;
 constexpr size_t kPublicMember = kAddress + 2;                   // day
 constexpr size_t kPrivateMember = kAddress + kPublicKey + 2 + 1; // key, day, place
 constexpr size_t kBan = kAddress + 1;                            // place
 constexpr size_t kPlaces = 256;                                  // the names that `by` can hold
 constexpr size_t kLeastBox = 24 + 16;                            // a nonce and a tag around nothing
-
-// For whoever writes the caller, so it is not translated.
-void refuseUnless(bool ok, const char *what) {
-    if (!ok)
-        throw Error(Code::Argument, what);
-}
 
 // An address as the lists put it in order: by the hash, and by the version where two hashes are the
 // same. So the hash comes first here, and the version first in a record.
@@ -99,15 +92,6 @@ std::optional<std::vector<Entry>> readList(const json::Value &value, size_t size
     }
     return entries;
 }
-std::optional<std::vector<Tag>> readTags(const json::Value &value) {
-    const auto records = readRecords(value, kTag);
-    if (!records)
-        return {};
-    std::vector<Tag> tags;
-    for (size_t at = 0; at < records->size(); at += kTag)
-        tags.push_back(getBE(ByteView(*records).subspan(at, kTag)));
-    return tags;
-}
 
 // The title and the text about the group: in the clear, or in the box of a private group that has
 // no name.
@@ -126,18 +110,16 @@ bool readHead(const json::Value &doc, State &state) {
     const auto created = readNumber(doc.at("created"), 1, kMaxNumber);
     const auto rev = readNumber(doc.at("rev"), 1, kMaxNumber);
     const auto number = readNumber(doc.at("number"), 1, kMaxNumber);
-    const auto &kind = doc.at("kind");
+    const auto kind = readKind(doc.at("kind"));
     const auto &closed = doc.at("closed");
     const auto &requests = doc.at("requests");
-    const bool isPublic = kind.equalsString("public");
-    if (!doc.at("app").equalsString("ynotbit") || !doc.at("type").equalsString("group-state") ||
-        !doc.at("version").equalsNumber(1) || !created || !rev || !number ||
-        !(isPublic || kind.equalsString("private")) || !closed.isBool() || !requests.isBool())
+    if (!isDocument(doc, "group-state") || !created || !rev || !number || !kind ||
+        !closed.isBool() || !requests.isBool())
         return false;
     state.created = *created;
     state.rev = *rev;
     state.number = *number;
-    state.list.kind = isPublic ? Kind::Public : Kind::Private;
+    state.list.kind = *kind;
     state.closed = closed.toBool();
     state.requests = requests.toBool();
     if (const auto &name = doc.at("name"); !name.isUndefined()) {
@@ -155,7 +137,7 @@ bool readHead(const json::Value &doc, State &state) {
         state.restored = Restored{*named, *sha256, *next};
     }
     // A private group without a name has them in the box instead.
-    return (!isPublic && state.name.empty()) || readTitleAndAbout(doc, state);
+    return (*kind == Kind::Private && state.name.empty()) || readTitleAndAbout(doc, state);
 }
 
 // What a public group has in the clear and a private one in the box, but for the members.
@@ -316,17 +298,6 @@ std::string restoredJson(const Restored &restored) {
     object.bytes("sha256", restored.sha256);
     object.number("next", restored.next);
     return object.take();
-}
-Bytes tagBytes(const std::vector<Tag> &tags) {
-    Bytes records;
-    for (const auto tag : tags)
-        putBE(records, tag, int(kTag));
-    return records;
-}
-size_t codePoints(std::string_view utf8) {
-    // Every byte but those that go on with a character.
-    return size_t(std::count_if(utf8.begin(), utf8.end(),
-                                [](char c) { return (uint8_t(c) & 0xc0) != 0x80; }));
 }
 
 // The lists of a state as they are written.
@@ -492,13 +463,11 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
 
     const auto associated = associatedData(coordinator.address, state);
     ObjectWriter body;
-    body.text("app", "ynotbit");
-    body.text("type", "group-state");
-    body.number("version", 1);
+    startDocument(body, "group-state");
     body.number("created", state.created);
     body.number("rev", state.rev);
     body.number("number", state.number);
-    body.text("kind", isPublic ? "public" : "private");
+    body.text("kind", kindName(list.kind));
     body.boolean("closed", state.closed);
     body.boolean("requests", state.requests);
     if (!state.name.empty())

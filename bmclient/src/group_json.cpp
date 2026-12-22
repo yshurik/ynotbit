@@ -1,4 +1,6 @@
 #include "group_json.h"
+#include <algorithm>
+#include <bmc/error.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_title.h>
 #include <bmc/nickbot.h>
@@ -9,6 +11,7 @@ namespace bmc::group {
 namespace {
 // The highest a limit may be (docs/groups.md, "Limits").
 constexpr Limits kHighest{{1200, 10000, 1000, 16384}, {50, 200, 30, 261000}, 500, 100, 200, 60};
+constexpr size_t kTag = 8; // bytes
 
 // A whole number from 0. One above the highest allowed counts as that.
 std::optional<int64_t> readLimit(const json::Value &value, int64_t highest) {
@@ -19,6 +22,16 @@ std::optional<int64_t> readLimit(const json::Value &value, int64_t highest) {
     return number > double(highest) ? highest : int64_t(number);
 }
 } // namespace
+
+void refuseUnless(bool ok, const char *what) {
+    if (!ok)
+        throw Error(Code::Argument, what);
+}
+size_t codePoints(std::string_view utf8) {
+    // Every byte but those that go on with a character.
+    return size_t(std::count_if(utf8.begin(), utf8.end(),
+                                [](char c) { return (uint8_t(c) & 0xc0) != 0x80; }));
+}
 
 ObjectWriter::~ObjectWriter() {
     sodium_memzero(out_.data(), out_.size());
@@ -102,6 +115,23 @@ std::string limitsJson(const Limits &limits) {
     return object.take();
 }
 
+Bytes tagBytes(const std::vector<Tag> &tags) {
+    Bytes records;
+    for (const auto tag : tags)
+        putBE(records, tag, int(kTag));
+    return records;
+}
+
+const char *kindName(Kind kind) {
+    return kind == Kind::Public ? "public" : "private";
+}
+
+void startDocument(ObjectWriter &document, std::string_view type) {
+    document.text("app", "ynotbit");
+    document.text("type", type);
+    document.number("version", 1);
+}
+
 std::optional<int64_t> readNumber(const json::Value &value, int64_t min, int64_t max) {
     // min - 1 stands for anything that is no whole number.
     const auto number = value.toInteger(min - 1);
@@ -177,5 +207,25 @@ std::optional<Limits> readLimits(const json::Value &value) {
     if (!whole)
         return {};
     return limits;
+}
+
+std::optional<std::vector<Tag>> readTags(const json::Value &value) {
+    const auto records = readRecords(value, kTag);
+    if (!records)
+        return {};
+    std::vector<Tag> tags;
+    for (size_t at = 0; at < records->size(); at += kTag)
+        tags.push_back(getBE(ByteView(*records).subspan(at, kTag)));
+    return tags;
+}
+std::optional<Kind> readKind(const json::Value &value) {
+    for (const auto kind : {Kind::Private, Kind::Public})
+        if (value.equalsString(kindName(kind)))
+            return kind;
+    return {};
+}
+bool isDocument(const json::Value &document, std::string_view type) {
+    return document.at("app").equalsString("ynotbit") && document.at("type").equalsString(type) &&
+           document.at("version").equalsNumber(1);
 }
 } // namespace bmc::group

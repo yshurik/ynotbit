@@ -31,6 +31,7 @@ using bmc::hex;
 using bmc::unhex;
 using bmc::test::groupPerson;
 using bmc::test::groupVectors;
+using bmc::test::replaced;
 namespace json = bmc::json;
 
 namespace {
@@ -349,12 +350,6 @@ bool refusedWith(Kind kind, const std::function<void(State &)> &change) {
     return false;
 }
 
-// `text` with the first `what` in it replaced.
-std::string replaced(std::string text, std::string_view what, std::string_view with) {
-    const auto at = text.find(what);
-    CHECK(at != std::string::npos);
-    return text.replace(at, what.size(), with);
-}
 // The text of a member of a body that is a string.
 std::string valueOf(const std::string &body, const std::string &name) {
     const auto doc = json::parse(body);

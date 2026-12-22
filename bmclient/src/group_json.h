@@ -1,6 +1,7 @@
 // What the documents of a group are made of (docs/groups.md, "How things are written"): compact
-// JSON with its members in order, and readers that take a value only when it is exactly what it
-// should be. For the state and the messages.
+// JSON with its members in order, readers that take a value only when it is exactly what it should
+// be, and what a writer says when it is asked for something that a reader would refuse. For the
+// state and the messages.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_state.h>
@@ -15,6 +16,10 @@
 
 namespace bmc::group {
 constexpr int64_t kMaxNumber = (int64_t(1) << 53) - 1; // of `created`, `rev`, `number` and times
+
+// For whoever writes the caller, so it is not translated.
+void refuseUnless(bool ok, const char *what);
+size_t codePoints(std::string_view utf8);
 
 // What may hold the chan's key: wiped when it goes, also when something returns early or throws.
 template <class T> struct Wiped {
@@ -47,6 +52,10 @@ class ObjectWriter {
 };
 std::string textList(const std::vector<std::string> &texts); // ["a","b"]
 std::string limitsJson(const Limits &limits);
+Bytes tagBytes(const std::vector<Tag> &tags); // 8 bytes each
+const char *kindName(Kind kind);              // "private" or "public"
+// The members that every document of a group begins with: "app", "type" and "version" 1.
+void startDocument(ObjectWriter &document, std::string_view type);
 
 // Each gives nullopt for anything but what it is asked for.
 std::optional<int64_t> readNumber(const json::Value &value, int64_t min, int64_t max); // whole
@@ -58,4 +67,8 @@ std::optional<Bytes> readPublicKey(const json::Value &value);
 std::optional<std::string> readTitle(const json::Value &value);
 std::optional<std::string> readGroupName(const json::Value &value); // "+friends"
 std::optional<Limits> readLimits(const json::Value &value);         // capped at the highest
+std::optional<std::vector<Tag>> readTags(const json::Value &value); // whole tags of 8 bytes
+std::optional<Kind> readKind(const json::Value &value);
+// Whether a document says so itself: "app", "type" and "version" 1.
+bool isDocument(const json::Value &document, std::string_view type);
 } // namespace bmc::group
