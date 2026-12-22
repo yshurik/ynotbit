@@ -6,6 +6,7 @@
 #include <bmc/error.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_seal.h>
+#include <bmc/hash.h>
 #include <bmc/identity.h>
 #include <bmc/test.h>
 #include <cstring>
@@ -53,6 +54,29 @@ Bytes inFull(const Bytes &key) {
     secp256k1_ec_pubkey_serialize(secp256k1_context_static, full.data(), &length, &point,
                                   SECP256K1_EC_UNCOMPRESSED);
     return full;
+}
+// A signature of this digest by this private key, in 64 bytes, made with the library itself:
+// signOwner signs for the owner's own address only.
+Bytes signatureBy(const unsigned char *secret, const Bytes &digest) {
+    // Making a signature takes a context of its own; checking one does not.
+    secp256k1_context *context = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+    secp256k1_ecdsa_signature signature;
+    const int made =
+        secp256k1_ecdsa_sign(context, &signature, digest.data(), secret, nullptr, nullptr);
+    secp256k1_context_destroy(context);
+    CHECK(made == 1);
+    Bytes bytes(64);
+    secp256k1_ecdsa_signature_serialize_compact(secp256k1_context_static, bytes.data(), &signature);
+    return bytes;
+}
+// Whether these 64 bytes are a signature over this digest for this public key.
+bool verifies(const Bytes &signature, const Bytes &digest, const Bytes &key) {
+    secp256k1_pubkey point;
+    secp256k1_ecdsa_signature parsed;
+    CHECK(secp256k1_ec_pubkey_parse(secp256k1_context_static, &point, key.data(), key.size()));
+    CHECK(secp256k1_ecdsa_signature_parse_compact(secp256k1_context_static, &parsed,
+                                                  signature.data()));
+    return secp256k1_ecdsa_verify(secp256k1_context_static, &parsed, digest.data(), &point) == 1;
 }
 OwnerRecord recordOf(const bmc::json::Value &record) {
     return {record.at("address").toString(),
@@ -199,6 +223,19 @@ TEST(group_keys_owner) {
         changed = record;
         changed.signature = Bytes(64, 0);
         CHECK(!ownerSigned(changed, coordinator, created));
+
+        // The bytes the owner signs, as the vector has them; the owner's own signature is over
+        // them.
+        const auto digest = bmc::hash(bmc::Digest::Sha256, unhex(row.at("signed").toString()));
+        CHECK(verifies(record.signature, digest, record.keys.signing));
+        // Somebody else claims the group: their keys under the owner's address, and their signature
+        // over those same bytes. Only one thing is wrong with that record: the keys do not make the
+        // address.
+        const auto forger = groupPerson("zoe");
+        const OwnerRecord forged{record.address, publicKeys(forger),
+                                 signatureBy(forger.keys.data(), digest)};
+        CHECK(verifies(forged.signature, digest, forged.keys.signing));
+        CHECK(!ownerSigned(forged, coordinator, created));
     }
 }
 
