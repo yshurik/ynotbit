@@ -927,22 +927,27 @@ def format_vectors():
         assert len(forms) == 1, (same, forms)
         vectors["titles"].append({"form": forms.pop(), "titles": same})
 
+    # One of each kind fits at the first try: c = 0.
     vectors["coordinators"] = []
-    for owner, title in (("alice", "Friends"), ("alice", "Друзья"), ("erin", "Friends")):
+    for owner, title in (("alice", "Friends"), ("alice", "Друзья"), ("erin", "Friends"),
+                         ("alice", "Music")):
         made, c = coordinator_of(people[owner], title)
         vectors["coordinators"].append({"owner": owner, "title": title, "c": c, **keys_of(made)})
     friends, _ = coordinator_of(alice, "Friends")
 
     members = [people[n].address for n in ("alice", "ben", "carol", "erin")]
     vectors["privateChans"] = []
-    for number, inside in ((1, members), (2, members), (2, members[:3]), (2**40, members[:1])):
+    for number, inside in ((1, members), (2, members), (2, members[:3]), (2**40, members[:1]),
+                           (94, members)):
         chan, c = private_chan(friends, created, number, inside)
         vectors["privateChans"].append({"created": created, "number": number, "members": inside,
                                         "list": list_hash(inside).hex(), "c": c, **keys_of(chan)})
     vectors["publicChans"] = []
-    for made, number in ((created, 1), (created, 2), (created + 1, 1)):
+    for made, number in ((created, 1), (created, 2), (created + 1, 1), (created, 9)):
         chan, c = public_chan(friends.address, made, number)
         vectors["publicChans"].append({"created": made, "number": number, "c": c, **keys_of(chan)})
+    for rows in ("coordinators", "privateChans", "publicChans"):
+        assert vectors[rows][-1]["c"] == 0
 
     vectors["owners"] = []
     for name, made in (("alice", created), ("erin", created + 5)):
@@ -1003,6 +1008,7 @@ def state_vectors(dice, people, friends, created):
     private = {**common, "kind": "private", "history": True,
                "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}
     public = {**common, "kind": "public"}
+    chan, _ = private_chan(friends, created, 1, [alice.address])
     cases = [
         ("a private group with a name", "carol",
          {**private, "applied": ["0102030405060708", "1112131415161718"],
@@ -1017,6 +1023,9 @@ def state_vectors(dice, people, friends, created):
         ("a public group without a name, closed", "alice",
          {**public, "name": "", "about": "", "closed": True, "admins": [],
           "members": everybody[:1], "banned": []}),
+        ("the first state of a group", "alice",
+         {**private, "rev": 1, "number": 1, "name": "", "admins": [], "members": everybody[:1],
+          "banned": [], "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}),
     ]
     good = []
     for about, reader, state in cases:
@@ -1166,14 +1175,17 @@ def bad_states(dice, people, friends, private, public):
     # And with the wrapping broken.
     clear, box = state_parts(small["private"])
     readers = readers_of(small["private"], friends)
-    body, _ = seal_state(clear, box, readers, friends.address, dice)
+    body, drawn = seal_state(clear, box, readers, friends.address, dice)
     whole = json.loads(body)
     wraps = unb64(whole["wraps"])
+    nothing = seal(bytes.fromhex(drawn["contentKey"]), bytes.fromhex(drawn["nonce"]),
+                   associated_data(friends.address, clear), b"")
     for why, hidden, change in (
             ("wraps with a broken end", False, {"wraps": b64(wraps[:-1])}),
             ("wraps for nobody", False, {"wraps": b64(wraps[:33])}),
             ("wraps without a point in front", False, {"wraps": b64(b"\5" + wraps[1:])}),
             ("a box too short to be one", False, {"box": b64(bytes(39))}),
+            ("a box with nothing in it", True, {"box": b64(nothing)}),
             ("a box that was changed", True, {"box": whole["box"][:-4] + "AAAA"}),
             ("no box", False, {"box": None})):
         bad.append({"why": why, "kind": "private", "hidden": hidden,
@@ -1397,6 +1409,8 @@ def list_cases(teller):
     yield "the owner puts an admin out and lets them in again", group(), [
         say("remove", "alice", "ben", t), say("add", "alice", "ben", t + 60),
         say("remove", "ben", "dave", t + 120)]
+    yield "the owner lifts a ban that an admin does not have, which changes nothing", group(), [
+        say("unban", "alice", "ben", t), say("add", "ben", "frank", t + 60)]
     yield "an admin leaves, and what they said before still counts", group(), [
         say("add", "ben", "frank", t), say("leave", "ben", "ben", t + 60)]
     yield "somebody who is no admin says things", group(), [
@@ -1412,6 +1426,10 @@ def list_cases(teller):
         say("add", "ben", "erin", t), say("leave", "erin", "erin", t + 60),
         say("leave", "frank", "frank", t), say("remove", "carol", "frank", t),
         say("add", "ben", "frank", t + 60)]
+    yield "two admins let people in, who leave in between and are in", group(), [
+        say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 30),
+        say("add", "carol", "frank", t + 60), say("add", "carol", "gina", t),
+        say("leave", "gina", "gina", t + 30), say("add", "ben", "gina", t + 60)]
     yield "one admin: what they said last counts", group(), [
         say("remove", "ben", "dave", t), say("add", "ben", "dave", t + 1),
         say("add", "ben", "frank", t), say("remove", "ben", "frank", t + 1)]

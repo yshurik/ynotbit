@@ -501,11 +501,12 @@ TEST(group_rules_room) {
 
 TEST(group_rules_lists_are_bounded) {
     // 101 of one admin wait: 100 in `held`, the last to arrive in `applied`. It is the one with the
-    // earliest time, so that the order in `held` is not the order of arrival.
+    // earliest time, so that the order in `held` is not the order of arrival. The caller has them
+    // in no order: here the last to arrive comes first.
     auto state = groupOf(3);
     state.limits.add = 0;
     std::vector<Statement> adds;
-    for (int i = 0; i <= 100; ++i) {
+    for (int i = 100; i >= 0; --i) {
         adds.push_back(said(Cmd::Add, "ben", "p" + std::to_string(i), 1000 - i, Tag(i + 1)));
         adds.back().arrived = kP + 2000 + i;
     }
@@ -528,6 +529,10 @@ TEST(group_rules_lists_are_bounded) {
     CHECK_EQ(ordered.applied.front(), Tag(1001));
     CHECK_EQ(ordered.applied.back(), Tag(3000));
     CHECK(ordered.full);
+    orders.pop_back(); // 2000 have room
+    const auto fitting = nextState(state, state, {}, {}, kP + 3000, orders);
+    CHECK_EQ(fitting.applied.size(), size_t(2000));
+    CHECK(!fitting.full);
 }
 
 TEST(group_rules_many) {

@@ -301,7 +301,8 @@ State fullState(Kind kind) {
     state.list.admins = admins;
     for (size_t i = 0; i < others.size(); ++i) {
         const auto &by = i % 11 ? admins[i % 10] : owner;
-        state.list.members[others[i]] = {20000 + int(i), by, isPublic ? Bytes() : key};
+        const int day = i < 2 ? int(i) * 0xffff : 20000 + int(i); // the first and the last there is
+        state.list.members[others[i]] = {day, by, isPublic ? Bytes() : key};
     }
     if (isPublic)
         for (const auto &admin : admins)
@@ -356,6 +357,25 @@ std::string valueOf(const std::string &body, const std::string &name) {
     CHECK(doc.has_value());
     CHECK(doc->at(name).isString());
     return doc->at(name).toString();
+}
+// The text of an object without the first member of this name, whatever its value is.
+std::string without(std::string text, const std::string &name) {
+    const auto at = text.find("\"" + name + "\":");
+    CHECK(at != std::string::npos);
+    auto end = at + name.size() + 3;
+    bool quoted = false;
+    for (int depth = 0; depth > 0 || quoted || (text.at(end) != ',' && text[end] != '}'); ++end) {
+        const char c = text.at(end);
+        if (quoted && c == '\\')
+            ++end;
+        else if (c == '"')
+            quoted = !quoted;
+        else if (!quoted)
+            depth += (c == '{' || c == '[') - (c == '}' || c == ']');
+    }
+    const bool last = text[end] == '}'; // then the comma in front goes too, if there is one
+    const auto from = last && text[at - 1] == ',' ? at - 1 : at;
+    return text.erase(from, end + (last ? 0 : 1) - from);
 }
 // What the box of a state is tied to (docs/groups.md, "The wraps and the box").
 std::string associatedOf(const std::string &body) {
@@ -443,6 +463,36 @@ TEST(group_state_refused) {
     }
 }
 
+// Without any one of the things that a state has to say it is refused.
+TEST(group_state_needs_everything) {
+    const auto &states = groupVectors().at("states").items();
+    const auto refused = [](const std::string &changed, const char *name) {
+        CHECK(json::parse(changed).has_value());
+        if (readWith(changed, friends()))
+            bmc::test::fail(__FILE__, __LINE__, std::string("taken without ") + name);
+    };
+    const auto &open = states.at(2); // a public group
+    const auto body = open.at("body").toString();
+    for (const char *name :
+         {"app",        "type",       "version", "created", "rev",    "number",  "kind",
+          "closed",     "requests",   "title",   "about",   "owner",  "address", "signing",
+          "encryption", "signature",  "admins",  "members", "limits", "chat",    "hour",
+          "day",        "first",      "bytes",   "post",    "admin",  "add",     "removePercent",
+          "removeMin",  "keyChanges", "applied", "held",    "wraps",  "box"})
+        refused(without(body, name), name);
+    const auto inBox = [&](const json::Value &row, const std::vector<const char *> &names) {
+        for (const char *name : names)
+            refused(withBox(row, [&](std::string text) { return without(text, name); }), name);
+    };
+    inBox(open, {"letIn", "banned", "by"});
+    // A private group; and one without a name, whose title and text stand in the box.
+    inBox(states.at(0), {"chan", "key", "signing", "owner", "address", "encryption", "signature",
+                         "admins", "members", "banned", "by", "history", "limits", "chat", "post",
+                         "admin", "keyChanges", "applied", "held"});
+    inBox(states.at(1), {"title", "about"});
+    CHECK(readWith(without(body, "name"), friends()).has_value()); // a group may have none
+}
+
 // The checks that no vector of badStates runs into.
 TEST(group_state_refused_more) {
     const auto &states = groupVectors().at("states").items();
@@ -458,9 +508,6 @@ TEST(group_state_refused_more) {
     const auto owner = groupPerson("alice").address;
     const auto admin = "\"admins\":[\"" + groupPerson("ben").address + "\"]";
     refused(replaced(body, admin, "\"admins\":{}"), "admins that are no list");
-    refused(replaced(body, "\"wraps\":\"" + valueOf(body, "wraps") + "\",", ""), "no wraps");
-    refused(replaced(body, "\"members\":\"" + valueOf(body, "members") + "\",", ""), "no members");
-    refused(replaced(body, "\"held\":\"\",", ""), "no held");
 
     // A member who is neither the owner nor an admin: nothing else would miss them.
     const auto members = valueOf(body, "members");
@@ -484,9 +531,14 @@ TEST(group_state_refused_more) {
     CHECK(madeAt(1).has_value());
     CHECK(!madeAt(0));
 
-    const auto restored = gapped.at("body").toString();
-    refused(replaced(restored, "\"restored\":{\"rev\":17", "\"restored\":{\"rev\":0"),
-            "a gap after no state");
+    const auto gap = [&](const char *rev, const char *next) {
+        const auto changed = replaced(gapped.at("body").toString(), "\"restored\":{\"rev\":17",
+                                      std::string("\"restored\":{\"rev\":") + rev);
+        return replaced(changed, "\"next\":1018", std::string("\"next\":") + next);
+    };
+    refused(gap("0", "1018"), "a gap after no state");
+    refused(gap("17", "0"), "a gap before no state");
+    CHECK(readWith(gap("1", "1"), friends()).has_value());
 
     // Boxes that are sealed right and say something wrong.
     CHECK_EQ(withBox(named, [](std::string text) { return text; }), body);
@@ -550,7 +602,6 @@ TEST(group_state_refused_more) {
     const auto nameless = [&](const std::string &what, const std::string &with) {
         return withBox(gapped, [&](std::string text) { return replaced(text, what, with); });
     };
-    refused(nameless("\"title\":\"Friends\",", ""), "a group with no name and no title");
     const auto key = gapped.at("opened").at("chan").at("key").toString();
     refused(nameless(key, base64(Bytes(31, 1))), "a chan with a short key");
 }
@@ -609,6 +660,23 @@ TEST(group_state_full) {
         readsBack(*read, written);
         CHECK(readWith(body, groupPerson("alice")).has_value());
     }
+}
+
+// 190,000 bytes are a state, and one more is none.
+TEST(group_state_size) {
+    auto state = fullState(Kind::Public);
+    const auto size = [&] { return writeState(state, friends(), Seal::draw()).size(); };
+    state.about.clear();
+    state.list.held.clear();
+    const size_t tags = (190000 - size() - 100) / 32 * 3; // three take 32 characters
+    while (state.list.held.size() < tags)
+        state.list.held.push_back(1 + state.list.held.size());
+    state.about.assign(190000 - size(), 'a');
+    CHECK_EQ(size(), size_t(190000));
+    CHECK(refusedWith(Kind::Public, [&](State &more) {
+        more.list.held = state.list.held;
+        more.about = state.about + 'a';
+    }));
 }
 
 TEST(group_state_too_much) {

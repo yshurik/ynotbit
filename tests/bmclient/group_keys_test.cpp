@@ -14,6 +14,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+extern "C" {
+#include "config.h"
+#include "ntb-address.h"
+}
 
 using namespace bmc::group;
 using bmc::base64;
@@ -54,6 +58,15 @@ Bytes inFull(const Bytes &key) {
     secp256k1_ec_pubkey_serialize(secp256k1_context_static, full.data(), &length, &point,
                                   SECP256K1_EC_UNCOMPRESSED);
     return full;
+}
+// The same address in another version.
+std::string inVersion(const std::string &address, uint8_t version) {
+    ntb_address decoded{};
+    CHECK(ntb_address_decode(&decoded, address.c_str()));
+    decoded.version = version;
+    char text[NTB_ADDRESS_MAX_LENGTH + 1];
+    ntb_address_encode(&decoded, text);
+    return text;
 }
 // A signature of this digest by this private key, in 64 bytes, made with the library itself:
 // signOwner signs for the owner's own address only.
@@ -173,6 +186,9 @@ TEST(group_keys_make_address) {
         CHECK(!keysMake("BM-ben", keys));
         // An address is written as Bitmessage writes it.
         CHECK(!keysMake(address.substr(3), keys));
+        for (const int version : {1, 2, 3, 4, 5})
+            CHECK_EQ(keysMake(inVersion(address, uint8_t(version)), keys),
+                     version >= 2 && version <= 4);
         const Bytes cut(keys.signing.begin(), keys.signing.begin() + 32);
         CHECK(!isPublicKey(cut));
         CHECK(!keysMake(address, {cut, keys.encryption}));
@@ -254,6 +270,12 @@ TEST(group_keys_writers_refuse) {
     CHECK(refused([&] { wrapKey(seal.contentKey, seal.ephemeral, "x", {}); }));
     CHECK(refused([&] { wrapKey(seal.contentKey, seal.ephemeral, "x", {Bytes(33, 0)}); }));
     CHECK(refused([&] { wrapKey(seal.contentKey, seal.ephemeral, "x", {inFull(keys.signing)}); }));
+    auto shortNonce = Seal::draw();
+    shortNonce.nonce.pop_back();
+    CHECK(refused([&] { sealBox("text", shortNonce, "x"); }));
+    auto shortKey = Seal::draw();
+    shortKey.contentKey = bmc::Secret(31);
+    CHECK(refused([&] { sealBox("text", shortKey, "x"); }));
 }
 
 TEST(group_seal) {
@@ -282,6 +304,9 @@ TEST(group_seal) {
         CHECK_EQ(*opened, text);
     }
     CHECK(!unwrapKey(wraps, associated, unhex(row.at("stranger").toString())));
+    // Nothing can be sealed too.
+    const auto nothing = openBox(sealBox("", seal, associated), seal.contentKey, associated);
+    CHECK(nothing && nothing->empty());
 }
 
 TEST(group_seal_refuses) {
