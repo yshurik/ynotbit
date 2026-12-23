@@ -33,7 +33,7 @@ enum class Cmd {
 };
 struct Undo {
     std::string admin;
-    int64_t since = 0;
+    int64_t since = 0; // seconds
     std::vector<std::string> except;
 };
 // What the owner asks of a coordinator on a server. What is not set is not asked for.
@@ -59,7 +59,7 @@ struct Message {
     PublicKeys keys;             // of `address`
     std::vector<Bytes> messages; // 32 bytes each
     std::string words;
-    int64_t until = 0;
+    int64_t until = 0; // seconds
     Bytes token, state, object;
     Secret key{0}; // the content key of `state`: 32 bytes, or none
     std::string title;
@@ -68,7 +68,8 @@ struct Message {
 // nullopt for what is no message of a group and for one with anything wrong. It does not know who
 // sent the message or to which group it came: the caller compares `group` with that.
 std::optional<Message> readMessage(std::string_view body);
-// Throws Error(Argument) for what readMessage() would refuse.
+// Throws Error(Argument) for what readMessage() would refuse. The text of a `key` message holds the
+// content key, so the caller wipes it.
 std::string writeMessage(const Message &message);
 
 struct Invite {
@@ -77,12 +78,14 @@ struct Invite {
     Bytes token; // 16 bytes
 };
 std::optional<Invite> readInvite(std::string_view body); // from the last line of a letter
-std::string writeInvite(const Invite &invite);           // that line
+// That line. Throws as writeMessage() does.
+std::string writeInvite(const Invite &invite);
 
 // A coordinator that asks its members for a newer state than the one it names, or for any.
 struct Recover {
     int64_t created = 0, rev = 0; // both 0 for any
 };
 std::optional<Recover> readRecover(std::string_view body);
+// Throws as writeMessage() does.
 std::string writeRecover(const Recover &recover);
 } // namespace bmc::group

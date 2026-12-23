@@ -1,7 +1,8 @@
 // Who is a member of a group, and what its next state lists (docs/groups.md, "The list" and "The
-// next state"). All programs with the same state and the same statements have to come to the same
-// list, so the order in which statements are given plays no part. Statements come from anybody who
-// holds the key of an admin or of a member, so nothing here trusts what one says.
+// next state"). All programs that can open the box and have the same state, the same P and the same
+// statements have to come to the same list, so the order in which statements are given plays no
+// part. Statements come from anybody who holds the key of an admin or of a member, so nothing here
+// trusts what one says.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_message.h>
@@ -39,9 +40,12 @@ struct Outcome {
     List list;               // `applied` and `held` are those of the state
     std::vector<Fate> fates; // one for each statement, in the order they came in
 };
-// The list of a state with the statements that count. `published`: P of docs/groups.md. Every copy
-// of a statement may be given: copies (the same author, tag, time, act and address) are one
-// statement, which arrived when the first of them did, and they share its fate.
+// The list of a state with the statements that count. `statements`: every one that judge() of
+// group_chan.h has taken, and at the coordinator every `leave` that was sent to it, whatever became
+// of it, as long as its time is not more than 28 days before `published`. That is P of
+// docs/groups.md, in seconds, and can be long ago. Every copy of a statement may be given: copies
+// (the same author, tag, time, act and address) are one statement, which arrived when the first of
+// them did, and they share its fate.
 Outcome listAfter(const List &state, int64_t published, const std::vector<Statement> &statements,
                   const Answers &answers = {});
 
@@ -57,7 +61,10 @@ struct Next {
     bool full = false;  // more than 2000 for `applied`: the first gave way
 };
 // What the next state lists. `draft`: its list, which is that of listAfter() with what the owner
-// has changed. `fates`: from listAfter(), for the same statements. `now`: its time.
+// has changed. `statements`: those of listAfter(), and for somebody whom `draft` makes an admin
+// also what judge() has dropped of theirs. `fates`: one for each statement, in their order: what
+// listAfter() gave, and Ignored for what was dropped. `now`: the P of the next state, in seconds.
+// Throws Error(Argument) for another number of fates.
 //
 // Tags of the old state that belong to nothing given here stay. A tag does not say how old it is:
 // what the caller knows to have stood there for 28 days it takes out of `state` first.

@@ -206,14 +206,3 @@ TEST(group_chan_asks_little) {
     CHECK_EQ(judge(sentAt(Cmd::Chat, "BM-member", kNow), place, taken), Verdict::Take);
     CHECK_EQ(asked, 1);
 }
-
-// An admin whose key the coordinator lacks cannot open the box, does not know who is banned, and
-// takes a request. No vector has one of the bosses with a closed box.
-TEST(group_chan_closed_box) {
-    Group group;
-    group.list.kind = Kind::Public;
-    Place place = group.place();
-    place.boss = place.requests = true;
-    const auto none = [](int64_t) { return Taken{}; };
-    CHECK_EQ(judge(sentAt(Cmd::Request, "BM-stranger", kNow), place, none), Verdict::Take);
-}

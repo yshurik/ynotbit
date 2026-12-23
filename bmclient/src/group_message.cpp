@@ -333,10 +333,11 @@ std::string writeMessage(const Message &message) {
     object.text("cmd", kCommands[size_t(message.cmd)]);
     object.text("group", message.group);
     writeMembers(object, message);
-    auto written = object.take();
+    // The text of a `key` message holds the content key: wiped if it goes no further.
+    Wiped<std::string> written{object.take()};
     // Nobody sends what others will not take: the writer reads its own work.
-    refuseUnless(readMessage(written).has_value(), "a reader would refuse this message");
-    return written;
+    refuseUnless(readMessage(written.value).has_value(), "a reader would refuse this message");
+    return std::move(written.value);
 }
 
 std::optional<Invite> readInvite(std::string_view body) {

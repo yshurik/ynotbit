@@ -1,6 +1,7 @@
 // docs/groups.md, "The list" and "The next state", in three steps: what becomes of each statement,
 // the list that follows from them, and what the next state lists.
 #include <algorithm>
+#include <bmc/error.h>
 #include <bmc/group_rules.h>
 #include <bmc/hash.h>
 #include <cstddef>
@@ -180,7 +181,7 @@ void holdOverLimits(std::vector<Said> &said, const List &state, const Addresses 
     }
 }
 
-// "An admin whom the owner is putting out is none any more."
+// "An admin whom the owner is putting out has no more say."
 void ignoreOutgoing(std::vector<Said> &said, const List &state, const Addresses &admins) {
     std::map<std::string_view, const Said *> last; // the owner's last word about each admin
     for (const Said &one : said) {
@@ -205,7 +206,7 @@ void ignoreOutgoing(std::vector<Said> &said, const List &state, const Addresses 
 // --- the new list -------------------------------------------------------------------------------
 
 // What the statements that are done or count say about one person.
-struct Verdict {
+struct PersonVerdict {
     bool out = false;               // no member, and no admin
     bool lifted = false;            // banned no longer
     const Statement *add = nullptr; // the earliest add that lets the person in
@@ -241,9 +242,9 @@ const Statement *latestDone(const std::vector<const Said *> &theirs,
     }
     return latest;
 }
-Verdict verdictOn(const std::string &person, const std::vector<const Said *> &theirs,
-                  const List &state) {
-    Verdict verdict;
+PersonVerdict verdictOn(const std::string &person, const std::vector<const Said *> &theirs,
+                        const List &state) {
+    PersonVerdict verdict;
     // In or out. A leave puts out if it is later than every add, also than one that is done. An add
     // that counts and is not later than what is done against the person has no say, here or below.
     const Statement *against = latestDone(theirs, {Cmd::Remove, Cmd::Ban, Cmd::Leave});
@@ -302,9 +303,10 @@ Verdict verdictOn(const std::string &person, const std::vector<const Said *> &th
 }
 
 // The people whose verdict has such a statement, the one with the earliest first.
-std::vector<std::pair<const std::string *, const Verdict *>>
-inOrderOfTime(const std::map<std::string, Verdict> &verdicts, const Statement *Verdict::*which) {
-    std::vector<std::pair<const std::string *, const Verdict *>> people;
+std::vector<std::pair<const std::string *, const PersonVerdict *>>
+inOrderOfTime(const std::map<std::string, PersonVerdict> &verdicts,
+              const Statement *PersonVerdict::*which) {
+    std::vector<std::pair<const std::string *, const PersonVerdict *>> people;
     for (const auto &[person, verdict] : verdicts)
         if (verdict.*which)
             people.emplace_back(&person, &verdict);
@@ -319,7 +321,7 @@ List listOf(const List &state, const std::vector<Said> &said) {
     for (const Said &one : said)
         if (doneOrCounts(one))
             about[one.statement->address].push_back(&one);
-    std::map<std::string, Verdict> verdicts;
+    std::map<std::string, PersonVerdict> verdicts;
     for (const auto &[person, theirs] : about)
         verdicts.emplace(person, verdictOn(person, theirs, state));
 
@@ -336,7 +338,7 @@ List listOf(const List &state, const std::vector<Said> &said) {
         return verdict != verdicts.end() && verdict->second.out;
     });
     // The others take their places in order of time, while there is room.
-    for (const auto &[person, verdict] : inOrderOfTime(verdicts, &Verdict::ban)) {
+    for (const auto &[person, verdict] : inOrderOfTime(verdicts, &PersonVerdict::ban)) {
         // A closed box gets its list with the first ban entered: that of the bans known here.
         if (!list.banned)
             list.banned.emplace();
@@ -346,7 +348,7 @@ List listOf(const List &state, const std::vector<Said> &said) {
             list.banned->emplace(*person, verdict->banner);
     }
     const size_t room = state.kind == Kind::Private ? kMaxPrivateMembers : kMaxPublicMembers;
-    for (const auto &[person, verdict] : inOrderOfTime(verdicts, &Verdict::add)) {
+    for (const auto &[person, verdict] : inOrderOfTime(verdicts, &PersonVerdict::add)) {
         const bool banned = list.banned && list.banned->count(*person);
         if (verdict->out || banned || list.members.size() >= room)
             continue;
@@ -446,8 +448,11 @@ Outcome listAfter(const List &state, int64_t published, const std::vector<Statem
 
 Next nextState(const List &state, const List &draft, const std::vector<Statement> &statements,
                const std::vector<Fate> &fates, int64_t now, const std::vector<OrderMade> &orders) {
+    // A fate that is missing would pass for Counts.
+    if (fates.size() != statements.size())
+        throw Error(Code::Argument, "nextState() wants one fate for each statement");
     auto [said, of] = mergeCopies(statements);
-    for (size_t i = 0; i < statements.size() && i < fates.size(); ++i)
+    for (size_t i = 0; i < statements.size(); ++i)
         said[of[i]].fate = fates[i]; // copies share one
 
     const Addresses admins = adminsOf(draft);

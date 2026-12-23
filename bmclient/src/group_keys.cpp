@@ -4,6 +4,8 @@
 #include <bmc/group_keys.h>
 #include <bmc/group_title.h>
 #include <bmc/hash.h>
+#include <bmc/random.h>
+#include <bmc/secret.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <secp256k1.h>
@@ -15,9 +17,18 @@ extern "C" {
 namespace bmc::group {
 namespace {
 // One context for the public keys and the signatures, which secp256k1_context_static makes
-// neither of. It lives as long as the program and nothing changes it, so any thread may use it.
+// neither of. It lives as long as the program, and once it is made nothing changes it, so any
+// thread may use it.
 const secp256k1_context *context() {
-    static const secp256k1_context *const made = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+    static const secp256k1_context *const made = [] {
+        secp256k1_context *fresh = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+        // Blinds what it does with private keys, as secp256k1.h recommends before it signs.
+        Secret seed(32);
+        randomBytes(seed.data(), seed.size());
+        if (!secp256k1_context_randomize(fresh, seed.data()))
+            throw Error(Code::Internal, "the context cannot be randomized");
+        return fresh;
+    }();
     return made;
 }
 

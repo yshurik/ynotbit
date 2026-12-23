@@ -46,10 +46,11 @@ struct Place {
     std::string_view coordinator, chan; // their addresses
     bool requests = false;              // as the newest state says
     bool boss = false;                  // this program is the owner's or an admin's
-    // The first newer state with another `created` or `number` than the chan's. A group that is
-    // made again can begin with a lower number.
+    // The P of the first state that is newer than every state with this chan. Unset while the group
+    // is in it.
     std::optional<int64_t> left;
-    // The first state with the same `created` that says closed. Unset while the group is open.
+    // The P of the first state that is newer than every state in which the group was open. Unset
+    // while it is open.
     std::optional<int64_t> closed;
     // If the sender was a member once: the `time` of the statement that put them out or the P of a
     // state without them, the earliest known since they were last a member.
@@ -62,7 +63,9 @@ struct Taken {
     int64_t hour = 0, day = 0;
 };
 // Former and Over are folded. What was dropped is judged again when its sender becomes a member or
-// an admin: the news of that may come after the first thing they say.
+// an admin: the news of that may come after the first thing they say. With every newer state all
+// statements are judged again, also those that were taken: it may say that the group is closed or
+// in another chan.
 enum class Verdict { Drop, Former, Over, Take };
 // The first line of the document's list that fits. `taken` is called at most once, with the moment
 // of the message.

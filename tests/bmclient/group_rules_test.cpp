@@ -3,6 +3,7 @@
 #include "group_vectors.h"
 #include <algorithm>
 #include <bmc/bytes.h>
+#include <bmc/error.h>
 #include <bmc/group_message.h>
 #include <bmc/group_rules.h>
 #include <bmc/hash.h>
@@ -646,7 +647,7 @@ TEST(group_rules_next_ages) {
                                 said(Cmd::Add, "ben", "z", 0, 3)};
     adds[1].time += 999; // still the second before the first
     adds[2].time += 999; // the same second as the first
-    const std::vector<Fate> counts(4, Fate::Counts);
+    const std::vector<Fate> counts(adds.size(), Fate::Counts);
     CHECK(nextState(state, state, adds, counts, kP + 28 * kDay).applied ==
           (std::vector<Tag>{1, 3}));
     // What the new list shows is not listed up to now, and listed when its time is after now, a
@@ -655,7 +656,8 @@ TEST(group_rules_next_ages) {
         said(Cmd::Add, "ben", "carol", 0, 1), said(Cmd::Add, "ben", "carol", 0, 2),
         said(Cmd::Add, "ben", "carol", 1, 3), said(Cmd::Leave, "x", "x", 1, 4)};
     shown[1].time += 999;
-    CHECK(nextState(state, state, shown, counts, kP).applied == (std::vector<Tag>{3, 4}));
+    const std::vector<Fate> counted(shown.size(), Fate::Counts);
+    CHECK(nextState(state, state, shown, counted, kP).applied == (std::vector<Tag>{3, 4}));
 
     // An order of 28 days ago is listed, an older one is not. That one is still known, so its tag
     // does not stay from the old state. A tag that nobody knows stays once.
@@ -677,6 +679,21 @@ TEST(group_rules_next_held_per_author) {
     const auto next = nextState(state, outcome.list, adds, outcome.fates, kP + 200);
     CHECK_EQ(next.held.size(), size_t(120));
     CHECK(next.applied.empty() && next.due);
+}
+
+TEST(group_rules_next_wants_every_fate) {
+    // A fate that is missing would pass for one that counts, so another number of them is refused.
+    const auto state = groupOf(3);
+    const std::vector<Statement> adds{said(Cmd::Add, "ben", "x", 10, 1)};
+    for (const size_t fates : {size_t(0), size_t(2)}) {
+        bool refused = false;
+        try {
+            nextState(state, state, adds, std::vector<Fate>(fates, Fate::Counts), kP + 20);
+        } catch (const bmc::Error &error) {
+            refused = error.code() == bmc::Code::Argument;
+        }
+        CHECK(refused);
+    }
 }
 
 TEST(group_rules_next_due) {
