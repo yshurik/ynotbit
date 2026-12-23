@@ -26,6 +26,7 @@
 ## Review Focus
 
 - **The computer falls asleep between the node's look at the network and the writing of the status:** no status written after the wake may repeat the answer from before it. The clock reading that goes into the file is the one that decides about the sleep (Task 2, `test_after_a_sleep_the_connections_are_made_again` looks at the first status after it).
+- **The connections die in the sleep, and the node hears of that before it knows that it has slept:** the addresses are not put away for a minute or more (Task 2, `test_a_peer_that_is_not_back_yet_is_tried_again_in_seconds` closes them while the node is stopped).
 - **A peer sends its list before the handshake is finished** (`tests/relay_test.py` does): it counts once the peer is connected, and once.
 - **Five more peers send their lists while the node is still downloading, or one of them names a mass of objects nobody has:** neither hides that the download goes on, nor is waited for (Task 1, C test and Python test).
 - **Peers that come and go for hours, with an object nobody delivers:** the judgement still comes to an end (Task 1, C test: a later list does not start the minute again).
@@ -69,7 +70,7 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
 - Produces, `bmc::NodeStatus`: `int lists = 0; bool caughtUp = false;`
 - Produces, `tests/node_harness.py`: `BINARY`, `BACKEND`, `class NodeCase(unittest.IsolatedAsyncioTestCase)`; Task 2 uses it.
 
-- [ ] **Step 1: Write the C test of the judgement**, `tests/catch_up_tests.c`, in the manner of `tests/peer_policy_tests.c` (a `CHECK` that prints the line and returns 1), and register it as the CTest `catch-up` beside `peer-policy`:
+- [x] **Step 1: Write the C test of the judgement**, `tests/catch_up_tests.c`, in the manner of `tests/peer_policy_tests.c` (a `CHECK` that prints the line and returns 1), and register it as the CTest `catch-up` beside `peer-policy`:
 
 ```c
 #define S(n) ((uint64_t) (n) * UINT64_C(1000000))
@@ -159,18 +160,18 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     CHECK(c.done);
 ```
 
-- [ ] **Step 2: Build it and see it fail** (`cmake --build build-core --target catch_up_tests`). Expected: `ntb-catch-up.h` not found.
+- [x] **Step 2: Build it and see it fail** (`cmake --build build-core --target catch_up_tests`). Expected: `ntb-catch-up.h` not found.
 
-- [ ] **Step 3: Write `ntb-catch-up.h`** with the interface above. The three numbers are named constants. The comment at the top says what "caught up" means and why a connection does not say enough. Run `ctest --test-dir build-core -R '^catch-up$'`: PASS.
+- [x] **Step 3: Write `ntb-catch-up.h`** with the interface above. The three numbers are named constants. The comment at the top says what "caught up" means and why a connection does not say enough. Run `ctest --test-dir build-core -R '^catch-up$'`: PASS.
 
-- [ ] **Step 4: Move the harness out of `tests/peer_connectivity_test.py`** into `tests/node_harness.py`: `BINARY`, `BACKEND`, the import of `peer_probe`, and a class `NodeCase` with everything of `Connectivity` that is no test (`asyncSetUp`, `asyncTearDown`, `handler`, `listeners`, `serve_on`, `dead_port`, `saved`, `start`, `inbound`, `status`, `until`). `Connectivity(NodeCase)` keeps its tests word for word. Then teach the harness three things, each off by default:
+- [x] **Step 4: Move the harness out of `tests/peer_connectivity_test.py`** into `tests/node_harness.py`: `BINARY`, `BACKEND`, the import of `peer_probe`, and a class `NodeCase` with everything of `Connectivity` that is no test (`asyncSetUp`, `asyncTearDown`, `handler`, `listeners`, `serve_on`, `dead_port`, `saved`, `start`, `inbound`, `status`, `until`). `Connectivity(NodeCase)` keeps its tests word for word. Then teach the harness three things, each off by default:
   - `handler`, `listeners`, `serve_on` and `inbound` take `inv=None`: a list of 32-byte hashes that the peer advertises right after the handshake; an empty list sends an `inv` with none.
   - `handler`, `listeners` and `serve_on` take `objects=None`: a dict from hash to payload with which the peer answers `getdata`.
   - `start` takes `env=None`: variables added to the node's environment.
 
   Run `python3 -B tests/peer_connectivity_test.py build-core/bmnode` (about 70 s): as many tests as before, all pass.
 
-- [ ] **Step 5: Write `tests/node_catch_up_test.py`** (`class CatchUp(NodeCase)`) and register it as the CTest `node-catch-up-bmnode`, `TIMEOUT 180`, beside `peer-connectivity-bmnode`:
+- [x] **Step 5: Write `tests/node_catch_up_test.py`** (`class CatchUp(NodeCase)`) and register it as the CTest `node-catch-up-bmnode`, `TIMEOUT 180`, beside `peer-connectivity-bmnode`:
 
 ```python
     async def test_three_lists_are_enough(self):
@@ -227,60 +228,68 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
 
   `never(predicate, seconds)` is a new helper of `NodeCase` beside `until`: it fails as soon as the predicate holds. A status that cannot be read is `{}` there (Windows): a missing key means "does not hold", hence the `get`.
 
-- [ ] **Step 6: Run it and see it fail** (`python3 -B tests/node_catch_up_test.py build-core/bmnode`). Expected: the tests that need `lists` or `caught_up` fail.
+- [x] **Step 6: Run it and see it fail** (`python3 -B tests/node_catch_up_test.py build-core/bmnode`). Expected: the tests that need `lists` or `caught_up` fail.
 
-- [ ] **Step 7: Count and judge in the node.**
+- [x] **Step 7: Count and judge in the node.**
   - `ntb-store.c`: count what `ntb_store_save_blob` has taken and what is in the file. An object is in the file after the commit of the transaction it was saved in, or right after the save when there was no transaction. `ntb_store_unsaved_objects` gives the difference, under the mutex.
   - `ntb-network.c`: `handle_inv` notes on the peer that an `inv` came from it, whatever the number of hashes in it. `ntb_network_every_second` goes over the outgoing peers in the state `CONNECTED`: one for which `ntb_peer_told` holds (`connected_us` is the time of the connection) is counted once with `ntb_catch_up_list`. With no such peer connected it calls `ntb_catch_up_reset`. At the first look at which `ntb_catch_up_enough` holds it writes down what the connected outgoing peers have listed and is not here (what they are asked for and what waits in their queues), and from then on it calls `ntb_catch_up_judge` with what is missing of that, plus `ntb_store_unsaved_objects(NULL)`. (Tried before and dropped: `ntb_network_pending_objects`, where one peer with a mass of hashes nobody has hides that the others are delivering; and a sum over the peers, where every later list does.)
   - `handle_inv` queues a hash also when it is asked of another peer at the moment. The comment above `pump_requests` promises it, but such a hash was dropped, and a peer that went took up to 500 objects with it until somebody listed them again. `wall_now` is not used before Task 2: `(void) wall_now;`.
   - The bridges call `ntb_network_every_second(nw, now)` before they take any count for the status, and write the two keys.
   - `NodeStatus` reads them; a file without them reads as 0 and `false`.
 
-- [ ] **Step 8: Hold both bridges to it.** `tests/relay_test.py`: `caught_up` and `lists` go into `STATUS_KEYS`; every value but `caught_up` is an `int`, that one is a `bool`; at the end `lists` is 1 and `caught_up` is `False` (one peer, less than two minutes). `tests/bmclient/node_status_test.cpp`: the two members in `kFullStatus` and in the checks, a status without them, and one where they are of another type.
+- [x] **Step 8: Hold both bridges to it.** `tests/relay_test.py`: `caught_up` and `lists` go into `STATUS_KEYS`; every value but `caught_up` is an `int`, that one is a `bool`; at the end `lists` is 1 and `caught_up` is `False` (one peer, less than two minutes). `tests/bmclient/node_status_test.cpp`: the two members in `kFullStatus` and in the checks, a status without them, and one where they are of another type.
 
-- [ ] **Step 9: Run what can break**, in parallel: `ctest --test-dir build-core -j 4 -R 'catch-up|relay|peer-policy|peer-connectivity|listen-fallback|proxy-bootstrap|^bmclient$'`, and in the build with Qt `ctest --test-dir build -j 4 -R '^relay|bmclient-parity|node-smoke'`. Expected: all pass.
+- [x] **Step 9: Run what can break**, in parallel: `ctest --test-dir build-core -j 4 -R 'catch-up|relay|peer-policy|peer-connectivity|listen-fallback|proxy-bootstrap|^bmclient$'`, and in the build with Qt `ctest --test-dir build -j 4 -R '^relay|bmclient-parity|node-smoke'`. Expected: all pass.
 
-- [ ] **Step 10: Commit** as `feat(node): say in the status whether the node has caught up with the network`.
+- [x] **Step 10: Commit** as `feat(node): say in the status whether the node has caught up with the network`.
 
 ---
 
 ### Task 2: After a sleep the node connects again
 
 **Files:**
-- Modify: `third_party/notbit/src/ntb-network.c`
-- Test: `tests/node_catch_up_test.py`
+- Create: `tests/node_sleep_test.py`
+- Modify: `third_party/notbit/src/ntb-network.c`, `CMakeLists.txt`
+- Modify: `tests/node_harness.py`, `tests/node_catch_up_test.py` (`lose` moves from the second to `NodeCase` in the first)
 
 **Interfaces:**
-- Consumes: `ntb_network_every_second(nw, wall_now)`, `ntb_catch_up_reset`, `NodeCase.start(env=…)` from Task 1.
+- Consumes: `ntb_network_every_second(nw, wall_now)`, `ntb_catch_up_reset`, `drop_awaited`, `NodeCase.start(env=…)` from Task 1.
 - Produces: the variable `YNOTBIT_SLEEP_SECONDS`, for tests only, which shortens the minute as `YNOTBIT_LISTEN_RETRY_SECONDS` does for the listen port.
 
-- [ ] **Step 1: Write the tests.** A process that is stopped (`SIGSTOP`) and continued sees what a sleep looks like: its clock has jumped. Skip the three where there is no `SIGSTOP` (Windows).
+- [ ] **Step 1: Write the tests**, `tests/node_sleep_test.py` (`class Sleep(NodeCase)`), a CTest of its own, `node-sleep-bmnode`, `TIMEOUT 120`, so that it runs beside the others. A process that is stopped (`SIGSTOP`) and continued sees what a sleep looks like: its clock has jumped. Skip the file where there is no `SIGSTOP` (Windows). `nap(seconds)` stops the node, waits, continues it and returns the time at which it did.
 
 ```python
     async def test_after_a_sleep_the_connections_are_made_again(self): ...
-        # YNOTBIT_SLEEP_SECONDS=2, three peers with inv=[]; caught up; stop for 4 s; woken = int(time.time());
-        # continue. The first status whose time is >= woken has peers 0, lists 0 and caught_up False.
+        # YNOTBIT_SLEEP_SECONDS=2, three peers with inv=[]; caught up; woken = int(await self.nap(4)).
+        # The first status whose time is >= woken has peers 0, lists 0 and caught_up False.
         # Then: all three old connections are closed, three new ones accepted, caught up again within 10 s.
 
     async def test_a_short_pause_keeps_the_connections(self): ...
-        # YNOTBIT_SLEEP_SECONDS=10; stop for 2 s; 3 s later nothing was closed or accepted anew, and
+        # YNOTBIT_SLEEP_SECONDS=10; nap(2); 3 s later nothing was closed or accepted anew, and
         # caught_up is still True.
 
     # Right after a wake it may be our own network that is not back yet.
-    async def test_after_a_sleep_a_peer_that_is_not_back_yet_is_tried_again_in_seconds(self): ...
+    async def test_a_peer_that_is_not_back_yet_is_tried_again_in_seconds(self): ...
         # One peer that has worked (peer-state-v1.txt, explicit=False), YNOTBIT_SLEEP_SECONDS=2.
-        # Connected; stop; close its server and connection; 4 s; continue. Within 15 s `attempts` has
-        # grown by 2 or more, and the address has no failure on record (saved(port)['failures'] == 0).
-        # The server is back on the port: connected within 15 s. Without the rule it takes a minute.
+        # Connected; its server and connection are closed while the node is stopped, for 4 s. Within 15 s
+        # `attempts` has grown by 2 or more, and the address has no failure on record
+        # (saved(port)['failures'] == 0). Then the server is back on the port: connected within 15 s.
+        # Without the rule the address waits a minute.
+
+    async def test_a_peer_that_refuses_is_left_alone_as_ever(self): ...
+        # The same, but the server is back before the node wakes and answers mode='fatal': the failure is
+        # on record within 10 s (failures == 1), and `attempts` does not grow for 10 s after that.
 ```
 
-- [ ] **Step 2: Run them and see them fail** (`python3 -B tests/node_catch_up_test.py build-core/bmnode CatchUp.test_after_a_sleep_the_connections_are_made_again` and the third; the second passes already).
+- [ ] **Step 2: Run them and see them fail** (`python3 -B tests/node_sleep_test.py build-core/bmnode`). Expected: the first and the third fail; the other two pass already and hold the change to what it may not touch.
 
-- [ ] **Step 3: Notice the sleep in `ntb_network_every_second`, before anything else is counted.** More than `NTB_NETWORK_SLEEP_SECONDS` (60) between this `wall_now` and the last one means that the computer has slept; the first call has no last one, and a clock that was set back is no sleep. Then: one line in the log with the seconds, every connection closed (`neutral_close`, incoming and unfinished ones too), the count reset. The comment says why this is here and not in `ntb_network_tick`: the computer can fall asleep between the two, and the time that goes into the status has to be the one that decides.
+- [ ] **Step 3: Notice the sleep in `ntb_network_every_second`, before anything else is done.** More than `NTB_NETWORK_SLEEP_SECONDS` (60) between this `wall_now` and the last one means that the computer has slept; the first call has no last one, and a clock that was set back is no sleep. Then: one line in the log with the seconds, every connection closed (`free_peers`: incoming and unfinished ones too), the count reset. The comment says why this is here and not in `ntb_network_tick`: the computer can fall asleep between the two, and the time that goes into the status has to be the one that decides.
 
-- [ ] **Step 4: For a minute after that (`NTB_NETWORK_WAKE_GRACE_SECONDS`, 60) a connection that fails is not held against the address:** it is tried again after 5 to 9 seconds, and no failure is counted. That holds for a connection that cannot be made and for one that is lost, but not for a peer that answers with a refusal (`NTB_CONNECTION_EVENT_REJECTED`), because then the network is there.
+- [ ] **Step 4: For a minute after that (`NTB_NETWORK_WAKE_GRACE_SECONDS`, 60) a connection that fails is not held against the address:** it is tried again after 5 to 9 seconds (what `ntb_peer_backoff_kind` gives an explicit address after its first failure), and no failure is counted. That holds for a connection that cannot be made and for one that is lost, but not for a peer that answers with a refusal (`NTB_CONNECTION_EVENT_REJECTED`), because then the network is there. Two things decide about it:
+  - The end of that minute is kept in wall-clock time (`wall_now` + 60): the node's monotonic clock is read once for each turn of the main loop and can still be from before the sleep.
+  - Connections that died in the sleep are reported by the first poll after it, before `ntb_network_every_second` has noticed anything. So the rule also holds when the wall clock is already more than `NTB_NETWORK_SLEEP_SECONDS` past the last call.
 
-- [ ] **Step 5: Run the file whole**, and in parallel `peer-connectivity-bmnode`, the relay tests and `peer-policy`. Expected: all pass.
+- [ ] **Step 5: Run the file whole**, and beside it `node-catch-up-bmnode`, `peer-connectivity-bmnode`, the relay tests and `peer-policy`. Expected: all pass.
 
 - [ ] **Step 6: Commit** as `feat(node): connect again after a sleep`.
 
