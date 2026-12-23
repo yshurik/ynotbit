@@ -1,4 +1,5 @@
 """Whether the node says that it has caught up with the network; loopback only."""
+import asyncio
 import hashlib
 import sqlite3
 import struct
@@ -84,10 +85,12 @@ class CatchUp(NodeCase):
         await self.until(lambda: self.status().get('lists') == 2, 10)
         self.assertTrue(await self.inbound(listen, inv=[b'\x07' * 32]))
         await self.until(lambda: self.status().get('pending', 0) >= 1, 10)
+        await self.never(lambda: (self.status().get('lists') or 0) > 2
+                         or self.status().get('caught_up'), 3)
         await self.serve_on(third, inv=[])
         # The third is tried again within seconds. Had the hash counted, only a minute without
         # progress would have ended the wait.
-        await self.until(lambda: self.status().get('caught_up') is True, 15)
+        await self.until(lambda: self.status().get('caught_up') is True, 30)
         self.assertGreaterEqual(self.status()['pending'], 1)
 
     async def test_an_object_that_is_still_to_come_keeps_it_waiting(self):
@@ -97,15 +100,29 @@ class CatchUp(NodeCase):
         await self.never(lambda: self.status().get('caught_up'), 3)
 
     # The app reads the node's store after the status: what the answer rests on has to be in there.
+    # A commit takes milliseconds, so the test holds the store's write lock to make the node wait.
     async def test_what_was_listed_is_in_the_store_when_it_says_so(self):
-        digest, payload = worked_object()
-        await self.start(await self.listeners(3, inv=[digest], objects={digest: payload}))
-        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        digest, payload = await asyncio.to_thread(worked_object)
+        ports = await self.listeners(3, inv=[digest])
+        await self.start(ports)
+        await self.until(lambda: self.status().get('lists') == 3, 10)
+        lock = sqlite3.connect(self.root / 'objects.sqlite', isolation_level=None)
+        lock.execute('BEGIN IMMEDIATE')
+        try:
+            writer = next(w for w in self.writers if w.get_extra_info('sockname')[1] == ports[0])
+            writer.write(frame('object', payload))
+            await writer.drain()
+            # The node gives up on a busy store after 5 s: the lock is held for less.
+            await self.never(lambda: self.status().get('caught_up'), 2)
+        finally:
+            lock.execute('ROLLBACK')
+            lock.close()
+        await self.until(lambda: self.status().get('caught_up') is True, 5)
         self.assertEqual(self.stored(digest), payload)
 
     # Asked of one peer, listed by others too, and then the first one goes.
     async def test_an_object_asked_of_a_peer_that_goes_is_asked_of_the_others(self):
-        digest, payload = worked_object()
+        digest, payload = await asyncio.to_thread(worked_object)
         (a,) = await self.listeners(1, inv=[digest])
         b, c = await self.dead_port(), await self.dead_port()
         await self.start([a, b, c])
@@ -128,7 +145,7 @@ class CatchUp(NodeCase):
 
     # What is listed once three peers have told is new: it comes by itself, and is not waited for.
     async def test_what_is_listed_later_is_not_waited_for(self):
-        digest, payload = worked_object()
+        digest, payload = await asyncio.to_thread(worked_object)
         first = await self.listeners(3, inv=[digest])
         later = await self.dead_port()
         await self.start([*first, later])

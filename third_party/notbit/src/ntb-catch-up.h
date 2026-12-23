@@ -20,7 +20,7 @@
  *
  * Shared pure policy; timestamps are monotonic microseconds. */
 
-/* This many lists are enough. */
+/* This many lists are enough; a peer that is dialled again counts again. */
 #define NTB_CATCH_UP_LISTS 3
 /* How long lists are waited for: a peer that has sent none this long after it
  * was connected has nothing to tell, and this long after the first list no more

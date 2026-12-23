@@ -181,12 +181,14 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
             self.log.seek(0)
             self.fail(f'relay exited {self.process.returncode}: {self.log.read().decode(errors="replace")}')
         p = self.root / 'status.json'
-        try:
-            return json.loads(p.read_text()) if p.exists() else {}
-        except PermissionError:
-            # Windows refuses opens while the relay atomically replaces the
-            # file; the next poll reads the new one.
-            return {}
+        for _ in range(5):
+            try:
+                return json.loads(p.read_text()) if p.exists() else {}
+            except PermissionError:
+                # Windows refuses opens while the relay atomically replaces the
+                # file; the new one is there in a moment.
+                time.sleep(.02)
+        return {}
 
     async def until(self, predicate, seconds):
         end = time.monotonic() + seconds
