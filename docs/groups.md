@@ -29,8 +29,9 @@ A group is **private** (only members can read) or **public** (anyone can read, m
   is not what this document says, do not believe the document at all.
 - Bytes stand in base64 with the standard alphabet and its padding, with nothing else in between and no bits left over that are
   not 0.
-- An address is written as Bitmessage writes it, `BM-...`, version 2, 3 or 4, stream 1. In the lists of a state it takes 21
-  bytes: the version, then the 20 bytes of the hash.
+- An address is written as Bitmessage writes it, `BM-...`, version 2, 3 or 4, stream 1. In the `members` and `banned` of a state it
+  takes 21 bytes: the version, then the 20 bytes of the hash.
+- A list of addresses is an array of texts. All other lists are one text in base64, with their entries one after the other.
 - A public key has 33 bytes (compressed, secp256k1), a private key 32.
 - Numbers are whole, however they are written: `17`, `17.0` and `1.7e1` are one number. `sent` and `time` are milliseconds since
   1970-01-01 UTC, every other time is in seconds. These and `created`, `rev` and `number` go from 1 to 2^53 - 1. A day is a UTC
