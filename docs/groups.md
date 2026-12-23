@@ -234,7 +234,8 @@ With a **group-recover** broadcast the coordinator asks the members for a newer 
 
 The newest state has a list: the members, the admins and the banned. Statements change it at once for every program that has
 them, and the coordinator puts them into the next state. All programs with the same state and the same statements get the same
-list. Only what goes over an admin's limits depends on the day a statement arrived.
+list, if they can open the box. The others do not know who is banned, so until the next state they may count somebody in whom the
+rest keep out. Only what goes over an admin's limits depends on the day a statement arrived.
 
 **P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts.
 
@@ -245,8 +246,8 @@ milliseconds are cut off.
 
 A statement that comes again with the same author, id, time and content is still one statement, which arrived when the first copy
 did. Two that say different things are two statements, also when they have the same id. When both the time and the tag of two are
-the same, the later one is the one whose command comes later in the list above, and for one command the one about the higher
-address, byte by byte.
+the same, these decide in turn which is the later one: the command, by its place in the list above, the address of the person, and
+the address of the author. Addresses are compared byte by byte.
 
 A list **shows** what a statement asks for:
 
@@ -290,9 +291,9 @@ count; one that waits because its tag is in `held` takes no place. Put the done 
 among those that arrived together the earlier one. Number the people they are about, each only once. A statement about somebody
 beyond the limit waits, if it is not done.
 
-**An admin whom the owner is putting out** is none any more. If the owner's last `add`, `remove` or `ban` about an admin that is
+**An admin whom the owner is putting out** has no more say. If the owner's last `add`, `remove` or `ban` about an admin that is
 done or counts is a `remove` or a `ban` that counts, then all of that admin's statements that would count or wait are ignored,
-except a `leave`.
+except a `leave`. For everything else they are still an admin.
 
 ### The new list
 

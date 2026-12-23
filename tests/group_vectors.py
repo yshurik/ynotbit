@@ -622,8 +622,9 @@ class Statement:
         self.time, self.arrived, self.address = time, arrived, address
         self.made = time // 1000
         self.tag = sha256(author.encode() + id)[:8]
-        self.order = time, self.tag, ACTS.index(act), address  # of two, the later one is higher
-        self.says = self.tag, time, act, address
+        # Of two statements the later one is higher.
+        self.order = time, self.tag, ACTS.index(act), address, author
+        self.says = author, self.tag, time, act, address
 
     def again(self, arrived):
         """A copy that comes at another time."""
