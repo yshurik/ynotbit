@@ -1540,7 +1540,7 @@ reject_inventory(struct ntb_network *nw,
                                            struct ntb_network_inventory,
                                            link);
                 ntb_list_remove(&old_inv->link);
-                ntb_hash_table_remove(nw->inventory_hash, old_inv->hash);
+                ntb_hash_table_remove(nw->inventory_hash, old_inv);
                 free_inventory(old_inv);
         } else {
                 nw->n_rejected_inventories++;
