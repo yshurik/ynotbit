@@ -270,6 +270,8 @@ struct ntb_network {
         uint64_t attempts, setup_timeouts, rejections;
         /* Whether what was there to be had has come, see ntb-catch-up.h */
         struct ntb_catch_up catch_up;
+        /* The hashes it waits for, those of them that have not come yet */
+        struct ntb_buffer awaited;
 
         uint64_t nonce;
 
@@ -2005,6 +2007,7 @@ ntb_network_new(void)
         ntb_list_init(&nw->delayed_broadcasts);
 
         ntb_signal_init(&nw->new_object_signal);
+        ntb_buffer_init(&nw->awaited);
 
         nw->n_outgoing_peers = 0;
         nw->n_incoming_peers = 0;
@@ -2404,6 +2407,7 @@ ntb_network_free(struct ntb_network *nw)
         free_delayed_broadcasts(&nw->delayed_broadcasts);
 
         ntb_hash_table_free(nw->inventory_hash);
+        ntb_buffer_destroy(&nw->awaited);
 
 
         assert(nw->n_outgoing_peers == 0);
@@ -2446,42 +2450,66 @@ int ntb_network_pending_objects(struct ntb_network *nw)
         return count + queued;
 }
 
-/* What is left to download, for the judgement of ntb-catch-up.h: what is asked
- * of each connected outgoing peer and what waits in its queue, added up over
- * them. It is not ntb_network_pending_objects, which is a number to show: that
- * one takes in incoming peers, and of the queues only the longest, so what one
- * peer lists and nobody delivers would hold up the judgement or hide what the
- * others deliver. Only "nothing" and "less than before" are read from this one,
- * so it does no harm that an object counts once for each peer that has it. */
-static int
-left_to_catch_up(struct ntb_network *nw)
+/* Writes down what the judgement of ntb-catch-up.h waits for: what the
+ * connected outgoing peers have listed and is not here, asked of them or
+ * waiting in their queues. It is done once and nothing is added later, so what
+ * is listed from then on, by them or by others, cannot put the end off. An
+ * object that several of them have listed is written several times, which does
+ * no harm: only "nothing" and "less than before" are read from the count. */
+static void
+write_down_awaited(struct ntb_network *nw)
 {
         struct ntb_network_inventory *inv;
         struct ntb_network_peer *peer;
-        int left = 0;
-        size_t i;
 
         ntb_list_for_each(peer, &nw->peers, link) {
                 if (peer->direction != NTB_NETWORK_OUTGOING ||
                     peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
                         continue;
 
-                left += ntb_list_length(&peer->requested_inventories);
-
-                for (i = peer->wanted_start; i < peer->wanted.length;
-                     i += NTB_PROTO_HASH_LENGTH) {
-                        inv = ntb_hash_table_get(nw->inventory_hash,
-                                                 peer->wanted.data + i);
-                        /* Not asked for, or asked of another peer. What was
-                         * asked of this one is counted above. */
-                        if (inv == NULL ||
-                            (inv->state == NTB_NETWORK_INV_STATE_STUB &&
-                             inv->requester != peer))
-                                left++;
-                }
+                ntb_list_for_each(inv, &peer->requested_inventories, link)
+                        ntb_buffer_append(&nw->awaited,
+                                          inv->hash,
+                                          NTB_PROTO_HASH_LENGTH);
+                if (n_wanted(peer))
+                        ntb_buffer_append(&nw->awaited,
+                                          peer->wanted.data +
+                                          peer->wanted_start,
+                                          n_wanted(peer) *
+                                          NTB_PROTO_HASH_LENGTH);
         }
+}
 
-        return left;
+/* How many of those written down are still to come. What has come is taken out,
+ * so it is looked up only until it is found. A queue may also name what was
+ * here already: the first count takes that out. */
+static int
+count_awaited(struct ntb_network *nw)
+{
+        struct ntb_network_inventory *inv;
+        size_t i, kept = 0;
+
+        for (i = 0; i < nw->awaited.length; i += NTB_PROTO_HASH_LENGTH) {
+                inv = ntb_hash_table_get(nw->inventory_hash,
+                                         nw->awaited.data + i);
+                if (inv && inv->state != NTB_NETWORK_INV_STATE_STUB)
+                        continue;
+                memmove(nw->awaited.data + kept,
+                        nw->awaited.data + i,
+                        NTB_PROTO_HASH_LENGTH);
+                kept += NTB_PROTO_HASH_LENGTH;
+        }
+        nw->awaited.length = kept;
+
+        return kept / NTB_PROTO_HASH_LENGTH;
+}
+
+/* The judgement is made, or starts again. */
+static void
+drop_awaited(struct ntb_network *nw)
+{
+        ntb_buffer_destroy(&nw->awaited);
+        ntb_buffer_init(&nw->awaited);
 }
 
 /* Desktop bridge: once a second, before any count is taken for the status.
@@ -2508,12 +2536,19 @@ ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
                 }
         }
 
-        if (!connected)
+        if (!connected) {
                 ntb_catch_up_reset(&nw->catch_up);
-        else if (!nw->catch_up.done) /* the count walks over the queues */
+                drop_awaited(nw);
+        } else if (!nw->catch_up.done &&
+                   ntb_catch_up_enough(&nw->catch_up, now)) {
+                if (!nw->catch_up.counting)
+                        write_down_awaited(nw);
                 ntb_catch_up_judge(&nw->catch_up, now,
-                                   left_to_catch_up(nw) +
+                                   count_awaited(nw) +
                                    ntb_store_unsaved_objects(NULL));
+                if (nw->catch_up.done)
+                        drop_awaited(nw);
+        }
 }
 
 void ntb_network_offer(struct ntb_network *nw, const uint8_t *hash)

@@ -6,6 +6,7 @@ import time
 import unittest
 
 from node_harness import NodeCase
+from peer_probe import frame  # node_harness puts it on the path
 
 
 def sha(data):
@@ -124,6 +125,22 @@ class CatchUp(NodeCase):
             self.assertTrue(there or not done, 'caught up without the object')
             return there and done
         await self.until(arrived, 10)
+
+    # What is listed once three peers have told is new: it comes by itself, and is not waited for.
+    async def test_what_is_listed_later_is_not_waited_for(self):
+        digest, payload = worked_object()
+        first = await self.listeners(3, inv=[digest])
+        later = await self.dead_port()
+        await self.start([*first, later])
+        await self.until(lambda: self.status().get('lists') == 3, 10)
+        await self.serve_on(later, inv=[sha(b'an object that nobody has')[:32]])
+        await self.until(lambda: self.status().get('lists') == 4, 30)
+        self.assertFalse(self.status()['caught_up'])
+        writer = next(w for w in self.writers if w.get_extra_info('sockname')[1] == first[0])
+        writer.write(frame('object', payload))
+        await writer.drain()
+        await self.until(lambda: self.status().get('caught_up') is True, 5)
+        self.assertGreaterEqual(self.status()['pending'], 1)
 
     async def test_the_count_starts_again_with_the_last_connection(self):
         listen = await self.dead_port()

@@ -14,10 +14,10 @@ int main(void) {
     CHECK(!ntb_peer_told(t + S(119), t, false));
     CHECK(ntb_peer_told(t + S(120), t, false));
 
-    /* Without a list nothing is known, however long that lasts and however little is left. */
+    /* Without a list the node does not know what to wait for, however long that lasts. */
     ntb_catch_up_judge(&c, t, 0);
     ntb_catch_up_judge(&c, t + S(600), 0);
-    CHECK(!c.done);
+    CHECK(!ntb_catch_up_enough(&c, t + S(600)) && !c.counting && !c.done);
 
     /* Three lists and nothing left: at once. Two are not enough. */
     ntb_catch_up_list(&c, t);
@@ -32,17 +32,19 @@ int main(void) {
     CHECK(c.done);
     /* Until the count starts again. */
     ntb_catch_up_reset(&c);
-    CHECK(!c.done && c.lists == 0);
+    CHECK(!c.done && !c.counting && c.lists == 0);
 
-    /* One list: two minutes after that list, not after the start. */
+    /* One list: enough two minutes after that list, not after the start. */
     ntb_catch_up_judge(&c, t, 0);
     ntb_catch_up_list(&c, t + S(100));
+    CHECK(!ntb_catch_up_enough(&c, t + S(219)));
     ntb_catch_up_judge(&c, t + S(219), 0);
     CHECK(!c.done);
+    CHECK(ntb_catch_up_enough(&c, t + S(220)));
     ntb_catch_up_judge(&c, t + S(220), 0);
     CHECK(c.done);
 
-    /* What the lists named has to come first, as long as it comes. */
+    /* What was written down has to come first, as long as it comes. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
@@ -55,7 +57,8 @@ int main(void) {
     ntb_catch_up_judge(&c, t + S(359), 201);
     CHECK(c.done);
 
-    /* New objects that come and go do not hide that the rest cannot be had. */
+    /* What is not in the store yet comes and goes, and does not hide that the rest
+     * cannot be had. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
@@ -66,28 +69,29 @@ int main(void) {
     ntb_catch_up_judge(&c, t + S(60), 4);
     CHECK(c.done);
 
-    /* Each of the first three lists starts that minute again: what it names has only just
-     * begun to come. */
+    /* The minute starts when enough have told, not with the first list. */
     ntb_catch_up_reset(&c);
     ntb_catch_up_list(&c, t);
     ntb_catch_up_list(&c, t);
-    ntb_catch_up_judge(&c, t, 0);
-    ntb_catch_up_list(&c, t + S(59));
-    ntb_catch_up_judge(&c, t + S(59), 300);
-    ntb_catch_up_judge(&c, t + S(118), 300);
+    ntb_catch_up_judge(&c, t + S(50), 300);
+    CHECK(!c.counting);
+    ntb_catch_up_list(&c, t + S(100));
+    ntb_catch_up_judge(&c, t + S(100), 300);
+    CHECK(c.counting && !c.done);
+    ntb_catch_up_judge(&c, t + S(159), 300);
     CHECK(!c.done);
-    ntb_catch_up_judge(&c, t + S(119), 300);
+    ntb_catch_up_judge(&c, t + S(160), 300);
     CHECK(c.done);
 
-    /* A fourth does not: peers that come and go must not put it off for ever. */
+    /* A later list changes nothing: what it names was not written down. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
     ntb_catch_up_judge(&c, t, 5);
     ntb_catch_up_list(&c, t + S(50));
-    ntb_catch_up_judge(&c, t + S(59), 400);
+    ntb_catch_up_judge(&c, t + S(59), 5);
     CHECK(!c.done && c.lists == 4);
-    ntb_catch_up_judge(&c, t + S(60), 400);
+    ntb_catch_up_judge(&c, t + S(60), 5);
     CHECK(c.done);
     return 0;
 }
