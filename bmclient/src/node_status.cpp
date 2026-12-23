@@ -60,6 +60,8 @@ std::optional<NodeStatus> NodeStatus::parse(std::string_view text) {
     status.setupTimeouts = document->at("setup_timeouts").toInteger();
     status.rejections = document->at("rejections").toInteger();
     status.listenPort = counter(*document, "listen_port");
+    status.lists = counter(*document, "lists");
+    status.caughtUp = document->at("caught_up").toBool();
     return status;
 }
 

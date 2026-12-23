@@ -1,0 +1,108 @@
+"""Whether the node says that it has caught up with the network; loopback only."""
+import hashlib
+import sqlite3
+import struct
+import time
+import unittest
+
+from node_harness import NodeCase
+
+
+def sha(data):
+    return hashlib.sha512(data).digest()
+
+
+def worked_object():
+    """A getpubkey with a real, minimum-difficulty proof of work, made as tests/relay_test.py
+    makes it: its hash and its payload."""
+    rest = struct.pack('>QI', int(time.time()) + 3600, 0) + b'\x04\x01' + bytes(range(32))
+    length = 8 + len(rest)
+    target = (1 << 64) // (1000 * (length + 1000 + (length + 1000) * 3600 // 65536))
+    initial = sha(rest)
+    nonce = 0
+    while int.from_bytes(sha(sha(struct.pack('>Q', nonce) + initial))[:8], 'big') > target:
+        nonce += 1
+    payload = struct.pack('>Q', nonce) + rest
+    return sha(sha(payload))[:32], payload
+
+
+class CatchUp(NodeCase):
+    async def lose(self, port):
+        """Ends the connection to the fake peer on a port, and stops listening there."""
+        # Connections first: since Python 3.12 wait_closed() waits for them.
+        for writer in self.writers:
+            if writer.get_extra_info('sockname')[1] == port:
+                writer.close()
+        (server,) = [s for s in self.servers
+                     if s.sockets and s.sockets[0].getsockname()[1] == port]
+        server.close()
+        await server.wait_closed()
+
+    async def test_three_lists_are_enough(self):
+        await self.start(await self.listeners(3, inv=[]))
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        self.assertEqual(self.status()['lists'], 3)
+
+    async def test_a_connection_is_no_list(self):
+        await self.start(await self.listeners(3))
+        await self.until(lambda: self.status().get('peers') == 3, 10)
+        await self.never(lambda: self.status().get('lists') or self.status().get('caught_up'), 3)
+
+    async def test_two_lists_are_not_enough_yet(self):
+        await self.start(await self.listeners(2, inv=[]))
+        await self.until(lambda: self.status().get('lists') == 2, 10)
+        await self.never(lambda: self.status().get('caught_up'), 3)
+
+    # Anybody can connect to the node, somebody who was removed from a group included.
+    async def test_incoming_peers_do_not_count(self):
+        listen = await self.dead_port()
+        await self.start(listen=listen)
+        await self.until(lambda: self.status().get('listen_port') == listen, 10)
+        for _ in range(3):
+            self.assertTrue(await self.inbound(listen, inv=[]))
+        await self.until(lambda: self.status().get('established_incoming') == 3, 10)
+        await self.never(lambda: self.status().get('lists') or self.status().get('caught_up'), 3)
+
+    async def test_an_object_that_is_still_to_come_keeps_it_waiting(self):
+        await self.start(await self.listeners(3, inv=[b'\x07' * 32]))
+        await self.until(lambda: self.status().get('lists') == 3, 10)
+        self.assertGreaterEqual(self.status()['pending'], 1)
+        await self.never(lambda: self.status().get('caught_up'), 3)
+
+    # The app reads the node's store after the status: what the answer rests on has to be in there.
+    async def test_what_was_listed_is_in_the_store_when_it_says_so(self):
+        digest, payload = worked_object()
+        await self.start(await self.listeners(3, inv=[digest], objects={digest: payload}))
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        database = sqlite3.connect((self.root / 'objects.sqlite').as_uri() + '?mode=ro', uri=True)
+        try:
+            row = database.execute('SELECT payload FROM objects WHERE hash=?',
+                                   (digest,)).fetchone()
+        finally:
+            database.close()
+        self.assertEqual(row, (payload,))
+
+    async def test_the_count_starts_again_with_the_last_connection(self):
+        listen = await self.dead_port()
+        ports = await self.listeners(3, inv=[])
+        await self.start(ports, listen=listen)
+        await self.until(lambda: self.status().get('listen_port') == listen, 10)
+        # This one stays: what a peer that connected to us has told does not count.
+        self.assertTrue(await self.inbound(listen, inv=[]))
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+
+        await self.lose(ports[0])
+        await self.until(lambda: self.status().get('established_outgoing') == 2, 5)
+        await self.never(lambda: self.status().get('caught_up') is False, 2)
+
+        def started_again():
+            status = self.status()
+            return (status.get('lists') == 0 and status.get('caught_up') is False
+                    and status.get('established_incoming') == 1)
+        for port in ports[1:]:
+            await self.lose(port)
+        await self.until(started_again, 5)
+
+
+if __name__ == '__main__':
+    unittest.main()

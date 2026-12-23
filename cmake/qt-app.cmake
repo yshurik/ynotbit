@@ -125,9 +125,9 @@ target_include_directories(feed_heights_tests PRIVATE src)
 add_test(NAME feed-heights COMMAND feed_heights_tests)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
- # peer-connectivity and relay-download run on bmnode only (CMakeLists.txt): `ynotbit --node` is the same
- # ntb_daemon, and the two bridges that write status.json (src/relay_bridge.cpp here, bmclient's for bmnode)
- # are held to the same fourteen numbers and the same peers.json by relay_test.py, which runs on both.
+ # peer-connectivity, node-catch-up and relay-download run on bmnode only (CMakeLists.txt): `ynotbit --node`
+ # is the same ntb_daemon, and the two bridges that write status.json (src/relay_bridge.cpp here, bmclient's
+ # for bmnode) are held to the same keys and the same peers.json by relay_test.py, which runs on both.
  add_test(NAME relay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/relay_test.py $<TARGET_FILE:ynotbit>)
  add_test(NAME relay-verack-first COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/relay_test.py $<TARGET_FILE:ynotbit> verack-first)
  add_test(NAME proxy-bootstrap COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/proxy_bootstrap_test.py $<TARGET_FILE:ynotbit>)

@@ -6,6 +6,10 @@ struct ntb_network_peer_stats {
         unsigned established_outgoing, pending_outgoing, established_incoming;
         unsigned known_addresses, eligible_addresses;
         uint64_t attempts, setup_timeouts, rejections;
+        /* Outgoing peers that have told what they have, and whether the node
+         * has caught up with the network (ntb-catch-up.h). */
+        unsigned lists;
+        bool caught_up;
 };
 /* One connected peer, for the list the app shows. The strings are the network's own,
  * good until its next tick. */

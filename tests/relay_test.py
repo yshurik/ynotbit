@@ -15,10 +15,11 @@ import time
 
 
 # What both bridges write to status.json (src/relay_bridge.cpp for the app, bmclient/src/relay_bridge.cpp for
-# bmnode), all from the engine's own counts. peer_connectivity_test.py reads six of them, on bmnode only.
-STATUS_KEYS=["attempts","eligible_addresses","established_incoming","established_outgoing","known_addresses",
-             "listen_port","object_bytes","objects","peers","pending","pending_outgoing","rejections",
-             "setup_timeouts","time"]
+# bmnode), all from the engine's own counts. peer_connectivity_test.py reads six of them and
+# node_catch_up_test.py the two about catching up, on bmnode only.
+STATUS_KEYS=["attempts","caught_up","eligible_addresses","established_incoming","established_outgoing",
+             "known_addresses","listen_port","lists","object_bytes","objects","peers","pending",
+             "pending_outgoing","rejections","setup_timeouts","time"]
 
 
 def sha(data):
@@ -210,8 +211,12 @@ with tempfile.TemporaryDirectory() as temporary:
         assert bad_name.exists() and link.is_symlink(),"refused entries are left where they are"
         status=read_json(root/"status.json")
         assert status["peers"]==1
-        assert sorted(status)==STATUS_KEYS and all(type(value) is int for value in status.values()),status
+        assert sorted(status)==STATUS_KEYS and all(
+            type(value) is (bool if key=="caught_up" else int) for key,value in status.items()),status
         assert status["established_outgoing"]==1 and status["established_incoming"]==0 and status["attempts"]>=1,status
+        # One peer has told what it has, in the first case before its handshake was finished, and
+        # one is not enough for two minutes.
+        assert status["lists"]==1 and status["caught_up"] is False,status
         # The list of peers beside it: who, which client, and what came from it.
         listed=read_json(root/"peers.json")
         assert len(listed)==1 and listed[0].pop("seconds")>=0,listed

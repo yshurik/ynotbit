@@ -53,6 +53,9 @@ enum ntb_network_object_location {
 struct ntb_network;
 void ntb_network_tick(struct ntb_network *);
 void ntb_network_get_peer_stats(struct ntb_network *, struct ntb_network_peer_stats *);
+/* Once a second, before any count is taken for the status. "wall_now" is the
+ * time in seconds since 1970. */
+void ntb_network_every_second(struct ntb_network *nw, int64_t wall_now);
 /* Calls back once for every connected peer. */
 void ntb_network_for_each_peer(struct ntb_network *,
                                void (*)(const struct ntb_network_peer_info *, void *),

@@ -65,6 +65,7 @@
 #include "ntb-socket.h"
 #include "ntb-dns-bootstrap.h"
 #include "ntb-peer-policy.h"
+#include "ntb-catch-up.h"
 #include "ntb-tls.h"
 
 struct ntb_error_domain
@@ -225,6 +226,10 @@ struct ntb_network_peer {
         uint64_t objects_received;
         /* Reached by name through the proxy: its address is not known */
         bool by_name;
+        /* An inv has come from it, with hashes or with none, and whether it has
+         * been counted among the peers that told what they have
+         * (ntb-catch-up.h) */
+        bool sent_inv, counted;
 };
 
 struct ntb_network_listen_socket {
@@ -263,6 +268,8 @@ struct ntb_network {
         unsigned dial_tokens;
         uint64_t last_pump_us;
         uint64_t attempts, setup_timeouts, rejections;
+        /* Whether what was there to be had has come, see ntb-catch-up.h */
+        struct ntb_catch_up catch_up;
 
         uint64_t nonce;
 
@@ -579,6 +586,8 @@ add_peer(struct ntb_network *nw,
         peer->user_agent[0] = '\0';
         peer->objects_received = 0;
         peer->by_name = false;
+        peer->sent_inv = false;
+        peer->counted = false;
 
         command_signal = ntb_connection_get_event_signal(conn);
         ntb_signal_add(command_signal, &peer->event_listener);
@@ -743,6 +752,8 @@ ntb_network_get_peer_stats(struct ntb_network *nw,
         stats->attempts = nw->attempts;
         stats->setup_timeouts = nw->setup_timeouts;
         stats->rejections = nw->rejections;
+        stats->lists = nw->catch_up.lists;
+        stats->caught_up = nw->catch_up.done;
 }
 
 static void
@@ -1292,6 +1303,9 @@ handle_inv(struct ntb_network *nw,
 {
         const uint8_t *hash;
         uint64_t i;
+
+        /* Told what it has, even if that is nothing */
+        peer->sent_inv = true;
 
         for (i = 0; i < event->n_inventories; i++) {
                 hash = event->inventories + i * NTB_PROTO_HASH_LENGTH;
@@ -2425,6 +2439,39 @@ int ntb_network_pending_objects(struct ntb_network *nw)
         }
         return count + queued;
 }
+
+/* Desktop bridge: once a second, before any count is taken for the status.
+ * Counts the outgoing peers that have told what they have since the last call
+ * and looks whether the node has caught up (ntb-catch-up.h). */
+void
+ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
+{
+        uint64_t now = ntb_main_context_get_monotonic_clock(NULL);
+        struct ntb_network_peer *peer;
+        bool connected = false;
+
+        (void) wall_now;
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                if (peer->direction != NTB_NETWORK_OUTGOING ||
+                    peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
+                        continue;
+                connected = true;
+                if (!peer->counted &&
+                    ntb_peer_told(now, peer->connected_us, peer->sent_inv)) {
+                        peer->counted = true;
+                        ntb_catch_up_list(&nw->catch_up, now);
+                }
+        }
+
+        if (!connected)
+                ntb_catch_up_reset(&nw->catch_up);
+        else
+                ntb_catch_up_judge(&nw->catch_up, now,
+                                   ntb_network_pending_objects(nw) +
+                                   ntb_store_unsaved_objects(NULL));
+}
+
 void ntb_network_offer(struct ntb_network *nw, const uint8_t *hash)
 {
         broadcast_inv(nw, hash);

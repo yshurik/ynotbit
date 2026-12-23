@@ -1,6 +1,6 @@
-// The node's status.json: the counters the app shows and the port the node ended up listening
-// on. A file that is missing, half-written or foreign reads as nothing known, and the reader
-// keeps whatever it had.
+// The node's status.json: the counters the app shows, the port the node ended up listening on
+// and whether it has caught up with the network. A file that is missing, half-written or foreign
+// reads as nothing known, and the reader keeps whatever it had.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -39,6 +39,10 @@ struct NodeStatus {
     int64_t setupTimeouts = 0;
     int64_t rejections = 0;
     int listenPort = 0;
+    // The outgoing peers that have told what they have, and whether the node has caught up with
+    // the network: what was there to be had when it connected has come.
+    int lists = 0;
+    bool caughtUp = false;
 
     // Nothing when the text is no object, or has no "objects" member at all: that is the app's
     // "the node has not said anything yet". A member of another type reads as zero, as

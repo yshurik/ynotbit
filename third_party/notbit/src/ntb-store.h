@@ -207,6 +207,10 @@ ntb_store_object_stats(struct ntb_store *store,
                        int64_t *count,
                        int64_t *bytes);
 
+/* Objects taken by ntb_store_save_blob that are not in the file yet. */
+int
+ntb_store_unsaved_objects(struct ntb_store *store);
+
 void
 ntb_store_free(struct ntb_store *store);
 

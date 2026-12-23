@@ -1,0 +1,93 @@
+#include <stdio.h>
+#include "ntb-catch-up.h"
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
+/* Seconds as the microseconds the judgement is made in. */
+#define S(n) ((uint64_t) (n) * UINT64_C(1000000))
+int main(void) {
+    const uint64_t t = S(1000);
+    struct ntb_catch_up c = {0};
+    int i;
+
+    /* A peer has told what it has with its first inv, or by sending none for two minutes. */
+    CHECK(!ntb_peer_told(t, t, false));
+    CHECK(ntb_peer_told(t, t, true));
+    CHECK(!ntb_peer_told(t + S(119), t, false));
+    CHECK(ntb_peer_told(t + S(120), t, false));
+
+    /* Without a list nothing is known, however long that lasts and however little is left. */
+    ntb_catch_up_judge(&c, t, 0);
+    ntb_catch_up_judge(&c, t + S(600), 0);
+    CHECK(!c.done);
+
+    /* Three lists and nothing left: at once. Two are not enough. */
+    ntb_catch_up_list(&c, t);
+    ntb_catch_up_list(&c, t);
+    ntb_catch_up_judge(&c, t, 0);
+    CHECK(!c.done && c.lists == 2);
+    ntb_catch_up_list(&c, t);
+    ntb_catch_up_judge(&c, t, 0);
+    CHECK(c.done && c.lists == 3);
+    /* It stays so: what is new from now on comes by itself. */
+    ntb_catch_up_judge(&c, t + S(1), 500);
+    CHECK(c.done);
+    /* Until the count starts again. */
+    ntb_catch_up_reset(&c);
+    CHECK(!c.done && c.lists == 0);
+
+    /* One list: two minutes after that list, not after the start. */
+    ntb_catch_up_judge(&c, t, 0);
+    ntb_catch_up_list(&c, t + S(100));
+    ntb_catch_up_judge(&c, t + S(219), 0);
+    CHECK(!c.done);
+    ntb_catch_up_judge(&c, t + S(220), 0);
+    CHECK(c.done);
+
+    /* What the lists named has to come first, as long as it comes. */
+    ntb_catch_up_reset(&c);
+    for (i = 0; i < 3; i++)
+        ntb_catch_up_list(&c, t);
+    for (i = 0; i < 300; i++) {
+        ntb_catch_up_judge(&c, t + S(i), 500 - i);
+        CHECK(!c.done);
+    }
+    ntb_catch_up_judge(&c, t + S(358), 201);
+    CHECK(!c.done);
+    ntb_catch_up_judge(&c, t + S(359), 201);
+    CHECK(c.done);
+
+    /* New objects that come and go do not hide that the rest cannot be had. */
+    ntb_catch_up_reset(&c);
+    for (i = 0; i < 3; i++)
+        ntb_catch_up_list(&c, t);
+    for (i = 0; i < 60; i++) {
+        ntb_catch_up_judge(&c, t + S(i), 3 + i % 2);
+        CHECK(!c.done);
+    }
+    ntb_catch_up_judge(&c, t + S(60), 4);
+    CHECK(c.done);
+
+    /* Each of the first three lists starts that minute again: what it names has only just
+     * begun to come. */
+    ntb_catch_up_reset(&c);
+    ntb_catch_up_list(&c, t);
+    ntb_catch_up_list(&c, t);
+    ntb_catch_up_judge(&c, t, 0);
+    ntb_catch_up_list(&c, t + S(59));
+    ntb_catch_up_judge(&c, t + S(59), 300);
+    ntb_catch_up_judge(&c, t + S(118), 300);
+    CHECK(!c.done);
+    ntb_catch_up_judge(&c, t + S(119), 300);
+    CHECK(c.done);
+
+    /* A fourth does not: peers that come and go must not put it off for ever. */
+    ntb_catch_up_reset(&c);
+    for (i = 0; i < 3; i++)
+        ntb_catch_up_list(&c, t);
+    ntb_catch_up_judge(&c, t, 5);
+    ntb_catch_up_list(&c, t + S(50));
+    ntb_catch_up_judge(&c, t + S(59), 400);
+    CHECK(!c.done && c.lists == 4);
+    ntb_catch_up_judge(&c, t + S(60), 400);
+    CHECK(c.done);
+    return 0;
+}
