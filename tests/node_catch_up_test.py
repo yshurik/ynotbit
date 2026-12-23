@@ -29,17 +29,6 @@ def worked_object():
 
 
 class CatchUp(NodeCase):
-    async def lose(self, port):
-        """Ends the connection to the fake peer on a port, and stops listening there."""
-        # Connections first: since Python 3.12 wait_closed() waits for them.
-        for writer in self.writers:
-            if writer.get_extra_info('sockname')[1] == port:
-                writer.close()
-        (server,) = [s for s in self.servers
-                     if s.sockets and s.sockets[0].getsockname()[1] == port]
-        server.close()
-        await server.wait_closed()
-
     def stored(self, digest):
         """The payload the node's store holds under a hash, or None."""
         database = sqlite3.connect((self.root / 'objects.sqlite').as_uri() + '?mode=ro', uri=True)

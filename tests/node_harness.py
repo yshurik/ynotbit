@@ -27,6 +27,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         self.servers, self.writers, self.tasks = [], [], []
         self.accepted = 0
         self.closed = 0
+        self.delay = 0  # how long a fake peer takes to answer the node's version
         self.asked = set()  # (a fake peer's port, a hash the node asked it for)
         self.process = None
         self.log = tempfile.TemporaryFile()
@@ -57,6 +58,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
             try:
                 command, _ = await receive(reader)
                 self.assertEqual(command, 'version')
+                await asyncio.sleep(self.delay)
                 if mode == 'fatal':
                     reason = b'Server full'
                     writer.write(frame('error', b'\2\0\0' + bytes([len(reason)]) + reason))
@@ -102,6 +104,17 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         self.servers.append(s)
         return s
 
+    async def lose(self, port):
+        """Ends the connection to the fake peer on a port, and stops listening there."""
+        # Connections first: since Python 3.12 wait_closed() waits for them.
+        for writer in self.writers:
+            if writer.get_extra_info('sockname')[1] == port:
+                writer.close()
+        (server,) = [s for s in self.servers
+                     if s.sockets and s.sockets[0].getsockname()[1] == port]
+        server.close()
+        await server.wait_closed()
+
     async def dead_port(self):
         """A port nobody listens on, yet."""
         s = await asyncio.start_server(lambda r, w: None, '127.0.0.1', 0)
@@ -131,10 +144,14 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         for port in ports:
             cmd += ['-P', f'127.0.0.1:{port}']
         cmd += list(extra)
-        self.process = await asyncio.create_subprocess_exec(
-            *cmd, stdout=self.log, stderr=self.log,
-            env=None if env is None else {**os.environ, **env})
+        self.process = await self.spawn(cmd, None if env is None else {**os.environ, **env})
         self.started = time.monotonic()
+
+    async def spawn(self, command, env):
+        """Starts the node. What comes back is used as an asyncio process is: returncode,
+        send_signal(), terminate() and an awaitable wait()."""
+        return await asyncio.create_subprocess_exec(*command, stdout=self.log, stderr=self.log,
+                                                    env=env)
 
     async def inbound(self, port, inv=None):
         """A peer that dials the node and completes the handshake; False if it is not let in."""

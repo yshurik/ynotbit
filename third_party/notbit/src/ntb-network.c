@@ -143,6 +143,15 @@ ntb_network_error;
  * it with YNOTBIT_LISTEN_RETRY_SECONDS. */
 #define NTB_NETWORK_LISTEN_RETRY_SECONDS (15 * 60)
 
+/* More than this between two calls of ntb_network_every_second, which come
+ * once a second, means that the computer has slept. Tests shorten it with
+ * YNOTBIT_SLEEP_SECONDS. */
+#define NTB_NETWORK_SLEEP_SECONDS 60
+
+/* For this long after a sleep a connection that fails is not held against its
+ * address, see connection_failed. */
+#define NTB_NETWORK_WAKE_GRACE_SECONDS 60
+
 enum ntb_network_peer_state {
         /* If we initiated the connection then we will go through these
          * two steps before the connection is considered established.
@@ -272,6 +281,10 @@ struct ntb_network {
         struct ntb_catch_up catch_up;
         /* The hashes it waits for, those of them that have not come yet */
         struct ntb_buffer awaited;
+        /* How a sleep is noticed (ntb_network_every_second): the wall clock at
+         * the last call, 0 before the first, and the gap that is one. Until
+         * grace_end_wall a failed connection is not held against its address */
+        int64_t last_second_wall, sleep_seconds, grace_end_wall;
 
         uint64_t nonce;
 
@@ -463,6 +476,14 @@ addr_kind(const struct ntb_network_addr *addr)
 }
 
 static void
+dial_again_after(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned delay)
+{
+        addr->next_attempt_us = ntb_main_context_get_monotonic_clock(NULL) + delay * UINT64_C(1000000);
+        addr->retry_wall = ntb_main_context_get_wall_clock(NULL) + delay;
+        nw->addr_dirty = true;
+}
+
+static void
 address_failed(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned retry)
 {
         unsigned delay;
@@ -471,9 +492,40 @@ address_failed(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned r
         delay = ntb_peer_backoff_kind(addr_kind(addr), addr->consecutive_failures,
                                       (unsigned) rand());
         delay = MAX(delay, MIN(retry, 3600));
-        addr->next_attempt_us = ntb_main_context_get_monotonic_clock(NULL) + delay * UINT64_C(1000000);
-        addr->retry_wall = ntb_main_context_get_wall_clock(NULL) + delay;
-        nw->addr_dirty = true;
+        dial_again_after(nw, addr, delay);
+}
+
+/* Whether the computer has slept and woken in the last minute. It goes by the
+ * wall clock: the monotonic one is read once for each turn of the main loop and
+ * can still be from before the sleep. Connections that died in the sleep are
+ * reported by the first poll after it, before ntb_network_every_second has
+ * noticed anything, so a clock that is already far past its last call counts
+ * as well. */
+static bool
+woke_lately(const struct ntb_network *nw)
+{
+        int64_t now = ntb_main_context_get_wall_clock(NULL);
+
+        return now < nw->grace_end_wall ||
+               (nw->last_second_wall &&
+                now - nw->last_second_wall > nw->sleep_seconds);
+}
+
+/* A connection could not be made, or was lost. Right after a wake it may be our
+ * own network that is not back yet, and counting that would put the best
+ * addresses away for a minute or more, one after the other: they are tried
+ * again in seconds, as an address the operator named is, and nothing is counted.
+ * A peer that answers with a refusal is not one of these, for then the network
+ * is there (NTB_CONNECTION_EVENT_REJECTED). */
+static void
+connection_failed(struct ntb_network *nw, struct ntb_network_addr *addr)
+{
+        if (woke_lately(nw))
+                dial_again_after(nw, addr,
+                                 ntb_peer_backoff_kind(NTB_PEER_EXPLICIT, 1,
+                                                       (unsigned) rand()));
+        else
+                address_failed(nw, addr, 0);
 }
 
 static void
@@ -491,7 +543,7 @@ remove_peer(struct ntb_network *nw,
         ntb_buffer_destroy(&peer->wanted);
 
         if (peer->addr && !peer->neutral_close)
-                address_failed(nw, peer->addr, 0);
+                connection_failed(nw, peer->addr);
         ntb_connection_free(peer->connection);
 
         if (peer->addr) {
@@ -638,7 +690,7 @@ connect_to_addr(struct ntb_network *nw,
         if (connection == NULL) {
                 ntb_log("%s", error->message);
                 ntb_error_clear(&error);
-                address_failed(nw, addr, 0);
+                connection_failed(nw, addr);
                 return false;
         }
 
@@ -1995,6 +2047,11 @@ ntb_network_new(void)
         struct ntb_network *nw = ntb_alloc(sizeof *nw);
         memset(nw, 0, sizeof *nw);
         size_t hash_offset;
+        const char *sleep_env = getenv("YNOTBIT_SLEEP_SECONDS");
+        long sleep_seconds = sleep_env ? atol(sleep_env) : 0;
+
+        nw->sleep_seconds = sleep_seconds > 0 ? sleep_seconds :
+                NTB_NETWORK_SLEEP_SECONDS;
 
         ntb_list_init(&nw->listen_sockets);
         ntb_list_init(&nw->peers);
@@ -2512,9 +2569,36 @@ drop_awaited(struct ntb_network *nw)
         ntb_buffer_init(&nw->awaited);
 }
 
+/* The computer has slept if more than sleep_seconds went by since the last
+ * call, which comes once a second: what the connections held is old and many of
+ * them are dead, so they are all made anew and the count of ntb-catch-up.h
+ * starts again. This is looked at here, not in ntb_network_tick: the computer
+ * can fall asleep between the two, and the time that goes into the status has to
+ * be the one that decides, so that no status written after the wake says what
+ * was so before it. The first call has no last one, and a clock that was set
+ * back is no sleep. */
+static void
+notice_sleep(struct ntb_network *nw, int64_t wall_now)
+{
+        int64_t since = wall_now - nw->last_second_wall;
+
+        if (nw->last_second_wall && since > nw->sleep_seconds) {
+                ntb_log("Slept for %" PRIi64 " seconds: connecting again", since);
+                nw->grace_end_wall = wall_now + NTB_NETWORK_WAKE_GRACE_SECONDS;
+                free_peers(nw);
+                ntb_catch_up_reset(&nw->catch_up);
+                drop_awaited(nw);
+        }
+        /* Never more than a minute of that grace is left: after a clock that was
+         * set back, its end would be as far ahead as the clock went back */
+        nw->grace_end_wall = MIN(nw->grace_end_wall,
+                                 wall_now + NTB_NETWORK_WAKE_GRACE_SECONDS);
+        nw->last_second_wall = wall_now;
+}
+
 /* Desktop bridge: once a second, before any count is taken for the status.
- * Counts the outgoing peers that have told what they have since the last call
- * and looks whether the node has caught up (ntb-catch-up.h). */
+ * Notices a sleep, counts the outgoing peers that have told what they have since
+ * the last call and looks whether the node has caught up (ntb-catch-up.h). */
 void
 ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
 {
@@ -2522,7 +2606,7 @@ ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
         struct ntb_network_peer *peer;
         bool connected = false;
 
-        (void) wall_now;
+        notice_sleep(nw, wall_now);
 
         ntb_list_for_each(peer, &nw->peers, link) {
                 if (peer->direction != NTB_NETWORK_OUTGOING ||
