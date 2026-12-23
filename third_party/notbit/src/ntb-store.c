@@ -413,6 +413,14 @@ load_data_idle_cb(struct ntb_main_context_source *source,
 {
         struct ntb_store_cookie *cookie = user_data;
 
+        /* The main loop can come here before ntb_main_context_add_idle has
+         * returned in the store's thread, which has still to write the source
+         * into the cookie. That thread holds the store's lock until it has
+         * done so: taking the lock once waits for it, so that nothing is
+         * written into the cookie after it is freed below */
+        pthread_mutex_lock(&cookie->store->mutex);
+        pthread_mutex_unlock(&cookie->store->mutex);
+
         cookie->func(cookie->blob, cookie->user_data);
 
         if (cookie->blob)
@@ -421,6 +429,20 @@ load_data_idle_cb(struct ntb_main_context_source *source,
         ntb_slice_free(&ntb_store_cookie_allocator, cookie);
 
         ntb_main_context_remove_source(source);
+}
+
+/* Gives what has been loaded to the main thread, which calls the cookie's
+ * callback. The store's thread calls this with the store's lock held */
+static void
+hand_over_load(struct ntb_store_cookie *cookie,
+               struct ntb_blob *blob)
+{
+        cookie->blob = blob;
+        /* The store's thread frees the task when it goes on: from here on
+         * only the idle source is left to cancel */
+        cookie->task = NULL;
+        cookie->idle_source =
+                ntb_main_context_add_idle(NULL, load_data_idle_cb, cookie);
 }
 
 static bool
@@ -491,11 +513,7 @@ handle_load_blob(struct ntb_store *store,
                 return;
         }
 
-        task->load_blob.cookie->blob = blob;
-        task->load_blob.cookie->idle_source =
-                ntb_main_context_add_idle(NULL,
-                                          load_data_idle_cb,
-                                          task->load_blob.cookie);
+        hand_over_load(task->load_blob.cookie, blob);
 }
 
 static void
@@ -1103,11 +1121,7 @@ handle_load_message_content(struct ntb_store *store,
                 return;
         }
 
-        task->load_message_content.cookie->blob = blob;
-        task->load_message_content.cookie->idle_source =
-                ntb_main_context_add_idle(NULL,
-                                          load_data_idle_cb,
-                                          task->load_message_content.cookie);
+        hand_over_load(task->load_message_content.cookie, blob);
 }
 
 static void
