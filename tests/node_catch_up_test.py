@@ -38,6 +38,16 @@ class CatchUp(NodeCase):
         server.close()
         await server.wait_closed()
 
+    def stored(self, digest):
+        """The payload the node's store holds under a hash, or None."""
+        database = sqlite3.connect((self.root / 'objects.sqlite').as_uri() + '?mode=ro', uri=True)
+        try:
+            row = database.execute('SELECT payload FROM objects WHERE hash=?',
+                                   (digest,)).fetchone()
+        finally:
+            database.close()
+        return row and row[0]
+
     async def test_three_lists_are_enough(self):
         await self.start(await self.listeners(3, inv=[]))
         await self.until(lambda: self.status().get('caught_up') is True, 10)
@@ -90,13 +100,30 @@ class CatchUp(NodeCase):
         digest, payload = worked_object()
         await self.start(await self.listeners(3, inv=[digest], objects={digest: payload}))
         await self.until(lambda: self.status().get('caught_up') is True, 10)
-        database = sqlite3.connect((self.root / 'objects.sqlite').as_uri() + '?mode=ro', uri=True)
-        try:
-            row = database.execute('SELECT payload FROM objects WHERE hash=?',
-                                   (digest,)).fetchone()
-        finally:
-            database.close()
-        self.assertEqual(row, (payload,))
+        self.assertEqual(self.stored(digest), payload)
+
+    # Asked of one peer, listed by others too, and then the first one goes.
+    async def test_an_object_asked_of_a_peer_that_goes_is_asked_of_the_others(self):
+        digest, payload = worked_object()
+        (a,) = await self.listeners(1, inv=[digest])
+        b, c = await self.dead_port(), await self.dead_port()
+        await self.start([a, b, c])
+        # A has to be asked before the others list it, or they would queue it anyway.
+        await self.until(lambda: (a, digest) in self.asked, 10)
+        for port in (b, c):
+            await self.serve_on(port, inv=[digest], objects={digest: payload})
+        await self.until(lambda: self.status().get('lists') == 3, 30)
+        # Kept for the others too, and still one object to download.
+        self.assertEqual(self.status()['pending'], 1)
+        self.assertIsNone(self.stored(digest))
+        await self.lose(a)
+
+        def arrived():
+            done = self.status().get('caught_up') is True  # read before the store is
+            there = self.stored(digest) == payload
+            self.assertTrue(there or not done, 'caught up without the object')
+            return there and done
+        await self.until(arrived, 10)
 
     async def test_the_count_starts_again_with_the_last_connection(self):
         listen = await self.dead_port()

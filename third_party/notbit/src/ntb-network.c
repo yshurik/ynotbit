@@ -1301,6 +1301,7 @@ handle_inv(struct ntb_network *nw,
            struct ntb_network_peer *peer,
            struct ntb_connection_inv_event *event)
 {
+        struct ntb_network_inventory *inv;
         const uint8_t *hash;
         uint64_t i;
 
@@ -1309,8 +1310,13 @@ handle_inv(struct ntb_network *nw,
 
         for (i = 0; i < event->n_inventories; i++) {
                 hash = event->inventories + i * NTB_PROTO_HASH_LENGTH;
+                inv = ntb_hash_table_get(nw->inventory_hash, hash);
 
-                if (ntb_hash_table_get(nw->inventory_hash, hash) == NULL)
+                /* Kept also while another peer is asked for it: if that one
+                 * stalls or goes, it is asked of this one */
+                if (inv == NULL ||
+                    (inv->state == NTB_NETWORK_INV_STATE_STUB &&
+                     inv->requester != peer))
                         queue_wanted(peer, hash);
         }
 

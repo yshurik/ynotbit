@@ -27,6 +27,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         self.servers, self.writers, self.tasks = [], [], []
         self.accepted = 0
         self.closed = 0
+        self.asked = set()  # (a fake peer's port, a hash the node asked it for)
         self.process = None
         self.log = tempfile.TemporaryFile()
 
@@ -47,7 +48,8 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
 
     def handler(self, mode='healthy', inv=None, objects=None):
         """A fake peer. With "inv" it says what it has right after the handshake (an empty
-        list is an inv with nothing in it), with "objects" it hands out what is asked for."""
+        list is an inv with nothing in it), with "objects" it hands out what is asked for.
+        What is asked of it goes into self.asked."""
         async def serve(reader, writer):
             self.accepted += 1
             ordinal = self.accepted
@@ -72,11 +74,12 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
                     elif command == 'verack' and inv is not None:
                         writer.write(frame('inv', inv_payload(inv)))
                         await writer.drain()
-                    elif command == 'getdata' and objects:
+                    elif command == 'getdata':
                         count, offset = varint(payload)
                         for i in range(count):
                             wanted = payload[offset + 32 * i:offset + 32 * (i + 1)]
-                            if wanted in objects:
+                            self.asked.add((writer.get_extra_info('sockname')[1], wanted))
+                            if objects and wanted in objects:
                                 writer.write(frame('object', objects[wanted]))
                         await writer.drain()
             except (OSError, asyncio.IncompleteReadError):
