@@ -175,13 +175,19 @@ async_pipe_cb(struct ntb_main_context_source *source,
         struct ntb_main_context *mc = user_data;
         struct ntb_main_context_source *quit_source;
         ntb_main_context_quit_callback callback;
-        uint8_t byte;
+        uint8_t bytes[4096];
+        int got; /* what ntb_win32_recv gives on Windows */
 
-        if (read(mc->async_pipe[0], &byte, sizeof(byte)) == -1) {
+        /* All that waits, not one byte of it: other threads can write more of
+         * them while the loop goes round once than it would take out, and a
+         * full pipe stops a thread that holds a lock which the loop needs */
+        got = read(mc->async_pipe[0], bytes, sizeof bytes);
+
+        if (got == -1) {
                 if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
                         ntb_warning("Read from quit pipe failed: %s",
                                     strerror(errno));
-        } else if (byte == 'Q') {
+        } else if (memchr(bytes, 'Q', got)) {
                 ntb_list_for_each(quit_source, &mc->quit_sources, link) {
                         callback = quit_source->callback;
                         callback(quit_source, quit_source->user_data);
