@@ -545,8 +545,11 @@ TEST(group_rules_many) {
     CHECK_EQ(count(outcome.fates, Fate::Waits), size_t(99950));
     CHECK_EQ(outcome.list.members.size(), size_t(53));
     CHECK_EQ(next.held.size(), size_t(100));
-    CHECK_EQ(next.applied.size(), size_t(2000));
-    CHECK(next.full);
+    // The others wait as well, and of one admin the 150 latest are listed: no list is full.
+    CHECK_EQ(next.applied.size(), size_t(150));
+    CHECK_EQ(next.applied.front(), Tag(99851));
+    CHECK_EQ(next.applied.back(), Tag(100000));
+    CHECK(!next.full);
 }
 
 // --- rules that the vectors say nothing of ------------------------------------------------------

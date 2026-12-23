@@ -54,7 +54,7 @@ struct Next {
     std::vector<Tag> applied, held;
     bool moves = false; // the chan takes a new number
     bool due = false;   // there is a reason for a new state
-    bool full = false;  // some had to leave `applied`
+    bool full = false;  // more than 2000 for `applied`: the first gave way
 };
 // What the next state lists. `draft`: its list, which is that of listAfter() with what the owner
 // has changed. `fates`: from listAfter(), for the same statements. `now`: its time.
