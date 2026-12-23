@@ -1107,6 +1107,9 @@ ntb_connection_connect(const struct ntb_netaddress *address,
 {
         int sock = connect_socket(address, error);
 
+        if (sock == -1)
+                return NULL;
+
         return ntb_connection_new_for_socket(sock, address);
 }
 
@@ -1117,6 +1120,9 @@ ntb_connection_connect_proxy(const struct ntb_netaddress *proxy,
 {
         struct ntb_connection *conn;
         int sock = connect_socket(proxy, error);
+
+        if (sock == -1)
+                return NULL;
 
         conn = ntb_connection_new_for_socket(sock, address);
 

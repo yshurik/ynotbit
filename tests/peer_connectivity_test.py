@@ -31,6 +31,25 @@ class Connectivity(NodeCase):
         await self.until(lambda: self.closed == 8, 24)
         self.assertEqual(self.status()['peers'], 0)
 
+    # connect() to a multicast address fails at once, and no packet leaves the computer. The
+    # node has to hear of it and dial again, as it does after any failure of an address it
+    # was given: a connection without a socket holds a place until the handshake times out.
+    async def test_a_connection_that_fails_at_once_is_noticed(self):
+        if sys.platform == 'win32':
+            self.skipTest('it is not known when Windows reports such a failure')
+        await self.start(extra=['-P', '224.0.0.1:8444'])
+        await self.until(lambda: self.status().get('attempts') == 2, 12)
+        self.assertEqual(self.status()['setup_timeouts'], 0)
+        self.assertEqual(self.status()['pending_outgoing'], 0)
+
+    async def test_a_proxy_connection_that_fails_at_once_is_noticed(self):
+        if sys.platform == 'win32':
+            self.skipTest('it is not known when Windows reports such a failure')
+        await self.start([await self.dead_port()], extra=['-r', '224.0.0.1:9050'])
+        await self.until(lambda: self.status().get('attempts') == 2, 12)
+        self.assertEqual(self.status()['setup_timeouts'], 0)
+        self.assertEqual(self.status()['pending_outgoing'], 0)
+
     async def test_fatal_rejection_releases_socket(self):
         await self.start(await self.listeners(1, 'fatal'))
         await self.until(lambda: self.closed == 1, 3)
