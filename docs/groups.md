@@ -363,10 +363,10 @@ because the news of that may come after the first thing they say.
 arrival, which has the last word. Its life is the one in the table of [the messages](#messages).
 
 1. The sender is the chan that the object came from: dropped. Nobody writes anonymously.
-2. The group has left this chan, and the object expires later than its life and 7 days after that: dropped. The group left at the P
-   of the first newer state with another `created` or `number`.
-3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the P of the first state with the same
-   `created` that says so: dropped.
+2. The group is in another chan now, and the object expires later than its life and 7 days after the group left this one: dropped.
+   It left at the P of the first state that is newer than every state with this chan.
+3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the closing: dropped. It was closed at
+   the P of the first state that is newer than every state in which it was open.
 4. `asks`: taken in a private group from the owner or the coordinator. Otherwise dropped.
 5. `request`: taken in a public group by the programs of the owner and the admins, if `requests` is `true`, the sender is no
    member and not known to be banned, and the object expires at most 7 days and 3 hours after its arrival. Otherwise dropped.
