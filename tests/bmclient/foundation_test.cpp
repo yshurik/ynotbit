@@ -56,6 +56,40 @@ TEST(hex_round_trips_and_rejects_bad_text) {
     CHECK_THROWS(bmc::unhex("zz"));
 }
 
+TEST(base64_known) {
+    // RFC 4648, section 10.
+    struct Case {
+        std::string_view bytes, text;
+    };
+    const Case cases[] = {{"", ""},
+                          {"f", "Zg=="},
+                          {"fo", "Zm8="},
+                          {"foo", "Zm9v"},
+                          {"foob", "Zm9vYg=="},
+                          {"fooba", "Zm9vYmE="},
+                          {"foobar", "Zm9vYmFy"}};
+    for (const auto &c : cases) {
+        CHECK_EQ(bmc::base64(bmc::view(c.bytes)), std::string(c.text));
+        const auto back = bmc::unbase64(c.text);
+        CHECK(back.has_value());
+        CHECK_EQ(*back, bmc::bytesOf(c.bytes));
+    }
+    bmc::Bytes all;
+    for (int i = 0; i < 256; ++i)
+        all.push_back(uint8_t(i));
+    const auto back = bmc::unbase64(bmc::base64(all));
+    CHECK(back.has_value());
+    CHECK_EQ(*back, all);
+}
+
+TEST(base64_strict) {
+    using namespace std::string_view_literals;
+    for (const auto text :
+         {"Zg"sv, "Zg="sv, "Zg==="sv, "Zh=="sv, "Zm9="sv, "Zm9v\n"sv, " Zm9v"sv, "Zm 9v"sv,
+          "Zm-_"sv, "Zg==Zg=="sv, "===="sv, "Z"sv, "Zm9v\0"sv, "Zm9v\xC3\xA9"sv})
+        CHECK(!bmc::unbase64(text));
+}
+
 TEST(big_endian_and_variable_length_integers) {
     bmc::Bytes b;
     bmc::putBE(b, 0x0102030405060708ULL, 8);

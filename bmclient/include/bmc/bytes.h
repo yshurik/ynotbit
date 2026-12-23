@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,6 +41,11 @@ bool equalConstantTime(ByteView a, ByteView b);
 std::string hex(ByteView b);
 // Throws Error(Argument) on an odd length or a character that is no hexadecimal digit.
 Bytes unhex(std::string_view text);
+// Base64 with the standard alphabet and padding.
+std::string base64(ByteView b);
+// nullopt for anything base64() would not have written: white space, a missing or an extra '=',
+// another alphabet, bits left over.
+std::optional<Bytes> unbase64(std::string_view text);
 // Big-endian integers of 1 to 8 bytes.
 void putBE(Bytes &out, uint64_t value, int bytes);
 uint64_t getBE(ByteView in);

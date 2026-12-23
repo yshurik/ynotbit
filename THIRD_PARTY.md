@@ -61,6 +61,10 @@
   the code its bundle contains). Vendored unchanged in `third_party/swagger-ui/`, whose
   README lists the checksums; the app serves it at `/docs/` for the API explorer
   (Settings → API & AI).
+- utf8proc 2.12.0: https://github.com/JuliaStrings/utf8proc, MIT, and Unicode's licence
+  for its data (`licenses/utf8proc.txt`). Vendored unchanged in `third_party/utf8proc/`,
+  whose README lists the checksums; it brings a group's title to the form its keys come
+  from, so the version stays at Unicode 18.0.
 
 The built-in sound theme's clips are synthesized by `scripts/make-default-theme.py`,
 which is part of this project, so they carry no third party's rights and ship under

@@ -34,6 +34,7 @@ SHIPPED = {
     "qrcodegen": "licenses/qrcodegen.txt",
     "secp256k1": "licenses/secp256k1.txt",
     "swagger-ui": "licenses/swagger-ui.txt",
+    "utf8proc": "licenses/utf8proc.txt",
 }
 
 
@@ -97,11 +98,13 @@ def main(argv):
             problems.append(f"{SHIPPED[name]}, the licence of {name}, is missing")
 
     qrcodegen = ROOT / "third_party" / "qrcodegen" / "qrcodegen.hpp"
+    utf8proc = ROOT / "third_party" / "utf8proc"
     for shipped, source, notice in (
         ("licenses/qrcodegen.txt", qrcodegen, comment_notice(qrcodegen)),
         ("licenses/secp256k1.txt", secp256k1 / "COPYING", read(secp256k1 / "COPYING")),
         ("licenses/miniupnpc.txt", miniupnpc / "miniupnpc" / "LICENSE",
          read(miniupnpc / "miniupnpc" / "LICENSE")),
+        ("licenses/utf8proc.txt", utf8proc / "LICENSE.md", read(utf8proc / "LICENSE.md")),
     ):
         if not notice.strip():
             problems.append(f"no licence found in {source}")
@@ -120,6 +123,13 @@ def main(argv):
         names.append("miniupnpc " + ".".join(release.groups()))
     else:
         problems.append("cmake/qt-app.cmake does not say which release of miniupnpc it builds")
+    header = read(utf8proc / "utf8proc.h")
+    parts = [re.search(rf"#define UTF8PROC_VERSION_{part} (\d+)", header)
+             for part in ("MAJOR", "MINOR", "PATCH")]
+    if all(parts):
+        names.append("utf8proc " + ".".join(found.group(1) for found in parts))
+    else:
+        problems.append("third_party/utf8proc/utf8proc.h does not say which utf8proc is built")
     third_party = read(ROOT / "THIRD_PARTY.md")
     problems += [f"THIRD_PARTY.md does not name {name}"
                  for name in names if name not in third_party]
