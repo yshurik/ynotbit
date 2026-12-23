@@ -244,9 +244,9 @@ higher `time`, and at the same `time` the one with the higher tag.** Where a tim
 milliseconds are cut off.
 
 A statement that comes again with the same author, id, time and content is still one statement, which arrived when the first copy
-did. Two that say different things are two statements, also when they have the same id. If they have the same time as well, the
-later one is the one whose command comes later in the list above, and for one command the one about the higher address, byte by
-byte.
+did. Two that say different things are two statements, also when they have the same id. When both the time and the tag of two are
+the same, the later one is the one whose command comes later in the list above, and for one command the one about the higher
+address, byte by byte.
 
 A list **shows** what a statement asks for:
 

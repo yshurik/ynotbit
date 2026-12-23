@@ -1507,6 +1507,31 @@ def list_cases(teller):
     one = say("add", "ben", "frank", t)
     yield "one id and one time for three people, and room for two: the lower addresses", \
         group(limits=tight), [one, also(one, "add", "gina"), also(one, "add", "henry")]
+    low, high = sorted(("dave", "erin"), key=A.get)
+    one = say("ban", "ben", low, t)
+    yield "one id and one time, room for one: the command decides before the address", \
+        group(limits=tight), [one, also(one, "remove", high)]
+    one = say("add", "ben", "frank", NOW - DAY - LIFE - 1)
+    yield "one id at two times: two statements", group(), [
+        one, Statement("add", one.author, one.id, t * 1000, t, one.address)]
+
+    def at_once(first, second, time=t):
+        """Two statements at one time, the second of which has the higher tag."""
+        while True:
+            one, two = say(*first, time), say(*second, time)
+            if one.tag < two.tag:
+                return one, two
+
+    yield "at one time the higher tag is the later one, whatever the two ask", group(), [
+        *at_once(("remove", "ben", "frank"), ("add", "ben", "frank")),
+        *at_once(("add", "carol", "gina"), ("remove", "carol", "gina"))]
+    while True:
+        old = say("remove", "carol", "frank", NOW - 2 * DAY)
+        one = Statement("add", A["ben"], old.id, old.time, old.arrived, old.address)
+        if old.tag < one.tag:
+            break
+    yield "one id and one time of two authors: the tags differ, and decide", \
+        group(applied=[old.tag]), [old, one]
     yield "one a day: of two that arrive together the earlier one", group(limits={"add": 1}), [
         say("add", "ben", "frank", t + 1, arrived=t + 9),
         say("add", "ben", "gina", t, arrived=t + 9)]
@@ -1529,6 +1554,13 @@ def list_cases(teller):
     yield "only an admission by the owner or an admin makes a leave heard", group(), [
         say("add", "dave", "frank", t), say("leave", "frank", "frank", t + 1),
         say("add", "ben", "gina", t), say("leave", "gina", "gina", t + 1)]
+    done = [say("leave", "frank", "frank", NOW - 2 * DAY),
+            say("ban", "carol", "gina", NOW - 2 * DAY),
+            say("remove", "carol", "henry", NOW - 4 * DAY),
+            say("remove", "carol", "henry", NOW - 2 * DAY)]
+    yield "every leave, ban and removal that is done takes the say of older admissions", \
+        group(applied=[s.tag for s in done]), [
+            *done, *(say("add", "ben", x, NOW - 3 * DAY) for x in ("frank", "gina", "henry"))]
     old = say("ban", "alice", "gina", NOW - 3 * DAY)
     yield "a ban of the owner that is done does not make an admin's ban the owner's", \
         group(applied=[old.tag]), [old, say("ban", "ben", "gina", t)]
@@ -1546,6 +1578,12 @@ def list_cases(teller):
         group(held=[last.tag]), [last, say("remove", "alice", "ben", t + 1),
                                  say("add", "carol", "ben", t + 2), refused], {
             "refuse": [refused.tag]}
+    yield "an admin whom the owner puts out can still leave, and the owner's own words stay", \
+        group(), [say("remove", "alice", "ben", t), say("leave", "ben", "ben", t + 1),
+                  say("add", "alice", "frank", t + 2)]
+    shown = say("add", "ben", "dave", t)
+    yield "what the state shows is done, also when it holds it", \
+        group(held=[shown.tag]), [shown], {"published": t}
     yield "the owner puts back somebody who was out and said that they leave", \
         group(members=("dave",)), [say("leave", "erin", "erin", t),
                                    say("leave", "frank", "frank", t)], {
@@ -1578,6 +1616,17 @@ def list_cases(teller):
         say("ban", "alice", "dave", t + 5), say("remove", "ben", "alice", t)], {
             "orders": [(t * 1000, b"an order"), ((t + 9) * 1000, b"order  2"),
                        ((NOW - LIFE - 1) * 1000, b"order  3")]}
+    ages = [say("remove", "ben", "dave", NOW - LIFE), say("remove", "ben", "dave", NOW - LIFE - .1)]
+    yield "28 days to the second: the older ones are not listed any more, and nothing twice", \
+        group(applied=[b"unknown1", b"unknown1", b"order  5", *(s.tag for s in ages)]), ages, {
+            "orders": [((NOW - LIFE) * 1000, b"order  4"), ((NOW - LIFE) * 1000 - 1, b"order  5")]}
+    yield "what the new list shows is listed when its time is after now, to the second", group(), [
+        say("add", "ben", "frank", NOW + .9, arrived=NOW),
+        say("add", "ben", "gina", NOW + 1, arrived=NOW)]
+    yield "another day of joining is a reason for a new state", group(), [], {
+        "draft": lambda draft: draft.members.__setitem__(A["dave"], (101, A["alice"]))}
+    yield "and so is another who let somebody in", group(), [], {
+        "draft": lambda draft: draft.members.__setitem__(A["dave"], (100, A["ben"]))}
 
 
 def random_cases(teller, count):
