@@ -356,19 +356,20 @@ said again.
 
 For every object that opens with the key of one of the group's chans, take the first line that fits. The list is the newest state
 with the statements that count. A message that was taken or folded before is dropped ahead of all this: anybody can send a signed
-message again as a new object, and its id tells.
+message again as a new object, and its id tells. What was dropped is judged again when its sender becomes a member or an admin,
+because the news of that may come after the first thing they say.
 
 **The moment** a message counts for is its `sent` or `time`, but never before its expiry less its life, and never after its
-arrival, which has the last word. Its life is 7 days for `chat`, `request` and `asks`, and 28 days for all others.
+arrival, which has the last word. Its life is the one in the table of [the messages](#messages).
 
-1. The sender is the chan itself: dropped. Nobody writes anonymously.
-2. The group has left this chan for the next number, and the object expires later than its life and 7 days after that: dropped. The
-   group left at the P of the first state with a higher number.
-3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the P of the first state that says so:
-   dropped.
+1. The sender is the chan that the object came from: dropped. Nobody writes anonymously.
+2. The group has left this chan, and the object expires later than its life and 7 days after that: dropped. The group left at the P
+   of the first newer state with another `created` or `number`.
+3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the P of the first state with the same
+   `created` that says so: dropped.
 4. `asks`: taken in a private group from the owner or the coordinator. Otherwise dropped.
-5. `request`: taken in a public group by the programs of the owner and the admins, if `requests` is `true`, the sender is neither a
-   member nor banned, and the object expires at most 7 days and 3 hours after its arrival. Otherwise dropped.
+5. `request`: taken in a public group by the programs of the owner and the admins, if `requests` is `true`, the sender is no
+   member and not known to be banned, and the object expires at most 7 days and 3 hours after its arrival. Otherwise dropped.
 6. A statement, a `hide` or an `unhide`: dropped if its `time` is more than 3 hours after its expiry less 28 days. A `leave` is
    taken in a private group from a member or a former one; in a public group everybody sends it to the coordinator. The others are
    taken from the owner and from an admin. Otherwise dropped.
@@ -378,7 +379,8 @@ arrival, which has the last word. Its life is 7 days for `chat`, `request` and `
 9. Everything else is dropped.
 
 When a state is said again, its P moves, and a program may have missed the first state that fits. So for lines 2 and 3 the
-earliest P counts that the program has seen of any state that fits.
+earliest P counts that the program has seen of any state that fits. Somebody went out at the `time` of the statement that put
+them out, or at the P of a state without them: the earliest of these that the program knows since they were last a member.
 
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
 of the moment).

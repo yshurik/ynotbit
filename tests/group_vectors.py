@@ -815,7 +815,8 @@ def settle(state, draft, statements, fates, now, orders=()):
 
 
 def life_of(cmd):
-    return WEEK if cmd in ("chat", "request", "asks") else LIFE
+    return {"chat": WEEK, "asks": WEEK, "request": WEEK, "accept": 4 * DAY, "key": 4 * DAY,
+            "state": 4 * DAY}.get(cmd, LIFE)
 
 
 def placed_at(cmd, sent, expires, arrived):
@@ -1753,11 +1754,32 @@ def chan_cases(names):
         case("leaving a private group", [m("leave", x) for x in ("dave", "frank", "erin")],
              former={"frank": NOW - HOUR}),
         case("leaving a public group goes to the coordinator, for the owner and an admin too", [
-            m("leave", x) for x in ("dave", "ben", "alice")], kind="public"),
+            m("leave", x) for x in ("dave", "ben", "alice", "frank")],
+             kind="public", former={"frank": NOW - HOUR}),
+        case("a member who is no admin may only leave", [
+            m(cmd, x) for x in ("dave", "erin")
+            for cmd in ("add", "remove", "ban", "unban", "hide", "unhide")]),
+        case("a public group is no different for statements, for former members and for sizes", [
+            m("add", "ben"), m("unhide", "alice"), m("add", "dave"), m("unban", "erin"),
+            m("chat", "frank", NOW - HOUR - 1), m("post", "frank", NOW - HOUR - 1),
+            m("chat", "frank", NOW - HOUR), m("post", "frank", NOW - HOUR),
+            m("chat", "dave", size=11), m("post", "dave", size=21)],
+             kind="public", former={"frank": NOW - HOUR}),
+        case("the chan itself on the list, even as an admin", [
+            m(cmd, "chan") for cmd in ("chat", "post", "add", "remove", "leave", "hide")],
+             admins=["ben", "chan"],
+             members={"alice": 100, "ben": today, "chan": 100}),
         case("a former member's message goes by its moment, not by its arrival", [
             m("chat", "frank", NOW - 2 * HOUR, arrived=NOW)], former={"frank": NOW - HOUR}),
         case("a closed group takes no request, also none from before", [
             m("request", "erin", NOW - 2 * DAY, arrived=NOW)], kind="public", closed=True),
+        case("nothing that was said after the closing is taken", [
+            m(cmd, x, at, arrived=NOW) for at in (NOW - DAY, NOW - DAY + 1) for cmd, x in (
+                ("add", "alice"), ("ban", "alice"), ("unban", "alice"), ("hide", "alice"),
+                ("unhide", "alice"), ("post", "dave"), ("chat", "carol"))],
+             kind="public", closed=True),
+        case("the first week holds for posts too", [
+            m("post", x, hour - HOUR * i) for x in ("carol", "dave", "ben") for i in range(3)]),
         case("the first week does not hold for the owner", [
             m("chat", "alice", hour - HOUR * i) for i in range(5)],
              members={"alice": today, "ben": today}),
@@ -1770,6 +1792,8 @@ def chan_cases(names):
             m("chat", "carol", hour - HOUR * i) for i in range(4)], limits={
             **small, "chat": {"hour": 2, "day": 2, "first": 3, "bytes": 10}}),
         case("requests passed on", [m("asks", x) for x in ("alice", "coordinator", "ben")]),
+        case("a request that was made before requests were turned off is still passed on", [
+            m("asks", "alice")], requests=False, members={"alice": today, "ben": today}),
         case("nothing is passed on in a public group", [m("asks", "alice")], kind="public"),
         case("requests in a public group", [
             m("request", "erin"), m("request", "dave"), m("request", "gina"),
@@ -1805,6 +1829,44 @@ def chan_cases(names):
                                       "first": numbers[2], "bytes": 16},
                     "post": {"hour": numbers[3], "day": 1 + numbers[4], "first": numbers[5],
                              "bytes": 20}}))
+    # Everybody says everything, in groups of all kinds.
+    dice, others = Dice(b"chans, all commands"), ("ben", "carol", "dave", "erin", "frank", "gina")
+    commands = ("chat", "chat", "chat", "post", "post", "add", "remove", "ban", "unban", "leave",
+                "hide", "unhide", "asks", "request", "request")
+    for i in range(80):
+        members = {"alice": today - 40, **{x: today - dice.pick((40, 8, 7, 6, 5, 1, 0, 0, -1))
+                                           for x in others[:5] if dice.chance(60)}}
+        outside = [x for x in others if x not in members]
+        numbers = [dice.below(6) for _ in range(6)]
+        group = {
+            "kind": dice.pick(("private", "public")), "members": members,
+            "admins": [x for x in members if x != "alice" and dice.chance(35)],
+            "former": {x: NOW - dice.pick((0, 1, HOUR, DAY)) for x in outside if dice.chance(50)},
+            "banned": None if dice.chance(15) else {x: "alice" for x in outside if dice.chance(30)},
+            "limits": {**small, "chat": {"hour": numbers[0], "day": numbers[1],
+                                         "first": numbers[2], "bytes": 16},
+                       "post": {"hour": numbers[3], "day": numbers[4], "first": numbers[5],
+                                "bytes": 20}},
+            "closed": dice.chance(20), "requests": dice.chance(70), "boss": dice.chance(70),
+            "published": NOW - dice.pick((0, HOUR, DAY)),
+            "left": NOW - dice.below(16 * DAY) if dice.chance(35) else None}
+        messages = []
+        for _ in range(20):
+            cmd = dice.pick(commands)
+            sender = dice.pick(("alice", *others, "chan", "coordinator") if dice.chance(50)
+                               else tuple(members))
+            life, arrived = life_of(cmd), NOW - dice.pick((0, 0, 1, HOUR, DAY, 2 * DAY))
+            sent = dice.pick((arrived, arrived, group["published"],
+                              group["former"].get(sender, arrived)))
+            sent += dice.pick((0, 0, 0, -1, 1, -HOUR, HOUR, GRACE, GRACE + 1, -DAY, -6 * DAY))
+            until = (group["left"] or arrived) + life + WEEK
+            expires = dice.pick((sent + life, arrived + life, until, until + 1,
+                                 arrived + life - dice.below(3 * DAY),
+                                 sent + life - GRACE, sent + life - GRACE - 1,
+                                 arrived + WEEK + GRACE, arrived + WEEK + GRACE + 1))
+            size = dice.pick((0, 1, 15, 16, 17, 20, 21))
+            messages.append(m(cmd, sender, sent, expires, arrived, size))
+        cases.append(case(f"everybody says everything, {i + 1}", messages, **group))
     return cases
 
 
