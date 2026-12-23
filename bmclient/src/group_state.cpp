@@ -16,9 +16,9 @@ extern "C" {
 
 namespace bmc::group {
 namespace {
-// What a writer keeps to (docs/groups.md, "The state"). A reader takes what is there.
-constexpr size_t kMaxPrivate = 200, kMaxPublic = 1000; // members
-constexpr size_t kMaxAdmins = 10, kMaxBanned = 500, kMaxApplied = 2000;
+// What a writer keeps to (docs/groups.md, "The state"), with the room that group_state.h gives. A
+// reader takes what is there.
+constexpr size_t kMaxAdmins = 10;
 // `held` has no total here. The 100 for each admin are the rules' to keep (group_rules.h), and tags
 // of an older state may stay in front of those for 28 days. The size of the body bounds it.
 constexpr size_t kMaxAbout = 500; // code points
@@ -398,7 +398,8 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     // What a writer keeps to and what it cannot write as asked. All else readState() checks, which
     // reads the work below.
     refuseUnless(list.banned.has_value(), "the box of this state was not opened");
-    refuseUnless(list.members.size() <= (isPublic ? kMaxPublic : kMaxPrivate), "too many members");
+    refuseUnless(list.members.size() <= (isPublic ? kMaxPublicMembers : kMaxPrivateMembers),
+                 "too many members");
     refuseUnless(list.admins.size() <= kMaxAdmins, "more than 10 admins");
     refuseUnless(list.banned->size() <= kMaxBanned, "more than 500 banned");
     refuseUnless(list.applied.size() <= kMaxApplied, "more than 2000 applied");

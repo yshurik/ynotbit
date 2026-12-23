@@ -7,6 +7,7 @@
 #include <bmc/group_seal.h>
 #include <bmc/identity.h>
 #include <bmc/secret.h>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -17,6 +18,10 @@
 namespace bmc::group {
 enum class Kind { Private, Public };
 using Tag = uint64_t; // the first 8 bytes of SHA-256(author || id), big-endian
+
+// How many a state has room for: members, the banned and the tags in `applied`.
+constexpr size_t kMaxPrivateMembers = 200, kMaxPublicMembers = 1000;
+constexpr size_t kMaxBanned = 500, kMaxApplied = 2000;
 
 // What each person and admin may do in a day. The values here are those of a new group.
 struct Limits {

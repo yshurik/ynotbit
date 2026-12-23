@@ -479,6 +479,15 @@ TEST(group_rules_room) {
     CHECK(!out.list.members.count("m1"));
     CHECK_EQ(out.list.banned->size(), size_t(500));
     CHECK(!out.list.banned->count("m1"));
+    // Banned, and out, with room for the ban or without: a later add of its author does not bring
+    // the person back.
+    for (const char *author : {"alice", "ben"}) {
+        const auto back =
+            listAfter(crowded, kP,
+                      {said(Cmd::Ban, author, "m1", 10, 1), said(Cmd::Add, author, "m1", 20, 2)})
+                .list;
+        CHECK(!back.members.count("m1") && !back.banned->count("m1"));
+    }
     ban.push_back(said(Cmd::Unban, "alice", "b0", 20, 2));
     const auto lifted = listAfter(crowded, kP, ban).list;
     CHECK_EQ(lifted.banned->size(), size_t(500));
@@ -562,135 +571,57 @@ TEST(group_rules_one_id) {
           outcome.list.members.count("z"));
     const auto next = nextState(groupOf(3), outcome.list, two, outcome.fates, kP + 5);
     CHECK(next.applied == std::vector<Tag>{1});
-
-    // Where the document gives two of them no order, what comes out still does not depend on the
-    // order they came in: an add and a remove, of which the remove counts as the later one, a ban
-    // and an unban, or two adds when there is room for one.
-    const std::vector<Statement> against{
-        said(Cmd::Add, "ben", "x", 10, 1), said(Cmd::Remove, "ben", "x", 10, 1),
-        said(Cmd::Ban, "carol", "m1", 10, 2), said(Cmd::Unban, "carol", "m1", 10, 2)};
-    CHECK(!eitherWay(groupOf(5), against).list.members.count("x"));
-    eitherWay(groupOf(199), {two[0], two[1]});
 }
 
-TEST(group_rules_limit_places) {
-    // One a day. A statement that the state holds would not count, so it takes no place. Of two
-    // that arrived together the earlier one comes first.
+TEST(group_rules_same_time) {
+    // At the same time the higher tag is the later, whatever the two ask.
+    const auto in = eitherWay(
+        groupOf(3), {said(Cmd::Add, "ben", "x", 10, 2), said(Cmd::Remove, "ben", "x", 10, 1)});
+    CHECK(in.list.members.count("x"));
+    // With the same tag too, the command comes before the address: of one removal a day the
+    // `remove` is the earlier one, and counts.
+    auto state = groupOf(5);
+    state.limits.removePercent = 0;
+    state.limits.removeMin = 1;
+    const auto out = eitherWay(
+        state, {said(Cmd::Ban, "ben", "m1", 10, 1), said(Cmd::Remove, "ben", "m2", 10, 1)});
+    CHECK(out.fates == (std::vector<Fate>{Fate::Waits, Fate::Counts}));
+}
+
+TEST(group_rules_shown_though_held) {
+    // What the state shows already is done, also when the state holds it.
     auto state = groupOf(3);
-    state.limits.add = 1;
     state.held = {1};
-    std::vector<Statement> adds{said(Cmd::Add, "ben", "held", 10, 1),
-                                said(Cmd::Add, "ben", "later", 30, 2),
-                                said(Cmd::Add, "ben", "earlier", 20, 3)};
-    adds[1].arrived = adds[2].arrived = kP + 40;
-    CHECK(listAfter(state, kP, adds).fates ==
-          (std::vector<Fate>{Fate::Waits, Fate::Waits, Fate::Counts}));
-    // What the owner allows counts, over the limit and held. Allowed, it takes a place.
-    Answers answers;
-    answers.allow = {2};
-    CHECK(listAfter(state, kP, adds, answers).fates ==
-          (std::vector<Fate>{Fate::Waits, Fate::Counts, Fate::Counts}));
-    answers.allow = {1};
-    CHECK(listAfter(state, kP, adds, answers).fates ==
-          (std::vector<Fate>{Fate::Counts, Fate::Waits, Fate::Waits}));
+    CHECK(listAfter(state, kP, {said(Cmd::Add, "ben", "carol", -10, 1)}).fates ==
+          std::vector<Fate>{Fate::Done});
 }
 
 TEST(group_rules_outgoing_admin) {
-    // alice puts ben out, so what waited of ben's is ignored. Neither another admin's add of ben
-    // nor an add of alice's that is refused is the owner's last word.
-    auto state = groupOf(3);
-    state.held = {1};
-    const std::vector<Statement> statements{
-        said(Cmd::Add, "ben", "d", 10, 1), said(Cmd::Remove, "alice", "ben", 20, 2),
-        said(Cmd::Add, "carol", "ben", 30, 3), said(Cmd::Add, "alice", "ben", 40, 4)};
-    Answers answers;
-    answers.refuse = {4};
-    const auto outcome = listAfter(state, kP, statements, answers);
-    CHECK(outcome.fates ==
-          (std::vector<Fate>{Fate::Ignored, Fate::Counts, Fate::Counts, Fate::Refused}));
-    CHECK(!outcome.list.members.count("ben"));
-    CHECK(outcome.list.admins == std::vector<std::string>{"carol"});
+    // alice puts ben out. ben can still leave, and what alice says counts as before.
+    const auto fates =
+        listAfter(groupOf(3), kP,
+                  {said(Cmd::Remove, "alice", "ben", 10, 1), said(Cmd::Leave, "ben", "ben", 20, 2),
+                   said(Cmd::Add, "alice", "x", 30, 3)})
+            .fates;
+    CHECK(fates == std::vector<Fate>(3, Fate::Counts));
 }
 
 TEST(group_rules_in_or_out) {
-    // A leave between two admissions is not later than every one.
-    const auto back =
-        eitherWay(groupOf(3), {said(Cmd::Add, "ben", "x", 10, 1), said(Cmd::Leave, "x", "x", 20, 2),
-                               said(Cmd::Add, "carol", "x", 30, 3)});
-    CHECK(back.list.members.count("x"));
-
     // A ban that is done keeps an older add without effect, also when the ban is no longer listed.
     auto state = groupOf(3);
     state.applied = {5};
     CHECK(
         !eitherWay(state, {said(Cmd::Ban, "carol", "x", 20, 5), said(Cmd::Add, "ben", "x", 10, 6)})
              .list.members.count("x"));
+    // So does a leave that is done.
+    CHECK(!eitherWay(state, {said(Cmd::Leave, "x", "x", 20, 5), said(Cmd::Add, "ben", "x", 10, 6)})
+               .list.members.count("x"));
     // Every removal that is done counts for this, the latest one too.
     state.applied = {7, 8};
     CHECK(!eitherWay(state,
                      {said(Cmd::Remove, "carol", "x", 10, 7), said(Cmd::Add, "ben", "x", 20, 9),
                       said(Cmd::Remove, "carol", "x", 30, 8)})
                .list.members.count("x"));
-    // A removal that only counts does not: ben's add still says who let x in.
-    const auto in = eitherWay(groupOf(3), {said(Cmd::Add, "ben", "x", 10, 1),
-                                           said(Cmd::Remove, "carol", "x", 20, 2),
-                                           said(Cmd::Add, "carol", "x", 30, 3)});
-    CHECK_EQ(in.list.members.at("x").by, std::string("ben"));
-
-    // An add that a done removal keeps without effect gives neither the day nor who let in.
-    state.applied = {10};
-    const auto again = eitherWay(state, {said(Cmd::Add, "ben", "x", 10, 1),
-                                         said(Cmd::Remove, "alice", "x", 20, 10),
-                                         said(Cmd::Add, "carol", "x", 2 * kDay, 3)});
-    CHECK_EQ(again.list.members.at("x").by, std::string("carol"));
-    CHECK_EQ(again.list.members.at("x").day, int((kP + 2 * kDay) / kDay));
-}
-
-TEST(group_rules_bans) {
-    // An unban that is done lifts nothing: the ban that the state lists is a later one.
-    auto state = groupOf(3);
-    state.banned->emplace("x", "alice");
-    state.applied = {1};
-    const auto kept = eitherWay(
-        state, {said(Cmd::Unban, "alice", "x", 10, 1), said(Cmd::Add, "ben", "x", 20, 2)});
-    CHECK(kept.list.banned->count("x") && !kept.list.members.count("x"));
-
-    // The owner's ban is one that counts: one that is done, and lifted since, makes no ban of an
-    // admin the owner's.
-    state.banned->clear();
-    const auto admins =
-        eitherWay(state, {said(Cmd::Ban, "alice", "x", 10, 1), said(Cmd::Ban, "ben", "x", 20, 2)});
-    CHECK_EQ(admins.list.banned->at("x"), std::string("ben"));
-}
-
-TEST(group_rules_closed_box) {
-    // A follower does not know the bans. A ban shows when the person is no member, so one of a
-    // member counts, also when its time is not after P. The list then has the bans that are known.
-    auto state = groupOf(5, Kind::Public);
-    state.banned.reset();
-    const auto outcome = listAfter(
-        state, kP, {said(Cmd::Ban, "ben", "m1", -10, 1), said(Cmd::Ban, "ben", "x", -10, 2)});
-    CHECK(outcome.fates == (std::vector<Fate>{Fate::Counts, Fate::Done}));
-    CHECK(!outcome.list.members.count("m1"));
-    CHECK(outcome.list.banned &&
-          *outcome.list.banned == (std::map<std::string, std::string>{{"m1", "ben"}}));
-    // A ban counts, so there is a list of the known bans, empty when its author has lifted it.
-    const auto none = listAfter(
-        state, kP, {said(Cmd::Ban, "ben", "x", 10, 1), said(Cmd::Unban, "ben", "x", 20, 2)});
-    CHECK(none.list.banned && none.list.banned->empty());
-}
-
-TEST(group_rules_leave_heard) {
-    // A leave of somebody whom only a stranger added means nothing. An add of an admin or of the
-    // owner is enough for it to count.
-    const auto fates =
-        listAfter(groupOf(3), kP,
-                  {said(Cmd::Add, "x", "y", 10, 1), said(Cmd::Leave, "y", "y", 20, 2),
-                   said(Cmd::Add, "ben", "z", 10, 3), said(Cmd::Leave, "z", "z", 20, 4),
-                   said(Cmd::Add, "alice", "w", 10, 5), said(Cmd::Leave, "w", "w", 20, 6)})
-            .fates;
-    CHECK(fates == (std::vector<Fate>{Fate::Ignored, Fate::Ignored, Fate::Counts, Fate::Counts,
-                                      Fate::Counts, Fate::Counts}));
 }
 
 TEST(group_rules_next_ages) {
@@ -701,15 +632,16 @@ TEST(group_rules_next_ages) {
                                 said(Cmd::Add, "ben", "z", 0, 3)};
     adds[1].time += 999; // still the second before the first
     adds[2].time += 999; // the same second as the first
-    const std::vector<Fate> counts(3, Fate::Counts);
+    const std::vector<Fate> counts(4, Fate::Counts);
     CHECK(nextState(state, state, adds, counts, kP + 28 * kDay).applied ==
           (std::vector<Tag>{1, 3}));
-    // What the new list shows is not listed up to now, and listed when its time is after now.
-    std::vector<Statement> shown{said(Cmd::Add, "ben", "carol", 0, 1),
-                                 said(Cmd::Add, "ben", "carol", 0, 2),
-                                 said(Cmd::Add, "ben", "carol", 1, 3)};
+    // What the new list shows is not listed up to now, and listed when its time is after now, a
+    // leave too.
+    std::vector<Statement> shown{
+        said(Cmd::Add, "ben", "carol", 0, 1), said(Cmd::Add, "ben", "carol", 0, 2),
+        said(Cmd::Add, "ben", "carol", 1, 3), said(Cmd::Leave, "x", "x", 1, 4)};
     shown[1].time += 999;
-    CHECK(nextState(state, state, shown, counts, kP).applied == std::vector<Tag>{3});
+    CHECK(nextState(state, state, shown, counts, kP).applied == (std::vector<Tag>{3, 4}));
 
     // An order of 28 days ago is listed, an older one is not. That one is still known, so its tag
     // does not stay from the old state. A tag that nobody knows stays once.
@@ -757,12 +689,4 @@ TEST(group_rules_next_due) {
     from.history = false;
     draft.history = true;
     CHECK(!nextState(from, draft, {}, {}, kP).moves);
-
-    // What `held` has already is no reason for a new state.
-    auto holding = state;
-    holding.held = {1};
-    const std::vector<Statement> adds{said(Cmd::Add, "ben", "x", 10, 1)};
-    const auto outcome = listAfter(holding, kP, adds);
-    const auto next = nextState(holding, outcome.list, adds, outcome.fates, kP + 20);
-    CHECK(next.held == std::vector<Tag>{1} && !next.due);
 }

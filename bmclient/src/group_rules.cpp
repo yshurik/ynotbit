@@ -14,9 +14,7 @@ namespace bmc::group {
 namespace {
 constexpr int64_t kDay = 86400;      // in seconds
 constexpr int64_t kLife = 28 * kDay; // of a statement, and of an order in `applied`
-// The room of the lists. A writer of a state keeps to the same (group_state.cpp).
-constexpr size_t kMaxPrivate = 200, kMaxPublic = 1000, kMaxBanned = 500; // members and bans
-constexpr size_t kMaxHeld = 100, kMaxApplied = 2000; // tags; those in `held` for each author
+constexpr size_t kMaxHeld = 100;     // tags in `held` for each author
 
 using Addresses = std::set<std::string_view>;
 Addresses adminsOf(const List &list) {
@@ -26,10 +24,9 @@ Addresses adminsOf(const List &list) {
 int64_t inSeconds(int64_t milliseconds) {
     return milliseconds / 1000;
 }
-// The later of two statements: by the time, and at the same time by the tag. The document gives no
-// order to two with the same time and tag (one author, one id, two things asked). They go by what
-// they ask (an add before a remove or a ban) and about whom, so that the order they came in plays
-// no part.
+// The later of two statements: by the time, and at the same time by the tag. Two with the same time
+// and tag (one author and one id, two things asked) go by the command, in the order add, remove,
+// ban, unban, leave, which is the order of Cmd, and then by the higher address.
 bool later(const Statement &a, const Statement &b) {
     return std::tie(a.time, a.tag, a.act, a.address) > std::tie(b.time, b.tag, b.act, b.address);
 }
@@ -308,13 +305,9 @@ inOrderOfTime(const std::map<std::string, Verdict> &verdicts, const Statement *V
 // "The new list": the state's, changed by what the statements that are done or count say.
 List listOf(const List &state, const std::vector<Said> &said) {
     std::map<std::string, std::vector<const Said *>> about;
-    bool banCounts = false;
-    for (const Said &one : said) {
-        if (!doneOrCounts(one))
-            continue;
-        about[one.statement->address].push_back(&one);
-        banCounts |= one.fate == Fate::Counts && one.statement->act == Cmd::Ban;
-    }
+    for (const Said &one : said)
+        if (doneOrCounts(one))
+            about[one.statement->address].push_back(&one);
     std::map<std::string, Verdict> verdicts;
     for (const auto &[person, theirs] : about)
         verdicts.emplace(person, verdictOn(person, theirs, state));
@@ -332,15 +325,16 @@ List listOf(const List &state, const std::vector<Said> &said) {
         return verdict != verdicts.end() && verdict->second.out;
     });
     // The others take their places in order of time, while there is room.
-    if (banCounts && !list.banned)
-        list.banned.emplace(); // the box is closed: these are the bans that the program knows of
     for (const auto &[person, verdict] : inOrderOfTime(verdicts, &Verdict::ban)) {
+        // A closed box gets its list with the first ban entered: that of the bans known here.
+        if (!list.banned)
+            list.banned.emplace();
         if (const auto was = list.banned->find(*person); was != list.banned->end())
             was->second = verdict->banner;
         else if (list.banned->size() < kMaxBanned)
             list.banned->emplace(*person, verdict->banner);
     }
-    const size_t room = state.kind == Kind::Private ? kMaxPrivate : kMaxPublic;
+    const size_t room = state.kind == Kind::Private ? kMaxPrivateMembers : kMaxPublicMembers;
     for (const auto &[person, verdict] : inOrderOfTime(verdicts, &Verdict::add)) {
         const bool banned = list.banned && list.banned->count(*person);
         if (verdict->out || banned || list.members.size() >= room)
@@ -451,10 +445,11 @@ Next nextState(const List &state, const List &draft, const std::vector<Statement
     std::map<std::string_view, std::vector<const Said *>> waiting; // by author
     for (const Said &one : said) {
         const Statement &s = *one.statement;
-        // Left out: the old ones, a leave that was ignored, and whoever may not ask any more.
+        // Left out: the old ones, an ignored leave of one who is not in, and whoever may not ask
+        // any more. A leave of one whom the owner puts back is listed: it would count next time.
         if (inSeconds(s.time) < oldest)
             continue;
-        if (s.act == Cmd::Leave ? one.fate == Fate::Ignored
+        if (s.act == Cmd::Leave ? one.fate == Fate::Ignored && !draft.members.count(s.author)
                                 : s.author != draft.owner && !admins.count(s.author))
             continue;
         if (inSeconds(s.time) <= now && shows(draft, s))
