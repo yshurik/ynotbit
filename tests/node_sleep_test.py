@@ -65,8 +65,13 @@ class Sleep(NodeCase):
 
     # No status that is written after the wake may say what was so before the sleep.
     async def test_after_a_sleep_the_connections_are_made_again(self):
-        await self.start(await self.listeners(3, inv=[]), env={'YNOTBIT_SLEEP_SECONDS': '2'})
-        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        listen = await self.dead_port()  # where the node will listen
+        await self.start(await self.listeners(3, inv=[]), listen=listen,
+                         env={'YNOTBIT_SLEEP_SECONDS': '2'})
+        await self.until(lambda: self.status().get('listen_port'), 10)
+        self.assertTrue(await self.inbound(listen))
+        await self.until(lambda: self.status().get('caught_up') is True
+                         and self.status().get('peers') == 4, 10)
         # The new connections come about slowly, so that a test that looks late still finds
         # what the node said before it had them.
         self.delay = 2
@@ -131,6 +136,7 @@ class Sleep(NodeCase):
         # A status from after that: it counts the attempt that was refused.
         seen = int(time.time())
         await self.until(lambda: self.status().get('time', 0) > seen, 5)
+        self.assertEqual(self.status()['rejections'], 1)  # the failure is the refusal
         attempts = self.status()['attempts']
         await self.never(lambda: self.status().get('attempts', 0) > attempts, 10)
 

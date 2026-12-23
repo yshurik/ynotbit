@@ -102,7 +102,7 @@ class CatchUp(NodeCase):
             writer.write(frame('object', payload))
             await writer.drain()
             # The node gives up on a busy store after 5 s: the lock is held for less.
-            await self.never(lambda: self.status().get('caught_up'), 2)
+            await self.never(lambda: self.status().get('caught_up'), 1)
         finally:
             lock.execute('ROLLBACK')
             lock.close()

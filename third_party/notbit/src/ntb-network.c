@@ -2589,12 +2589,12 @@ drop_awaited(struct ntb_network *nw)
 
 /* The computer has slept if more than sleep_seconds went by since the last
  * call, which comes once a second: what the connections held is old and many of
- * them are dead, so they are all made anew and the count of ntb-catch-up.h
- * starts again. This is looked at here, not in ntb_network_tick: the computer
- * can fall asleep between the two, and the time that goes into the status has to
- * be the one that decides, so that no status written after the wake says what
- * was so before it. The first call has no last one, and a clock that was set
- * back is no sleep. */
+ * them are dead, so they are all made anew. The caller then finds no peer and
+ * starts the count of ntb-catch-up.h again. This is looked at here, not in
+ * ntb_network_tick: the computer can fall asleep between the two, and the time
+ * that goes into the status has to be the one that decides, so that no status
+ * written after the wake says what was so before it. The first call has no last
+ * one, and a clock that was set back is no sleep. */
 static void
 notice_sleep(struct ntb_network *nw, int64_t wall_now)
 {
@@ -2604,13 +2604,7 @@ notice_sleep(struct ntb_network *nw, int64_t wall_now)
                 ntb_log("Slept for %" PRIi64 " seconds: connecting again", since);
                 nw->grace_end_wall = wall_now + NTB_NETWORK_WAKE_GRACE_SECONDS;
                 free_peers(nw);
-                ntb_catch_up_reset(&nw->catch_up);
-                drop_awaited(nw);
         }
-        /* Never more than a minute of that grace is left: after a clock that was
-         * set back, its end would be as far ahead as the clock went back */
-        nw->grace_end_wall = MIN(nw->grace_end_wall,
-                                 wall_now + NTB_NETWORK_WAKE_GRACE_SECONDS);
         nw->last_second_wall = wall_now;
 }
 
