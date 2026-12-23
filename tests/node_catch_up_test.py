@@ -193,6 +193,22 @@ class CatchUp(NodeCase):
         await self.fill_the_queue_and_send(49999, lambda x: [
             frame('inv', inv_payload([sha(sha(o))[:32]])) + frame('object', o) for o in bad])
 
+    # An inv asks for nothing by itself, the next pump does: the node has to wake for it, also
+    # when it has nothing else to do. Each hash but the first is listed just after a pump.
+    async def test_what_is_listed_is_asked_for_within_half_a_second(self):
+        bad = [struct.pack('>QQI', i, int(time.time()) + 3600, 0) + b'\x04\x01' + sha(b'soon %d' % i)[:32]
+               for i in range(3)]
+        objects = {sha(sha(o))[:32]: o for o in bad}  # rejected, so that nothing stays asked for
+        (port,) = await self.listeners(1, inv=[], objects=objects)
+        await self.start([port])
+        await self.until(lambda: self.status().get('peers') == 1, 10)
+        for digest in objects:
+            listed = time.monotonic()
+            self.writers[0].write(frame('inv', inv_payload([digest])))
+            await self.until(lambda: (port, digest) in self.asked, 5)
+            took = time.monotonic() - listed
+            self.assertLess(took, .6, f'asked for after {took:.2f} s')
+
     # What is listed once three peers have told is new: it comes by itself, and is not waited for.
     async def test_what_is_listed_later_is_not_waited_for(self):
         digest, payload = await asyncio.to_thread(worked_object)

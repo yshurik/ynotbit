@@ -104,6 +104,9 @@ ntb_network_error;
  * cover every peer that knows fewer than 7999. */
 #define NTB_NETWORK_REQUEST_QUIET_TIME 16
 
+/* How often what a peer has listed is asked for */
+#define NTB_NETWORK_PUMP_INTERVAL_US UINT64_C(250000)
+
 /* A peer that delivers nothing for this many seconds while it has
  * requests outstanding is stalled: its requests are released for other
  * peers that advertised the same objects, and it is left alone for a
@@ -817,6 +820,8 @@ static void
 pump_requests(struct ntb_network *nw, struct ntb_network_peer *peer);
 static void
 release_stalled_requests(struct ntb_network *nw, struct ntb_network_peer *peer);
+static size_t
+n_wanted(const struct ntb_network_peer *peer);
 
 static void
 retry_preferred_listen_port(struct ntb_network *nw);
@@ -830,8 +835,8 @@ ntb_network_tick(struct ntb_network *nw)
         struct ntb_network_peer_stats stats;
         unsigned pending_limit = nw->use_proxy ? 4 : 16;
         /* The tick runs on every main loop iteration; downloads are topped up
-         * at most four times a second, and by nothing else (see pump_requests) */
-        bool pump = now - nw->last_pump_us >= UINT64_C(250000);
+         * four times a second, and by nothing else (see pump_requests) */
+        bool pump = now - nw->last_pump_us >= NTB_NETWORK_PUMP_INTERVAL_US;
 
         if (pump)
                 nw->last_pump_us = now;
@@ -872,6 +877,13 @@ ntb_network_tick(struct ntb_network *nw)
                         release_stalled_requests(nw, peer);
                         pump_requests(nw, peer);
                 }
+                /* While hashes wait on a queue, the loop must not sleep past
+                 * the next pump: with nothing else to do it sleeps a second */
+                if (n_wanted(peer))
+                        ntb_main_context_wake_within(
+                                NULL,
+                                nw->last_pump_us +
+                                NTB_NETWORK_PUMP_INTERVAL_US - now);
                 if (peer->state == NTB_NETWORK_PEER_STATE_CONNECTED)
                         continue;
                 if (peer->direction == NTB_NETWORK_OUTGOING &&

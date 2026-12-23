@@ -52,6 +52,9 @@
 #include "ntb-slice.h"
 #include "ntb-buffer.h"
 
+/* How long a poll waits at most, in milliseconds, unless somebody asks for less */
+#define NTB_MAIN_CONTEXT_LONGEST_WAIT 1000
+
 struct ntb_error_domain
 ntb_main_context_error;
 
@@ -78,6 +81,9 @@ struct ntb_main_context {
         struct ntb_list idle_sources;
 
         struct ntb_list poll_sources;
+
+        /* How long the next poll waits at most, in milliseconds */
+        int longest_wait;
 
         struct ntb_main_context_source *async_pipe_source;
         int async_pipe[2];
@@ -210,6 +216,7 @@ ntb_main_context_new(void)
         mc->monotonic_time_valid = false;
         mc->wall_time_valid = false;
         mc->poll_array_dirty = true;
+        mc->longest_wait = NTB_MAIN_CONTEXT_LONGEST_WAIT;
         ntb_buffer_init(&mc->poll_array);
         ntb_list_init(&mc->quit_sources);
         ntb_list_init(&mc->idle_sources);
@@ -636,18 +643,37 @@ ensure_poll_array(struct ntb_main_context *mc)
 }
 
 void
+ntb_main_context_wake_within(struct ntb_main_context *mc,
+                             uint64_t microseconds)
+{
+        /* Rounded up, so that what is waited for is due when the loop wakes */
+        uint64_t wait = (microseconds + 999) / 1000;
+
+        if (mc == NULL)
+                mc = ntb_main_context_get_default();
+
+        if (wait < (uint64_t) mc->longest_wait)
+                mc->longest_wait = (int) wait;
+}
+
+void
 ntb_main_context_poll(struct ntb_main_context *mc)
 {
-        int n_events;
+        int n_events, timeout;
 
         if (mc == NULL)
                 mc = ntb_main_context_get_default();
 
         ensure_poll_array(mc);
 
+        timeout = get_timeout(mc);
+        if (timeout < 0 || timeout > mc->longest_wait)
+                timeout = mc->longest_wait;
+        mc->longest_wait = NTB_MAIN_CONTEXT_LONGEST_WAIT;
+
         n_events = poll((struct pollfd *) mc->poll_array.data,
                         mc->poll_array.length / sizeof (struct pollfd),
-                        get_timeout(mc) < 0 || get_timeout(mc) > 1000 ? 1000 : get_timeout(mc));
+                        timeout);
 
         /* Once we've polled we can assume that some time has passed so our
            cached values of the clocks are no longer valid */
