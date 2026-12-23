@@ -45,9 +45,10 @@ Build and test without Qt:
 linked in (`bmnode/main.cpp` defines the one symbol the engine calls once a second). It takes the
 same argument list the app gives itself, a leading `--node` included, so one argv and one
 `YNOTBIT_TEST_NODE_FLAG` serve both, and the node tests (`tests/relay_test.py`,
-`relay_download_test.py`, `listen_fallback_test.py`, `peer_connectivity_test.py`) run against
-either. The desktop keeps starting *itself* with `--node`, so what a user runs and what the tests
-run are the same program.
+`relay_download_test.py`, `listen_fallback_test.py`, `peer_connectivity_test.py`,
+`proxy_bootstrap_test.py`, `node_catch_up_test.py`, `node_sleep_test.py`) run against either. The
+desktop keeps starting *itself* with `--node`, so what a user runs and what the tests run are the
+same program.
 
 Tests are in `tests/bmclient/` and use the small harness in `include/bmc/test.h`. Most are unit
 tests; the vault's and the mailbox's also read the frozen files in `tests/golden/`, and
