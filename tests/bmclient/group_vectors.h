@@ -1,5 +1,6 @@
 // The test vectors of docs/groups.md, for the tests of groups. tests/group_vectors.py makes them.
 #pragma once
+#include <bmc/group_state.h>
 #include <bmc/identity.h>
 #include <bmc/json.h>
 #include <bmc/test.h>
@@ -37,6 +38,15 @@ inline Identity groupPerson(const std::string &name) {
     std::memcpy(identity.keys.data(), signing.data(), 32);
     std::memcpy(identity.keys.data() + 32, encryption.data(), 32);
     return identity;
+}
+// The vectors of the rules call people by their names.
+inline std::string addressNamed(const std::string &name) {
+    const auto &address = groupRuleVectors().at("people").at(name);
+    CHECK(address.isString());
+    return address.toString();
+}
+inline group::Kind kindNamed(const json::Value &name) {
+    return name.equalsString("public") ? group::Kind::Public : group::Kind::Private;
 }
 // `text` with the first `what` in it replaced.
 inline std::string replaced(std::string text, std::string_view what, std::string_view with) {

@@ -19,18 +19,14 @@ using namespace bmc::group;
 using bmc::Bytes;
 using bmc::bytesOf;
 using bmc::unhex;
+using bmc::test::addressNamed;
 using bmc::test::groupRuleVectors;
+using bmc::test::kindNamed;
 namespace json = bmc::json;
 
 namespace {
 // --- the vectors --------------------------------------------------------------------------------
 
-// The vectors call people by their names.
-std::string addressNamed(const std::string &name) {
-    const auto &address = groupRuleVectors().at("people").at(name);
-    CHECK(address.isString());
-    return address.toString();
-}
 // The name again, or the address of somebody the vectors do not know.
 std::string nameOf(const std::string &address) {
     static const std::map<std::string, std::string> names = [] {
@@ -42,9 +38,6 @@ std::string nameOf(const std::string &address) {
     }();
     const auto found = names.find(address);
     return found == names.end() ? address : found->second;
-}
-Kind kindNamed(const json::Value &name) {
-    return name.equalsString("public") ? Kind::Public : Kind::Private;
 }
 Cmd actNamed(const std::string &name) {
     static const std::map<std::string, Cmd> acts{{"add", Cmd::Add},

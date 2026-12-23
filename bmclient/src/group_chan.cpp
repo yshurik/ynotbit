@@ -1,0 +1,92 @@
+// docs/groups.md, "What a program takes from the chan": judge() is its numbered list, in its order.
+#include <algorithm>
+#include <bmc/group_chan.h>
+
+namespace bmc::group {
+namespace {
+constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
+constexpr int64_t kClockSkew = 3 * kHour;     // allowed to a sender whose clock is wrong
+constexpr int64_t kNotice = 7 * kDay;         // for members to notice that the chan has changed
+
+Verdict takeIf(bool fits) {
+    return fits ? Verdict::Take : Verdict::Drop;
+}
+// A statement, a hide or an unhide: from Add to Unhide in the order of Cmd.
+bool statementOrHide(Cmd cmd) {
+    return cmd >= Cmd::Add && cmd <= Cmd::Unhide;
+}
+} // namespace
+
+int64_t lifeOf(Cmd cmd) {
+    const bool week = cmd == Cmd::Chat || cmd == Cmd::Request || cmd == Cmd::Asks;
+    return (week ? 7 : 28) * kDay;
+}
+int64_t momentOf(Cmd cmd, int64_t sent, int64_t expires, int64_t arrived) {
+    // The milliseconds are cut off where they meet seconds. The arrival is applied last, so it also
+    // holds for an object that lives longer than its life.
+    return std::min(std::max(sent / 1000, expires - lifeOf(cmd)), arrived);
+}
+Arrival arrivalOf(const Message &message, std::string_view sender, int64_t expires,
+                  int64_t arrived) {
+    // A message has only what its command has, so none but a post has a subject.
+    const size_t bytes = message.subject.size() + message.body.size();
+    return {message.cmd, std::string(sender), message.time, expires, arrived, bytes};
+}
+
+Verdict judge(const Arrival &arrival, const Place &place,
+              const std::function<Taken(int64_t moment)> &taken) {
+    const List &list = place.list;
+    const Cmd cmd = arrival.cmd;
+    const std::string &sender = arrival.sender;
+    const int64_t moment = momentOf(cmd, arrival.sent, arrival.expires, arrival.arrived);
+    const auto member = list.members.find(sender);
+    const bool isMember = member != list.members.end();
+    const bool isOwner = sender == list.owner;
+    const bool isAdmin =
+        std::find(list.admins.begin(), list.admins.end(), sender) != list.admins.end();
+
+    // 1. Nobody writes anonymously.
+    if (sender == place.chan)
+        return Verdict::Drop;
+    // 2. A chan the group has left.
+    if (place.left && arrival.expires > *place.left + lifeOf(cmd) + kNotice)
+        return Verdict::Drop;
+    // 3. A closed group.
+    if (place.closed && (cmd == Cmd::Asks || cmd == Cmd::Request || moment > place.published))
+        return Verdict::Drop;
+    // 4. A request that is passed on to the members.
+    if (cmd == Cmd::Asks)
+        return takeIf(list.kind == Kind::Private && (isOwner || sender == place.coordinator));
+    // 5. A request to get in. Only the programs of the owner and the admins take it, and they can
+    // open the box, which says who is banned.
+    if (cmd == Cmd::Request) {
+        const bool banned = list.banned && list.banned->count(sender);
+        return takeIf(list.kind == Kind::Public && place.boss && place.requests && !isMember &&
+                      !banned && arrival.expires <= arrival.arrived + lifeOf(cmd) + kClockSkew);
+    }
+    // 6. A statement, a hide or an unhide.
+    if (statementOrHide(cmd)) {
+        if (arrival.sent / 1000 > arrival.expires - lifeOf(cmd) + kClockSkew)
+            return Verdict::Drop;
+        const bool leaving = cmd == Cmd::Leave && list.kind == Kind::Private &&
+                             (isMember || place.wentOut.has_value());
+        return takeIf(isOwner || isAdmin || leaving);
+    }
+    // 7 and 8 are about chats and posts. 9: all else is dropped.
+    if (cmd != Cmd::Chat && cmd != Cmd::Post)
+        return Verdict::Drop;
+    // 7. Somebody who is no member.
+    if (!isMember)
+        return place.wentOut && moment < *place.wentOut ? Verdict::Former : Verdict::Drop;
+    // 8. A member, within the limits.
+    const Limits::Part &limit = cmd == Cmd::Chat ? list.limits.chat : list.limits.post;
+    if (int64_t(arrival.bytes) > limit.bytes)
+        return Verdict::Over;
+    int64_t perDay = limit.day;
+    // The first week: the day of joining, the 6 after it, and any before it.
+    if (!isOwner && !isAdmin && moment / kDay <= member->second.day + 6)
+        perDay = std::min(perDay, limit.first);
+    const Taken before = taken(moment);
+    return before.hour >= limit.hour || before.day >= perDay ? Verdict::Over : Verdict::Take;
+}
+} // namespace bmc::group
