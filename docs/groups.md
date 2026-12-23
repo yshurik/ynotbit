@@ -385,7 +385,8 @@ them out, or at the P of a state without them: the earliest of these that the pr
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
 of the moment).
 
-**Limits for one person.** They hold for everybody. `chat` and `post` are counted apart, and only what was taken counts.
+**Limits for one person.** They hold for everybody. `chat` and `post` are counted apart, all chans of the group together, and only
+what was taken counts.
 
 - `hour`, `day`: how many in one hour of the clock and on one day (UTC), by the messages' moments.
 - `first`: in place of `day`, if it is lower, for every moment up to the end of the 6th day after the day of joining, also for one

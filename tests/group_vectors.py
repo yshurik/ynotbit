@@ -1800,6 +1800,8 @@ def chan_cases(names):
             m("request", "erin", expires=NOW + WEEK + GRACE),
             m("request", "erin", expires=NOW + WEEK + GRACE + 1)],
              kind="public", banned={"gina": "ben"}),
+        case("an admin who cannot open the box yet does not know who is banned", [
+            m("request", "gina")], kind="public", banned=None),
         case("requests are for the owner and the admins", [m("request", "erin")], kind="public",
              boss=False, banned=None),
         case("requests are off", [m("request", "erin")], kind="public", requests=False),
