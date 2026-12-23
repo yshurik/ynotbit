@@ -40,12 +40,13 @@ Arrival arrivalOf(const Message &message, std::string_view sender, int64_t expir
 // gets a later P, and the first that fits may have been missed, so the earliest P counts that the
 // program has seen of any state that fits.
 struct Place {
-    const List &list;                   // of listAfter()
+    const List &list; // of listAfter()
     // That of the newest state, without the statements: every admin of it is heard about the list.
     const List &state;
-    std::string_view coordinator, chan; // their addresses
-    bool requests = false;              // as the newest state says
-    bool boss = false;                  // this program is the owner's or an admin's
+    // Their addresses. `chan` is empty for a `leave` that was sent to the coordinator.
+    std::string_view coordinator, chan;
+    bool requests = false; // as the newest state says
+    bool boss = false;     // this program is the owner's or an admin's
     // The P of the first state that is newer than every state with this chan. Unset while the group
     // is in it.
     std::optional<int64_t> left;
@@ -63,9 +64,9 @@ struct Taken {
     int64_t hour = 0, day = 0;
 };
 // Former and Over are folded. What was dropped is judged again when its sender becomes a member or
-// an admin: the news of that may come after the first thing they say. With every newer state all
-// statements are judged again, also those that were taken: it may say that the group is closed or
-// in another chan.
+// an admin: the news of that may come after the first thing they say. Whenever a state comes, also
+// an older one or one that is said again, all statements are judged again, also those that were
+// taken: it may tell that the group is closed or in another chan, or since when.
 enum class Verdict { Drop, Former, Over, Take };
 // The first line of the document's list that fits. `taken` is called at most once, with the moment
 // of the message.

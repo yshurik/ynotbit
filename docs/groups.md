@@ -216,8 +216,9 @@ to.
 - `id` is 8 random bytes. `time` is when the statement was made. Both stay when it is sent again.
 - `signing` and `encryption` are the public keys of `address`, and they must make it.
 - `messages` are the ids of messages, 32 bytes each: one in a `hide`, 1 to 100 in an `unhide`. The id of a message is the SHA-256
-  of the bytes that its sender signed. Of several about one message the later one counts (see [The list](#the-list)). A `hide` of
-  an admin does nothing to what the owner wrote. What it has folded stays folded when its author is no admin any more.
+  of the bytes that its sender signed. Of several about one message the later one counts (see [The list](#the-list)), and of two
+  with the same time and tag the `unhide`. A `hide` of an admin does nothing to what the owner wrote. What it has folded stays
+  folded when its author is no admin any more.
 - `title` is a valid title, and `name` a nickname that begins with `+` ([docs/nickbot.md](nickbot.md)).
 - `words` are 1 to 500 code points and not blank. `until` is when the request runs out.
 - `token` is the 16 random bytes of the invite.
@@ -243,7 +244,7 @@ With a **group-recover** broadcast the coordinator asks the members for a newer 
 ## The list
 
 The newest state has a list: the members, the admins and the banned. Statements change it at once for every program that has
-them, and the coordinator puts them into the next state. All programs with the same state, the same P and the same statements get
+them, and the coordinator puts them into the next state. All programs with the same states, the same P and the same statements get
 the same list, in whatever order these came, if they can open the box. The others do not know who is banned, so until the next
 state their list may differ from that of the rest. Only what goes over an admin's limits depends on the day a statement arrived.
 
@@ -347,7 +348,7 @@ ignored and whose author is no member of the new list, and all whose author is n
 1. If its time is not after *now* and the new list shows what it asks for, it is not listed.
 2. If it waits and the new list allows it, it goes into `held`, at most 100 for each author. Those that arrived first go in, and
    among those that arrived together the earlier ones.
-3. All others go into `applied`, but of each author except the owner only the 150 latest.
+3. All others go into `applied`.
 
 The owner's orders of the last 28 days always go into `applied`. Both lists have the earlier ones first. In front of them stay the
 tags of the old state that belong to no statement or order the program has, until it has seen them there for 28 days. If `applied`
@@ -356,6 +357,10 @@ has more than 2000 then, the first ones give way. No tag stands in a list twice.
 So nothing that the coordinator knew changes the new state, however late it reaches somebody, as long as there was room for it in
 `applied`. When the owner makes somebody an admin, the program has to know what this person said in the chan before, or it will
 count.
+
+An admin who says thousands of things can fill `applied`. Then older statements count again, and the list may change from one
+state to the next without end. So the owner's program says when `applied` is full: with that admin dismissed, all they said is left
+out.
 
 **The chan's number goes up** when the kind changes, and in a private group also when a member is missing, when somebody is new
 and `history` is `false`, and when the owner asks for it. Otherwise it stays.
@@ -367,12 +372,13 @@ said again.
 ## What a program takes from the chan
 
 For every object that opens with the key of one of the group's chans, take the first line that fits. The list is the newest state
-with the statements that count. A message that was taken or folded before is dropped ahead of all this: anybody can send a signed
-message again as a new object, and its id tells.
+with the statements that count. When a message that was taken or folded comes once more as another object, which its id tells, it
+is dropped ahead of all this: anybody can send a signed message again.
 
 What was dropped is judged again when its sender becomes a member or an admin, because the news of that may come after the first
-thing they say. With every newer state all statements are judged again, also those that were taken, because the state may say that
-the group is closed or in another chan. So the order in which things came in does not matter.
+thing they say. Whenever a state comes, also an older one or one that is said again, all statements are judged again, also those
+that were taken: it may tell that the group is closed or in another chan, or since when. So for the statements it does not matter
+in which order things come.
 
 **The moment** a message counts for is its `sent` or `time`, but never before its expiry less its life, and never after its
 arrival, which has the last word. Its life is the one in the table of [the messages](#messages).

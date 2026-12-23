@@ -1,4 +1,4 @@
-// All programs with the same state, the same P and the same statements come to the same list, in
+// All programs with the same states, the same P and the same statements come to the same list, in
 // whatever order these came (docs/groups.md, "The list" and "What a program takes from the
 // chan"). A small program does with judge() and listAfter() what the document asks of one, and is
 // given the states and the statements of random groups in every order.
@@ -22,7 +22,7 @@ using namespace bmc::group;
 namespace {
 constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
 constexpr int64_t kP = 1800000000;            // the time of the first state, at 08:00 of a day
-constexpr int kGroups = 6000;
+constexpr int kGroups = 5000;
 
 // --- random groups ------------------------------------------------------------------------------
 
@@ -33,12 +33,15 @@ struct Given { // a state
     List list;
     int64_t published = 0; // its P
     bool closed = false;
+    size_t chan = 0;
+    int rev = 1; // the same for a state that is said again, whose P is later
 };
 struct Sent { // a statement, in the chan of one of the states
     Statement statement;
     size_t chan = 0;
 };
-// One state, or two of which the second is newer and has another chan, and what was said.
+// One to three states, the newer ones often in another chan, perhaps one of them said again, and
+// what was said. The states stand in the order of `rev`, and of P where one was said again.
 struct World {
     std::vector<Given> states;
     std::vector<Sent> sent;
@@ -67,7 +70,9 @@ List emptyList(Random &random) {
     return list;
 }
 Given firstState(Random &random) {
-    Given state{emptyList(random), kP, false};
+    Given state;
+    state.list = emptyList(random);
+    state.published = kP;
     state.list.admins = {"ben", "carol"};
     for (const char *name : {"alice", "ben", "carol", "dave", "erin"})
         state.list.members[name] = {100, "alice", {}};
@@ -75,12 +80,15 @@ Given firstState(Random &random) {
         (*state.list.banned)["gina"] = oneIn(random, 2) ? "alice" : "ben";
     return state;
 }
-// Other members and admins than the first had, and a part of what was said in `applied`.
-Given secondState(Random &random, int64_t published, const std::vector<Sent> &sent) {
+// Other members and admins than the first had. In the chan of the state before or in a new one.
+Given nextState(Random &random, const Given &before) {
+    constexpr int64_t gaps[] = {kHour, kDay, 5 * kDay, 9 * kDay};
     Given state;
     state.list = emptyList(random);
-    state.published = published;
+    state.published = before.published + gaps[below(random, 4)];
     state.closed = oneIn(random, 4);
+    state.chan = before.chan + (oneIn(random, 3) ? 0 : 1);
+    state.rev = before.rev + 1;
     List &list = state.list;
     list.members["alice"] = {100, "alice", {}};
     for (size_t i = 1; i < kPeople.size(); ++i) {
@@ -93,18 +101,15 @@ Given secondState(Random &random, int64_t published, const std::vector<Sent> &se
             (*list.banned)[name] = oneIn(random, 2) ? "alice" : "ben";
         }
     }
-    for (const Sent &one : sent)
-        if (oneIn(random, 4))
-            list.applied.push_back(one.statement.tag);
     return state;
 }
-// Mostly by the owner or an admin of the first state. `second`: the P of the second state, if
-// there is one; then it is said before or after that, in one of the two chans.
-Sent statement(Random &random, bool two, int64_t second) {
+// Mostly by the owner or an admin of the first state, made around the time of one of the states and
+// sent in the chan of one of them.
+Sent statement(Random &random, const std::vector<Given> &states) {
     // Adds and leaves twice as often: their order matters most.
     constexpr Cmd acts[] = {Cmd::Add,   Cmd::Add,   Cmd::Remove, Cmd::Ban,
                             Cmd::Unban, Cmd::Leave, Cmd::Leave};
-    constexpr int64_t offsets[] = {-kHour, -5, 5, kHour, kDay, 9 * kDay};
+    constexpr int64_t offsets[] = {-kHour, -5, 5, kHour, kDay, 7 * kDay, 9 * kDay};
     constexpr int64_t delays[] = {3, 3, kHour, kDay};
     Sent sent;
     Statement &s = sent.statement;
@@ -117,25 +122,32 @@ Sent statement(Random &random, bool two, int64_t second) {
         s.author = below(random, 5) < 4 ? kPeople[below(random, 3)] : someone(random);
         s.address = someone(random);
     }
-    sent.chan = two && oneIn(random, 3) ? 1 : 0;
-    const int64_t base = two && (sent.chan == 1 || oneIn(random, 2)) ? second : kP;
-    const int64_t made = base + offsets[below(random, 6)];
+    sent.chan = states[below(random, states.size())].chan;
+    const int64_t made = states[below(random, states.size())].published + offsets[below(random, 7)];
     s.time = made * 1000 + int64_t(below(random, 1000));
     s.arrived = made + delays[below(random, 4)];
     s.tag = random();
     return sent;
 }
 World randomWorld(Random &random) {
-    constexpr int64_t gaps[] = {kHour, kDay, 9 * kDay};
     World world;
     world.states.push_back(firstState(random));
-    const bool two = oneIn(random, 2);
-    const int64_t second = kP + gaps[below(random, 3)];
-    const size_t count = 2 + below(random, 2);
+    const size_t revs = oneIn(random, 2) ? 1 : 2 + below(random, 2);
+    while (world.states.size() < revs)
+        world.states.push_back(nextState(random, world.states.back()));
+    const size_t count = 2 + (revs < 3 ? below(random, 2) : 0);
     for (size_t i = 0; i < count; ++i)
-        world.sent.push_back(statement(random, two, second));
-    if (two)
-        world.states.push_back(secondState(random, second, world.sent));
+        world.sent.push_back(statement(random, world.states));
+    for (Given &state : world.states) // a part of what was said has been taken in
+        for (const Sent &one : world.sent)
+            if (state.rev > 1 && oneIn(random, 4))
+                state.list.applied.push_back(one.statement.tag);
+    if (revs > 1 && oneIn(random, 4)) {
+        const size_t which = below(random, revs);
+        Given again = world.states[which];
+        again.published += oneIn(random, 2) ? 3 * kDay : 14 * kDay;
+        world.states.insert(world.states.begin() + std::ptrdiff_t(which) + 1, std::move(again));
+    }
     return world;
 }
 
@@ -177,21 +189,20 @@ class Program {
         const size_t states = world_.states.size();
         const bool state = thing < states;
         if (state)
-            keys_ |= 1u << thing; // its chan can be opened from now on
+            seen_.push_back(thing);
         else
             came_ |= 1u << (thing - states);
-        const bool newer = state && int(thing) > newest_; // an older state changes nothing
-        if (newer) {
+        if (state && int(thing) > newest_) {
             newest_ = int(thing);
             std::set<std::string> newcomers; // everything is judged again all the same
             notice(newcomers);
         }
         if (newest_ < 0)
             return; // there is nothing to judge by yet
-        // What can be opened and has not been judged, and with a newer state everything.
+        // What can be opened and has not been judged, and with a state everything.
         std::vector<size_t> open;
         for (size_t i = 0; i < world_.sent.size(); ++i)
-            if (canOpen(i) && (newer || !(judged_ >> i & 1)))
+            if (canOpen(i) && (state || !(judged_ >> i & 1)))
                 open.push_back(i);
         for (int rounds = 0; !open.empty(); ++rounds) {
             CHECK(rounds < 20); // it has to come to an end
@@ -205,21 +216,36 @@ class Program {
                     notice(newcomers);
                 }
             }
-            // With a newer state everything again, until nothing changes. Else what was dropped
-            // of those who have become a member or an admin.
+            // With a state everything again, until nothing changes. Else what was dropped of those
+            // who have become a member or an admin.
             open.clear();
             for (size_t i = 0; i < world_.sent.size(); ++i) {
                 const bool theirs =
                     !(taken_ >> i & 1) && newcomers.count(world_.sent[i].statement.author) > 0;
-                if (canOpen(i) && ((newer && changed) || theirs))
+                if (canOpen(i) && ((state && changed) || theirs))
                     open.push_back(i);
             }
         }
     }
 
   private:
+    // Nobody has given the program the key of a chan before one of its states came.
     bool canOpen(size_t i) const {
-        return (came_ >> i & 1) && (keys_ >> world_.sent[i].chan & 1);
+        return (came_ >> i & 1) && std::any_of(seen_.begin(), seen_.end(), [&](size_t state) {
+                   return world_.states[state].chan == world_.sent[i].chan;
+               });
+    }
+    // The earliest P it has seen of a state that is newer than every one that `fits`.
+    template <class Fits> int64_t firstNewerThan(Fits fits) const {
+        int last = 0;
+        for (const size_t state : seen_)
+            if (fits(world_.states[state]))
+                last = std::max(last, world_.states[state].rev);
+        int64_t earliest = INT64_MAX;
+        for (const size_t state : seen_)
+            if (world_.states[state].rev > last)
+                earliest = std::min(earliest, world_.states[state].published);
+        return earliest;
     }
     // Keeps up with the list: who went out of it, and who has come in or become an admin.
     void notice(std::set<std::string> &newcomers) {
@@ -241,15 +267,16 @@ class Program {
         admins_ = {now.admins.begin(), now.admins.end()};
     }
     bool takes(size_t i) {
-        static constexpr std::string_view chans[] = {"chan1", "chan2"};
+        static constexpr std::string_view chans[] = {"chan1", "chan2", "chan3"};
         const Sent &sent = world_.sent[i];
         const Statement &s = sent.statement;
         const Given &newest = world_.states[size_t(newest_)];
         Place place{list(), newest.list, "coordinator", chans[sent.chan]};
-        if (sent.chan != size_t(newest_))
-            place.left = newest.published;
+        if (newest.chan != sent.chan)
+            place.left =
+                firstNewerThan([&](const Given &state) { return state.chan == sent.chan; });
         if (newest.closed)
-            place.closed = newest.published;
+            place.closed = firstNewerThan([](const Given &state) { return !state.closed; });
         if (const auto out = wentOut_.find(s.author); out != wentOut_.end())
             place.wentOut = out->second;
         const Arrival arrival{s.act, s.author, s.time, s.time / 1000 + lifeOf(s.act), s.arrived, 0};
@@ -258,8 +285,8 @@ class Program {
 
     const World &world_;
     Lists &lists_;
-    int newest_ = -1;                            // the newest state it has
-    unsigned keys_ = 0;                          // the states whose chan it can open
+    int newest_ = -1;                            // the newest state it has, with the latest P
+    std::vector<size_t> seen_;                   // the states that came
     unsigned came_ = 0, judged_ = 0, taken_ = 0; // statements, a bit for each
     std::set<std::string> members_, admins_;     // of the list
     std::map<std::string, int64_t> wentOut_;     // of who was a member and is none now
@@ -289,7 +316,8 @@ std::string worldText(const World &world) {
     std::string out;
     for (size_t i = 0; i < world.states.size(); ++i) {
         const Given &state = world.states[i];
-        out += "\n  state " + std::to_string(i) + " (chan " + std::to_string(i) + "), " +
+        out += "\n  state " + std::to_string(i) + " (rev " + std::to_string(state.rev) + ", chan " +
+               std::to_string(state.chan) + "), " +
                (state.list.kind == Kind::Private ? "private" : "public") +
                (state.closed ? ", closed" : "") + ", P " + when(state.published) + ", add " +
                std::to_string(state.list.limits.add) + ": " + peopleText(state.list) + "; applied";

@@ -609,7 +609,6 @@ MOST_MEMBERS = {"private": 200, "public": 1000}
 MOST_BANNED = 500
 MOST_APPLIED = 2000
 MOST_HELD = 100  # for each admin
-MOST_OF_ONE = 150  # in `applied`, for each author but the owner
 
 
 ACTS = ("add", "remove", "ban", "unban", "leave")
@@ -786,7 +785,7 @@ def after(state, published, statements, allow=(), refuse=()):
 def settle(state, draft, statements, fates, now, orders=()):
     """What the next state lists, whose list `draft` has; whether it takes a new number; whether
     there is a reason for it at all. `orders` are the owner's, as (time, tag)."""
-    waiting, by_author = {}, {}
+    waiting, listed = {}, []
     for s in sorted(statements, key=lambda s: (s.arrived, s.order)):
         if s.made < now - LIFE or s.made <= now and draft.shows(s):
             continue
@@ -799,11 +798,8 @@ def settle(state, draft, statements, fates, now, orders=()):
                 (s.order in room or len(room) < MOST_HELD):
             room.add(s.order)
         else:
-            by_author.setdefault(s.author, set()).add(s.order)  # a copy takes no place
-    listed = [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
-    for author, theirs in by_author.items():
-        latest = sorted(theirs)[0 if author == draft.owner else -MOST_OF_ONE:]
-        listed += [order[:2] for order in latest]
+            listed.append((s.time, s.tag))
+    listed += [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
     known = {s.tag for s in statements} | {tag for _, tag in orders}
     applied = [t for t in state.applied if t not in known] + [t for _, t in sorted(listed)]
     held = [t for t in state.held if t not in known] + \
@@ -1640,11 +1636,6 @@ def list_cases(teller):
     yield "a state is due for what it has to list, also when nobody comes or goes", \
         group(members=("dave",)), [say("remove", "ben", "erin", t),
                                    say("add", "carol", "erin", t + 1)]
-    flood = [say("add", "ben", "frank", t + i // 3) for i in range(152)]
-    yield "of one admin the 150 latest are listed, copies apart, of the owner all", group(), [
-        *flood, *(s.again(NOW) for s in flood[-5:]),
-        *(say("add", "alice", "gina", t + i // 3) for i in range(152)),
-        say("remove", "carol", "frank", t + 90), say("remove", "carol", "gina", t + 90)]
     yield "tags of statements that nobody knows any more stay", \
         group(applied=[b"unknown1"], held=[b"unknown2"]), [say("remove", "ben", "dave", t)]
     yield "the owner's orders are always listed", group(applied=[b"unknown1", b"an order"]), [

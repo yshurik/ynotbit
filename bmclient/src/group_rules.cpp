@@ -16,9 +16,6 @@ namespace {
 constexpr int64_t kDay = 86400;      // in seconds
 constexpr int64_t kLife = 28 * kDay; // of a statement, and of an order in `applied`
 constexpr size_t kMaxHeld = 100;     // tags in `held` for each author
-// Statements in `applied` of each author but the owner: an admin who says thousands of things
-// would have a new state due at every look, without end.
-constexpr size_t kMaxListed = 150;
 
 using Addresses = std::set<std::string_view>;
 Addresses adminsOf(const List &list) {
@@ -458,8 +455,7 @@ Next nextState(const List &state, const List &draft, const std::vector<Statement
     const Addresses admins = adminsOf(draft);
     const int64_t oldest = now - kLife;
     std::vector<Entry> applied, held;
-    // By author: what waits and may be held, and what is to be listed in `applied`.
-    std::map<std::string_view, std::vector<const Said *>> waiting, listing;
+    std::map<std::string_view, std::vector<const Said *>> waiting; // by author
     for (const Said &one : said) {
         const Statement &s = *one.statement;
         // Left out: the old ones, an ignored leave of one who is not in, and whoever may not ask
@@ -474,28 +470,15 @@ Next nextState(const List &state, const List &draft, const std::vector<Statement
         if (one.fate == Fate::Waits && allows(draft, admins, s))
             waiting[s.author].push_back(&one); // 2.
         else
-            listing[s.author].push_back(&one); // 3.
+            applied.emplace_back(s.time, s.tag); // 3.
     }
     for (auto &[author, theirs] : waiting) {
         std::sort(theirs.begin(), theirs.end(),
                   [](const Said *a, const Said *b) { return arrivedFirst(*a, *b); });
         for (size_t i = 0; i < theirs.size(); ++i) {
             const Statement &s = *theirs[i]->statement;
-            if (i < kMaxHeld)
-                held.emplace_back(s.time, s.tag);
-            else
-                listing[author].push_back(theirs[i]); // no room: 3.
+            (i < kMaxHeld ? held : applied).emplace_back(s.time, s.tag);
         }
-    }
-    for (auto &[author, theirs] : listing) {
-        if (author != draft.owner && theirs.size() > kMaxListed) { // the latest of them
-            std::nth_element(
-                theirs.begin(), theirs.begin() + std::ptrdiff_t(kMaxListed), theirs.end(),
-                [](const Said *a, const Said *b) { return later(*a->statement, *b->statement); });
-            theirs.resize(kMaxListed);
-        }
-        for (const Said *one : theirs)
-            applied.emplace_back(one->statement->time, one->statement->tag);
     }
     for (const OrderMade &order : orders)
         if (inSeconds(order.time) >= oldest)

@@ -41,8 +41,8 @@ struct Outcome {
     std::vector<Fate> fates; // one for each statement, in the order they came in
 };
 // The list of a state with the statements that count. `statements`: every one that judge() of
-// group_chan.h has taken, and at the coordinator every `leave` that was sent to it, whatever became
-// of it, as long as its time is not more than 28 days before `published`. That is P of
+// group_chan.h takes, at the coordinator also from what was sent to it, whatever an earlier state
+// made of them, as long as their time is not more than 28 days before `published`. That is P of
 // docs/groups.md, in seconds, and can be long ago. Every copy of a statement may be given: copies
 // (the same author, tag, time, act and address) are one statement, which arrived when the first of
 // them did, and they share its fate.
