@@ -588,6 +588,24 @@ TEST(group_rules_same_time) {
     CHECK(out.fates == (std::vector<Fate>{Fate::Waits, Fate::Counts}));
 }
 
+TEST(group_rules_two_authors) {
+    // Statements of two authors are never copies of one, also with one tag, one time and one thing
+    // asked. A stranger's `add` beside an admin's: that of the admin counts.
+    const auto beside = eitherWay(
+        groupOf(3), {said(Cmd::Add, "mallory", "x", 10, 1), said(Cmd::Add, "ben", "x", 10, 1)});
+    CHECK(beside.fates == (std::vector<Fate>{Fate::Ignored, Fate::Counts}));
+    CHECK_EQ(beside.list.members.at("x").by, std::string("ben"));
+    // Of two admins the one with the lower address is the earlier, and lets in.
+    const auto both = eitherWay(
+        groupOf(3), {said(Cmd::Add, "carol", "x", 10, 1), said(Cmd::Add, "ben", "x", 10, 1)});
+    CHECK(both.fates == (std::vector<Fate>{Fate::Counts, Fate::Counts}));
+    CHECK_EQ(both.list.members.at("x").by, std::string("ben"));
+    // The person's address decides before the author's: of the last place, "a" comes first.
+    const auto last = eitherWay(
+        groupOf(199), {said(Cmd::Add, "ben", "b", 10, 1), said(Cmd::Add, "carol", "a", 10, 1)});
+    CHECK(last.list.members.count("a") && !last.list.members.count("b"));
+}
+
 TEST(group_rules_shown_though_held) {
     // What the state shows already is done, also when the state holds it.
     auto state = groupOf(3);

@@ -24,11 +24,13 @@ Addresses adminsOf(const List &list) {
 int64_t inSeconds(int64_t milliseconds) {
     return milliseconds / 1000;
 }
-// The later of two statements: by the time, and at the same time by the tag. Two with the same time
-// and tag (one author and one id, two things asked) go by the command, in the order add, remove,
-// ban, unban, leave, which is the order of Cmd, and then by the higher address.
+// The later of two statements: by the time, and at the same time by the tag. With both the same,
+// the command decides, in the order add, remove, ban, unban, leave, which is the order of Cmd, then
+// the address of the person, and then that of the author. So of two that are no copies
+// (mergeCopies) one is always the later.
 bool later(const Statement &a, const Statement &b) {
-    return std::tie(a.time, a.tag, a.act, a.address) > std::tie(b.time, b.tag, b.act, b.address);
+    return std::tie(a.time, a.tag, a.act, a.address, a.author) >
+           std::tie(b.time, b.tag, b.act, b.address, b.author);
 }
 bool letsInOrPutsOut(Cmd act) {
     return act == Cmd::Add || act == Cmd::Remove || act == Cmd::Ban;
@@ -46,13 +48,14 @@ struct Merged {
     std::vector<Said> said;
     std::vector<size_t> of; // for each statement given, which of `said` it is
 };
-// Copies have the same tag, time, act and address.
+// Copies have the same author, tag, time, act and address: the tag stands for the id, and the key
+// of an add is that of its address. Statements of two authors are never one.
 Merged mergeCopies(const std::vector<Statement> &statements) {
     Merged merged;
-    std::map<std::tuple<Tag, int64_t, Cmd, std::string_view>, size_t> places;
+    std::map<std::tuple<std::string_view, Tag, int64_t, Cmd, std::string_view>, size_t> places;
     for (const Statement &s : statements) {
         const auto [place, fresh] =
-            places.try_emplace({s.tag, s.time, s.act, s.address}, merged.said.size());
+            places.try_emplace({s.author, s.tag, s.time, s.act, s.address}, merged.said.size());
         if (fresh)
             merged.said.push_back({&s, s.arrived});
         int64_t &arrived = merged.said[place->second].arrived;

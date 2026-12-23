@@ -40,8 +40,8 @@ struct Outcome {
     std::vector<Fate> fates; // one for each statement, in the order they came in
 };
 // The list of a state with the statements that count. `published`: P of docs/groups.md. Every copy
-// of a statement may be given: copies (the same tag, time, act and address) are one statement,
-// which arrived when the first of them did, and they share its fate.
+// of a statement may be given: copies (the same author, tag, time, act and address) are one
+// statement, which arrived when the first of them did, and they share its fate.
 Outcome listAfter(const List &state, int64_t published, const std::vector<Statement> &statements,
                   const Answers &answers = {});
 
