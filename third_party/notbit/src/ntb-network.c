@@ -2440,6 +2440,44 @@ int ntb_network_pending_objects(struct ntb_network *nw)
         return count + queued;
 }
 
+/* What is left to download, for the judgement of ntb-catch-up.h: what is asked
+ * of each connected outgoing peer and what waits in its queue, added up over
+ * them. It is not ntb_network_pending_objects, which is a number to show: that
+ * one takes in incoming peers, and of the queues only the longest, so what one
+ * peer lists and nobody delivers would hold up the judgement or hide what the
+ * others deliver. Only "nothing" and "less than before" are read from this one,
+ * so it does no harm that an object counts once for each peer that has it. */
+static int
+left_to_catch_up(struct ntb_network *nw)
+{
+        struct ntb_network_inventory *inv;
+        struct ntb_network_peer *peer;
+        int left = 0;
+        size_t i;
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                if (peer->direction != NTB_NETWORK_OUTGOING ||
+                    peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
+                        continue;
+
+                left += ntb_list_length(&peer->requested_inventories);
+
+                for (i = peer->wanted_start; i < peer->wanted.length;
+                     i += NTB_PROTO_HASH_LENGTH) {
+                        inv = ntb_hash_table_get(nw->inventory_hash,
+                                                 peer->wanted.data + i);
+                        /* Not asked for, or asked of another peer. What was
+                         * asked of this one is counted above. */
+                        if (inv == NULL ||
+                            (inv->state == NTB_NETWORK_INV_STATE_STUB &&
+                             inv->requester != peer))
+                                left++;
+                }
+        }
+
+        return left;
+}
+
 /* Desktop bridge: once a second, before any count is taken for the status.
  * Counts the outgoing peers that have told what they have since the last call
  * and looks whether the node has caught up (ntb-catch-up.h). */
@@ -2466,9 +2504,9 @@ ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
 
         if (!connected)
                 ntb_catch_up_reset(&nw->catch_up);
-        else
+        else if (!nw->catch_up.done) /* the count walks over the queues */
                 ntb_catch_up_judge(&nw->catch_up, now,
-                                   ntb_network_pending_objects(nw) +
+                                   left_to_catch_up(nw) +
                                    ntb_store_unsaved_objects(NULL));
 }
 

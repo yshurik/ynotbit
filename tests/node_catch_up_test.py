@@ -63,6 +63,22 @@ class CatchUp(NodeCase):
         await self.until(lambda: self.status().get('established_incoming') == 3, 10)
         await self.never(lambda: self.status().get('lists') or self.status().get('caught_up'), 3)
 
+    # What such a peer lists must not hold the judgement up either.
+    async def test_what_an_incoming_peer_lists_does_not_count(self):
+        ports = await self.listeners(2, inv=[])
+        listen = await self.dead_port()
+        third = await self.dead_port()
+        await self.start([*ports, third], listen=listen)
+        await self.until(lambda: self.status().get('listen_port') == listen, 10)
+        await self.until(lambda: self.status().get('lists') == 2, 10)
+        self.assertTrue(await self.inbound(listen, inv=[b'\x07' * 32]))
+        await self.until(lambda: self.status().get('pending', 0) >= 1, 10)
+        await self.serve_on(third, inv=[])
+        # The third is tried again within seconds. Had the hash counted, only a minute without
+        # progress would have ended the wait.
+        await self.until(lambda: self.status().get('caught_up') is True, 15)
+        self.assertGreaterEqual(self.status()['pending'], 1)
+
     async def test_an_object_that_is_still_to_come_keeps_it_waiting(self):
         await self.start(await self.listeners(3, inv=[b'\x07' * 32]))
         await self.until(lambda: self.status().get('lists') == 3, 10)

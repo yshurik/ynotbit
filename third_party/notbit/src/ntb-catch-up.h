@@ -15,7 +15,8 @@
  * told, or two minutes after the first did, and either nothing is left or what
  * is left has not gone down for a minute, which is an object that nobody is
  * going to deliver. It stays so until the count starts again: what is new after
- * that comes by itself. Incoming peers are not counted, as anybody can connect.
+ * that comes by itself. Only outgoing peers count, with their lists and with
+ * what they named: anybody can connect to the node.
  *
  * Shared pure policy; timestamps are monotonic microseconds. */
 
@@ -66,8 +67,9 @@ ntb_catch_up_list(struct ntb_catch_up *c, uint64_t now)
         c->lists++;
 }
 
-/* Looked at once a second. "left" is what is still to download, and what has
- * come but is not in the store yet. */
+/* Looked at once a second. "left" is what the outgoing peers named that is
+ * still to download, and what has come but is not in the store yet. Only
+ * "nothing" and "less than before" are read from it. */
 static inline void
 ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int left)
 {
