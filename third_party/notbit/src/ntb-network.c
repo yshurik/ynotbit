@@ -1262,11 +1262,16 @@ n_wanted(const struct ntb_network_peer *peer)
         return (peer->wanted.length - peer->wanted_start) / NTB_PROTO_HASH_LENGTH;
 }
 
-static void
+/* False if the queue is full */
+static bool
 queue_wanted(struct ntb_network_peer *peer, const uint8_t *hash)
 {
-        if (n_wanted(peer) < NTB_NETWORK_MAX_WANTED_PER_PEER)
-                ntb_buffer_append(&peer->wanted, hash, NTB_PROTO_HASH_LENGTH);
+        if (n_wanted(peer) >= NTB_NETWORK_MAX_WANTED_PER_PEER)
+                return false;
+
+        ntb_buffer_append(&peer->wanted, hash, NTB_PROTO_HASH_LENGTH);
+
+        return true;
 }
 
 /* Requests objects this peer advertised, up to its share of requests in
@@ -1361,6 +1366,7 @@ handle_inv(struct ntb_network *nw,
         struct ntb_network_inventory *inv;
         const uint8_t *hash;
         uint64_t i;
+        bool news = false;
 
         /* Told what it has, even if that is nothing. notbit's nodes send a long
          * list in pieces: a full one is not taken for the last */
@@ -1375,11 +1381,18 @@ handle_inv(struct ntb_network *nw,
                  * stalls or goes, it is asked of this one */
                 if (inv == NULL ||
                     (inv->state == NTB_NETWORK_INV_STATE_STUB &&
-                     inv->requester != peer))
-                        queue_wanted(peer, hash);
+                     inv->requester != peer)) {
+                        if (queue_wanted(peer, hash) && inv == NULL)
+                                news = true;
+                }
         }
 
-        pump_requests(nw, peer);
+        /* A pump walks the whole queue, which is too much for an inv that adds
+         * nothing to ask for: one that repeats what is known, or that finds the
+         * queue full. The pump that runs four times a second does what else
+         * there is to do */
+        if (news)
+                pump_requests(nw, peer);
 
         return true;
 }

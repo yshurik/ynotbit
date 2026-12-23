@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import time
@@ -16,8 +17,10 @@ BACKEND = os.environ.get('YNOTBIT_TEST_NODE_FLAG', '--node')
 
 
 def inv_payload(hashes):
-    """The payload of an inv: how many, fewer than 253, and the hashes."""
-    return bytes([len(hashes)]) + b''.join(hashes)
+    """The payload of an inv: how many, fewer than 65536, and the hashes."""
+    count = len(hashes)
+    prefix = bytes([count]) if count < 253 else b'\xfd' + struct.pack('>H', count)
+    return prefix + b''.join(hashes)
 
 
 class NodeCase(unittest.IsolatedAsyncioTestCase):
