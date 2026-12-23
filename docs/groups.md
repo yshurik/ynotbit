@@ -24,15 +24,17 @@ A group is **private** (only members can read) or **public** (anyone can read, m
 
 ## How things are written
 
-- Every document is JSON in UTF-8. Read it whatever the order of its members, and ignore members you do not know. If a member
-  you do know is missing or is not what this document says, do not believe the document at all.
+- Every document is JSON (RFC 8259) in UTF-8. Read it whatever the order of its members. Ignore members you do not know, and
+  those that you know in a place that is not theirs. Of two with one name the last counts. If a member you do know is missing or
+  is not what this document says, do not believe the document at all.
 - Bytes stand in base64 with the standard alphabet and its padding, with nothing else in between and no bits left over that are
   not 0.
 - An address is written as Bitmessage writes it, `BM-...`, version 2, 3 or 4, stream 1. In the lists of a state it takes 21
   bytes: the version, then the 20 bytes of the hash.
 - A public key has 33 bytes (compressed, secp256k1), a private key 32.
-- Numbers are whole. `sent` and `time` are milliseconds since 1970-01-01 UTC, every other time is in seconds. These and
-  `created`, `rev` and `number` go from 1 to 2^53 - 1. A day is a UTC day, counted from 1970-01-01.
+- Numbers are whole, however they are written: `17`, `17.0` and `1.7e1` are one number. `sent` and `time` are milliseconds since
+  1970-01-01 UTC, every other time is in seconds. These and `created`, `rev` and `number` go from 1 to 2^53 - 1. A day is a UTC
+  day, counted from 1970-01-01.
 - *Blank* means empty or of nothing but white space (Unicode's `White_Space`).
 - `||` puts bytes one after the other. Words in quotes are ASCII without anything at the end. A number in a key or a signature
   is big-endian.
@@ -88,7 +90,8 @@ reader accepts either s. Believe no state whose record is not valid.
 
 ## The state
 
-A broadcast of the coordinator with an empty subject. Its body is:
+A broadcast of the coordinator with an empty subject. It lives exactly 28 days, because its expiry says when it was made (see P
+in [The list](#the-list)). Its body is:
 
 | Member | What it is |
 |---|---|
@@ -168,6 +171,10 @@ highest allowed counts as that:
 
 `add` 500, `removePercent` 100, `removeMin` 200, `keyChanges` 60.
 
+`chat` and `post` are the limits for one person, see [What a program takes from the chan](#what-a-program-takes-from-the-chan), and
+`admin` those for one admin, see [What becomes of a statement](#what-becomes-of-a-statement). `keyChanges` is how often a day the
+coordinator gives a private group a new number by itself.
+
 ### Which state is newer
 
 The one with the higher `created`. If that is the same, the one with the higher `rev`. If both are the same, the one whose body
@@ -184,35 +191,37 @@ A message between people, and one in the chan, is a Bitmessage message with an e
 
     {"app":"ynotbit","type":"group","version":1,"cmd":"...","group":"BM-...", ...}
 
-`group` is the coordinator's address. Ignore a message that names another group than the one it came to.
+`group` is the coordinator's address. Ignore a message with another subject, and one that names another group than the one it came
+to.
 
-| `cmd` | Members | Lives |
-|---|---|---|
-| `chat` | `sent`, `format`, `body` | 7 days |
-| `post` | `sent`, `format`, `subject`, `body` | 28 days |
-| `add` | `id`, `time`, `address`, `signing`, `encryption` | 28 days |
-| `remove`, `ban`, `unban` | `id`, `time`, `address` | 28 days |
-| `leave` | `id`, `time` | 28 days |
-| `hide`, `unhide` | `id`, `time`, `messages` | 28 days |
-| `asks` | `address`, `signing`, `encryption`, `words`, `until` | 7 days |
-| `request` | `words` | 7 days |
-| `accept` | `token` | 4 days |
-| `key` | `state`, `key` | 4 days |
-| `owner` | `title` | 28 days |
-| `state` | `object` | 4 days |
-| `order` | `id`, `time`, and at least one of those below | 28 days |
+| `cmd` | From, to | Members | Lives |
+|---|---|---|---|
+| `chat` | a member into the chan | `sent`, `format`, `body` | 7 days |
+| `post` | a member into the chan | `sent`, `format`, `subject`, `body` | 28 days |
+| `add` | the owner or an admin into the chan | `id`, `time`, `address`, `signing`, `encryption` | 28 days |
+| `remove`, `ban`, `unban` | the owner or an admin into the chan | `id`, `time`, `address` | 28 days |
+| `leave` | a member into the chan (private) or to the coordinator (public) | `id`, `time` | 28 days |
+| `hide`, `unhide` | the owner or an admin into the chan | `id`, `time`, `messages` | 28 days |
+| `asks` | the owner or the coordinator into the chan (private) | `address`, `signing`, `encryption`, `words`, `until` | 7 days |
+| `request` | anybody to the coordinator (private) or into the chan (public) | `words` | 7 days |
+| `accept` | whoever was invited to the one who invited them | `token` | 4 days |
+| `key` | the one who invited to whoever has accepted (private) | `state`, `key` | 4 days |
+| `owner` | the coordinator to the owner | `title` | 28 days |
+| `state` | a member to the coordinator | `object` | 4 days |
+| `order` | the owner to the coordinator | `id`, `time`, and at least one of those below | 28 days |
 
 - `format` is `"markdown"`. `body` of a chat is not blank. `subject` has no line break (U+000A, U+000D), and it and the `body`
   of a post are not both blank.
 - `id` is 8 random bytes. `time` is when the statement was made. Both stay when it is sent again.
 - `signing` and `encryption` are the public keys of `address`, and they must make it.
 - `messages` are the ids of messages, 32 bytes each: one in a `hide`, 1 to 100 in an `unhide`. The id of a message is the SHA-256
-  of the bytes that its sender signed. Of several about one message the last counts. A `hide` of an admin does nothing to what
-  the owner wrote.
+  of the bytes that its sender signed. Of several about one message the later one counts (see [The list](#the-list)). A `hide` of
+  an admin does nothing to what the owner wrote. What it has folded stays folded when its author is no admin any more.
 - `title` is a valid title, and `name` a nickname that begins with `+` ([docs/nickbot.md](nickbot.md)).
 - `words` are 1 to 500 code points and not blank. `until` is when the request runs out.
 - `token` is the 16 random bytes of the invite.
-- `state` is the SHA-256 of the body of the state that `key` opens, and `key` its content key.
+- `state` is the SHA-256 of the body of the state that `key` opens, and `key` its content key. Believe it only from the owner or
+  from an admin of that state.
 - `object` is a state as the network had it, the whole broadcast object.
 
 An `order` goes from the owner to a coordinator that runs on a server. It has at least one of these: `admins` (all of them, a list
@@ -233,21 +242,22 @@ With a **group-recover** broadcast the coordinator asks the members for a newer 
 ## The list
 
 The newest state has a list: the members, the admins and the banned. Statements change it at once for every program that has
-them, and the coordinator puts them into the next state. All programs with the same state and the same statements get the same
-list, if they can open the box. The others do not know who is banned, so until the next state their list may differ from that of
-the rest. Only what goes over an admin's limits depends on the day a statement arrived.
+them, and the coordinator puts them into the next state. All programs with the same state, the same P and the same statements get
+the same list, in whatever order these came, if they can open the box. The others do not know who is banned, so until the next
+state their list may differ from that of the rest. Only what goes over an admin's limits depends on the day a statement arrived.
 
-**P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts.
+**P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts. A program that has
+missed that one may have another list until the next state.
 
 A statement asks for `add`, `remove`, `ban`, `unban` or `leave`. It has an author (who signed the message), an id, a time, the
-moment it arrived, and a person it is about, who for a `leave` is the author. **The later of two statements is the one with the
-higher `time`, and at the same `time` the one with the higher tag.** Where a time in milliseconds meets one in seconds, the
-milliseconds are cut off.
+moment it arrived, and a person it is about, who for a `leave` is the author. It arrived when the program's node got it, not when
+the program opened it. **The later of two statements is the one with the higher `time`, and at the same `time` the one with the
+higher tag.** Where a time in milliseconds meets one in seconds, the milliseconds are cut off.
 
 A statement that comes again with the same author, id, time and content is still one statement, which arrived when the first copy
 did. Two that say different things are two statements, also when they have the same id. When both the time and the tag of two are
 the same, these decide in turn which is the later one: the command, by its place in the list above, the address of the person, and
-the address of the author. Addresses are compared byte by byte.
+the address of the author. Tags and addresses are compared byte by byte.
 
 A list **shows** what a statement asks for:
 
@@ -302,13 +312,13 @@ Look at every person that a statement is about, and only at statements that are 
 **In or out.** Of the `add`, `remove`, `ban` and `leave` about a person, take the last one of each author.
 
 - The person is out if one of these is a `remove` or a `ban` that counts, or a `leave` that counts and is later than every `add`
-  among them that counts. Whoever is out is no admin either.
+  among them, done or not. Whoever is out is no admin either.
 - Otherwise the person is in if one of these is an `add` that counts and is later than every `remove`, `ban` and `leave` about the
   person that is done.
 - Otherwise nothing changes.
 
-An `add` that is not later than a `remove`, `ban` or `leave` that is done has no say, neither in the first point nor in what
-follows.
+An `add` that counts but is not later than a `remove`, `ban` or `leave` that is done has no say, neither in the first point nor in
+what follows.
 
 **Bans.** Of the `ban` and `unban` about a person, take the last one of each author.
 
@@ -336,14 +346,15 @@ ignored and whose author is no member of the new list, and all whose author is n
 1. If its time is not after *now* and the new list shows what it asks for, it is not listed.
 2. If it waits and the new list allows it, it goes into `held`, at most 100 for each author. Those that arrived first go in, and
    among those that arrived together the earlier ones.
-3. All others go into `applied`.
+3. All others go into `applied`, but of each author except the owner only the 150 latest.
 
 The owner's orders of the last 28 days always go into `applied`. Both lists have the earlier ones first. In front of them stay the
 tags of the old state that belong to no statement or order the program has, until it has seen them there for 28 days. If `applied`
 has more than 2000 then, the first ones give way. No tag stands in a list twice.
 
-So nothing that the coordinator knew changes the new state, however late it reaches somebody. When the owner makes somebody an
-admin, the program has to know what this person said in the chan before, or it will count.
+So nothing that the coordinator knew changes the new state, however late it reaches somebody, as long as there was room for it in
+`applied`. When the owner makes somebody an admin, the program has to know what this person said in the chan before, or it will
+count.
 
 **The chan's number goes up** when the kind changes, and in a private group also when a member is missing, when somebody is new
 and `history` is `false`, and when the owner asks for it. Otherwise it stays.
@@ -356,8 +367,11 @@ said again.
 
 For every object that opens with the key of one of the group's chans, take the first line that fits. The list is the newest state
 with the statements that count. A message that was taken or folded before is dropped ahead of all this: anybody can send a signed
-message again as a new object, and its id tells. What was dropped is judged again when its sender becomes a member or an admin,
-because the news of that may come after the first thing they say.
+message again as a new object, and its id tells.
+
+What was dropped is judged again when its sender becomes a member or an admin, because the news of that may come after the first
+thing they say. With every newer state all statements are judged again, also those that were taken, because the state may say that
+the group is closed or in another chan. So the order in which things came in does not matter.
 
 **The moment** a message counts for is its `sent` or `time`, but never before its expiry less its life, and never after its
 arrival, which has the last word. Its life is the one in the table of [the messages](#messages).
@@ -371,8 +385,9 @@ arrival, which has the last word. Its life is the one in the table of [the messa
 5. `request`: taken in a public group by the programs of the owner and the admins, if `requests` is `true`, the sender is no
    member and not known to be banned, and the object expires at most 7 days and 3 hours after its arrival. Otherwise dropped.
 6. A statement, a `hide` or an `unhide`: dropped if its `time` is more than 3 hours after its expiry less 28 days. A `leave` is
-   taken in a private group from a member or a former one; in a public group everybody sends it to the coordinator. The others are
-   taken from the owner and from an admin. Otherwise dropped.
+   taken from a member or a former one, also when the group is public now. `hide` and `unhide` are taken from the owner and from an
+   admin on the list. `add`, `remove`, `ban` and `unban` are taken from the owner and from every admin of the newest state, also
+   from one who has left or was put out since: the rules above say what becomes of them. Otherwise dropped.
 7. A `chat` or a `post` of somebody who is no member: folded if they were one and its moment is before the one when they went out.
    Otherwise dropped.
 8. A `chat` or a `post` of a member: folded if it goes over a limit, otherwise taken.
@@ -381,6 +396,8 @@ arrival, which has the last word. Its life is the one in the table of [the messa
 When a state is said again, its P moves, and a program may have missed the first state that fits. So for lines 2 and 3 the
 earliest P counts that the program has seen of any state that fits. Somebody went out at the `time` of the statement that put
 them out, or at the P of a state without them: the earliest of these that the program knows since they were last a member.
+
+The coordinator treats a `leave` that was sent to it as line 6 says.
 
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
 of the moment).

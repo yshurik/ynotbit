@@ -609,6 +609,7 @@ MOST_MEMBERS = {"private": 200, "public": 1000}
 MOST_BANNED = 500
 MOST_APPLIED = 2000
 MOST_HELD = 100  # for each admin
+MOST_OF_ONE = 150  # in `applied`, for each author but the owner
 
 
 ACTS = ("add", "remove", "ban", "unban", "leave")
@@ -741,7 +742,8 @@ def after(state, published, statements, allow=(), refuse=()):
     out.banned = out.banned or {}
 
     def opinions(address, acts, against):
-        """Those who are against and those who are for, by what each said last."""
+        """Those who are against, those who are for and what was done for the person, by what each
+        said last."""
         said = sorted((s for s in statements if s.address == address and s.act in acts
                        and fates[s] in ("done", "counts")), key=lambda s: s.order)
         settled = max((s.order for s in said if s.act in against and fates[s] == "done"),
@@ -749,14 +751,16 @@ def after(state, published, statements, allow=(), refuse=()):
         last = {s.author: s for s in said}.values()
         new = sorted((s for s in last if fates[s] == "counts"), key=lambda s: s.order)
         return [s for s in new if s.act in against], \
-            [s for s in new if s.act not in against and s.order > settled]
+            [s for s in new if s.act not in against and s.order > settled], \
+            [s for s in last if s.act not in against and fates[s] == "done"]
 
     entering, banning = [], []
     for x in {s.address for s in statements}:
-        outs, ins = opinions(x, ("add", *OUT), OUT)
-        # Whoever leaves and is let in again later is back.
-        outs = [s for s in outs if s.act != "leave" or not any(i.order > s.order for i in ins)]
-        bans, lifts = opinions(x, ("ban", "unban"), ("ban",))
+        outs, ins, been_in = opinions(x, ("add", *OUT), OUT)
+        # Whoever leaves and is let in again later is back, also when the state knows that already.
+        outs = [s for s in outs
+                if s.act != "leave" or not any(i.order > s.order for i in ins + been_in)]
+        bans, lifts, _ = opinions(x, ("ban", "unban"), ("ban",))
         if outs or bans:
             out.members.pop(x, None)
             out.admins = [a for a in out.admins if a != x]
@@ -782,7 +786,7 @@ def after(state, published, statements, allow=(), refuse=()):
 def settle(state, draft, statements, fates, now, orders=()):
     """What the next state lists, whose list `draft` has; whether it takes a new number; whether
     there is a reason for it at all. `orders` are the owner's, as (time, tag)."""
-    waiting, listed = {}, []
+    waiting, by_author = {}, {}
     for s in sorted(statements, key=lambda s: (s.arrived, s.order)):
         if s.made < now - LIFE or s.made <= now and draft.shows(s):
             continue
@@ -795,8 +799,10 @@ def settle(state, draft, statements, fates, now, orders=()):
                 (s.order in room or len(room) < MOST_HELD):
             room.add(s.order)
         else:
-            listed.append((s.time, s.tag))
-    listed += [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
+            by_author.setdefault(s.author, []).append((s.time, s.tag))
+    listed = [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
+    for author, theirs in by_author.items():
+        listed += theirs if author == draft.owner else sorted(theirs)[-MOST_OF_ONE:]
     known = {s.tag for s in statements} | {tag for _, tag in orders}
     applied = [t for t in state.applied if t not in known] + [t for _, t in sorted(listed)]
     held = [t for t in state.held if t not in known] + \
@@ -844,8 +850,12 @@ def judge(group, cmd, sender, sent, expires, arrived, size, taken):
             and sender not in (group["banned"] or {}) and expires <= arrived + WEEK + GRACE
         return "take" if good else "drop"
     if cmd in ("add", "remove", "ban", "unban", "hide", "unhide", "leave"):
-        good = private and (sender in members or was is not None) if cmd == "leave" \
-            else sender == owner or sender in admins
+        if cmd == "leave":
+            good = sender in members or was is not None
+        elif cmd in ("hide", "unhide"):
+            good = sender == owner or sender in admins
+        else:  # an admin who has left since is still heard: the rules for the list decide
+            good = sender == owner or sender in group["stateAdmins"]
         return "take" if good and sent // 1000 <= expires - LIFE + GRACE else "drop"
     if cmd not in ("chat", "post"):
         return "drop"
@@ -1361,7 +1371,9 @@ def rule_vectors():
                      "arrival in s, whom it is about], a member is a name with the day of joining "
                      "and who let them in, a ban a name with who made it. `chans` is about what an "
                      "app takes from a chan: a message is [command, sender, its time in ms, expiry "
-                     "in s, arrival in s, bytes, result].",
+                     "in s, arrival in s, bytes, result]. `admins` are those on the list there, "
+                     "`stateAdmins` those of the newest state, `former` says when somebody went "
+                     "out, and `published` is when a closed group was closed.",
             "people": names, "cases": cases + random_cases(teller, 110),
             "chans": chan_cases(names)}
 
@@ -1553,6 +1565,21 @@ def list_cases(teller):
     yield "somebody leaves between two admissions", group(), [
         say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 1),
         say("add", "carol", "frank", t + 2)]
+    taken_in = say("add", "ben", "erin", NOW - 3 * DAY)
+    yield "a leave that comes late, from before the admission that the state has taken in", \
+        group(applied=[taken_in.tag]), [
+            say("add", "ben", "dave", NOW - 3 * DAY), taken_in,
+            say("leave", "dave", "dave", NOW - 4 * DAY, arrived=NOW),
+            say("leave", "erin", "erin", NOW - 4 * DAY, arrived=NOW)]
+    yield "a leave that comes late, from after the admission that the state has taken in", \
+        group(applied=[taken_in.tag]), [
+            say("add", "ben", "dave", NOW - 3 * DAY), taken_in,
+            say("leave", "dave", "dave", NOW - 2 * DAY, arrived=NOW),
+            say("leave", "erin", "erin", NOW - 2 * DAY, arrived=NOW)]
+    yield "a late leave, and an admission by one who has said since that the person goes", \
+        group(applied=[taken_in.tag]), [
+            taken_in, say("remove", "ben", "erin", NOW - 3 * DAY + 60),
+            say("leave", "erin", "erin", NOW - 4 * DAY, arrived=NOW)]
     yield "only an admission by the owner or an admin makes a leave heard", group(), [
         say("add", "dave", "frank", t), say("leave", "frank", "frank", t + 1),
         say("add", "ben", "gina", t), say("leave", "gina", "gina", t + 1)]
@@ -1612,6 +1639,10 @@ def list_cases(teller):
     yield "a state is due for what it has to list, also when nobody comes or goes", \
         group(members=("dave",)), [say("remove", "ben", "erin", t),
                                    say("add", "carol", "erin", t + 1)]
+    flood = [say("add", "ben", "frank", t + i // 3) for i in range(152)]
+    yield "of one admin the 150 latest are listed, of the owner all", group(), [
+        *flood, *(say("add", "alice", "gina", t + i // 3) for i in range(152)),
+        say("remove", "carol", "frank", t + 90), say("remove", "carol", "gina", t + 90)]
     yield "tags of statements that nobody knows any more stay", \
         group(applied=[b"unknown1"], held=[b"unknown2"]), [say("remove", "ben", "dave", t)]
     yield "the owner's orders are always listed", group(applied=[b"unknown1", b"an order"]), [
@@ -1690,6 +1721,7 @@ def chan_cases(names):
                  "banned": {}, "former": {}, "limits": small, "closed": False, "requests": True,
                  "boss": True, "published": NOW - DAY, "left": None, "coordinator": "coordinator",
                  "chan": "chan", **changes}
+        group.setdefault("stateAdmins", group["admins"])
         rows, taken = [], {}
         for cmd, sender, sent, expires, arrived, size in messages:
             counts = taken.setdefault(sender, {})
@@ -1753,9 +1785,14 @@ def chan_cases(names):
             m("add", "ben", NOW - 20 * DAY, NOW + LIFE, NOW)]),
         case("leaving a private group", [m("leave", x) for x in ("dave", "frank", "erin")],
              former={"frank": NOW - HOUR}),
-        case("leaving a public group goes to the coordinator, for the owner and an admin too", [
-            m("leave", x) for x in ("dave", "ben", "alice", "frank")],
-             kind="public", former={"frank": NOW - HOUR}),
+        case("a leave from before the group became public", [
+            m("leave", x) for x in ("dave", "frank", "erin")],
+             kind="public", former={"frank": NOW - HOUR}, left=NOW - HOUR),
+        case("what an admin said is heard also when they have left meanwhile, but no hide", [
+            m(cmd, x) for x in ("ben", "carol")
+            for cmd in ("add", "remove", "ban", "unban", "hide", "unhide")],
+             stateAdmins=["ben", "carol"], former={"carol": NOW - HOUR},
+             members={"alice": 100, "ben": today}),
         case("a member who is no admin may only leave", [
             m(cmd, x) for x in ("dave", "erin")
             for cmd in ("add", "remove", "ban", "unban", "hide", "unhide")]),
@@ -1767,7 +1804,7 @@ def chan_cases(names):
              kind="public", former={"frank": NOW - HOUR}),
         case("the chan itself on the list, even as an admin", [
             m(cmd, "chan") for cmd in ("chat", "post", "add", "remove", "leave", "hide")],
-             admins=["ben", "chan"],
+             admins=["ben", "chan"], stateAdmins=["ben", "chan"],
              members={"alice": 100, "ben": today, "chan": 100}),
         case("a former member's message goes by its moment, not by its arrival", [
             m("chat", "frank", NOW - 2 * HOUR, arrived=NOW)], former={"frank": NOW - HOUR}),
@@ -1844,6 +1881,7 @@ def chan_cases(names):
             "kind": dice.pick(("private", "public")), "members": members,
             "admins": [x for x in members if x != "alice" and dice.chance(35)],
             "former": {x: NOW - dice.pick((0, 1, HOUR, DAY)) for x in outside if dice.chance(50)},
+            "stateAdmins": [],
             "banned": None if dice.chance(15) else {x: "alice" for x in outside if dice.chance(30)},
             "limits": {**small, "chat": {"hour": numbers[0], "day": numbers[1],
                                          "first": numbers[2], "bytes": 16},
@@ -1852,6 +1890,7 @@ def chan_cases(names):
             "closed": dice.chance(20), "requests": dice.chance(70), "boss": dice.chance(70),
             "published": NOW - dice.pick((0, HOUR, DAY)),
             "left": NOW - dice.below(16 * DAY) if dice.chance(35) else None}
+        group["stateAdmins"] = group["admins"] + [x for x in group["former"] if dice.chance(35)]
         messages = []
         for _ in range(20):
             cmd = dice.pick(commands)
