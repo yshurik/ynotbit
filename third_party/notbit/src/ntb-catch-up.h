@@ -39,8 +39,10 @@ struct ntb_catch_up {
         bool done;          /* caught up, until the count starts again */
 };
 
-/* A peer tells what it has with its first inv. One with nothing to tell sends
- * none at all, so silence says the same after a while. */
+/* A peer has told what it has with its first inv that is not a full piece of a
+ * longer list: one that ends with a full piece counts with the peer's next inv.
+ * A peer with nothing to tell sends none at all, so silence says the same after
+ * a while. */
 static inline bool
 ntb_peer_told(uint64_t now, uint64_t connected_us, bool sent_inv)
 {

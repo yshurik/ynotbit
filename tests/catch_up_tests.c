@@ -8,7 +8,7 @@ int main(void) {
     struct ntb_catch_up c = {0};
     int i;
 
-    /* A peer has told what it has with its first inv, or by sending none for two minutes. */
+    /* A peer has told what it has when its list has come, or by sending none for two minutes. */
     CHECK(!ntb_peer_told(t, t, false));
     CHECK(ntb_peer_told(t, t, true));
     CHECK(!ntb_peer_told(t + S(119), t, false));

@@ -1362,8 +1362,10 @@ handle_inv(struct ntb_network *nw,
         const uint8_t *hash;
         uint64_t i;
 
-        /* Told what it has, even if that is nothing */
-        peer->sent_inv = true;
+        /* Told what it has, even if that is nothing. notbit's nodes send a long
+         * list in pieces: a full one is not taken for the last */
+        if (event->n_inventories != NTB_CONNECTION_MAX_HASHES)
+                peer->sent_inv = true;
 
         for (i = 0; i < event->n_inventories; i++) {
                 hash = event->inventories + i * NTB_PROTO_HASH_LENGTH;

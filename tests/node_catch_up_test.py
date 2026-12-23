@@ -6,7 +6,7 @@ import struct
 import time
 import unittest
 
-from node_harness import NodeCase
+from node_harness import NodeCase, inv_payload
 from peer_probe import frame  # node_harness puts it on the path
 
 
@@ -14,10 +14,10 @@ def sha(data):
     return hashlib.sha512(data).digest()
 
 
-def worked_object():
+def worked_object(number=0):
     """A getpubkey with a real, minimum-difficulty proof of work, made as tests/relay_test.py
-    makes it: its hash and its payload."""
-    rest = struct.pack('>QI', int(time.time()) + 3600, 0) + b'\x04\x01' + bytes(range(32))
+    makes it: its hash and its payload. Another number makes another object."""
+    rest = struct.pack('>QI', int(time.time()) + 3600, 0) + b'\x04\x01' + sha(b'%d' % number)[:32]
     length = 8 + len(rest)
     target = (1 << 64) // (1000 * (length + 1000 + (length + 1000) * 3600 // 65536))
     initial = sha(rest)
@@ -108,6 +108,30 @@ class CatchUp(NodeCase):
             lock.close()
         await self.until(lambda: self.status().get('caught_up') is True, 5)
         self.assertEqual(self.stored(digest), payload)
+
+    # notbit's nodes, ynotbit's among them, send a long list in pieces of 252 hashes. The peer
+    # has told what it has when the last one has come, not with the first.
+    async def test_a_list_in_pieces_counts_with_its_last_one(self):
+        first, first_payload = await asyncio.to_thread(worked_object, 0)
+        last, last_payload = await asyncio.to_thread(worked_object, 1)
+        # The first piece names one object again and again: it comes at once, and nothing else
+        # is missing then.
+        ports = await self.listeners(3, inv=[first] * 252,
+                                     objects={first: first_payload, last: last_payload})
+        await self.start(ports)
+        await self.until(lambda: self.status().get('peers') == 3, 10)
+        await self.until(lambda: self.stored(first) == first_payload, 10)
+        await self.never(lambda: self.status().get('lists') or self.status().get('caught_up'), 3)
+        for writer in self.writers:
+            writer.write(frame('inv', inv_payload([last])))
+            await writer.drain()
+
+        def arrived():
+            done = self.status().get('caught_up') is True  # read before the store is
+            there = self.stored(first) == first_payload and self.stored(last) == last_payload
+            self.assertTrue(there or not done, 'caught up without the objects')
+            return there and done
+        await self.until(arrived, 10)
 
     # Asked of one peer, listed by others too, and then the first one goes.
     async def test_an_object_asked_of_a_peer_that_goes_is_asked_of_the_others(self):

@@ -104,6 +104,10 @@ struct ntb_connection_getdata_event {
         const uint8_t *hashes;
 };
 
+/* How many hashes or addresses go into one command of ours, so that the count
+ * takes one byte. notbit's nodes send a longer list in several commands. */
+#define NTB_CONNECTION_MAX_HASHES 0xfc
+
 struct ntb_connection;
 
 struct ntb_connection *
