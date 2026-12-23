@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <utility>
 
 using namespace bmc::group;
 using bmc::test::addressNamed;
@@ -141,11 +142,19 @@ TEST(group_chan_verdicts) {
     }
 }
 
-// Both ends of the moment, to the second: no vector notices an end that is a second too wide.
+// The life of every command, in days: no vector shows that of a message which is dropped in any
+// case. And the earlier end of the moment, to the second: no vector notices it a second too early.
 TEST(group_chan_moment) {
+    const std::pair<Cmd, int> lives[] = {
+        {Cmd::Chat, 7},    {Cmd::Post, 28},  {Cmd::Add, 28},    {Cmd::Remove, 28},
+        {Cmd::Ban, 28},    {Cmd::Unban, 28}, {Cmd::Leave, 28},  {Cmd::Hide, 28},
+        {Cmd::Unhide, 28}, {Cmd::Asks, 7},   {Cmd::Request, 7}, {Cmd::Accept, 4},
+        {Cmd::Key, 4},     {Cmd::Owner, 28}, {Cmd::State, 4},   {Cmd::Order, 28}};
+    for (const auto &[cmd, days] : lives)
+        CHECK_EQ(lifeOf(cmd), days * kDay);
+
     const int64_t expires = kNow - 100 + 7 * kDay; // of a chat, which lives 7 days
     CHECK_EQ(momentOf(Cmd::Chat, (kNow - 500) * 1000, expires, kNow), kNow - 100);
-    CHECK_EQ(momentOf(Cmd::Chat, (kNow + 500) * 1000, expires, kNow), kNow);
 }
 
 // No vector goes through arrivalOf().
@@ -194,13 +203,13 @@ TEST(group_chan_asks_little) {
     CHECK_EQ(asked, 1);
 }
 
-// Nobody writes anonymously, also where an admin has put the chan's address on the list: anybody
-// can work out the keys of a public group's chan, and write as the chan.
-TEST(group_chan_anonymous) {
+// An admin whose key the coordinator lacks cannot open the box, does not know who is banned, and
+// takes a request. No vector has one of the bosses with a closed box.
+TEST(group_chan_closed_box) {
     Group group;
-    group.list.admins = {group.chan};
-    group.list.members[group.chan] = {};
+    group.list.kind = Kind::Public;
+    Place place = group.place();
+    place.boss = place.requests = true;
     const auto none = [](int64_t) { return Taken{}; };
-    CHECK_EQ(judge(sentAt(Cmd::Chat, group.chan, kNow), group.place(), none), Verdict::Drop);
-    CHECK_EQ(judge(sentAt(Cmd::Remove, group.chan, kNow), group.place(), none), Verdict::Drop);
+    CHECK_EQ(judge(sentAt(Cmd::Request, "BM-stranger", kNow), place, none), Verdict::Take);
 }

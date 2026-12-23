@@ -18,8 +18,18 @@ bool statementOrHide(Cmd cmd) {
 } // namespace
 
 int64_t lifeOf(Cmd cmd) {
-    const bool week = cmd == Cmd::Chat || cmd == Cmd::Request || cmd == Cmd::Asks;
-    return (week ? 7 : 28) * kDay;
+    switch (cmd) {
+    case Cmd::Chat:
+    case Cmd::Asks:
+    case Cmd::Request:
+        return 7 * kDay;
+    case Cmd::Accept:
+    case Cmd::Key:
+    case Cmd::State:
+        return 4 * kDay;
+    default:
+        return 28 * kDay;
+    }
 }
 int64_t momentOf(Cmd cmd, int64_t sent, int64_t expires, int64_t arrived) {
     // The milliseconds are cut off where they meet seconds. The arrival has the last word, so it
@@ -57,8 +67,8 @@ Verdict judge(const Arrival &arrival, const Place &place,
     // 4. A request that is passed on to the members.
     if (cmd == Cmd::Asks)
         return takeIf(list.kind == Kind::Private && (isOwner || sender == place.coordinator));
-    // 5. A request to get in. Only the programs of the owner and the admins take it, and they can
-    // open the box, which says who is banned.
+    // 5. A request to get in. The programs of the owner and the admins take it. An admin whose key
+    // the coordinator lacks cannot open the box, does not know who is banned, and takes it.
     if (cmd == Cmd::Request) {
         const bool banned = list.banned && list.banned->count(sender);
         return takeIf(list.kind == Kind::Public && place.boss && place.requests && !isMember &&
