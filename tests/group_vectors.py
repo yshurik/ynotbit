@@ -799,10 +799,11 @@ def settle(state, draft, statements, fates, now, orders=()):
                 (s.order in room or len(room) < MOST_HELD):
             room.add(s.order)
         else:
-            by_author.setdefault(s.author, []).append((s.time, s.tag))
+            by_author.setdefault(s.author, set()).add(s.order)  # a copy takes no place
     listed = [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
     for author, theirs in by_author.items():
-        listed += theirs if author == draft.owner else sorted(theirs)[-MOST_OF_ONE:]
+        latest = sorted(theirs)[0 if author == draft.owner else -MOST_OF_ONE:]
+        listed += [order[:2] for order in latest]
     known = {s.tag for s in statements} | {tag for _, tag in orders}
     applied = [t for t in state.applied if t not in known] + [t for _, t in sorted(listed)]
     held = [t for t in state.held if t not in known] + \
@@ -1640,8 +1641,9 @@ def list_cases(teller):
         group(members=("dave",)), [say("remove", "ben", "erin", t),
                                    say("add", "carol", "erin", t + 1)]
     flood = [say("add", "ben", "frank", t + i // 3) for i in range(152)]
-    yield "of one admin the 150 latest are listed, of the owner all", group(), [
-        *flood, *(say("add", "alice", "gina", t + i // 3) for i in range(152)),
+    yield "of one admin the 150 latest are listed, copies apart, of the owner all", group(), [
+        *flood, *(s.again(NOW) for s in flood[-5:]),
+        *(say("add", "alice", "gina", t + i // 3) for i in range(152)),
         say("remove", "carol", "frank", t + 90), say("remove", "carol", "gina", t + 90)]
     yield "tags of statements that nobody knows any more stay", \
         group(applied=[b"unknown1"], held=[b"unknown2"]), [say("remove", "ben", "dave", t)]
