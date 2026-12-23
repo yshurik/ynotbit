@@ -12,8 +12,9 @@
 
 ## Global Constraints
 
-- The numbers of the spec: **3** lists, or **2 minutes** since the first; a peer that has sent nothing **2 minutes** after the connection counts as one that has told what it has; what is left to download has not gone down for **a minute**; a sleep is **more than a minute** between two calls that come once a second.
-- Only **outgoing** peers count. When no outgoing peer is connected any more, the count starts again, however many incoming ones there are.
+- The numbers of the spec: **3** lists, or **2 minutes** since the first; a peer that has sent nothing **2 minutes** after the connection counts as one that has told what it has; nothing of what is waited for has come for **a minute**; a sleep is **more than a minute** between two calls that come once a second.
+- What is waited for is written down **once**, when enough lists have come: what the connected outgoing peers have listed and the node does not have. Nothing is added to it later.
+- Only **outgoing** peers count, with their lists and with what is left to download of what they listed. When no outgoing peer is connected any more, the count starts again, however many incoming ones there are.
 - Two new keys in `status.json`, and no other change to that file: `caught_up` (`true` or `false`) and `lists` (a number). Both bridges write them, `bmclient/src/relay_bridge.cpp` in sorted order between the others.
 - `pending` keeps its meaning. What the store has not saved yet counts for the judgement only.
 - Linux, macOS and Windows (MSVC): no GNU extensions, `static inline` functions in the header, no new dependency.
@@ -26,8 +27,9 @@
 
 - **The computer falls asleep between the node's look at the network and the writing of the status:** no status written after the wake may repeat the answer from before it. The clock reading that goes into the file is the one that decides about the sleep (Task 2, `test_after_a_sleep_the_connections_are_made_again` looks at the first status after it).
 - **A peer sends its list before the handshake is finished** (`tests/relay_test.py` does): it counts once the peer is connected, and once.
-- **The first list names nothing new and the third names 300 objects 59 seconds later:** the minute without progress starts again with each of the first three lists (Task 1, C test).
-- **Peers that come and go for hours, with an object nobody delivers:** the judgement still comes to an end (Task 1, C test: a fourth list does not start the minute again).
+- **Five more peers send their lists while the node is still downloading, or one of them names a mass of objects nobody has:** neither hides that the download goes on, nor is waited for (Task 1, C test and Python test).
+- **Peers that come and go for hours, with an object nobody delivers:** the judgement still comes to an end (Task 1, C test: a later list does not start the minute again).
+- **The peer that was asked for an object goes before it has sent it:** the others that listed it are asked, and the node does not say that it has caught up without it (Task 1, Python test).
 - **An incoming peer keeps its connection while all outgoing ones are lost:** the count starts again all the same (Task 1, Python test).
 
 ---
@@ -49,13 +51,15 @@
 struct ntb_catch_up {
         unsigned lists;     /* outgoing peers that have told what they have */
         uint64_t first_us;  /* when the first of them had */
-        int lowest;         /* the least that was left to download */
+        bool counting;      /* enough of them have, and what is missing is written down */
+        int lowest;         /* the least that was missing of it */
         uint64_t lowest_us; /* since when it has been that little */
         bool done;          /* caught up, until the count starts again */
 };
 static inline bool ntb_peer_told(uint64_t now, uint64_t connected_us, bool sent_inv);
 static inline void ntb_catch_up_reset(struct ntb_catch_up *c);
 static inline void ntb_catch_up_list(struct ntb_catch_up *c, uint64_t now);
+static inline bool ntb_catch_up_enough(const struct ntb_catch_up *c, uint64_t now);
 static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int left);
 ```
 
@@ -82,7 +86,7 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     /* Without a list nothing is known, however long that lasts and however little is left. */
     ntb_catch_up_judge(&c, t, 0);
     ntb_catch_up_judge(&c, t + S(600), 0);
-    CHECK(!c.done);
+    CHECK(!c.done && !ntb_catch_up_enough(&c, t + S(600)));
 
     /* Three lists and nothing left: at once. Two are not enough. */
     ntb_catch_up_list(&c, t);
@@ -103,11 +107,12 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     ntb_catch_up_judge(&c, t, 0);
     ntb_catch_up_list(&c, t + S(100));
     ntb_catch_up_judge(&c, t + S(219), 0);
-    CHECK(!c.done);
+    CHECK(!c.done && !ntb_catch_up_enough(&c, t + S(219)));
+    CHECK(ntb_catch_up_enough(&c, t + S(220)));
     ntb_catch_up_judge(&c, t + S(220), 0);
     CHECK(c.done);
 
-    /* What the lists named has to come first, as long as it comes. */
+    /* What was written down has to come first, as long as it comes. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
@@ -120,7 +125,7 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     ntb_catch_up_judge(&c, t + S(359), 201);
     CHECK(c.done);
 
-    /* New objects that come and go do not hide that the rest cannot be had. */
+    /* What is not in the store yet comes and goes, and does not hide that the rest cannot be had. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
@@ -131,28 +136,26 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     ntb_catch_up_judge(&c, t + S(60), 4);
     CHECK(c.done);
 
-    /* Each of the first three lists starts that minute again: what it names has only just
-     * begun to come. */
+    /* The minute starts when enough have told, however long ago the first of them did. */
     ntb_catch_up_reset(&c);
     ntb_catch_up_list(&c, t);
     ntb_catch_up_list(&c, t);
-    ntb_catch_up_judge(&c, t, 0);
-    ntb_catch_up_list(&c, t + S(59));
-    ntb_catch_up_judge(&c, t + S(59), 300);
-    ntb_catch_up_judge(&c, t + S(118), 300);
+    ntb_catch_up_list(&c, t + S(100));
+    ntb_catch_up_judge(&c, t + S(100), 300);
+    ntb_catch_up_judge(&c, t + S(159), 300);
     CHECK(!c.done);
-    ntb_catch_up_judge(&c, t + S(119), 300);
+    ntb_catch_up_judge(&c, t + S(160), 300);
     CHECK(c.done);
 
-    /* A fourth does not: peers that come and go must not put it off for ever. */
+    /* A later list changes nothing: peers that come and go must not put it off for ever. */
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
     ntb_catch_up_judge(&c, t, 5);
     ntb_catch_up_list(&c, t + S(50));
-    ntb_catch_up_judge(&c, t + S(59), 400);
+    ntb_catch_up_judge(&c, t + S(59), 5);
     CHECK(!c.done && c.lists == 4);
-    ntb_catch_up_judge(&c, t + S(60), 400);
+    ntb_catch_up_judge(&c, t + S(60), 5);
     CHECK(c.done);
 ```
 
@@ -189,6 +192,11 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
     async def test_incoming_peers_do_not_count(self): ...
         # three inbound(port, inv=[]) peers, established_incoming == 3, then for 3 s no list and not caught up
 
+    # What such a peer lists does not hold the judgement up either.
+    async def test_what_an_incoming_peer_lists_does_not_count(self): ...
+        # two outgoing peers with inv=[] and a third port that is dead at first; inbound(port, inv=[a hash
+        # nobody has]), pending >= 1; then the third is served with inv=[]: caught up within 15 s
+
     async def test_an_object_that_is_still_to_come_keeps_it_waiting(self):
         await self.start(await self.listeners(3, inv=[b'\x07' * 32]))
         await self.until(lambda: self.status().get('lists') == 3, 10)
@@ -200,6 +208,15 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
         # one object with a real, minimum-difficulty proof of work (make it as tests/relay_test.py
         # does), advertised and delivered by all three peers; the first status with caught_up true,
         # then objects.sqlite (opened with mode=ro) has the payload under that hash
+
+    async def test_an_object_asked_of_a_peer_that_goes_is_asked_of_the_others(self): ...
+        # A lists x and never delivers it; only when the node has asked A for x do B and C come, list x and
+        # can deliver it; A goes: within 10 s x is in objects.sqlite, and caught_up never without it
+
+    # What is listed once three peers have told is new: it comes by itself, and is not waited for.
+    async def test_what_is_listed_later_is_not_waited_for(self): ...
+        # three peers list x and none hands it out; a fourth lists a hash nobody has; not caught up; x is
+        # pushed over a connection: caught up within 5 s, pending still >= 1
 
     async def test_the_count_starts_again_with_the_last_connection(self): ...
         # listen=port too, with one inbound(port, inv=[]) peer that stays; three peers with lists;
@@ -214,7 +231,8 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
 
 - [ ] **Step 7: Count and judge in the node.**
   - `ntb-store.c`: count what `ntb_store_save_blob` has taken and what is in the file. An object is in the file after the commit of the transaction it was saved in, or right after the save when there was no transaction. `ntb_store_unsaved_objects` gives the difference, under the mutex.
-  - `ntb-network.c`: `handle_inv` notes on the peer that an `inv` came from it, whatever the number of hashes in it. `ntb_network_every_second` goes over the outgoing peers in the state `CONNECTED`: one for which `ntb_peer_told` holds (`connected_us` is the time of the connection) is counted once with `ntb_catch_up_list`. With no such peer connected it calls `ntb_catch_up_reset`, else `ntb_catch_up_judge` with `ntb_network_pending_objects(nw)` plus `ntb_store_unsaved_objects(NULL)`. `wall_now` is not used before Task 2: `(void) wall_now;`.
+  - `ntb-network.c`: `handle_inv` notes on the peer that an `inv` came from it, whatever the number of hashes in it. `ntb_network_every_second` goes over the outgoing peers in the state `CONNECTED`: one for which `ntb_peer_told` holds (`connected_us` is the time of the connection) is counted once with `ntb_catch_up_list`. With no such peer connected it calls `ntb_catch_up_reset`. At the first look at which `ntb_catch_up_enough` holds it writes down what the connected outgoing peers have listed and is not here (what they are asked for and what waits in their queues), and from then on it calls `ntb_catch_up_judge` with what is missing of that, plus `ntb_store_unsaved_objects(NULL)`. (Tried before and dropped: `ntb_network_pending_objects`, where one peer with a mass of hashes nobody has hides that the others are delivering; and a sum over the peers, where every later list does.)
+  - `handle_inv` queues a hash also when it is asked of another peer at the moment. The comment above `pump_requests` promises it, but such a hash was dropped, and a peer that went took up to 500 objects with it until somebody listed them again. `wall_now` is not used before Task 2: `(void) wall_now;`.
   - The bridges call `ntb_network_every_second(nw, now)` before they take any count for the status, and write the two keys.
   - `NodeStatus` reads them; a file without them reads as 0 and `false`.
 
