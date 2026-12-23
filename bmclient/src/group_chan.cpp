@@ -22,8 +22,8 @@ int64_t lifeOf(Cmd cmd) {
     return (week ? 7 : 28) * kDay;
 }
 int64_t momentOf(Cmd cmd, int64_t sent, int64_t expires, int64_t arrived) {
-    // The milliseconds are cut off where they meet seconds. The arrival is applied last, so it also
-    // holds for an object that lives longer than its life.
+    // The milliseconds are cut off where they meet seconds. The arrival has the last word, so it
+    // is applied last: it also holds for an object that lives longer than its life.
     return std::min(std::max(sent / 1000, expires - lifeOf(cmd)), arrived);
 }
 Arrival arrivalOf(const Message &message, std::string_view sender, int64_t expires,
@@ -52,7 +52,7 @@ Verdict judge(const Arrival &arrival, const Place &place,
     if (place.left && arrival.expires > *place.left + lifeOf(cmd) + kNotice)
         return Verdict::Drop;
     // 3. A closed group.
-    if (place.closed && (cmd == Cmd::Asks || cmd == Cmd::Request || moment > place.published))
+    if (place.closed && (cmd == Cmd::Asks || cmd == Cmd::Request || moment > *place.closed))
         return Verdict::Drop;
     // 4. A request that is passed on to the members.
     if (cmd == Cmd::Asks)
@@ -68,9 +68,10 @@ Verdict judge(const Arrival &arrival, const Place &place,
     if (statementOrHide(cmd)) {
         if (arrival.sent / 1000 > arrival.expires - lifeOf(cmd) + kClockSkew)
             return Verdict::Drop;
-        const bool leaving = cmd == Cmd::Leave && list.kind == Kind::Private &&
-                             (isMember || place.wentOut.has_value());
-        return takeIf(isOwner || isAdmin || leaving);
+        // In a public group everybody sends a `leave` to the coordinator.
+        if (cmd == Cmd::Leave)
+            return takeIf(list.kind == Kind::Private && (isMember || place.wentOut));
+        return takeIf(isOwner || isAdmin);
     }
     // 7 and 8 are about chats and posts. 9: all else is dropped.
     if (cmd != Cmd::Chat && cmd != Cmd::Post)
@@ -83,7 +84,8 @@ Verdict judge(const Arrival &arrival, const Place &place,
     if (int64_t(arrival.bytes) > limit.bytes)
         return Verdict::Over;
     int64_t perDay = limit.day;
-    // The first week: the day of joining, the 6 after it, and any before it.
+    // The first week: every moment up to the end of the 6th day after the day of joining, also one
+    // before that day.
     if (!isOwner && !isAdmin && moment / kDay <= member->second.day + 6)
         perDay = std::min(perDay, limit.first);
     const Taken before = taken(moment);
