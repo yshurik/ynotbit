@@ -156,17 +156,16 @@ class CatchUp(NodeCase):
             return there and done
         await self.until(arrived, 10)
 
-    async def fill_the_queue_and_send(self, invs):
+    async def fill_the_queue_and_send(self, listed, frames):
         """One peer is asked for X and never hands it out. A second one fills its queue with X,
-        by listing it 50,000 times, and then sends the invs: no status may get old."""
+        by listing it so many times, and then sends the frames: no status may get old."""
         x = b'\x07' * 32
         (first,) = await self.listeners(1, inv=[x])
         (second,) = await self.listeners(1)  # says nothing of its own accord
         await self.start([first, second])
         await self.until(lambda: (first, x) in self.asked and self.status().get('peers') == 2, 10)
         writer = next(w for w in self.writers if w.get_extra_info('sockname')[1] == second)
-        writer.write(frame('inv', inv_payload([x] * 50000))
-                     + b''.join(frame('inv', inv_payload(hashes)) for hashes in invs(x)))
+        writer.write(frame('inv', inv_payload([x] * listed)) + b''.join(frames(x)))
         oldest, end = 0, time.monotonic() + 8
         while time.monotonic() < end:
             status = self.status()
@@ -178,13 +177,21 @@ class CatchUp(NodeCase):
     # What another peer is asked for is kept for this one too, as often as it is listed. Walking
     # all of that for every inv took all of the node's time, so that nothing else was done.
     async def test_a_peer_that_repeats_itself_does_not_hold_the_node_up(self):
-        await self.fill_the_queue_and_send(lambda x: [[x]] * 20000)
+        await self.fill_the_queue_and_send(50000, lambda x: [frame('inv', inv_payload([x]))] * 20000)
 
-    # Nor may new hashes do that: a full queue has no room for them, and there is nothing to
-    # walk it for.
+    # Nor may new hashes do that, which find the queue full.
     async def test_a_peer_with_a_full_queue_does_not_hold_the_node_up(self):
-        await self.fill_the_queue_and_send(
-            lambda x: [[sha(b'nobody has %d' % i)[:32]] for i in range(20000)])
+        await self.fill_the_queue_and_send(50000, lambda x: [
+            frame('inv', inv_payload([sha(b'nobody has %d' % i)[:32]])) for i in range(20000)])
+
+    # Nor one that keeps room for one more, and hands out for every hash that it lists an
+    # object that is rejected, for want of proof of work: each leaves the room free again.
+    async def test_a_peer_that_sends_bad_objects_does_not_hold_the_node_up(self):
+        expires = int(time.time()) + 3600
+        bad = [struct.pack('>QQI', i, expires, 0) + b'\x04\x01' + sha(b'bad %d' % i)[:32]
+               for i in range(40000)]
+        await self.fill_the_queue_and_send(49999, lambda x: [
+            frame('inv', inv_payload([sha(sha(o))[:32]])) + frame('object', o) for o in bad])
 
     # What is listed once three peers have told is new: it comes by itself, and is not waited for.
     async def test_what_is_listed_later_is_not_waited_for(self):

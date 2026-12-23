@@ -829,8 +829,8 @@ ntb_network_tick(struct ntb_network *nw)
         struct ntb_network_addr *addr, *selected;
         struct ntb_network_peer_stats stats;
         unsigned pending_limit = nw->use_proxy ? 4 : 16;
-        /* The tick runs on every main loop iteration; downloads are
-         * topped up a few times a second (and as each inv arrives). */
+        /* The tick runs on every main loop iteration; downloads are topped up
+         * at most four times a second, and by nothing else (see pump_requests) */
         bool pump = now - nw->last_pump_us >= UINT64_C(250000);
 
         if (pump)
@@ -1262,21 +1262,18 @@ n_wanted(const struct ntb_network_peer *peer)
         return (peer->wanted.length - peer->wanted_start) / NTB_PROTO_HASH_LENGTH;
 }
 
-/* False if the queue is full */
-static bool
+static void
 queue_wanted(struct ntb_network_peer *peer, const uint8_t *hash)
 {
-        if (n_wanted(peer) >= NTB_NETWORK_MAX_WANTED_PER_PEER)
-                return false;
-
-        ntb_buffer_append(&peer->wanted, hash, NTB_PROTO_HASH_LENGTH);
-
-        return true;
+        if (n_wanted(peer) < NTB_NETWORK_MAX_WANTED_PER_PEER)
+                ntb_buffer_append(&peer->wanted, hash, NTB_PROTO_HASH_LENGTH);
 }
 
 /* Requests objects this peer advertised, up to its share of requests in
  * flight. A hash already requested from another peer stays queued here,
- * so that if that peer stalls this one can still be asked for it. */
+ * so that if that peer stalls this one can still be asked for it. Only the
+ * tick calls this: it walks the whole queue, which the peer fills, so no
+ * message of a peer may set it off */
 static void
 pump_requests(struct ntb_network *nw, struct ntb_network_peer *peer)
 {
@@ -1366,7 +1363,6 @@ handle_inv(struct ntb_network *nw,
         struct ntb_network_inventory *inv;
         const uint8_t *hash;
         uint64_t i;
-        bool news = false;
 
         /* Told what it has, even if that is nothing. notbit's nodes send a long
          * list in pieces: a full one is not taken for the last */
@@ -1381,19 +1377,13 @@ handle_inv(struct ntb_network *nw,
                  * stalls or goes, it is asked of this one */
                 if (inv == NULL ||
                     (inv->state == NTB_NETWORK_INV_STATE_STUB &&
-                     inv->requester != peer)) {
-                        if (queue_wanted(peer, hash) && inv == NULL)
-                                news = true;
-                }
+                     inv->requester != peer))
+                        queue_wanted(peer, hash);
         }
 
-        /* A pump walks the whole queue, which is too much for an inv that adds
-         * nothing to ask for: one that repeats what is known, or that finds the
-         * queue full. The pump that runs four times a second does what else
-         * there is to do */
-        if (news)
-                pump_requests(nw, peer);
-
+        /* Nothing is asked for here: a pump walks the whole queue, which the
+         * peer fills, so it must not run as often as the peer likes. The tick
+         * runs it */
         return true;
 }
 
