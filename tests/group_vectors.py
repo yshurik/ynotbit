@@ -722,7 +722,7 @@ def fates_of(state, published, statements, allow=(), refuse=()):
                             people.index(s.address) >= most:
                         fates[s] = "waits"
 
-    # An admin whom the owner is putting out is none any more.
+    # An admin whom the owner is putting out has no more say.
     for admin in state.admins:
         words = [s for s in statements if s.author == state.owner and s.address == admin
                  and s.act != "unban" and fates[s] in ("done", "counts")]

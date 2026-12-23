@@ -234,8 +234,8 @@ With a **group-recover** broadcast the coordinator asks the members for a newer 
 
 The newest state has a list: the members, the admins and the banned. Statements change it at once for every program that has
 them, and the coordinator puts them into the next state. All programs with the same state and the same statements get the same
-list, if they can open the box. The others do not know who is banned, so until the next state they may count somebody in whom the
-rest keep out. Only what goes over an admin's limits depends on the day a statement arrived.
+list, if they can open the box. The others do not know who is banned, so until the next state their list may differ from that of
+the rest. Only what goes over an admin's limits depends on the day a statement arrived.
 
 **P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts.
 
