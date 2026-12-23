@@ -524,7 +524,7 @@ Each step gets its own plan and can be merged alone.
 
 1. The acknowledgment fix. Done on 2026-12-18.
 2. nickbot learns `+` and is deployed, with the names reserved. Done on 2026-12-22.
-3. Keys, state, rules and limits in `bmclient`, with test vectors. Nothing is sent.
+3. Keys, state, rules and limits in `bmclient`, with test vectors. Nothing is sent. Done on 2026-12-23.
 4. The engine: catching up with the network, group keys, the pass for one key, storage, all messages, restoring. Tested without a window. What the node does for catching up can be merged ahead of the rest, because after a sleep it should bring ordinary mail sooner too.
 5. Private groups in the app: making, opening and restoring a group, inviting, asking to join, admins and Waiting, the chat, the posts, the link between them and the limits.
 6. Public groups in the app: following, asking to write, and the switch.

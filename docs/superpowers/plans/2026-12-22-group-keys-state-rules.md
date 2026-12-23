@@ -36,7 +36,16 @@ A Qt-free build is enough for all tasks: `cmake -S . -B build-core -DYNOTBIT_QT=
 
 `docs/groups.md`, `tests/group_vectors.py`, the two vector files, and the test `group-vectors`, which fails when the files are not what the script writes. The core has `Wire::validAddress`, `Secret`, `hash`, `randomBytes`, `json::parse` and `json::quote`, `text::isBlank`, `splitBotTrailer`, `nickbot::parseNick`, `ntb_address_from_network_keys` and `ntb_address_encode`.
 
-**Left for step 4 (the engine):** the id of a message, what a `hide` does, storage, sending and repeating, *Undo*, *Take over*, how often the key changes (`keyChanges`), dropping tags of the old state after 28 days, and finding what somebody said before they became an admin.
+## Left for step 4 (the engine)
+
+- **What a program keeps:** the id of every message that it took or folded, because a copy is dropped ahead of `judge`. Every statement until it is more than 28 days older than P, which can be long ago, with the moment when the node first had it. The latest and the earliest P of every state. When somebody went out (`Place::wentOut`): the earliest `time` among the `remove`, `ban` and `leave` about them that count, or the P of a state without them. The members' public keys by address: a public state has none, and they are needed for a new admin and when a group becomes private.
+- **The order of work:** judge the statements, call `listAfter`, judge again what was dropped of those who are new on the list, and only then the chats and the posts. Whenever a state comes, all statements again. `tests/bmclient/group_order_test.cpp` has a small program that does it.
+- **The next state:** what `judge` dropped of a new admin's goes to `nextState` as `Ignored`. `applied` and `held` go into the draft before it is written. A `State` cannot be copied, so the body is read again for a draft. `writeState` fills neither `sha256` nor `contentKey`. The expiry is exactly 28 days after *now*, without the random part.
+- **A pace for the coordinator:** an admin who says more than 2000 things can make a new state due at every look. The owner is told (`Next::full`).
+- **The owner's answers** hold for a tag. The app shows every statement with that tag, and asks again when another one turns up. *Undo* does not put back who has left by themselves.
+- Lines such as "@ben removed @dave" follow the fates, not `judge`. A post of 261,000 bytes may be too large once it is escaped and wrapped, so the real size counts.
+- Also open: what a `hide` does, storage, sending and repeating, *Take over*, how often the key changes (`keyChanges`), and dropping tags of the old state after 28 days.
+- For step 7: the coordinator checks an `order` before it writes a state (`about` with more than 500 code points, more than 10 admins, the owner or somebody twice among them).
 
 ---
 
@@ -62,20 +71,20 @@ std::string titleForm(std::string_view title);
 
 - Produces, in `tests/bmclient/group_vectors.h`, for the tests of all tasks: `const json::Value &bmc::test::groupVectors()` (`groups.json`) and `const json::Value &bmc::test::groupRuleVectors()` (`group-rules.json`), each read and parsed once.
 
-- [ ] **Step 1: Bring in utf8proc**
+- [x] **Step 1: Bring in utf8proc**
 
 The release `https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz` has the SHA-256 `f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111`. Copy the three sources and `LICENSE.md` byte for byte. The README follows `third_party/swagger-ui/README.md`: what it is for, version, archive with checksum, a table of the files with SHA-256, licence (MIT, and Unicode's for the data). In place of "Updating" it says that this version stays: `v1` of the groups is bound to Unicode 18.0, and tables of another version would refuse or allow other titles. `bmclient/CMakeLists.txt` gets a static library `utf8proc` with `UTF8PROC_STATIC` as a public definition, which `bmclient` links privately.
 
-- [ ] **Step 2: Let the licence check ask for it, and see it fail**
+- [x] **Step 2: Let the licence check ask for it, and see it fail**
 
 In `check-third-party-licences.py`: `"utf8proc": "licenses/utf8proc.txt"` in `SHIPPED`, a row that compares `licenses/utf8proc.txt` with `third_party/utf8proc/LICENSE.md`, and `utf8proc X.Y.Z` in `names`, with the version taken from `UTF8PROC_VERSION_MAJOR`, `_MINOR` and `_PATCH` in the header.
 
 Run: `python3 scripts/check-third-party-licences.py SECP256K1 MINIUPNPC`, with the directories the two are built from: the submodules, or `_deps/secp256k1-src` and `_deps/miniupnpc-src` of a build with Qt.
 Expected: it names the missing licence text and the missing entry in `THIRD_PARTY.md`, and nothing else.
 
-- [ ] **Step 3: Add `licenses/utf8proc.txt` and the entry in `THIRD_PARTY.md`, and see those lines go**
+- [x] **Step 3: Add `licenses/utf8proc.txt` and the entry in `THIRD_PARTY.md`, and see those lines go**
 
-- [ ] **Step 4: Write the failing tests**
+- [x] **Step 4: Write the failing tests**
 
 ```cpp
 TEST(group_title_forms)    // titles: every spelling has no fault and gives the form of its row
@@ -96,15 +105,15 @@ TEST(group_title_tables)
 
 `group_title_tables` goes through all code points from 0 to 0x10FFFF without the surrogates, takes those for which `"x" + c + "x"` has no fault, and hashes `titleForm("x" + c + "x") + "\n"` of each in one `Hasher`. The result is `unicode.sha256` of the vectors, and the number of characters is 172,806.
 
-- [ ] **Step 5: Run the tests of `group_title`** and see them fail: the functions are not there.
+- [x] **Step 5: Run the tests of `group_title`** and see them fail: the functions are not there.
 
-- [ ] **Step 6: Write `group_title.cpp`**
+- [x] **Step 6: Write `group_title.cpp`**
 
-`utf8proc_map` with `UTF8PROC_STABLE | UTF8PROC_COMPOSE | UTF8PROC_COMPAT | UTF8PROC_CASEFOLD | UTF8PROC_IGNORE` gives `NFKC_Casefold`; its result is freed with `free`. `utf8proc_category` gives the category. Only U+0020 counts as a space afterwards: the form has turned the others into it.
+`utf8proc_map` with `UTF8PROC_STABLE | UTF8PROC_COMPOSE | UTF8PROC_COMPAT | UTF8PROC_CASEFOLD | UTF8PROC_IGNORE` gives `NFKC_Casefold`; its result is freed with `free`. `utf8proc_category` gives the category. Only U+0020 counts as a space afterwards: the form has turned the others into it, all but U+1680, which stays.
 
-- [ ] **Step 7: Run the tests of `group_title`.** Expected: 5 run, 0 failed.
+- [x] **Step 7: Run the tests of `group_title`.** Expected: 5 run, 0 failed.
 
-- [ ] **Step 8: Commit** as `feat(core): the title of a group, and the form that goes into its keys`
+- [x] **Step 8: Commit** as `feat(core): the title of a group, and the form that goes into its keys`
 
 ### Task 2: Keys, the owner's signature, wraps and the box
 
@@ -181,7 +190,7 @@ std::optional<std::string> openBox(ByteView box, const Secret &contentKey,
 
 - `group_vectors.h` gets `Identity groupPerson(const std::string &name)`: somebody of `people`, with their address and private keys.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(base64_known)   // "", "f", "fo", "foo", "foob", "fooba", "foobar" of RFC 4648, both ways;
@@ -210,15 +219,15 @@ TEST(group_seal_refuses)      // openBox, and unwrapKey of wraps made for one re
 TEST(group_seal_draws)        // two draws differ in all three parts; what one seals opens again
 ```
 
-- [ ] **Step 2: Run them** with `--filter group_` and `--filter base64` and see them fail.
+- [x] **Step 2: Run them** with `--filter group_` and `--filter base64` and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 libsodium has base64 (`sodium_bin2base64`, `sodium_base642bin` with `sodium_base64_VARIANT_ORIGINAL`), and the cipher `crypto_aead_xchacha20poly1305_ietf_*`. libsecp256k1 makes the public keys, the shared point (as `sharedFast` in `wire.cpp` does, x only) and the signature: its default nonce is that of RFC 6979 and its s is the lower one. Its verifier takes only the lower s, so bring the signature there first (`secp256k1_ecdsa_signature_normalize`). `secp256k1_context_static` can do neither public keys nor signatures: use one context made for that, as `phrase.cpp` does. The keys of a search are wiped, also those of the tries that did not fit.
 
-- [ ] **Step 4: Run them again**, then all of `bmclient_tests`. Expected: 0 failed.
+- [x] **Step 4: Run them again**, then all of `bmclient_tests`. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the keys of a group, the owner's signature and the seal of a state`
+- [x] **Step 5: Commit** as `feat(core): the keys of a group, the owner's signature and the seal of a state`
 
 ### Task 3: The state
 
@@ -306,7 +315,7 @@ bool goneOnWithout(const State &current, const State &mine);
 
 - Produces, in `src/group_json.h`, for Task 4 as well: a writer of one object with its members in the order they are added (text, whole number, yes or no, bytes in base64, a ready piece of JSON), and readers of a `json::Value` that give `nullopt` for anything else: a whole number between two bounds, bytes of a given length, a whole number of records of a given length, a valid address, a public key, a title, the name of a group (`parseNick` with `Sigil::Group`), the `limits` (capped at the highest allowed). `limits` can be written with it too.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 The helper `stateOf(const json::Value &opened)` turns `opened` of a vector into a `State`. In a public group it puts in the keys of the people the vector's `people` has. `sameState(const State &, const json::Value &expected)` compares every part with `opened` or `closed` of a vector: what is missing there is empty here.
 
@@ -344,15 +353,15 @@ TEST(group_state_gone_on)  // current has restored {17, h, 1018} and rev 1020, t
 
 Where a full group needs addresses in numbers, make them from counted hashes with `ntb_address_encode` (version 4). A key can be the same for all of them.
 
-- [ ] **Step 2: Run the tests of `group_state`** and see them fail.
+- [x] **Step 2: Run the tests of `group_state`** and see them fail.
 
-- [ ] **Step 3: Write `group_json` and `group_state.cpp`**
+- [x] **Step 3: Write `group_json` and `group_state.cpp`**
 
 `writeState` reads its own work with `readState` before it returns it and throws if that refuses: nobody publishes what others will not take. The order in lists is that of the 20 bytes of the hash and then of the version, not that of the address as text.
 
-- [ ] **Step 4: Run the tests of `group_state`**, then all of `bmclient_tests`. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `group_state`**, then all of `bmclient_tests`. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the state of a group, written and read`
+- [x] **Step 5: Commit** as `feat(core): the state of a group, written and read`
 
 ### Task 4: The messages
 
@@ -421,7 +430,7 @@ std::optional<Recover> readRecover(std::string_view body);
 std::string writeRecover(const Recover &recover);
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(group_message_round)     // messages.messages, .invites and .recovers: read, and written again to
@@ -444,15 +453,15 @@ TEST(group_message_damaged)   // every prefix of every good text is refused by a
                               // changed bytes each from std::mt19937(1): no exception
 ```
 
-- [ ] **Step 2: Run the tests of `group_message`** and see them fail.
+- [x] **Step 2: Run the tests of `group_message`** and see them fail.
 
-- [ ] **Step 3: Write `group_message.cpp`**
+- [x] **Step 3: Write `group_message.cpp`**
 
 The members stand in the order of the table in `docs/groups.md`, those of an `order` in the order in which the text below the table names them. As in Task 3, a writer reads its own work and throws if that refuses.
 
-- [ ] **Step 4: Run the tests of `group_message`**, then all of `bmclient_tests`. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `group_message`**, then all of `bmclient_tests`. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the messages of a group`
+- [x] **Step 5: Commit** as `feat(core): the messages of a group`
 
 ### Task 5: The list and the next state
 
@@ -512,7 +521,7 @@ Next nextState(const List &state, const List &draft, const std::vector<Statement
                const std::vector<OrderMade> &orders = {});
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 A case of `cases` is about people by name; `people` has their addresses. A statement is a row as `about` at the top of the file says. A failed check names the case (`about`).
 
@@ -542,15 +551,15 @@ TEST(group_rules_many)        // 100,000 adds of one admin on one day, each for 
 
 The document says that a statement that comes again is one statement, which arrived when the first copy did. Both functions see to that themselves: a caller may give them every copy.
 
-- [ ] **Step 2: Run the tests of `group_rules`** and see them fail.
+- [x] **Step 2: Run the tests of `group_rules`** and see them fail.
 
-- [ ] **Step 3: Write `group_rules.cpp`**
+- [x] **Step 3: Write `group_rules.cpp`**
 
-Three steps that can be read against the document: the fate of each statement, the list, the next state. Nothing is quadratic in the number of statements. With `banned` at `nullopt`, the new list has `nullopt` too unless a ban counts; then it has those the program knows of. A list differs from another when somebody is on only one of them or has another day, or another who let them in or banned them. The key does not count, as a public state does not tell it.
+Three steps that can be read against the document: the fate of each statement, the list, the next state. Nothing is quadratic in the number of statements. With `banned` at `nullopt`, the new list has `nullopt` too until a ban is entered; then it has those the program knows of. A list differs from another when somebody is on only one of them or has another day, or another who let them in or banned them. The key does not count, as a public state does not tell it.
 
-- [ ] **Step 4: Run the tests of `group_rules`**, then all of `bmclient_tests`. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `group_rules`**, then all of `bmclient_tests`. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): who is a member of a group, and what the next state lists`
+- [x] **Step 5: Commit** as `feat(core): who is a member of a group, and what the next state lists`
 
 ### Task 6: What a program takes from the chan
 
@@ -598,7 +607,7 @@ Verdict judge(const Arrival &arrival, const Place &place,
               const std::function<Taken(int64_t moment)> &taken);
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(group_chan_verdicts)   // chans: the messages of a case one after the other; what is taken of
@@ -616,20 +625,20 @@ TEST(group_chan_asks_little) // `taken` is not called for a stranger's chat, a s
                             // is too long
 ```
 
-- [ ] **Step 2: Run the tests of `group_chan`** and see them fail.
+- [x] **Step 2: Run the tests of `group_chan`** and see them fail.
 
-- [ ] **Step 3: Write `group_chan.cpp`**: `judge` is the numbered list of the document, in its order.
+- [x] **Step 3: Write `group_chan.cpp`**: `judge` is the numbered list of the document, in its order.
 
-- [ ] **Step 4: Run the tests of `group_chan`**, then all of `bmclient_tests` and `ctest --test-dir build-core -R "group-vectors|bmclient"`. Expected: all pass.
+- [x] **Step 4: Run the tests of `group_chan`**, then all of `bmclient_tests` and `ctest --test-dir build-core -R "group-vectors|bmclient"`. Expected: all pass.
 
-- [ ] **Step 5: Commit** as `feat(core): what a program takes from the chan of a group`
+- [x] **Step 5: Commit** as `feat(core): what a program takes from the chan of a group`
 
 ### Task 7: The whole
 
 Done by whoever runs the plan, not by a worker.
 
-- [ ] **Step 1:** Change one rule at a time in the C++ code (a sorted list left unsorted, `<` for `<=` at each time bound, the owner not looked at, a cap off by one, `held` not looked at, a wrong byte order) and see at least one test fail for each. What no test notices gets a vector or a test.
-- [ ] **Step 2:** Run the tests of `group_` and `base64` in a build with `-fsanitize=address,undefined`.
-- [ ] **Step 3:** Build with Qt and run the whole of CTest; `scripts/check-third-party-licences.py` and `scripts/update-error-catalog.py --check` pass.
-- [ ] **Step 4:** Section 17 of the design says in both languages that step 3 is done. The plan's boxes are ticked.
+- [x] **Step 1:** Change one rule at a time in the C++ code (a sorted list left unsorted, `<` for `<=` at each time bound, the owner not looked at, a cap off by one, `held` not looked at, a wrong byte order) and see at least one test fail for each. What no test notices gets a vector or a test.
+- [x] **Step 2:** Run the tests of `group_` and `base64` in a build with `-fsanitize=address,undefined`.
+- [x] **Step 3:** Build with Qt and run the whole of CTest; `scripts/check-third-party-licences.py` and `scripts/update-error-catalog.py --check` pass.
+- [x] **Step 4:** Section 17 of the design says in both languages that step 3 is done. The plan's boxes are ticked.
 - [ ] **Step 5:** The merge waits for the user's word.

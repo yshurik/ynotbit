@@ -244,12 +244,12 @@ With a **group-recover** broadcast the coordinator asks the members for a newer 
 ## The list
 
 The newest state has a list: the members, the admins and the banned. Statements change it at once for every program that has
-them, and the coordinator puts them into the next state. All programs with the same states, the same P and the same statements get
-the same list, in whatever order these came, if they can open the box. The others do not know who is banned, so until the next
-state their list may differ from that of the rest. Only what goes over an admin's limits depends on the day a statement arrived.
+them, and the coordinator puts them into the next state. All programs that have got the same statements and the same states, with
+every copy of a state that was said again, have the same list, in whatever order these came, if they can open the box. The others
+do not know who is banned, so until the next state their list may differ from that of the rest. Only what goes over an admin's
+limits depends on the day a statement arrived.
 
-**P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts. A program that has
-missed that one may have another list until the next state.
+**P**, the time of a state, is its signed expiry less 28 days. If it was said again, the latest one counts.
 
 A statement asks for `add`, `remove`, `ban`, `unban` or `leave`. It has an author (who signed the message), an id, a time, the
 moment it arrived, and a person it is about, who for a `leave` is the author. It arrived when the program's node got it, not when
