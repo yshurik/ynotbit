@@ -377,9 +377,11 @@ arrival, which has the last word. Its life is 7 days for `chat`, `request` and `
 8. A `chat` or a `post` of a member: folded if it goes over a limit, otherwise taken.
 9. Everything else is dropped.
 
-When a state is said again, its P moves. For lines 2 and 3 the earliest P that the program has seen of that state counts.
+When a state is said again, its P moves, and a program may have missed the first state that fits. So for lines 2 and 3 the
+earliest P counts that the program has seen of any state that fits.
 
-*Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day.
+*Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
+of the moment).
 
 **Limits for one person.** They hold for everybody. `chat` and `post` are counted apart, and only what was taken counts.
 
