@@ -12,9 +12,9 @@
  * So the node counts the outgoing peers that have told what they have. When
  * three have, or two minutes after the first did, it writes down what they have
  * named that is not here. It has caught up when all of that has come, or what
- * is left of it has not gone down for a minute, which is an object that nobody
- * is going to deliver. It stays so until the count starts again. Nothing is
- * added to what was written down: what is named later is new and comes by
+ * is left of it has not gone down for two minutes, which is an object that
+ * nobody is going to deliver. It stays so until the count starts again. Nothing
+ * is added to what was written down: what is named later is new and comes by
  * itself, and it cannot put the end off. Only outgoing peers count, with their
  * lists and with what they named: anybody can connect to the node.
  *
@@ -26,8 +26,9 @@
  * was connected has nothing to tell, and this long after the first list no more
  * of them are waited for. */
 #define NTB_CATCH_UP_PATIENCE_US (120 * UINT64_C(1000000))
-/* What has not gone down for this long is not coming. */
-#define NTB_CATCH_UP_STALL_US (60 * UINT64_C(1000000))
+/* What has not gone down for this long is not coming. A minute is too short: a
+ * peer that does not answer is given 45 seconds before another one is asked. */
+#define NTB_CATCH_UP_STALL_US (120 * UINT64_C(1000000))
 
 struct ntb_catch_up {
         unsigned lists;     /* outgoing peers that have told what they have */

@@ -98,8 +98,11 @@ ntb_network_error;
 
 /* PyBitmessage silently drops getdata that arrives too soon after the
  * handshake (its "anti-intersection delay"), so the first request to a
- * PyBitmessage peer waits this many seconds. */
-#define NTB_NETWORK_REQUEST_QUIET_TIME 10
+ * PyBitmessage peer waits this many seconds. It drops them for
+ * ceil(log20(n + 2)) * 5.2 seconds, where n is the number of nodes it
+ * knows: 10.4 from 19, 15.6 from 399 and 20.8 from 7999. 16 seconds
+ * cover every peer that knows fewer than 7999. */
+#define NTB_NETWORK_REQUEST_QUIET_TIME 16
 
 /* A peer that delivers nothing for this many seconds while it has
  * requests outstanding is stalled: its requests are released for other

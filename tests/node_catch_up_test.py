@@ -77,8 +77,8 @@ class CatchUp(NodeCase):
         await self.never(lambda: (self.status().get('lists') or 0) > 2
                          or self.status().get('caught_up'), 3)
         await self.serve_on(third, inv=[])
-        # The third is tried again within seconds. Had the hash counted, only a minute without
-        # progress would have ended the wait.
+        # The third is tried again within seconds. Had the hash counted, only two minutes
+        # without progress would have ended the wait.
         await self.until(lambda: self.status().get('caught_up') is True, 30)
         self.assertGreaterEqual(self.status()['pending'], 1)
 

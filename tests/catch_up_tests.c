@@ -52,9 +52,9 @@ int main(void) {
         ntb_catch_up_judge(&c, t + S(i), 500 - i);
         CHECK(!c.done);
     }
-    ntb_catch_up_judge(&c, t + S(358), 201);
+    ntb_catch_up_judge(&c, t + S(418), 201);
     CHECK(!c.done);
-    ntb_catch_up_judge(&c, t + S(359), 201);
+    ntb_catch_up_judge(&c, t + S(419), 201);
     CHECK(c.done);
 
     /* What is not in the store yet comes and goes, and does not hide that the rest
@@ -62,14 +62,14 @@ int main(void) {
     ntb_catch_up_reset(&c);
     for (i = 0; i < 3; i++)
         ntb_catch_up_list(&c, t);
-    for (i = 0; i < 60; i++) {
+    for (i = 0; i < 120; i++) {
         ntb_catch_up_judge(&c, t + S(i), 3 + i % 2);
         CHECK(!c.done);
     }
-    ntb_catch_up_judge(&c, t + S(60), 4);
+    ntb_catch_up_judge(&c, t + S(120), 4);
     CHECK(c.done);
 
-    /* The minute starts when enough have told, not with the first list. */
+    /* The two minutes start when enough have told, not with the first list. */
     ntb_catch_up_reset(&c);
     ntb_catch_up_list(&c, t);
     ntb_catch_up_list(&c, t);
@@ -78,9 +78,9 @@ int main(void) {
     ntb_catch_up_list(&c, t + S(100));
     ntb_catch_up_judge(&c, t + S(100), 300);
     CHECK(c.counting && !c.done);
-    ntb_catch_up_judge(&c, t + S(159), 300);
+    ntb_catch_up_judge(&c, t + S(219), 300);
     CHECK(!c.done);
-    ntb_catch_up_judge(&c, t + S(160), 300);
+    ntb_catch_up_judge(&c, t + S(220), 300);
     CHECK(c.done);
 
     /* A later list changes nothing: what it names was not written down. */
@@ -89,9 +89,9 @@ int main(void) {
         ntb_catch_up_list(&c, t);
     ntb_catch_up_judge(&c, t, 5);
     ntb_catch_up_list(&c, t + S(50));
-    ntb_catch_up_judge(&c, t + S(59), 5);
+    ntb_catch_up_judge(&c, t + S(119), 5);
     CHECK(!c.done && c.lists == 4);
-    ntb_catch_up_judge(&c, t + S(60), 5);
+    ntb_catch_up_judge(&c, t + S(120), 5);
     CHECK(c.done);
     return 0;
 }
