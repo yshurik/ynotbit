@@ -355,32 +355,37 @@ said again.
 ## What a program takes from the chan
 
 For every object that opens with the key of one of the group's chans, take the first line that fits. The list is the newest state
-with the statements that count.
+with the statements that count. A message that was taken or folded before is dropped ahead of all this: anybody can send a signed
+message again as a new object, and its id tells.
 
 **The moment** a message counts for is its `sent` or `time`, but never before its expiry less its life, and never after its
-arrival. Its life is 7 days for `chat`, `request` and `asks`, and 28 days for all others.
+arrival, which has the last word. Its life is 7 days for `chat`, `request` and `asks`, and 28 days for all others.
 
 1. The sender is the chan itself: dropped. Nobody writes anonymously.
 2. The group has left this chan for the next number, and the object expires later than its life and 7 days after that: dropped. The
-   group left when the first state with a higher number was made (its P).
-3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the P of that state: dropped.
+   group left at the P of the first state with a higher number.
+3. The group is closed, and the message is an `asks` or a `request`, or its moment is after the P of the first state that says so:
+   dropped.
 4. `asks`: taken in a private group from the owner or the coordinator. Otherwise dropped.
 5. `request`: taken in a public group by the programs of the owner and the admins, if `requests` is `true`, the sender is neither a
    member nor banned, and the object expires at most 7 days and 3 hours after its arrival. Otherwise dropped.
-6. A statement, a `hide` or an `unhide`: dropped if its `time` is more than 3 hours after its expiry less 28 days. Taken from the
-   owner and from an admin; a `leave` in a private group from a member or a former one. Otherwise dropped.
+6. A statement, a `hide` or an `unhide`: dropped if its `time` is more than 3 hours after its expiry less 28 days. A `leave` is
+   taken in a private group from a member or a former one; in a public group everybody sends it to the coordinator. The others are
+   taken from the owner and from an admin. Otherwise dropped.
 7. A `chat` or a `post` of somebody who is no member: folded if they were one and its moment is before the one when they went out.
    Otherwise dropped.
 8. A `chat` or a `post` of a member: folded if it goes over a limit, otherwise taken.
 9. Everything else is dropped.
 
+When a state is said again, its P moves. For lines 2 and 3 the earliest P that the program has seen of that state counts.
+
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day.
 
 **Limits for one person.** They hold for everybody. `chat` and `post` are counted apart, and only what was taken counts.
 
-- `hour`, `day`: how many in one hour and one day (UTC) of the messages' moments.
-- `first`: in place of `day`, if it is lower, for a moment that falls on the day of joining, the 6 days after it or before. It does
-  not hold for the owner and the admins.
+- `hour`, `day`: how many in one hour of the clock and on one day (UTC), by the messages' moments.
+- `first`: in place of `day`, if it is lower, for every moment up to the end of the 6th day after the day of joining, also for one
+  before that day. It does not hold for the owner and the admins.
 - `bytes`: the size of the `body` in UTF-8, for a post of `subject` and `body` together.
 
 ## Test vectors

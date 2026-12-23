@@ -1752,7 +1752,23 @@ def chan_cases(names):
             m("add", "ben", NOW - 20 * DAY, NOW + LIFE, NOW)]),
         case("leaving a private group", [m("leave", x) for x in ("dave", "frank", "erin")],
              former={"frank": NOW - HOUR}),
-        case("leaving a public group goes to the coordinator", [m("leave", "dave")], kind="public"),
+        case("leaving a public group goes to the coordinator, for the owner and an admin too", [
+            m("leave", x) for x in ("dave", "ben", "alice")], kind="public"),
+        case("a former member's message goes by its moment, not by its arrival", [
+            m("chat", "frank", NOW - 2 * HOUR, arrived=NOW)], former={"frank": NOW - HOUR}),
+        case("a closed group takes no request, also none from before", [
+            m("request", "erin", NOW - 2 * DAY, arrived=NOW)], kind="public", closed=True),
+        case("the first week does not hold for the owner", [
+            m("chat", "alice", hour - HOUR * i) for i in range(5)],
+             members={"alice": today, "ben": today}),
+        case("a moment before the day of joining belongs to the first week", [
+            m("chat", "dave", hour - HOUR * i) for i in range(4)],
+             members={"alice": 100, "ben": 100, "dave": today + 30}),
+        case("the first week goes by the moment, not by the arrival", [
+            m("chat", "carol", hour - HOUR * i, arrived=NOW + 2 * DAY) for i in range(4)]),
+        case("the limit of the first week counts only where it is the lower one", [
+            m("chat", "carol", hour - HOUR * i) for i in range(4)], limits={
+            **small, "chat": {"hour": 2, "day": 2, "first": 3, "bytes": 10}}),
         case("requests passed on", [m("asks", x) for x in ("alice", "coordinator", "ben")]),
         case("nothing is passed on in a public group", [m("asks", "alice")], kind="public"),
         case("requests in a public group", [
