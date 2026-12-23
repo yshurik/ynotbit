@@ -367,16 +367,18 @@ ntb_main_context_add_idle(struct ntb_main_context *mc,
                 mc = ntb_main_context_get_default();
 
         /* This may be called from a thread other than the main one so
-         * we need to guard access to the idle sources lists */
+         * we need to guard access to the idle sources lists. The main
+         * loop may come round at any moment: it must not find a source
+         * that is not filled in, whose memory still says what the
+         * source that was there before said. */
         pthread_mutex_lock(&mc->idle_mutex);
         source = ntb_slice_alloc(&mc->source_allocator);
-        ntb_list_insert(&mc->idle_sources, &source->link);
-        pthread_mutex_unlock(&mc->idle_mutex);
-
         source->mc = mc;
         source->callback = callback;
         source->type = NTB_MAIN_CONTEXT_IDLE_SOURCE;
         source->user_data = user_data;
+        ntb_list_insert(&mc->idle_sources, &source->link);
+        pthread_mutex_unlock(&mc->idle_mutex);
 
         wakeup_main_loop(mc);
 
