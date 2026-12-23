@@ -611,6 +611,9 @@ MOST_APPLIED = 2000
 MOST_HELD = 100  # for each admin
 
 
+ACTS = ("add", "remove", "ban", "unban", "leave")
+
+
 class Statement:
     """What one person says about the list: `time` in milliseconds, `arrived` in seconds."""
 
@@ -619,7 +622,7 @@ class Statement:
         self.time, self.arrived, self.address = time, arrived, address
         self.made = time // 1000
         self.tag = sha256(author.encode() + id)[:8]
-        self.order = time, self.tag
+        self.order = time, self.tag, ACTS.index(act), address  # of two, the later one is higher
         self.says = self.tag, time, act, address
 
     def again(self, arrived):
@@ -692,10 +695,14 @@ def fates_of(state, published, statements, allow=(), refuse=()):
             fates[s] = "refused"
         elif s.made <= published and state.shows(s):
             fates[s] = "done"
+        elif s.author in state.admins and s.act in ("add", "remove", "ban") \
+                and s.tag in state.held and s.tag not in allow:
+            fates[s] = "waits"
         else:
             fates[s] = "counts"
 
-    # What one admin may do in a day. What the state has taken in keeps its place.
+    # What one admin may do in a day. What the state has taken in keeps its place, and what it holds
+    # has none.
     limits = state.limits["admin"]
     for admin in state.admins:
         for acts, most in ((("add",), limits["add"]),
@@ -711,7 +718,7 @@ def fates_of(state, published, statements, allow=(), refuse=()):
                     if s.address not in people:
                         people.append(s.address)
                     if fates[s] == "counts" and s.tag not in allow and \
-                            (s.tag in state.held or people.index(s.address) >= most):
+                            people.index(s.address) >= most:
                         fates[s] = "waits"
 
     # An admin whom the owner is putting out is none any more.
@@ -737,7 +744,7 @@ def after(state, published, statements, allow=(), refuse=()):
         said = sorted((s for s in statements if s.address == address and s.act in acts
                        and fates[s] in ("done", "counts")), key=lambda s: s.order)
         settled = max((s.order for s in said if s.act in against and fates[s] == "done"),
-                      default=(0, b""))
+                      default=(0,))
         last = {s.author: s for s in said}.values()
         new = sorted((s for s in last if fates[s] == "counts"), key=lambda s: s.order)
         return [s for s in new if s.act in against], \
@@ -758,12 +765,12 @@ def after(state, published, statements, allow=(), refuse=()):
                 banning.append((bans[0].order, x, state.owner if owners else bans[0].author))
         elif lifts:
             out.banned.pop(x, None)
-        if ins and not outs and x not in out.members:
+        if ins and not outs and not bans and x not in out.members:
             entering.append((ins[0].order, x, ins[0].author))
     for _, x, by in sorted(banning):
         if x in out.banned or len(out.banned) < MOST_BANNED:
             out.banned[x] = by
-    for (time, _), x, by in sorted(entering):
+    for (time, *_), x, by in sorted(entering):
         if x not in out.banned and len(out.members) < MOST_MEMBERS[state.kind]:
             out.members[x] = (time // 1000 // DAY, by)
     if state.banned is None and not out.banned:
@@ -778,7 +785,7 @@ def settle(state, draft, statements, fates, now, orders=()):
     for s in sorted(statements, key=lambda s: (s.arrived, s.order)):
         if s.made < now - LIFE or s.made <= now and draft.shows(s):
             continue
-        if s.act == "leave" and fates[s] == "ignored":
+        if s.act == "leave" and fates[s] == "ignored" and s.author not in draft.members:
             continue
         if s.act != "leave" and s.author not in (draft.owner, *draft.admins):
             continue
@@ -787,12 +794,12 @@ def settle(state, draft, statements, fates, now, orders=()):
                 (s.order in room or len(room) < MOST_HELD):
             room.add(s.order)
         else:
-            listed.append(s.order)
+            listed.append((s.time, s.tag))
     listed += [(time, tag) for time, tag in orders if time // 1000 >= now - LIFE]
     known = {s.tag for s in statements} | {tag for _, tag in orders}
     applied = [t for t in state.applied if t not in known] + [t for _, t in sorted(listed)]
     held = [t for t in state.held if t not in known] + \
-        [t for _, t in sorted(w for of_one in waiting.values() for w in of_one)]
+        [w[1] for w in sorted(w for of_one in waiting.values() for w in of_one)]
     applied = list(dict.fromkeys(applied))[-MOST_APPLIED:]
     held = list(dict.fromkeys(held))
     gone, new = set(state.members) - set(draft.members), set(draft.members) - set(state.members)
@@ -1488,6 +1495,62 @@ def list_cases(teller):
         twice, Statement("add", A["ben"], twice.id, twice.time, twice.arrived, A["gina"]),
         say("remove", "carol", "frank", t + 1), say("remove", "carol", "gina", t + 1)]
 
+    # An author who uses one id twice, for two things at one time.
+    def also(s, act, about):
+        return Statement(act, s.author, s.id, s.time, s.arrived, A[about])
+
+    one, two = say("remove", "ben", "frank", t), say("unban", "carol", "dave", t)
+    yield "one id and one time for two opposite things: the later one is the later command", \
+        group(banned={"gina": "ben"}), [one, also(one, "add", "frank"), two,
+                                        also(two, "ban", "dave"), also(two, "ban", "gina"),
+                                        also(two, "unban", "gina")]
+    one = say("add", "ben", "frank", t)
+    yield "one id and one time for three people, and room for two: the lower addresses", \
+        group(limits=tight), [one, also(one, "add", "gina"), also(one, "add", "henry")]
+    yield "one a day: of two that arrive together the earlier one", group(limits={"add": 1}), [
+        say("add", "ben", "frank", t + 1, arrived=t + 9),
+        say("add", "ben", "gina", t, arrived=t + 9)]
+    held = [say("add", "ben", x, t + i) for i, x in enumerate(("frank", "gina", "henry"))]
+    holding = group(limits={"add": 1}, held=[held[0].tag])
+    yield "one a day: what the state holds takes no place", holding, held
+    yield "one a day: what the owner allows takes a place", holding, held, {"allow": [held[0].tag]}
+    yield "one a day: the owner allows one more", holding, held, {"allow": [held[2].tag]}
+
+    old = say("remove", "alice", "frank", NOW - 2 * DAY)
+    yield "an admission from before a removal that is done has no say, in nothing", \
+        group(applied=[old.tag]), [say("add", "ben", "frank", NOW - 3 * DAY), old,
+                                   say("add", "carol", "frank", t)]
+    yield "after a removal that only counts, the earlier admission still says who and when", \
+        group(), [say("add", "ben", "frank", NOW - 3 * DAY), say("remove", "carol", "frank", t),
+                  say("add", "carol", "frank", t + 1)]
+    yield "somebody leaves between two admissions", group(), [
+        say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 1),
+        say("add", "carol", "frank", t + 2)]
+    yield "only an admission by the owner or an admin makes a leave heard", group(), [
+        say("add", "dave", "frank", t), say("leave", "frank", "frank", t + 1),
+        say("add", "ben", "gina", t), say("leave", "gina", "gina", t + 1)]
+    old = say("ban", "alice", "gina", NOW - 3 * DAY)
+    yield "a ban of the owner that is done does not make an admin's ban the owner's", \
+        group(applied=[old.tag]), [old, say("ban", "ben", "gina", t)]
+    old = say("unban", "alice", "gina", NOW - 3 * DAY)
+    yield "a lifting that is done lifts nothing", \
+        group(banned={"gina": "alice"}, applied=[old.tag]), [old, say("add", "ben", "gina", t)]
+    yield "a follower hears of a ban and of its lifting by the same admin", \
+        group("public", banned="closed"), [say("ban", "ben", "frank", t),
+                                           say("unban", "ben", "frank", t + 1)]
+    yield "a follower hears late of the ban of a member, and of that of a stranger", \
+        group("public", banned="closed"), [say("ban", "ben", "dave", t),
+                                           say("ban", "ben", "frank", t)], {"published": t}
+    last, refused = say("add", "ben", "frank", t), say("add", "alice", "ben", t + 3)
+    yield "the owner puts an admin out: nobody else's word saves them, and nothing waits", \
+        group(held=[last.tag]), [last, say("remove", "alice", "ben", t + 1),
+                                 say("add", "carol", "ben", t + 2), refused], {
+            "refuse": [refused.tag]}
+    yield "the owner puts back somebody who was out and said that they leave", \
+        group(members=("dave",)), [say("leave", "erin", "erin", t),
+                                   say("leave", "frank", "frank", t)], {
+            "draft": lambda draft: draft.members.__setitem__(A["erin"], (100, A["alice"]))}
+
     def dismiss_and_undo(draft):
         draft.admins = [A["carol"]]
         draft.members[A["dave"]] = (100, A["alice"])
@@ -1547,6 +1610,10 @@ def random_cases(teller, count):
             time = min(made, NOW + 1000)
             arrived = min(max(time, published - dice.below(3 * DAY)), NOW)
             statements.append(teller.say(act, author, about, time + dice.below(3), arrived))
+            if dice.chance(10):  # one id for two things
+                s = statements[-1]
+                statements.append(Statement(dice.pick(ACTS[:4]), s.author, s.id, s.time, s.arrived,
+                                            A[dice.pick(people[-6:])]))
         tags = [s.tag for s in statements]
         if dice.chance(25):
             copy = dice.pick(statements)

@@ -244,7 +244,9 @@ higher `time`, and at the same `time` the one with the higher tag.** Where a tim
 milliseconds are cut off.
 
 A statement that comes again with the same author, id, time and content is still one statement, which arrived when the first copy
-did. Two that say different things are two statements, also when they have the same id.
+did. Two that say different things are two statements, also when they have the same id. If they have the same time as well, the
+later one is the one whose command comes later in the list above, and for one command the one about the higher address, byte by
+byte.
 
 A list **shows** what a statement asks for:
 
@@ -281,12 +283,12 @@ The first line that fits:
 *The owner has refused it* and *has allowed it* are the answers to what waits. Only the coordinator's program knows them, until
 the next state.
 
-**Limits of an admin.** They hold for each admin and each day on which statements arrived. An admin may let in
-`limits.admin.add` people, and may put out (`remove` and `ban` together) the higher of `removeMin` and `removePercent` % of the
-number of members in the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done
-(lines 3 and 5) or would count. Put the done ones first, then the one that arrived first, and among those that arrived together
-the earlier one. Number the people they are about, each only once. A statement about somebody beyond the limit waits, if it is
-not done.
+**Limits of an admin.** They hold for each admin and each day on which statements arrived. An admin may let in `limits.admin.add`
+people, and may put out (`remove` and `ban` together) the higher of `removeMin` and `removePercent` % of the number of members in
+the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done (lines 3 and 5) or would
+count; one that waits because its tag is in `held` takes no place. Put the done ones first, then the one that arrived first, and
+among those that arrived together the earlier one. Number the people they are about, each only once. A statement about somebody
+beyond the limit waits, if it is not done.
 
 **An admin whom the owner is putting out** is none any more. If the owner's last `add`, `remove` or `ban` about an admin that is
 done or counts is a `remove` or a `ban` that counts, then all of that admin's statements that would count or wait are ignored,
@@ -304,20 +306,22 @@ Look at every person that a statement is about, and only at statements that are 
   person that is done.
 - Otherwise nothing changes.
 
-An `add` that is not later than a `remove`, `ban` or `leave` that is done has no say in the first point either.
+An `add` that is not later than a `remove`, `ban` or `leave` that is done has no say, neither in the first point nor in what
+follows.
 
 **Bans.** Of the `ban` and `unban` about a person, take the last one of each author.
 
-- The person is banned, and out, if one of these is a `ban` that counts. If the owner is an author of one of them, it is the
-  owner's ban. Otherwise a ban that was there keeps its author, and a new one is that of the author of the earliest.
+- The person is banned, and out, if one of these is a `ban` that counts. If the owner is the author of one that counts, it is the
+  owner's ban. Otherwise a ban that was there keeps its author, and a new one is that of the author of the earliest that counts.
 - Otherwise the ban is lifted if one of these is an `unban` that counts and is later than every `ban` about the person that is
   done.
 
 **Room.** Those who are out go first, and so do the bans that are lifted. The others take their places in order of time: the time
-of a person is that of the earliest among their `ban`s or `add`s above, so of those that count and are the last of their author.
-New bans are entered while there are fewer than 500; after that a `ban` only puts out. Then those who are in and were not become
-members, as long as they are not banned and there are fewer than 200 members (private) or 1000 (public). Their day of joining is
-the day of the `time` of that earliest `add`, and its author is the one who let them in. Who was a member already keeps both.
+of a person is that of the earliest among their `ban`s or `add`s above, so of those that count, are the last of their author and
+have a say. New bans are entered while there are fewer than 500; after that a `ban` only puts out. Then those who are in and were
+not become members, as long as they are not banned and there are fewer than 200 members (private) or 1000 (public). Their day of
+joining is the day of the `time` of that earliest `add`, and its author is the one who let them in. Who was a member already keeps
+both.
 
 ## The next state
 
@@ -325,15 +329,17 @@ The coordinator's program works out the new list with all the statements it has.
 an admin, undo what an admin did, change the kind. The next state has this list. Let *now* be its time P.
 
 Statements go into its `applied` and `held` like this. Leave out those from more than 28 days before *now*, a `leave` that was
-ignored, and all whose author is neither the owner nor an admin **of the new list** (a `leave` stays). For each of the others:
+ignored and whose author is no member of the new list, and all whose author is neither the owner nor an admin **of the new list**
+(a `leave` stays). For each of the others:
 
 1. If its time is not after *now* and the new list shows what it asks for, it is not listed.
-2. If it waits and the new list allows it, it goes into `held`, at most 100 for each author. Those that arrived first go in.
+2. If it waits and the new list allows it, it goes into `held`, at most 100 for each author. Those that arrived first go in, and
+   among those that arrived together the earlier ones.
 3. All others go into `applied`.
 
 The owner's orders of the last 28 days always go into `applied`. Both lists have the earlier ones first. In front of them stay the
-tags of the old state that belong to no statement or order the program has, for 28 days. If `applied` has more than 2000 then, the
-first ones give way. No tag stands in a list twice.
+tags of the old state that belong to no statement or order the program has, until it has seen them there for 28 days. If `applied`
+has more than 2000 then, the first ones give way. No tag stands in a list twice.
 
 So nothing that the coordinator knew changes the new state, however late it reaches somebody. When the owner makes somebody an
 admin, the program has to know what this person said in the chan before, or it will count.
