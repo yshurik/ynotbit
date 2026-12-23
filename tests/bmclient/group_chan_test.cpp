@@ -102,7 +102,7 @@ struct Group {
         list.members = {{"BM-owner", {}}, {"BM-member", {}}};
     }
     Place place() const {
-        return {list, coordinator, chan};
+        return {list, list, coordinator, chan};
     }
 };
 } // namespace
@@ -113,7 +113,11 @@ TEST(group_chan_verdicts) {
     const std::string coordinator = addressNamed("coordinator"), chan = addressNamed("chan");
     for (const auto &row : cases) {
         const List list = listIn(row);
-        Place place{list, coordinator, chan};
+        List state = list; // of which judge() asks who its admins are
+        state.admins.clear();
+        for (const auto &name : row.at("stateAdmins").items())
+            state.admins.push_back(addressNamed(name.toString()));
+        Place place{list, state, coordinator, chan};
         if (row.at("closed").toBool()) // the vectors' `published` is that of the first such state
             place.closed = row.at("published").toInteger();
         place.requests = row.at("requests").toBool();

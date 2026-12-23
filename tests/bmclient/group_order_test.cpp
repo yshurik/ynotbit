@@ -1,0 +1,343 @@
+// All programs with the same state, the same P and the same statements come to the same list, in
+// whatever order these came (docs/groups.md, "The list" and "What a program takes from the
+// chan"). A small program does with judge() and listAfter() what the document asks of one, and is
+// given the states and the statements of random groups in every order.
+#include <algorithm>
+#include <bmc/group_chan.h>
+#include <bmc/group_rules.h>
+#include <bmc/test.h>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <numeric>
+#include <random>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using namespace bmc::group;
+
+namespace {
+constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
+constexpr int64_t kP = 1800000000;            // the time of the first state, at 08:00 of a day
+constexpr int kGroups = 6000;
+
+// --- random groups ------------------------------------------------------------------------------
+
+// The owner, the two admins and the two members of the first state, and two strangers to it.
+const std::vector<std::string> kPeople{"alice", "ben", "carol", "dave", "erin", "frank", "gina"};
+
+struct Given { // a state
+    List list;
+    int64_t published = 0; // its P
+    bool closed = false;
+};
+struct Sent { // a statement, in the chan of one of the states
+    Statement statement;
+    size_t chan = 0;
+};
+// One state, or two of which the second is newer and has another chan, and what was said.
+struct World {
+    std::vector<Given> states;
+    std::vector<Sent> sent;
+};
+
+// The distributions of the library differ between platforms, so the engine is used as it is.
+using Random = std::mt19937;
+size_t below(Random &random, size_t n) {
+    return random() % n;
+}
+bool oneIn(Random &random, size_t n) {
+    return below(random, n) == 0;
+}
+const std::string &someone(Random &random) {
+    return kPeople[below(random, kPeople.size())];
+}
+
+// A list that says nothing but who owns the group, with a day's limit on letting people in.
+List emptyList(Random &random) {
+    constexpr int64_t adds[] = {1, 2, 50};
+    List list;
+    list.kind = oneIn(random, 2) ? Kind::Private : Kind::Public;
+    list.owner = "alice";
+    list.banned.emplace();
+    list.limits.add = adds[below(random, 3)];
+    return list;
+}
+Given firstState(Random &random) {
+    Given state{emptyList(random), kP, false};
+    state.list.admins = {"ben", "carol"};
+    for (const char *name : {"alice", "ben", "carol", "dave", "erin"})
+        state.list.members[name] = {100, "alice", {}};
+    if (oneIn(random, 2))
+        (*state.list.banned)["gina"] = oneIn(random, 2) ? "alice" : "ben";
+    return state;
+}
+// Other members and admins than the first had, and a part of what was said in `applied`.
+Given secondState(Random &random, int64_t published, const std::vector<Sent> &sent) {
+    Given state;
+    state.list = emptyList(random);
+    state.published = published;
+    state.closed = oneIn(random, 4);
+    List &list = state.list;
+    list.members["alice"] = {100, "alice", {}};
+    for (size_t i = 1; i < kPeople.size(); ++i) {
+        const std::string &name = kPeople[i];
+        if (below(random, 3) < 2) {
+            list.members[name] = {101, "alice", {}};
+            if (oneIn(random, 3))
+                list.admins.push_back(name);
+        } else if (oneIn(random, 3)) {
+            (*list.banned)[name] = oneIn(random, 2) ? "alice" : "ben";
+        }
+    }
+    for (const Sent &one : sent)
+        if (oneIn(random, 4))
+            list.applied.push_back(one.statement.tag);
+    return state;
+}
+// Mostly by the owner or an admin of the first state. `second`: the P of the second state, if
+// there is one; then it is said before or after that, in one of the two chans.
+Sent statement(Random &random, bool two, int64_t second) {
+    // Adds and leaves twice as often: their order matters most.
+    constexpr Cmd acts[] = {Cmd::Add,   Cmd::Add,   Cmd::Remove, Cmd::Ban,
+                            Cmd::Unban, Cmd::Leave, Cmd::Leave};
+    constexpr int64_t offsets[] = {-kHour, -5, 5, kHour, kDay, 9 * kDay};
+    constexpr int64_t delays[] = {3, 3, kHour, kDay};
+    Sent sent;
+    Statement &s = sent.statement;
+    s.act = acts[below(random, 7)];
+    if (s.act == Cmd::Leave) {
+        // Half of them by an admin, the others by anybody, also by a stranger who was let in.
+        s.author = oneIn(random, 2) ? kPeople[1 + below(random, 2)] : someone(random);
+        s.address = s.author;
+    } else {
+        s.author = below(random, 5) < 4 ? kPeople[below(random, 3)] : someone(random);
+        s.address = someone(random);
+    }
+    sent.chan = two && oneIn(random, 3) ? 1 : 0;
+    const int64_t base = two && (sent.chan == 1 || oneIn(random, 2)) ? second : kP;
+    const int64_t made = base + offsets[below(random, 6)];
+    s.time = made * 1000 + int64_t(below(random, 1000));
+    s.arrived = made + delays[below(random, 4)];
+    s.tag = random();
+    return sent;
+}
+World randomWorld(Random &random) {
+    constexpr int64_t gaps[] = {kHour, kDay, 9 * kDay};
+    World world;
+    world.states.push_back(firstState(random));
+    const bool two = oneIn(random, 2);
+    const int64_t second = kP + gaps[below(random, 3)];
+    const size_t count = 2 + below(random, 2);
+    for (size_t i = 0; i < count; ++i)
+        world.sent.push_back(statement(random, two, second));
+    if (two)
+        world.states.push_back(secondState(random, second, world.sent));
+    return world;
+}
+
+// --- a program ----------------------------------------------------------------------------------
+
+// listAfter() of a state with some of the statements, a bit for each, worked out once for all
+// orders.
+class Lists {
+  public:
+    explicit Lists(const World &world) : world_(world) {}
+    const List &of(size_t state, unsigned taken) {
+        const auto [made, fresh] = made_.try_emplace({state, taken});
+        if (fresh) {
+            std::vector<Statement> statements;
+            for (size_t i = 0; i < world_.sent.size(); ++i)
+                if (taken >> i & 1)
+                    statements.push_back(world_.sent[i].statement);
+            const Given &given = world_.states[state];
+            made->second = listAfter(given.list, given.published, statements).list;
+        }
+        return made->second;
+    }
+
+  private:
+    const World &world_;
+    std::map<std::pair<size_t, unsigned>, List> made_;
+};
+
+// What a program does with what comes, in the words of docs/groups.md. The things that come are
+// numbered: the states of the world first, then its statements.
+class Program {
+  public:
+    Program(const World &world, Lists &lists) : world_(world), lists_(lists) {}
+
+    const List &list() {
+        return lists_.of(size_t(newest_), taken_);
+    }
+    void get(size_t thing) {
+        const size_t states = world_.states.size();
+        const bool state = thing < states;
+        if (state)
+            keys_ |= 1u << thing; // its chan can be opened from now on
+        else
+            came_ |= 1u << (thing - states);
+        const bool newer = state && int(thing) > newest_; // an older state changes nothing
+        if (newer) {
+            newest_ = int(thing);
+            std::set<std::string> newcomers; // everything is judged again all the same
+            notice(newcomers);
+        }
+        if (newest_ < 0)
+            return; // there is nothing to judge by yet
+        // What can be opened and has not been judged, and with a newer state everything.
+        std::vector<size_t> open;
+        for (size_t i = 0; i < world_.sent.size(); ++i)
+            if (canOpen(i) && (newer || !(judged_ >> i & 1)))
+                open.push_back(i);
+        for (int rounds = 0; !open.empty(); ++rounds) {
+            CHECK(rounds < 20); // it has to come to an end
+            bool changed = false;
+            std::set<std::string> newcomers;
+            for (const size_t i : open) {
+                judged_ |= 1u << i;
+                if (takes(i) != bool(taken_ >> i & 1)) {
+                    taken_ ^= 1u << i;
+                    changed = true;
+                    notice(newcomers);
+                }
+            }
+            // With a newer state everything again, until nothing changes. Else what was dropped
+            // of those who have become a member or an admin.
+            open.clear();
+            for (size_t i = 0; i < world_.sent.size(); ++i) {
+                const bool theirs =
+                    !(taken_ >> i & 1) && newcomers.count(world_.sent[i].statement.author) > 0;
+                if (canOpen(i) && ((newer && changed) || theirs))
+                    open.push_back(i);
+            }
+        }
+    }
+
+  private:
+    bool canOpen(size_t i) const {
+        return (came_ >> i & 1) && (keys_ >> world_.sent[i].chan & 1);
+    }
+    // Keeps up with the list: who went out of it, and who has come in or become an admin.
+    void notice(std::set<std::string> &newcomers) {
+        const List &now = list();
+        for (const auto &name : members_)
+            if (!now.members.count(name))
+                wentOut_.try_emplace(name, world_.states[size_t(newest_)].published);
+        std::set<std::string> members;
+        for (const auto &[name, member] : now.members) {
+            members.insert(name);
+            wentOut_.erase(name);
+            if (!members_.count(name))
+                newcomers.insert(name);
+        }
+        for (const auto &name : now.admins)
+            if (!admins_.count(name))
+                newcomers.insert(name);
+        members_ = std::move(members);
+        admins_ = {now.admins.begin(), now.admins.end()};
+    }
+    bool takes(size_t i) {
+        static constexpr std::string_view chans[] = {"chan1", "chan2"};
+        const Sent &sent = world_.sent[i];
+        const Statement &s = sent.statement;
+        const Given &newest = world_.states[size_t(newest_)];
+        Place place{list(), newest.list, "coordinator", chans[sent.chan]};
+        if (sent.chan != size_t(newest_))
+            place.left = newest.published;
+        if (newest.closed)
+            place.closed = newest.published;
+        if (const auto out = wentOut_.find(s.author); out != wentOut_.end())
+            place.wentOut = out->second;
+        const Arrival arrival{s.act, s.author, s.time, s.time / 1000 + lifeOf(s.act), s.arrived, 0};
+        return judge(arrival, place, [](int64_t) { return Taken{}; }) == Verdict::Take;
+    }
+
+    const World &world_;
+    Lists &lists_;
+    int newest_ = -1;                            // the newest state it has
+    unsigned keys_ = 0;                          // the states whose chan it can open
+    unsigned came_ = 0, judged_ = 0, taken_ = 0; // statements, a bit for each
+    std::set<std::string> members_, admins_;     // of the list
+    std::map<std::string, int64_t> wentOut_;     // of who was a member and is none now
+};
+
+// --- what a failure shows -----------------------------------------------------------------------
+
+std::string peopleText(const List &list) {
+    std::vector<std::string> admins = list.admins;
+    std::sort(admins.begin(), admins.end());
+    std::string out = "admins";
+    for (const auto &admin : admins)
+        out += ' ' + admin;
+    out += "; members";
+    for (const auto &[name, member] : list.members)
+        out += ' ' + name + ':' + std::to_string(member.day) + ':' + member.by;
+    out += "; banned";
+    for (const auto &[name, by] : *list.banned)
+        out += ' ' + name + ':' + by;
+    return out;
+}
+std::string when(int64_t seconds) {
+    return "P" + std::string(seconds < kP ? "" : "+") + std::to_string(seconds - kP);
+}
+std::string worldText(const World &world) {
+    constexpr const char *acts[] = {"", "", "add", "remove", "ban", "unban", "leave"};
+    std::string out;
+    for (size_t i = 0; i < world.states.size(); ++i) {
+        const Given &state = world.states[i];
+        out += "\n  state " + std::to_string(i) + " (chan " + std::to_string(i) + "), " +
+               (state.list.kind == Kind::Private ? "private" : "public") +
+               (state.closed ? ", closed" : "") + ", P " + when(state.published) + ", add " +
+               std::to_string(state.list.limits.add) + ": " + peopleText(state.list) + "; applied";
+        for (const Tag tag : state.list.applied)
+            out += ' ' + std::to_string(tag);
+    }
+    for (size_t i = 0; i < world.sent.size(); ++i) {
+        const Statement &s = world.sent[i].statement;
+        out += "\n  statement " + std::to_string(i) + " (chan " +
+               std::to_string(world.sent[i].chan) + "): " + s.author + " " + acts[int(s.act)] +
+               " " + s.address + ", made " + when(s.time / 1000) + ", arrived " + when(s.arrived) +
+               ", tag " + std::to_string(s.tag);
+    }
+    return out;
+}
+std::string orderText(const World &world, const std::vector<size_t> &order) {
+    std::string out;
+    for (const size_t thing : order)
+        out += thing < world.states.size()
+                   ? " state" + std::to_string(thing)
+                   : " statement" + std::to_string(thing - world.states.size());
+    return out;
+}
+} // namespace
+
+TEST(group_order_one_list) {
+    Random random(1);
+    for (int group = 0; group < kGroups; ++group) {
+        const World world = randomWorld(random);
+        Lists lists(world);
+        std::vector<size_t> order(world.states.size() + world.sent.size()), first;
+        std::iota(order.begin(), order.end(), size_t(0));
+        std::string wanted;
+        do {
+            Program program(world, lists);
+            for (const size_t thing : order)
+                program.get(thing);
+            const std::string got = peopleText(program.list());
+            if (first.empty()) {
+                first = order;
+                wanted = got;
+            } else if (got != wanted) {
+                bmc::test::fail(__FILE__, __LINE__,
+                                "group " + std::to_string(group) + " has two lists" +
+                                    worldText(world) + "\n  order" + orderText(world, first) +
+                                    ": " + wanted + "\n  order" + orderText(world, order) + ": " +
+                                    got);
+            }
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+}

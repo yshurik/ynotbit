@@ -11,6 +11,9 @@ constexpr int64_t kNotice = 7 * kDay;         // for members to notice that the 
 Verdict takeIf(bool fits) {
     return fits ? Verdict::Take : Verdict::Drop;
 }
+bool among(const std::vector<std::string> &addresses, const std::string &who) {
+    return std::find(addresses.begin(), addresses.end(), who) != addresses.end();
+}
 // A statement, a hide or an unhide: from Add to Unhide in the order of Cmd.
 bool statementOrHide(Cmd cmd) {
     return cmd >= Cmd::Add && cmd <= Cmd::Unhide;
@@ -52,8 +55,7 @@ Verdict judge(const Arrival &arrival, const Place &place,
     const auto member = list.members.find(sender);
     const bool isMember = member != list.members.end();
     const bool isOwner = sender == list.owner;
-    const bool isAdmin =
-        std::find(list.admins.begin(), list.admins.end(), sender) != list.admins.end();
+    const bool isAdmin = among(list.admins, sender);
 
     // 1. Nobody writes anonymously.
     if (sender == place.chan)
@@ -78,10 +80,15 @@ Verdict judge(const Arrival &arrival, const Place &place,
     if (statementOrHide(cmd)) {
         if (arrival.sent / 1000 > arrival.expires - lifeOf(cmd) + kClockSkew)
             return Verdict::Drop;
-        // In a public group everybody sends a `leave` to the coordinator.
+        // Also from a former member, and also when the group is public now: a `leave` from the
+        // private chan can arrive after that.
         if (cmd == Cmd::Leave)
-            return takeIf(list.kind == Kind::Private && (isMember || place.wentOut));
-        return takeIf(isOwner || isAdmin);
+            return takeIf(isMember || place.wentOut);
+        if (cmd == Cmd::Hide || cmd == Cmd::Unhide)
+            return takeIf(isOwner || isAdmin);
+        // Also from an admin who has left or was put out since, or what they asked for before would
+        // be lost when the news of that comes first. listAfter() says what becomes of it.
+        return takeIf(isOwner || among(place.state.admins, sender));
     }
     // 7 and 8 are about chats and posts. 9: all else is dropped.
     if (cmd != Cmd::Chat && cmd != Cmd::Post)

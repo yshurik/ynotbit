@@ -241,22 +241,27 @@ const Statement *latestDone(const std::vector<const Said *> &theirs,
 Verdict verdictOn(const std::string &person, const std::vector<const Said *> &theirs,
                   const List &state) {
     Verdict verdict;
-    // In or out. An add that is not later than what is done against the person has no say.
+    // In or out. A leave puts out if it is later than every add, also than one that is done. An add
+    // that counts and is not later than what is done against the person has no say, here or below.
     const Statement *against = latestDone(theirs, {Cmd::Remove, Cmd::Ban, Cmd::Leave});
     const Statement *lastAdd = nullptr, *leave = nullptr;
     for (const Said *one : lastOfEach(theirs, {Cmd::Add, Cmd::Remove, Cmd::Ban, Cmd::Leave})) {
         const Statement &s = *one->statement;
-        if (one->fate != Fate::Counts)
-            continue;
-        if (s.act == Cmd::Leave) {
-            leave = &s;
-        } else if (s.act != Cmd::Add) {
-            verdict.out = true;
-        } else if (!against || later(s, *against)) {
-            if (!verdict.add || later(*verdict.add, s))
-                verdict.add = &s;
+        const bool counts = one->fate == Fate::Counts;
+        if (s.act == Cmd::Add) {
+            if (counts) {
+                if (against && !later(s, *against))
+                    continue; // it has no say
+                if (!verdict.add || later(*verdict.add, s))
+                    verdict.add = &s;
+            }
             if (!lastAdd || later(s, *lastAdd))
                 lastAdd = &s;
+        } else if (counts) {
+            if (s.act == Cmd::Leave)
+                leave = &s;
+            else
+                verdict.out = true;
         }
     }
     if (leave && (!lastAdd || later(*leave, *lastAdd)))

@@ -33,14 +33,16 @@ struct Arrival {
 Arrival arrivalOf(const Message &message, std::string_view sender, int64_t expires,
                   int64_t arrived);
 
-// The group as it is, and the chan the object came from. `list`, `coordinator` and `chan` are not
-// copied, so they have to live as long as this is used. Times are in seconds.
+// The group as it is, and the chan the object came from. `list`, `state`, `coordinator` and `chan`
+// are not copied, so they have to live as long as this is used. Times are in seconds.
 //
 // `left` and `closed` are each the P of a state, its signed expiry less 28 days. A state said again
 // gets a later P, and the first that fits may have been missed, so the earliest P counts that the
 // program has seen of any state that fits.
 struct Place {
     const List &list;                   // of listAfter()
+    // That of the newest state, without the statements: every admin of it is heard about the list.
+    const List &state;
     std::string_view coordinator, chan; // their addresses
     bool requests = false;              // as the newest state says
     bool boss = false;                  // this program is the owner's or an admin's
