@@ -171,7 +171,11 @@ class Groups {
         void judgeMessages(GroupStore &store);
         void keepMessage(GroupStore &store, const Entry &entry, const Heard &heard,
                          group::Verdict verdict);
-        void keepHide(GroupStore &store, const Entry &entry, const Heard &heard);
+        // `named` takes the group and the id of each message that it names.
+        void keepHide(GroupStore &store, const Heard &heard,
+                      std::set<std::pair<std::string, Bytes>> &named);
+        // Whether statements of the group wait in dropped() that may be said now.
+        static bool statementsWait(const GroupStore &store, const Entry &entry);
         // Stores a state with what it brings. Whether anything of the group has changed.
         bool keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed);
         // Stores a statement, or where to find it when its author may not say it. Whether the

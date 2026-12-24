@@ -144,10 +144,13 @@ class GroupStore {
     std::vector<GroupMessage> messages(const std::string &group, bool post) const; // by time
     // By day, author, the chat ahead of the posts and over a limit ahead of former.
     std::vector<GroupFold> folds(const std::string &group) const;
-    // What stands behind one of these lines: the hash of each object and the chan it came from, by
-    // time.
-    std::vector<std::pair<std::string, std::string>> foldedObjects(const std::string &group,
-                                                                   const GroupFold &fold) const;
+    // One message behind such a line: where to read it again.
+    struct Folded {
+        std::string object, chan; // the hash of its object and the chan that it came from
+        int64_t time = 0;         // milliseconds: the moment it was folded for
+    };
+    // Those behind one of these lines, by time.
+    std::vector<Folded> foldedObjects(const std::string &group, const GroupFold &fold) const;
     // Of what was taken and is not hidden.
     int unread(const std::string &group, bool post) const;
     void markRead(const std::string &group, bool post);

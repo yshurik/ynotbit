@@ -125,6 +125,12 @@ void GroupStore::migrate(sqlite3 *db) {
           "UNIQUE(message,group_address))",
           "CREATE INDEX IF NOT EXISTS group_messages_taken ON "
           "group_messages(group_address,author,post,time) WHERE kind=0",
+          // The app asks for the lines of what was folded and for the unread numbers of each group
+          // at each refresh.
+          "CREATE INDEX IF NOT EXISTS group_messages_folded ON "
+          "group_messages(group_address,day,author,post,kind,time) WHERE kind<>0",
+          "CREATE INDEX IF NOT EXISTS group_messages_unread ON group_messages(group_address,post) "
+          "WHERE unread<>0",
           // One row for each message that a `hide` or an `unhide` (`message`) names. These rows
           // are kept for good: the message that they name can come long after.
           "CREATE TABLE IF NOT EXISTS group_hides(id INTEGER PRIMARY KEY,group_address TEXT NOT "

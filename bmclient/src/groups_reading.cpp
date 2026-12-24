@@ -218,7 +218,7 @@ void Groups::Reading::workIn() {
     GroupStore store(mailbox_);
     // What was dropped and may be said now is read again, a slice each time. The statements come
     // first: one of them can let others say something, so they come back round after round until
-    // none is left that may be said. Then comes the rest.
+    // none is left that may be said or the slice is used up. Then comes the rest.
     int left = kReadBack;
     while (readBack(store, true, left))
         takeIn();
@@ -288,6 +288,20 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
     // In the order in which the node got them.
     std::stable_sort(heard_.begin(), heard_.end(),
                      [](const Heard &a, const Heard &b) { return a.sequence < b.sequence; });
+    // A group whose slice left statements behind has a list that has not come to rest: nothing else
+    // of it is judged now.
+    std::set<std::string_view> unrested;
+    for (const auto &[address, entry] : groups_.entries_)
+        if (entry.ask && statementsWait(store, entry))
+            unrested.insert(address);
+    const auto setAside = [&](const Heard &heard) {
+        store.drop(heard.group,
+                   {heard.object, heard.sender, heard.message.cmd, heard.chan, heard.arrived});
+        changed_.insert(heard.group);
+    };
+    // What the hides and unhides of this call name. Who has hidden each is worked out once, when
+    // all of them are stored: many can name one message.
+    std::set<std::pair<std::string, Bytes>> named;
     // placeOf() walks through all that was said about a person, so it is made once for each sender
     // in a chan, however many messages they sent. The names point into heard_.
     std::map<std::tuple<std::string_view, std::string_view, std::string_view>, group::Place> places;
@@ -298,6 +312,10 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
         // A message is taken or folded once, whatever object it comes in again.
         if (store.known(heard.id))
             continue;
+        if (unrested.count(heard.group)) {
+            setAside(heard); // the next call reads it after the statements
+            continue;
+        }
         // While no state is listed there is no list to judge by.
         auto verdict = group::Verdict::Drop;
         if (shown.state) {
@@ -320,17 +338,21 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
         }
         if (verdict == group::Verdict::Drop) {
             // Set aside for when its sender may say it. What else is against it is for good.
-            if (!may(entry, heard.sender, cmd)) {
-                store.drop(heard.group,
-                           {heard.object, heard.sender, cmd, heard.chan, heard.arrived});
-                changed_.insert(heard.group);
-            }
+            if (!may(entry, heard.sender, cmd))
+                setAside(heard);
         } else if (cmd == Cmd::Chat || cmd == Cmd::Post) {
             keepMessage(store, entry, heard, verdict);
         } else {
-            keepHide(store, entry, heard);
+            keepHide(store, heard, named);
         }
     }
+    // Of those that were named the ones that are here show it now, the others when they come.
+    for (const auto &[address, id] : named)
+        if (const std::string author = store.authorOf(address, id); !author.empty())
+            store.setHiddenBy(
+                address, id,
+                group::hiddenBy(store.hidings(address, id), author,
+                                groups_.entries_.at(address).group.settled.list.owner));
     // A key is kept of everybody on the list who writes.
     for (const auto &[who, key] : wrote_) {
         const auto &[address, sender] = who;
@@ -360,18 +382,15 @@ void Groups::Reading::keepMessage(GroupStore &store, const Entry &entry, const H
     ++stored_;
 }
 
-void Groups::Reading::keepHide(GroupStore &store, const Entry &entry, const Heard &heard) {
+void Groups::Reading::keepHide(GroupStore &store, const Heard &heard,
+                               std::set<std::pair<std::string, Bytes>> &named) {
     const group::Message &said = heard.message;
     store.addHide(heard.group, heard.id,
                   {said.cmd == group::Cmd::Hide, heard.sender, said.time,
                    group::tagOf(heard.sender, said.id)},
                   said.messages);
-    // Of those that it names the ones that are here show it at once, the others when they come.
     for (const Bytes &id : said.messages)
-        if (const std::string author = store.authorOf(heard.group, id); !author.empty())
-            store.setHiddenBy(heard.group, id,
-                              group::hiddenBy(store.hidings(heard.group, id), author,
-                                              entry.group.settled.list.owner));
+        named.emplace(heard.group, id);
 }
 
 bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed) {
@@ -448,6 +467,13 @@ bool Groups::Reading::readBack(GroupStore &store, bool statements, int &left) {
         }
     }
     return left < before;
+}
+
+bool Groups::Reading::statementsWait(const GroupStore &store, const Entry &entry) {
+    const auto who = store.droppedOf(entry.group.address);
+    return std::any_of(who.begin(), who.end(), [&entry](const auto &one) {
+        return isStatement(one.second) && may(entry, one.first, one.second);
+    });
 }
 
 void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {

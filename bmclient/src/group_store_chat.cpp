@@ -104,18 +104,19 @@ std::vector<GroupFold> GroupStore::folds(const std::string &group) const {
     return rows;
 }
 
-std::vector<std::pair<std::string, std::string>>
-GroupStore::foldedObjects(const std::string &group, const GroupFold &fold) const {
-    std::vector<std::pair<std::string, std::string>> rows;
-    Statement s(db_, "SELECT object,chan FROM group_messages WHERE group_address=? AND author=? "
-                     "AND day=? AND post=? AND kind=? ORDER BY time,id");
+std::vector<GroupStore::Folded> GroupStore::foldedObjects(const std::string &group,
+                                                          const GroupFold &fold) const {
+    std::vector<Folded> rows;
+    // `kind<>0` follows from `kind=?`, and stands here for the index on the folded rows.
+    Statement s(db_, "SELECT object,chan,time FROM group_messages WHERE group_address=? AND "
+                     "author=? AND day=? AND post=? AND kind<>0 AND kind=? ORDER BY time,id");
     s.text(1, group);
     s.text(2, fold.author);
     s.number(3, fold.day);
     s.number(4, fold.post);
     s.number(5, fold.former ? kFormer : kOver);
     while (s.row())
-        rows.emplace_back(s.text(0), s.text(1));
+        rows.push_back({s.text(0), s.text(1), s.number(2)});
     return rows;
 }
 

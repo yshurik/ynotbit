@@ -822,6 +822,83 @@ TEST(groups_hide_who) {
     CHECK(droppedIn(erin, friends.address()) == list({"ben hide", "carol hide"}));
 }
 
+// The news that somebody is an admin can come after what they hid or showed: it is read back then.
+TEST(groups_hide_read_back) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol", "erin"});
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    join(carol, friends);
+    const auto &chan = friends.chan(friends.draft.number);
+    const int64_t at = kCreated + 2 * kHour;
+    const auto a = friends.say("erin", chat("a"), at), b = friends.say("erin", chat("b"), at);
+    carol.get({a, b, friends.say("alice", naming(Cmd::Hide, {idOf(b, chan)}), at + 1)}, at + 1);
+    CHECK_EQ(scanned(carol), 2);
+    // zoe is no admin yet.
+    carol.get({friends.say("zoe", naming(Cmd::Hide, {idOf(a, chan)}), at + 2),
+               friends.say("zoe", naming(Cmd::Unhide, {idOf(b, chan)}), at + 2)},
+              at + 2);
+    CHECK_EQ(scanned(carol), 0);
+    CHECK(droppedIn(carol, friends.address()) == list({"zoe hide", "zoe unhide"}));
+    const auto by = [&](const std::string &body) {
+        return fake::nameOf(theOne(carol, friends.address(), body).hiddenBy);
+    };
+    CHECK_EQ(by("a"), "");
+    CHECK_EQ(by("b"), "alice");
+    friends.letIn("zoe", kDayMade);
+    friends.draft.list.admins.push_back(fake::person("zoe").address);
+    carol.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    carol.read(kNow);
+    CHECK_EQ(by("a"), "zoe");
+    CHECK_EQ(by("b"), "");
+    CHECK(droppedIn(carol, friends.address()).empty());
+}
+
+// Hides and unhides of one call, ahead of their message, around it or after it: the last one
+// counts, and unread() says the same.
+TEST(groups_hides_in_one_call) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol", "erin"});
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    join(carol, friends, kCreated); // what comes is unread
+    const auto &chan = friends.chan(friends.draft.number);
+    const int64_t at = kCreated + 2 * kHour;
+    const auto message = [&](const std::string &body) {
+        return friends.say("erin", chat(body), at);
+    };
+    // By `who`, made at `time`.
+    const auto word = [&](const char *who, Cmd cmd, const bmc::Bytes &object, int64_t time) {
+        return friends.say(who, naming(cmd, {idOf(object, chan)}), time);
+    };
+    const auto first = message("first"), middle = message("middle"), last = message("last"),
+               often = message("often");
+    carol.get({first, word("alice", Cmd::Hide, first, at + 30),
+               word("ben", Cmd::Unhide, first, at + 10), word("ben", Cmd::Hide, first, at + 20),
+               word("ben", Cmd::Hide, middle, at + 10), word("alice", Cmd::Unhide, middle, at + 30),
+               middle, word("ben", Cmd::Hide, middle, at + 20),
+               word("alice", Cmd::Unhide, middle, at + 5), word("alice", Cmd::Hide, last, at + 10),
+               word("ben", Cmd::Hide, last, at + 30), word("alice", Cmd::Unhide, last, at + 20),
+               last},
+              at + 100);
+    const auto by = [&](const std::string &body) {
+        return fake::nameOf(theOne(carol, friends.address(), body).hiddenBy);
+    };
+    CHECK_EQ(scanned(carol), 3);
+    CHECK_EQ(by("first"), "alice");
+    CHECK_EQ(by("middle"), "");
+    CHECK_EQ(by("last"), "ben");
+    CHECK_EQ(unread(carol, friends.address()), 1);
+    // An `unhide` that names one message a hundred times says it once.
+    carol.get(
+        {often,
+         friends.say("ben", naming(Cmd::Unhide, std::vector<bmc::Bytes>(100, idOf(often, chan))),
+                     at + 1)},
+        at + 101);
+    CHECK_EQ(scanned(carol), 1);
+    CHECK_EQ(bmc::GroupStore(*carol.mailbox).hidings(friends.address(), idOf(often, chan)).size(),
+             size_t(1));
+    CHECK_EQ(by("often"), "");
+}
+
 TEST(groups_unfold) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     friends.draft.list.limits.chat = {1, 1000, 100, 4096};
@@ -922,6 +999,31 @@ TEST(groups_fold_lines_in_order) {
                         (one.post ? " post" : " chat") + (one.former ? " former" : " over"));
     CHECK(lines == list({"1 a post over", "1 b chat former", "1 b post over", "1 b post former",
                          "2 a chat over"}));
+}
+
+// The time of a folded message is the one it was folded with, whenever the node got its object.
+TEST(groups_unfold_after_the_store_was_made_anew) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.draft.list.limits.chat = {1, 1000, 100, 4096};
+    admit(friends, {"carol"});
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    join(carol, friends);
+    const int64_t at = kCreated + 2 * kHour;
+    // Its sender's clock is a day ahead, so it counts for the moment of its arrival.
+    auto ahead = chat("ahead");
+    ahead.time = (at + kDay) * 1000;
+    const auto object = friends.say("ben", std::move(ahead), at);
+    carol.get({friends.say("ben", chat("taken"), at), object}, at + 5);
+    CHECK_EQ(scanned(carol), 1);
+    const auto lines = foldsOf(carol, friends.address());
+    CHECK_EQ(lines.size(), size_t(1));
+    CHECK_EQ(unfold(carol, friends.address(), lines[0]).at(0).time, (at + 5) * 1000);
+    // The store is made anew, and the node gets the object again two days later.
+    makeAnew(carol.folder);
+    carol.get(object, at + 2 * kDay);
+    const auto again = unfold(carol, friends.address(), lines[0]);
+    CHECK_EQ(again.size(), size_t(1));
+    CHECK_EQ(again[0].time, (at + 5) * 1000);
 }
 
 // When more than 4 MB of messages wait, they are judged and stored in the middle of the scan.
@@ -1051,6 +1153,71 @@ TEST(groups_read_back_statements_first) {
     other.readAll(kNow);
     CHECK_EQ(statementsOf(other, friends.address()).size(), size_t(300));
     CHECK_EQ(messagesOf(other, friends.address()).size(), size_t(10));
+}
+
+// Statements come back a slice at a time. Until all of a group's are read, nothing else of that
+// group is judged; another group is.
+TEST(groups_nothing_judged_before_the_statements) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    fake::HandmadeGroup square("alice", "Square", Kind::Private, kCreated);
+    admit(friends, {"carol", "erin"});
+    admit(square, {});
+    const int64_t at = kCreated + 2 * kHour;
+    // zoe is no admin yet: more statements than one slice takes, the last one against erin.
+    std::vector<bmc::Bytes> early;
+    for (int i = 0; i < 300; ++i)
+        early.push_back(friends.say("zoe", fake::newcomer(i), at));
+    early.push_back(friends.say("zoe", said(Cmd::Remove, "erin"), at + 1));
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends);
+    join(ben, square);
+    ben.get(early, at + 10);
+    ben.readAll(kNow);
+    CHECK_EQ(droppedIn(ben, friends.address()).size(), size_t(301));
+
+    friends.letIn("zoe", kDayMade);
+    friends.draft.list.admins.push_back(fake::person("zoe").address);
+    ben.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    ben.get({friends.say("erin", chat("after the remove"), at + 100),
+             friends.say("carol", chat("hello"), at + 100),
+             square.say("ben", chat("on the square"), at + 100)},
+            at + 100);
+    CHECK_EQ(settleOnce(ben), 1);
+    CHECK(shown(ben, square.address()) == list({"ben on the square"}));
+    CHECK(shown(ben, friends.address()).empty());
+    const auto set = droppedIn(ben, friends.address());
+    CHECK_EQ(set.size(), size_t(47)); // the statements that are left, and the two chats
+    CHECK_EQ(std::count(set.begin(), set.end(), "erin chat"), 1);
+    CHECK_EQ(std::count(set.begin(), set.end(), "carol chat"), 1);
+    CHECK(openGroup(ben, friends.address()).catchingUp);
+
+    CHECK_EQ(countedAll(ben), 1);
+    CHECK(!openGroup(ben, friends.address())
+               .settled.list.members.count(fake::person("erin").address));
+    CHECK(shown(ben, friends.address()) == list({"carol hello"}));
+    CHECK(droppedIn(ben, friends.address()) == list({"erin chat"}));
+}
+
+// A statement that its sender may not say holds nothing up, also while the rest that was set aside
+// takes more than one slice.
+TEST(groups_refused_statement_holds_nothing_up) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends);
+    const int64_t at = kCreated + 2 * kHour;
+    // dave is nobody here. zoe is not yet a member.
+    std::vector<bmc::Bytes> early{friends.say("dave", fake::newcomer(0), at)};
+    for (int i = 0; i < 300; ++i)
+        early.push_back(friends.say("zoe", chat(std::to_string(i)), at + i));
+    ben.get(early, at + 400);
+    ben.readAll(kNow);
+    CHECK_EQ(droppedIn(ben, friends.address()).size(), size_t(301));
+
+    friends.letIn("zoe", kDayMade);
+    ben.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    countedAll(ben);
+    CHECK(droppedIn(ben, friends.address()) == list({"dave add"}));
 }
 
 // The rows are read again after a restart, and say the same.

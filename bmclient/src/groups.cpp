@@ -72,21 +72,25 @@ std::vector<GroupMessage> Groups::unfold(Cache &cache, Mailbox &mailbox, const V
     GroupStore store(mailbox);
     std::vector<GroupMessage> found;
     // The scan has read these objects before without harm, so no note is made of them here.
-    for (const auto &[hash, chan] : store.foldedObjects(group, fold)) {
-        const auto key = entry.chans.find(chan);
-        const auto object = cache.object(hash);
+    for (const auto &folded : store.foldedObjects(group, fold)) {
+        const auto key = entry.chans.find(folded.chan);
+        const auto object = cache.object(folded.object);
         if (key == entry.chans.end() || !object)
             continue;
         const auto header = Wire::header(object->payload);
-        auto read = Wire::decodeMessage(object->payload, {chan, true, key->second.keys.data()});
+        auto read =
+            Wire::decodeMessage(object->payload, {folded.chan, true, key->second.keys.data()});
         if (!header || !read)
             continue;
         auto said = group::readMessage(read->message.body);
         if (!said)
             continue;
-        found.push_back(messageOf({group, chan, read->sender.address, std::move(*said),
-                                   std::move(read->id), hash, header->expires, object->received}));
+        found.push_back(
+            messageOf({group, folded.chan, read->sender.address, std::move(*said),
+                       std::move(read->id), folded.object, header->expires, object->received}));
         GroupMessage &message = found.back();
+        // As it was folded: the node may have got the object anew since.
+        message.time = folded.time;
         message.hiddenBy = group::hiddenBy(store.hidings(group, message.id), message.author,
                                            entry.group.settled.list.owner);
     }
