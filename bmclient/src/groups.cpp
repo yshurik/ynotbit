@@ -119,6 +119,7 @@ void Groups::forget() {
     entries_.clear();
     skipped_.clear();
     loaded_ = 0;
+    readTo_.reset();
 }
 
 bool Groups::catchingUp() const {

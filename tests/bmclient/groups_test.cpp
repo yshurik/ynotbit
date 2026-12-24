@@ -798,6 +798,147 @@ TEST(groups_one_chan_two_groups) {
     }
 }
 
+// Two computers of the owner act at the same moment, each from the same state: one puts carol out,
+// the other opens the group to all. Both honestly give the new chan the number 2. Both states reach
+// everybody, and the public one, which is the newer, has to get its own chan, in whichever order
+// they come.
+TEST(groups_one_number_two_kinds) {
+    fake::HandmadeGroup closed("alice", "Twins", Kind::Private, kCreated);
+    fake::HandmadeGroup open("alice", "Twins", Kind::Public, kCreated); // the same coordinator
+    CHECK_EQ(closed.address(), open.address());
+    for (const char *name : {"ben", "carol"}) {
+        closed.letIn(name, kDayMade);
+        open.letIn(name, kDayMade);
+    }
+    const auto first = closed.state(kCreated + kHour); // rev 1, chan 1, private
+    const auto firstChan = closed.chanAddress();
+    closed.putOut("carol");
+    closed.nextChan();
+    const auto removal = closed.state(kCreated + 2 * kHour); // rev 2, chan 2, private
+    open.draft.number = 2;
+    const auto shaOf = [&](const bmc::Bytes &object) {
+        return bmc::hash(bmc::Digest::Sha256, bmc::view(bodyOf(object, closed.address())));
+    };
+    bmc::Bytes opened; // rev 2, chan 2, public
+    do {
+        open.draft.rev = 1;
+        opened = open.state(kCreated + 2 * kHour);
+    } while (!(shaOf(opened) < shaOf(removal))); // the lower of two states of one rev is the newer
+    const std::vector<std::string> allChans = [&] {
+        std::vector<std::string> chans{firstChan, closed.chanAddress(), open.chan(2).address};
+        std::sort(chans.begin(), chans.end());
+        return chans;
+    }();
+    open.putOut("carol"); // in the next state, where the number stays
+    const auto after = open.state(kCreated + 5 * kHour);
+    const auto hello = open.say("alice", chat("hello"), kCreated + 6 * kHour);
+    const auto later = open.say("alice", chat("later"), kCreated + 7 * kHour);
+    for (const bool privateFirst : {true, false}) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, closed, true));
+        ben.get(first, kCreated + kHour);
+        ben.read(kNow);
+        if (privateFirst) {
+            ben.get(removal, kCreated + 2 * kHour);
+            ben.read(kNow);
+        }
+        ben.get(opened, kCreated + 2 * kHour + 60);
+        ben.read(kNow);
+        if (!privateFirst) {
+            ben.get(removal, kCreated + 2 * kHour + 120);
+            ben.read(kNow);
+        }
+        CHECK(openGroup(ben, closed.address()).settled.list.kind == Kind::Public);
+        ben.get(after, kCreated + 5 * kHour);
+        ben.get(hello, kCreated + 6 * kHour);
+        ben.readAll(kNow);
+        CHECK_EQ(holds(ben, closed.address()), std::string("chat: hello; statements: 0; dropped:"));
+        std::vector<std::string> chans;
+        for (const auto &chan : chansOf(ben, closed.address()))
+            chans.push_back(chan.address);
+        std::sort(chans.begin(), chans.end());
+        CHECK(chans == allChans);
+
+        ben.restart();
+        ben.get(later, kCreated + 7 * kHour);
+        ben.readAll(kNow);
+        CHECK_EQ(holds(ben, closed.address()),
+                 std::string("chat: hello later; statements: 0; dropped:"));
+    }
+}
+
+// ynotbit 0.9.0 and older scan on without any group and move the checkpoint. When this version has
+// the mailbox again it reads what they have passed, and takes nothing twice.
+TEST(groups_scan_without_groups) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol", "dave"});
+    const auto first = friends.state(kCreated + kHour);
+    const auto one = friends.say("alice", chat("one"), kCreated + kHour);
+    const auto two = friends.say("alice", chat("two"), kCreated + 2 * kHour); // the same chan
+    friends.putOut("carol");
+    friends.nextChan();
+    const auto second = friends.state(kCreated + 2 * kHour);
+    const auto three = friends.say("alice", chat("three"), kCreated + 3 * kHour); // the new chan
+    const auto leaves = friends.tell("dave", said(Cmd::Leave), kCreated + 3 * kHour);
+    for (const char *name : {"alice", "ben"}) {
+        const bool owner = std::string(name) == "alice"; // who reads what is sent to coordinator
+        fake::Reader reader(bmc::test::tempDir(), name);
+        CHECK(opens(reader, friends, true));
+        reader.get(first, kCreated + kHour);
+        reader.get(one, kCreated + kHour);
+        reader.readAll(kNow);
+        reader.get(two, kCreated + 2 * kHour);
+        reader.get(second, kCreated + 2 * kHour);
+        reader.get(three, kCreated + 3 * kHour);
+        reader.get(leaves, kCreated + 3 * kHour);
+        // The older version.
+        reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault, kNow,
+                                       512, 150);
+        CHECK_EQ(reader.mailbox->checkpoint(), reader.client->cache().after(0).back().sequence);
+        CHECK_EQ(holds(reader, friends.address()),
+                 std::string("chat: one; statements: 0; dropped:"));
+        const auto all =
+            std::string("chat: one two three; statements: ") + (owner ? "1" : "0") + "; dropped:";
+        const std::string members = owner ? "alice ben" : "alice ben dave";
+        reader.restart();
+        reader.readAll(kNow);
+        CHECK_EQ(holds(reader, friends.address()), all);
+        CHECK_EQ(reader.members(friends.address()), members);
+        CHECK_EQ(chansOf(reader, friends.address()).size(), size_t(2));
+        const auto lines =
+            fake::told(bmc::GroupStore(*reader.mailbox).lines(friends.address()), kCreated);
+        reader.restart();
+        reader.readAll(kNow);
+        CHECK_EQ(holds(reader, friends.address()), all);
+        CHECK_EQ(fake::told(bmc::GroupStore(*reader.mailbox).lines(friends.address()), kCreated),
+                 lines);
+    }
+}
+
+// The checkpoint goes back to the start for another identity, and read_to goes back with it. What
+// an older version passes afterwards is then read, also what is behind the old read_to.
+TEST(groups_read_to_follows_back) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.get(friends.say("alice", chat("one"), kCreated + kHour), kCreated + kHour);
+    ben.readAll(kNow);
+    const auto last = ben.mailbox->checkpoint();
+    ben.mailbox->bindIdentities("another set of identities");
+    ben.client->delivery().scan(ben.client->cache(), *ben.mailbox, *ben.vault, kNow, 1, 0,
+                                &ben.client->groups());
+    const auto first = ben.mailbox->checkpoint();
+    CHECK(first < last);
+    ben.client->delivery().scan(ben.client->cache(), *ben.mailbox, *ben.vault, kNow, 512, 150);
+    CHECK_EQ(ben.mailbox->checkpoint(), last);
+    ben.restart(); // bindCache() sees what was passed since
+    const auto row = bmc::GroupStore(*ben.mailbox).groups().at(0);
+    CHECK_EQ(row.pass.from, first);
+    CHECK_EQ(row.pass.to, last);
+}
+
 TEST(groups_failed_batch) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
     fake::Reader zoe(bmc::test::tempDir(), "zoe");

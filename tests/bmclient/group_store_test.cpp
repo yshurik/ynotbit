@@ -137,7 +137,7 @@ GroupStore::Chan aChan(const std::string &address, int64_t created, int64_t numb
 std::string show(const GroupStore::Chan &chan) {
     return chan.address + " " + std::to_string(chan.created) + "." + std::to_string(chan.number) +
            " key=" + show(chan.key) + " signing=" + bmc::hex(chan.signing) +
-           " pass=" + show(chan.pass) + "\n";
+           " pass=" + show(chan.pass) + (chan.open ? " open" : "") + "\n";
 }
 bmc::group::SeenStatement aStatement(const std::string &author, int64_t time, int64_t arrived) {
     bmc::group::SeenStatement said;
@@ -434,7 +434,9 @@ TEST(group_store_chans) {
     const auto two = show(aChan("BM-two", 100, 2, 2));
     auto one = aChan("BM-one", 100, 2, 1);
     one.pass = {40, 50};
-    const std::string all = show(aChan("BM-later", 200, 1, 5)) + show(aChan("BM-four", 100, 4, 4)) +
+    auto later = aChan("BM-later", 200, 1, 5);
+    later.open = true; // the chan of a public group
+    const std::string all = show(later) + show(aChan("BM-four", 100, 4, 4)) +
                             show(aChan("BM-three", 100, 3, 3)) + two + show(one);
     {
         GroupStore store(box.mailbox);
@@ -450,7 +452,7 @@ TEST(group_store_chans) {
         // The newest number is first, and a later `created` goes before any number.
         store.addChan("BM-group", aChan("BM-four", 100, 4, 4));
         store.addChan("BM-group", aChan("BM-three", 100, 3, 3));
-        store.addChan("BM-group", aChan("BM-later", 200, 1, 5));
+        store.addChan("BM-group", later);
         CHECK_EQ(chansIn(store, "BM-group"), all);
         // A chan that is not there gets no pass, and a group that is not there no chan.
         store.setPass("BM-group", "BM-nowhere", {1, 2});
@@ -698,6 +700,7 @@ TEST(group_store_two_groups) {
 TEST(group_store_new_cache) {
     Box box;
     box.mailbox.bindCache("cache-1");
+    box.mailbox.advance(42); // the groups below come when the scan is here
     {
         GroupStore store(box.mailbox);
         CHECK(store.add({"BM-a", "BM-me", "A", 1, {1, 2}, {3, 4}}));
@@ -710,8 +713,7 @@ TEST(group_store_new_cache) {
         return groupsIn(box.mailbox) + chansIn(store, "BM-a") + chansIn(store, "BM-b");
     };
     const auto before = everything();
-    box.mailbox.advance(42);
-    // The store of the node is the same: every pass stays.
+    // The store of the node is the same, and read as far as the mailbox says: every pass stays.
     box.mailbox.bindCache("cache-1");
     CHECK_EQ(everything(), before);
     CHECK_EQ(box.mailbox.checkpoint(), int64_t(42));
@@ -724,19 +726,21 @@ TEST(group_store_new_cache) {
                            "BM-b me=BM-me title=B added=2 pass=0-0 letters=0-0\n" +
                                show(a) + show(b));
 
-    // With the same store no row of a group is written, and with another one the checkpoint and
-    // the passes change together or not at all. A trigger makes each write to a group fail.
+    // With the same store and nothing behind no row of a group is written, and with another one
+    // the checkpoint and the passes change together or not at all. A trigger makes each write to a
+    // group fail.
     {
         GroupStore store(box.mailbox);
         store.setPass("BM-a", {1, 2});
         store.setPass("BM-a", "BM-chan-a", {3, 4});
     }
+    box.mailbox.advance(7);
+    box.mailbox.bindCache("cache-2"); // the groups are read up to 7 now
     box.mailbox.close();
     sqlOn(box.path, "CREATE TRIGGER no_list BEFORE UPDATE ON group_list BEGIN SELECT "
                     "RAISE(ABORT,'no'); END; CREATE TRIGGER no_chans BEFORE UPDATE ON group_chans "
                     "BEGIN SELECT RAISE(ABORT,'no'); END");
     box.reopen();
-    box.mailbox.advance(7);
     box.mailbox.bindCache("cache-2");
     CHECK_THROWS(box.mailbox.bindCache("cache-3"));
     CHECK_EQ(box.mailbox.checkpoint(), int64_t(7));
@@ -746,6 +750,81 @@ TEST(group_store_new_cache) {
     // The one that failed left nothing behind: the id is still the second one.
     box.mailbox.bindCache("cache-3");
     CHECK_EQ(box.mailbox.checkpoint(), int64_t(0));
+}
+
+// What a group has not been read with is read when the mailbox meets the store again: an older
+// version of the app scans on without any group. Each row of the rule of GroupStore once.
+TEST(group_store_missed_passes) {
+    Box box;
+    box.mailbox.bindCache("cache-1");
+    box.mailbox.advance(50);
+    const auto chan = [](const char *address, int64_t number, bmc::GroupPass pass) {
+        auto made = aChan(address, 1, number, uint8_t(number));
+        made.pass = pass;
+        return made;
+    };
+    {
+        GroupStore store(box.mailbox);
+        // Open passes that begin before and after what has been read, and passes with nothing left.
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {20, 30}, {60, 70}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {30, 30}, {}}));
+        store.addChan("BM-a", chan("BM-before", 1, {20, 30}));
+        store.addChan("BM-a", chan("BM-after", 2, {60, 70}));
+        store.addChan("BM-b", chan("BM-done", 3, {30, 30}));
+    }
+    // The passes of everything, the states and the letters of each group and then its chans.
+    const auto passes = [&] {
+        GroupStore store(box.mailbox);
+        std::string all;
+        for (const auto &row : store.groups())
+            all += row.address + " " + show(row.pass) + " " + show(row.letters) + "; ";
+        for (const auto &row : store.groups())
+            for (const auto &one : store.chans(row.address))
+                all += one.address + " " + show(one.pass) + "; ";
+        return all;
+    };
+    // The store of each group and how far it was read with the group in it.
+    const auto read = [&] {
+        box.mailbox.close();
+        const auto rows =
+            sqlOn(box.path, "SELECT address,store,read_to FROM group_list ORDER BY address");
+        box.reopen();
+        return rows;
+    };
+    // The same store, read as far as the mailbox says: nothing changes.
+    const std::string before = passes();
+    CHECK_EQ(before, std::string("BM-a 20-30 60-70; BM-b 30-30 0-0; BM-after 60-70; BM-before "
+                                 "20-30; BM-done 30-30; "));
+    box.mailbox.bindCache("cache-1");
+    CHECK_EQ(passes(), before);
+    // The same store, read further by a scan without groups: what is left of a pass stays in it.
+    box.mailbox.advance(80);
+    box.mailbox.bindCache("cache-1");
+    CHECK_EQ(passes(), std::string("BM-a 20-80 50-80; BM-b 50-80 50-80; BM-after 50-80; "
+                                   "BM-before 20-80; BM-done 50-80; "));
+    CHECK_EQ(read(), std::string("BM-a cache-1 80 BM-b cache-1 80 "));
+    // The checkpoint has gone back, as for another identity: nothing to read, read_to follows.
+    box.mailbox.advance(10);
+    const std::string open = passes();
+    box.mailbox.bindCache("cache-1");
+    CHECK_EQ(passes(), open);
+    CHECK_EQ(read(), std::string("BM-a cache-1 10 BM-b cache-1 10 "));
+    // Another store that the mailbox has met already, as an older version leaves it: nothing of it
+    // has been read with a group.
+    GroupStore(box.mailbox).setPass("BM-b", {5, 5});
+    box.mailbox.close();
+    sqlOn(box.path, "UPDATE meta SET cache_id='cache-2',checkpoint=40");
+    box.reopen();
+    box.mailbox.bindCache("cache-2");
+    CHECK_EQ(passes(), std::string("BM-a 0-40 0-40; BM-b 0-40 0-40; BM-after 0-40; BM-before "
+                                   "0-40; BM-done 0-40; "));
+    CHECK_EQ(read(), std::string("BM-a cache-2 40 BM-b cache-2 40 "));
+    // A store that is new to the mailbox too: the scan starts over, so no pass is left.
+    box.mailbox.bindCache("cache-3");
+    CHECK_EQ(box.mailbox.checkpoint(), int64_t(0));
+    CHECK_EQ(passes(), std::string("BM-a 0-0 0-0; BM-b 0-0 0-0; BM-after 0-0; BM-before 0-0; "
+                                   "BM-done 0-0; "));
+    CHECK_EQ(read(), std::string("BM-a cache-3 0 BM-b cache-3 0 "));
 }
 
 TEST(group_store_older_mailbox) {

@@ -125,6 +125,8 @@ class Groups {
     std::unique_ptr<ReadingNote> note_;    // of the mailbox opened as `noted_`
     uint64_t noted_ = 0;
     uint64_t loaded_ = 0; // timesOpened() of the mailbox that memory follows; 0: of none
+    // The read_to that the rows of the groups were given last (group_store.h).
+    std::optional<int64_t> readTo_;
 
     // Whether something that the scan has passed is still looked through for a group.
     static bool stillReading(const GroupStore &store, const std::string &address,

@@ -15,7 +15,8 @@ Client::Client(std::shared_ptr<Vault> vault, std::shared_ptr<Mailbox> mailbox, s
 void Client::bindMailboxToCache() {
     boundCacheId_ = cache_->id();
     mailbox_->bindCache(boundCacheId_);
-    // It has ended the passes in the rows of the groups, so what is in memory is loaded again.
+    // It may have changed the passes in the rows of the groups, so what is in memory is loaded
+    // again.
     groups_->forget();
 }
 

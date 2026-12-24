@@ -73,9 +73,10 @@ Secret copyOf(ByteView key) {
 std::string chanOf(const GroupStore &store, const std::string &coordinator,
                    const group::State &state, std::optional<GroupStore::Chan> &made) {
     if (state.list.kind == group::Kind::Public) {
-        // Working out the chan of a public group takes a search, so it is done once for each.
+        // Working out the chan of a public group takes a search, so it is done once for each. Only
+        // the chan of a public group follows from the numbers of its state.
         for (const auto &chan : store.chans(coordinator))
-            if (chan.created == state.created && chan.number == state.number)
+            if (chan.open && chan.created == state.created && chan.number == state.number)
                 return chan.address;
         const Identity chan = group::publicChan(coordinator, state.created, state.number);
         made = GroupStore::Chan{chan.address,
@@ -83,7 +84,8 @@ std::string chanOf(const GroupStore &store, const std::string &coordinator,
                                 state.number,
                                 copyOf({chan.keys.data() + 32, 32}),
                                 group::publicKeys(chan).signing,
-                                {}};
+                                {},
+                                true};
         return chan.address;
     }
     if (!state.chan)
@@ -556,6 +558,12 @@ int Groups::Reading::settle() {
     }
     changed_.clear();
     tellChanges(store);
+    // How far the store has been read with these groups, in the commit of what was read. Only when
+    // it has moved, so that an idle step writes nothing.
+    if (const int64_t checkpoint = mailbox_.checkpoint(); groups_.readTo_ != checkpoint) {
+        store.setReadTo(checkpoint);
+        groups_.readTo_ = checkpoint;
+    }
     for (auto &[address, entry] : groups_.entries_)
         entry.group.catchingUp = stillReading(store, address, entry.pass, entry.letters) ||
                                  (entry.ask && mayBeReadAgain(store, entry));

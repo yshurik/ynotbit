@@ -90,9 +90,12 @@ void GroupStore::migrate(sqlite3 *db) {
     // An older version of the app leaves tables alone that it does not know, so the format of the
     // mailbox stays what it was.
     for (const char *table :
+         // `store` is the id of the node's store, and `read_to` how far that store has been read
+         // with the group in it.
          {"CREATE TABLE IF NOT EXISTS group_list(address TEXT PRIMARY KEY,me TEXT NOT NULL,"
           "title TEXT NOT NULL,added INTEGER NOT NULL,pass_from INTEGER NOT NULL,pass_to INTEGER "
-          "NOT NULL,letters_from INTEGER NOT NULL,letters_to INTEGER NOT NULL)",
+          "NOT NULL,letters_from INTEGER NOT NULL,letters_to INTEGER NOT NULL,store TEXT NOT NULL,"
+          "read_to INTEGER NOT NULL)",
           "CREATE TABLE IF NOT EXISTS group_states(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,created INTEGER NOT NULL,rev "
           "INTEGER NOT NULL,sha256 BLOB NOT NULL,number INTEGER NOT NULL,chan TEXT NOT NULL,"
@@ -103,10 +106,12 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE TABLE IF NOT EXISTS group_people(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,state INTEGER NOT NULL,"
           "encryption BLOB NOT NULL DEFAULT X'',PRIMARY KEY(group_address,person))",
+          // `open`: 1 for the chan of a public group.
           "CREATE TABLE IF NOT EXISTS group_chans(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,address TEXT NOT NULL,created "
           "INTEGER NOT NULL,number INTEGER NOT NULL,key BLOB NOT NULL,signing BLOB NOT NULL,"
-          "pass_from INTEGER NOT NULL,pass_to INTEGER NOT NULL,UNIQUE(group_address,address))",
+          "open INTEGER NOT NULL,pass_from INTEGER NOT NULL,pass_to INTEGER NOT NULL,"
+          "UNIQUE(group_address,address))",
           // `message` is the id of the message (wire.h), `tag` the 64 bits of a group::Tag.
           "CREATE TABLE IF NOT EXISTS group_statements(id INTEGER PRIMARY KEY,group_address TEXT "
           "NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,act "
@@ -164,19 +169,46 @@ void GroupStore::migrate(sqlite3 *db) {
     }
 }
 
-void GroupStore::endPasses(sqlite3 *db) {
-    for (const char *sql : {"UPDATE group_list SET pass_from=0,pass_to=0,letters_from=0,"
-                            "letters_to=0",
-                            "UPDATE group_chans SET pass_from=0,pass_to=0"}) {
-        Statement s(db, sql);
-        s.row();
+void GroupStore::openMissedPasses(sqlite3 *db) {
+    // How far the store of the mailbox has been read with each group: not at all when the group was
+    // last read with another one. Only the groups that are behind come.
+    std::vector<std::pair<std::string, int64_t>> behind;
+    int64_t checkpoint = 0;
+    {
+        Statement s(db, "SELECT address,CASE WHEN store=cache_id THEN read_to ELSE 0 END,"
+                        "checkpoint FROM group_list,meta WHERE store<>cache_id OR "
+                        "read_to<checkpoint");
+        while (s.row()) {
+            behind.emplace_back(s.text(0), s.number(1));
+            checkpoint = s.number(2);
+        }
     }
+    // Everything after that has been missed, with what was left of a pass.
+    for (const auto &[group, read] : behind)
+        for (const char *sql :
+             {"UPDATE group_list SET pass_from=CASE WHEN pass_from<pass_to THEN "
+              "min(pass_from,?1) ELSE ?1 END,pass_to=?2,letters_from=CASE WHEN "
+              "letters_from<letters_to THEN min(letters_from,?1) ELSE ?1 END,"
+              "letters_to=?2 WHERE address=?3",
+              "UPDATE group_chans SET pass_from=CASE WHEN pass_from<pass_to THEN "
+              "min(pass_from,?1) ELSE ?1 END,pass_to=?2 WHERE group_address=?3"}) {
+            Statement s(db, sql);
+            s.number(1, read);
+            s.number(2, checkpoint);
+            s.text(3, group);
+            s.row();
+        }
+    Statement s(db, "UPDATE group_list SET store=(SELECT cache_id FROM meta),read_to=(SELECT "
+                    "checkpoint FROM meta) WHERE store<>(SELECT cache_id FROM meta) OR read_to<>("
+                    "SELECT checkpoint FROM meta)");
+    s.row();
 }
 
 bool GroupStore::add(const Row &row) {
+    // With WHERE, SQLite does not read ON CONFLICT as a part of the SELECT.
     Statement s(db_, "INSERT INTO group_list(address,me,title,added,pass_from,pass_to,"
-                     "letters_from,letters_to) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(address) DO "
-                     "NOTHING");
+                     "letters_from,letters_to,store,read_to) SELECT ?,?,?,?,?,?,?,?,cache_id,"
+                     "checkpoint FROM meta WHERE 1 ON CONFLICT(address) DO NOTHING");
     s.text(1, row.address);
     s.text(2, row.me);
     s.text(3, row.title);
@@ -223,6 +255,12 @@ void GroupStore::setLetters(const std::string &group, GroupPass pass) {
     s.number(1, pass.from);
     s.number(2, pass.to);
     s.text(3, group);
+    s.row();
+}
+
+void GroupStore::setReadTo(int64_t checkpoint) {
+    Statement s(db_, "UPDATE group_list SET read_to=?1 WHERE read_to<>?1");
+    s.number(1, checkpoint);
     s.row();
 }
 
@@ -503,7 +541,7 @@ std::set<std::string> GroupStore::droppedSenders(const std::string &group, const
 
 void GroupStore::addChan(const std::string &group, const Chan &chan) {
     Statement s(db_, "INSERT INTO group_chans(group_address,address,created,number,key,signing,"
-                     "pass_from,pass_to) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(group_address,"
+                     "pass_from,pass_to,open) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(group_address,"
                      "address) DO NOTHING");
     s.text(1, group);
     s.text(2, chan.address);
@@ -513,13 +551,14 @@ void GroupStore::addChan(const std::string &group, const Chan &chan) {
     s.blob(6, chan.signing);
     s.number(7, chan.pass.from);
     s.number(8, chan.pass.to);
+    s.number(9, chan.open);
     s.row();
 }
 
 std::vector<GroupStore::Chan> GroupStore::chans(const std::string &group) const {
     std::vector<Chan> rows;
     // Of two with one `created` and number the one added later is in front.
-    Statement s(db_, "SELECT address,created,number,key,signing,pass_from,pass_to FROM "
+    Statement s(db_, "SELECT address,created,number,key,signing,pass_from,pass_to,open FROM "
                      "group_chans WHERE group_address=? ORDER BY created DESC,number DESC,id "
                      "DESC");
     s.text(1, group);
@@ -531,6 +570,7 @@ std::vector<GroupStore::Chan> GroupStore::chans(const std::string &group) const 
         chan.key = secretColumn(s, 3);
         chan.signing = s.blob(4);
         chan.pass = {s.number(5), s.number(6)};
+        chan.open = s.number(7) != 0;
         rows.push_back(std::move(chan));
     }
     return rows;

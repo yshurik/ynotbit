@@ -54,8 +54,10 @@ struct GroupFold {
 class GroupStore {
     sqlite3 *db_;
 
-    // For Mailbox::bindCache(): no pass is left.
-    static void endPasses(sqlite3 *db);
+    // For Mailbox::bindCache(), after it has written the store and the checkpoint: opens each
+    // group's passes over what of that store has not been read with the group in it, and notes
+    // that it is read up to there now.
+    static void openMissedPasses(sqlite3 *db);
     friend class Mailbox;
 
   public:
@@ -70,11 +72,15 @@ class GroupStore {
         GroupPass pass;    // for the broadcasts of the coordinator
         GroupPass letters; // for what was sent to the coordinator, when `me` is the owner
     };
-    bool add(const Row &row); // false: the group is there already
+    // false: the group is there already. The store of the node and how far it has been read are
+    // the mailbox's.
+    bool add(const Row &row);
     std::vector<Row> groups() const;
     void setTitle(const std::string &group, const std::string &title);
     void setPass(const std::string &group, GroupPass pass);
     void setLetters(const std::string &group, GroupPass pass);
+    // How far the store has been read with the groups in it: up to here, all of them.
+    void setReadTo(int64_t checkpoint);
 
     struct StateRow {
         int64_t id = 0;
@@ -147,6 +153,9 @@ class GroupStore {
         Secret key;    // the private encryption key
         Bytes signing; // the public signing key
         GroupPass pass;
+        // The chan of a public group, which follows from its numbers. A private group can have a
+        // chan of the same numbers, with other keys.
+        bool open = false;
     };
     void addChan(const std::string &group, const Chan &chan); // nothing when it is there
     // The later `created` first, then the higher number, then the one added later.

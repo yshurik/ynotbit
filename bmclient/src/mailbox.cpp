@@ -421,12 +421,6 @@ void Mailbox::backup(const std::string &path, const Secret &key) {
 
 void Mailbox::bindCache(const std::string &id) {
     Transaction t(db_);
-    bool another = false;
-    {
-        Statement s(db_, "SELECT 1 FROM meta WHERE cache_id<>?");
-        s.text(1, id);
-        another = s.row();
-    }
     {
         Statement s(db_, "UPDATE meta SET checkpoint=CASE WHEN cache_id=? THEN checkpoint ELSE 0 "
                          "END, cache_id=?");
@@ -434,9 +428,9 @@ void Mailbox::bindCache(const std::string &id) {
         s.text(2, id);
         s.row();
     }
-    // The scan of another store starts over with every key, so no pass of a group is left to do.
-    if (another)
-        GroupStore::endPasses(db_);
+    // What a scan has passed without a group, in an older version, is read for the groups. A
+    // store that is new to the mailbox is read from its start, so no pass is left then.
+    GroupStore::openMissedPasses(db_);
     t.commit();
 }
 
