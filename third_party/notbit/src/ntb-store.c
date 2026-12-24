@@ -103,8 +103,13 @@ struct ntb_store {
         int max_object_days;
         /* Only touched by the store thread */
         bool in_transaction;
+        /* Saved since the last commit, so maybe not in the file yet */
+        int uncommitted_objects;
         /* Copied from the object store under the mutex, for other threads */
         int64_t object_count, object_bytes;
+        /* Objects taken by ntb_store_save_blob that are not in the file yet,
+         * under the mutex */
+        int unsaved_objects;
 };
 
 enum ntb_store_task_type {
@@ -408,6 +413,14 @@ load_data_idle_cb(struct ntb_main_context_source *source,
 {
         struct ntb_store_cookie *cookie = user_data;
 
+        /* The main loop can come here before ntb_main_context_add_idle has
+         * returned in the store's thread, which has still to write the source
+         * into the cookie. That thread holds the store's lock until it has
+         * done so: taking the lock once waits for it, so that nothing is
+         * written into the cookie after it is freed below */
+        pthread_mutex_lock(&cookie->store->mutex);
+        pthread_mutex_unlock(&cookie->store->mutex);
+
         cookie->func(cookie->blob, cookie->user_data);
 
         if (cookie->blob)
@@ -416,6 +429,20 @@ load_data_idle_cb(struct ntb_main_context_source *source,
         ntb_slice_free(&ntb_store_cookie_allocator, cookie);
 
         ntb_main_context_remove_source(source);
+}
+
+/* Gives what has been loaded to the main thread, which calls the cookie's
+ * callback. The store's thread calls this with the store's lock held */
+static void
+hand_over_load(struct ntb_store_cookie *cookie,
+               struct ntb_blob *blob)
+{
+        cookie->blob = blob;
+        /* The store's thread frees the task when it goes on: from here on
+         * only the idle source is left to cancel */
+        cookie->task = NULL;
+        cookie->idle_source =
+                ntb_main_context_add_idle(NULL, load_data_idle_cb, cookie);
 }
 
 static bool
@@ -486,11 +513,7 @@ handle_load_blob(struct ntb_store *store,
                 return;
         }
 
-        task->load_blob.cookie->blob = blob;
-        task->load_blob.cookie->idle_source =
-                ntb_main_context_add_idle(NULL,
-                                          load_data_idle_cb,
-                                          task->load_blob.cookie);
+        hand_over_load(task->load_blob.cookie, blob);
 }
 
 static void
@@ -540,6 +563,17 @@ prune_objects(struct ntb_store *store)
         publish_object_stats(store);
 }
 
+/* The objects saved up to here are in the file now, or never will be: a save or
+ * a commit that failed is not tried again, so there is nothing to wait for. */
+static void
+settle_saved_objects(struct ntb_store *store)
+{
+        pthread_mutex_lock(&store->mutex);
+        store->unsaved_objects -= store->uncommitted_objects;
+        pthread_mutex_unlock(&store->mutex);
+        store->uncommitted_objects = 0;
+}
+
 static void
 handle_save_blob(struct ntb_store *store,
                  struct ntb_store_task *task)
@@ -553,6 +587,11 @@ handle_save_blob(struct ntb_store *store,
                                 task->save_blob.blob->size,
                                 (int64_t) time(NULL)))
                 ntb_log("Error saving an object to " NTB_OBJECT_DB_FILE);
+
+        store->uncommitted_objects++;
+        /* Without a transaction there is no commit to wait for */
+        if (!store->in_transaction)
+                settle_saved_objects(store);
 }
 
 static void
@@ -563,6 +602,7 @@ finish_saves(struct ntb_store *store)
         if (!ntb_object_db_commit(store->objects))
                 ntb_log("Error committing objects to " NTB_OBJECT_DB_FILE);
         store->in_transaction = false;
+        settle_saved_objects(store);
 
         ntb_object_db_stats(store->objects, &count, &bytes);
         if (bytes > store->max_object_bytes)
@@ -1081,11 +1121,7 @@ handle_load_message_content(struct ntb_store *store,
                 return;
         }
 
-        task->load_message_content.cookie->blob = blob;
-        task->load_message_content.cookie->idle_source =
-                ntb_main_context_add_idle(NULL,
-                                          load_data_idle_cb,
-                                          task->load_message_content.cookie);
+        hand_over_load(task->load_message_content.cookie, blob);
 }
 
 static void
@@ -1246,8 +1282,10 @@ ntb_store_new(const char *store_directory,
         store->max_object_bytes = INT64_C(2048) * 1024 * 1024;
         store->max_object_days = 90;
         store->in_transaction = false;
+        store->uncommitted_objects = 0;
         store->object_count = 0;
         store->object_bytes = 0;
+        store->unsaved_objects = 0;
 
         ntb_buffer_init(&store->filename_buf);
         ntb_buffer_init(&store->maildir_buf);
@@ -1329,6 +1367,7 @@ ntb_store_save_blob(struct ntb_store *store,
         task = new_task(store, NTB_STORE_TASK_TYPE_SAVE_BLOB);
         memcpy(task->save_blob.hash, hash, NTB_PROTO_HASH_LENGTH);
         task->save_blob.blob = ntb_blob_ref(blob);
+        store->unsaved_objects++;
 
         pthread_mutex_unlock(&store->mutex);
 }
@@ -1955,6 +1994,21 @@ ntb_store_object_stats(struct ntb_store *store,
         *count = store->object_count;
         *bytes = store->object_bytes;
         pthread_mutex_unlock(&store->mutex);
+}
+
+int
+ntb_store_unsaved_objects(struct ntb_store *store)
+{
+        int unsaved;
+
+        if (store == NULL)
+                store = ntb_store_get_default_or_abort();
+
+        pthread_mutex_lock(&store->mutex);
+        unsaved = store->unsaved_objects;
+        pthread_mutex_unlock(&store->mutex);
+
+        return unsaved;
 }
 
 void

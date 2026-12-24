@@ -641,4 +641,4 @@ Done by whoever runs the plan, not by a worker.
 - [x] **Step 2:** Run the tests of `group_` and `base64` in a build with `-fsanitize=address,undefined`.
 - [x] **Step 3:** Build with Qt and run the whole of CTest; `scripts/check-third-party-licences.py` and `scripts/update-error-catalog.py --check` pass.
 - [x] **Step 4:** Section 17 of the design says in both languages that step 3 is done. The plan's boxes are ticked.
-- [ ] **Step 5:** The merge waits for the user's word.
+- [x] **Step 5:** The merge waits for the user's word. Given on 2026-12-23, merged as `9c9ac1b`.

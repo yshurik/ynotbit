@@ -1107,6 +1107,9 @@ ntb_connection_connect(const struct ntb_netaddress *address,
 {
         int sock = connect_socket(address, error);
 
+        if (sock == -1)
+                return NULL;
+
         return ntb_connection_new_for_socket(sock, address);
 }
 
@@ -1117,6 +1120,9 @@ ntb_connection_connect_proxy(const struct ntb_netaddress *proxy,
 {
         struct ntb_connection *conn;
         int sock = connect_socket(proxy, error);
+
+        if (sock == -1)
+                return NULL;
 
         conn = ntb_connection_new_for_socket(sock, address);
 
@@ -1346,7 +1352,7 @@ add_hash_for_command(struct ntb_connection *conn,
 
         /* If we can't fit further hashes into a 1-byte varint then
          * we'll start another command */
-        if (n_hashes >= 0xfc) {
+        if (n_hashes >= NTB_CONNECTION_MAX_HASHES) {
                 end_hash_command(conn);
                 begin_hash_command(conn, command);
         }
@@ -1429,7 +1435,7 @@ ntb_connection_add_addr_address(struct ntb_connection *conn,
 
         /* If we can't fit further hashes into a 1-byte varint then
          * we'll start another command */
-        if (n_hashes >= 0xfc) {
+        if (n_hashes >= NTB_CONNECTION_MAX_HASHES) {
                 ntb_connection_end_addr(conn);
                 ntb_connection_begin_addr(conn);
         }

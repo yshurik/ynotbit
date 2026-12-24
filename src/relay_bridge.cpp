@@ -56,25 +56,32 @@ extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory
         const QString root = QFile::decodeName(directory);
         QDir().mkpath(root + "/publish");
         QDir().mkpath(root + "/receipts");
+        ntb_network_every_second(nw, now);
         const int peers = ntb_network_connected_peers(nw);
         const int pending = ntb_network_pending_objects(nw);
         ntb_network_peer_stats stats;
         ntb_network_get_peer_stats(nw, &stats);
         int64_t objectCount = 0, objectBytes = 0;
         ntb_store_object_stats(nullptr, &objectCount, &objectBytes);
-        writeFile(root + "/status.json",
-                  QJsonDocument(QJsonObject{{"peers", peers}, {"pending", pending}, {"time", now},
-                      {"objects", qint64(objectCount)}, {"object_bytes", qint64(objectBytes)},
-                      {"established_outgoing", int(stats.established_outgoing)},
-                      {"pending_outgoing", int(stats.pending_outgoing)},
-                      {"established_incoming", int(stats.established_incoming)},
-                      {"known_addresses", int(stats.known_addresses)},
-                      {"eligible_addresses", int(stats.eligible_addresses)},
-                      {"attempts", qint64(stats.attempts)},
-                      {"setup_timeouts", qint64(stats.setup_timeouts)},
-                      {"rejections", qint64(stats.rejections)},
-                      {"listen_port", ntb_network_listen_port(nw)}})
-                      .toJson());
+        writeFile(
+            root + "/status.json",
+            QJsonDocument(QJsonObject{{"peers", peers},
+                                      {"pending", pending},
+                                      {"time", now},
+                                      {"objects", qint64(objectCount)},
+                                      {"object_bytes", qint64(objectBytes)},
+                                      {"established_outgoing", int(stats.established_outgoing)},
+                                      {"pending_outgoing", int(stats.pending_outgoing)},
+                                      {"established_incoming", int(stats.established_incoming)},
+                                      {"known_addresses", int(stats.known_addresses)},
+                                      {"eligible_addresses", int(stats.eligible_addresses)},
+                                      {"attempts", qint64(stats.attempts)},
+                                      {"setup_timeouts", qint64(stats.setup_timeouts)},
+                                      {"rejections", qint64(stats.rejections)},
+                                      {"listen_port", ntb_network_listen_port(nw)},
+                                      {"lists", int(stats.lists)},
+                                      {"caught_up", stats.caught_up}})
+                .toJson());
         QJsonArray peerList;
         ntb_network_for_each_peer(nw, addPeer, &peerList);
         writeFile(root + "/peers.json", QJsonDocument(peerList).toJson(QJsonDocument::Compact));

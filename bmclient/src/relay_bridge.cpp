@@ -86,11 +86,13 @@ std::string statusJson(int peers, int pending, int64_t now, int64_t objects, int
                        const ntb_network_peer_stats &stats, int listenPort) {
     auto number = [](int64_t value) { return std::to_string(value); };
     return jsonObject({{"attempts", number(int64_t(stats.attempts))},
+                       {"caught_up", stats.caught_up ? "true" : "false"},
                        {"eligible_addresses", number(stats.eligible_addresses)},
                        {"established_incoming", number(stats.established_incoming)},
                        {"established_outgoing", number(stats.established_outgoing)},
                        {"known_addresses", number(stats.known_addresses)},
                        {"listen_port", number(listenPort)},
+                       {"lists", number(stats.lists)},
                        {"object_bytes", number(objectBytes)},
                        {"objects", number(objects)},
                        {"peers", number(peers)},
@@ -155,6 +157,7 @@ extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory
         std::error_code ignored;
         fs::create_directories(root / "publish", ignored);
         fs::create_directories(root / "receipts", ignored);
+        ntb_network_every_second(nw, now);
         const int peers = ntb_network_connected_peers(nw);
         const int pending = ntb_network_pending_objects(nw);
         ntb_network_peer_stats stats{};

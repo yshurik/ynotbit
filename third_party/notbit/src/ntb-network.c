@@ -65,6 +65,7 @@
 #include "ntb-socket.h"
 #include "ntb-dns-bootstrap.h"
 #include "ntb-peer-policy.h"
+#include "ntb-catch-up.h"
 #include "ntb-tls.h"
 
 struct ntb_error_domain
@@ -97,8 +98,14 @@ ntb_network_error;
 
 /* PyBitmessage silently drops getdata that arrives too soon after the
  * handshake (its "anti-intersection delay"), so the first request to a
- * PyBitmessage peer waits this many seconds. */
-#define NTB_NETWORK_REQUEST_QUIET_TIME 10
+ * PyBitmessage peer waits this many seconds. It drops them for
+ * ceil(log20(n + 2)) * 5.2 seconds, where n is the number of nodes it
+ * knows: 10.4 from 19, 15.6 from 399 and 20.8 from 7999. 16 seconds
+ * cover every peer that knows fewer than 7999. */
+#define NTB_NETWORK_REQUEST_QUIET_TIME 16
+
+/* How often what a peer has listed is asked for */
+#define NTB_NETWORK_PUMP_INTERVAL_US UINT64_C(250000)
 
 /* A peer that delivers nothing for this many seconds while it has
  * requests outstanding is stalled: its requests are released for other
@@ -141,6 +148,15 @@ ntb_network_error;
  * it was taken at startup, see ntb_network_listen_on_port. Tests shorten
  * it with YNOTBIT_LISTEN_RETRY_SECONDS. */
 #define NTB_NETWORK_LISTEN_RETRY_SECONDS (15 * 60)
+
+/* More than this between two calls of ntb_network_every_second, which come
+ * once a second, means that the computer has slept. Tests shorten it with
+ * YNOTBIT_SLEEP_SECONDS. */
+#define NTB_NETWORK_SLEEP_SECONDS 60
+
+/* For this long after a sleep a connection that fails is not held against its
+ * address, see connection_failed. */
+#define NTB_NETWORK_WAKE_GRACE_SECONDS 60
 
 enum ntb_network_peer_state {
         /* If we initiated the connection then we will go through these
@@ -225,6 +241,10 @@ struct ntb_network_peer {
         uint64_t objects_received;
         /* Reached by name through the proxy: its address is not known */
         bool by_name;
+        /* An inv has come from it, with hashes or with none, and whether it has
+         * been counted among the peers that told what they have
+         * (ntb-catch-up.h) */
+        bool sent_inv, counted;
 };
 
 struct ntb_network_listen_socket {
@@ -263,6 +283,14 @@ struct ntb_network {
         unsigned dial_tokens;
         uint64_t last_pump_us;
         uint64_t attempts, setup_timeouts, rejections;
+        /* Whether what was there to be had has come, see ntb-catch-up.h */
+        struct ntb_catch_up catch_up;
+        /* The hashes it waits for, those of them that have not come yet */
+        struct ntb_buffer awaited;
+        /* How a sleep is noticed (ntb_network_every_second): the wall clock at
+         * the last call, 0 before the first, and the gap that is one. Until
+         * grace_end_wall a failed connection is not held against its address */
+        int64_t last_second_wall, sleep_seconds, grace_end_wall;
 
         uint64_t nonce;
 
@@ -454,6 +482,14 @@ addr_kind(const struct ntb_network_addr *addr)
 }
 
 static void
+dial_again_after(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned delay)
+{
+        addr->next_attempt_us = ntb_main_context_get_monotonic_clock(NULL) + delay * UINT64_C(1000000);
+        addr->retry_wall = ntb_main_context_get_wall_clock(NULL) + delay;
+        nw->addr_dirty = true;
+}
+
+static void
 address_failed(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned retry)
 {
         unsigned delay;
@@ -462,9 +498,40 @@ address_failed(struct ntb_network *nw, struct ntb_network_addr *addr, unsigned r
         delay = ntb_peer_backoff_kind(addr_kind(addr), addr->consecutive_failures,
                                       (unsigned) rand());
         delay = MAX(delay, MIN(retry, 3600));
-        addr->next_attempt_us = ntb_main_context_get_monotonic_clock(NULL) + delay * UINT64_C(1000000);
-        addr->retry_wall = ntb_main_context_get_wall_clock(NULL) + delay;
-        nw->addr_dirty = true;
+        dial_again_after(nw, addr, delay);
+}
+
+/* Whether the computer has slept and woken in the last minute. It goes by the
+ * wall clock: the monotonic one is read once for each turn of the main loop and
+ * can still be from before the sleep. Connections that died in the sleep are
+ * reported by the first poll after it, before ntb_network_every_second has
+ * noticed anything, so a clock that is already far past its last call counts
+ * as well. */
+static bool
+woke_lately(const struct ntb_network *nw)
+{
+        int64_t now = ntb_main_context_get_wall_clock(NULL);
+
+        return now < nw->grace_end_wall ||
+               (nw->last_second_wall &&
+                now - nw->last_second_wall > nw->sleep_seconds);
+}
+
+/* A connection could not be made, or was lost. Right after a wake it may be our
+ * own network that is not back yet, and counting that would put the best
+ * addresses away for a minute or more, one after the other: they are tried
+ * again in seconds, as an address the operator named is, and nothing is counted.
+ * A peer that answers with a refusal is not one of these, for then the network
+ * is there (NTB_CONNECTION_EVENT_REJECTED). */
+static void
+connection_failed(struct ntb_network *nw, struct ntb_network_addr *addr)
+{
+        if (woke_lately(nw))
+                dial_again_after(nw, addr,
+                                 ntb_peer_backoff_kind(NTB_PEER_EXPLICIT, 1,
+                                                       (unsigned) rand()));
+        else
+                address_failed(nw, addr, 0);
 }
 
 static void
@@ -482,7 +549,7 @@ remove_peer(struct ntb_network *nw,
         ntb_buffer_destroy(&peer->wanted);
 
         if (peer->addr && !peer->neutral_close)
-                address_failed(nw, peer->addr, 0);
+                connection_failed(nw, peer->addr);
         ntb_connection_free(peer->connection);
 
         if (peer->addr) {
@@ -579,6 +646,8 @@ add_peer(struct ntb_network *nw,
         peer->user_agent[0] = '\0';
         peer->objects_received = 0;
         peer->by_name = false;
+        peer->sent_inv = false;
+        peer->counted = false;
 
         command_signal = ntb_connection_get_event_signal(conn);
         ntb_signal_add(command_signal, &peer->event_listener);
@@ -627,7 +696,7 @@ connect_to_addr(struct ntb_network *nw,
         if (connection == NULL) {
                 ntb_log("%s", error->message);
                 ntb_error_clear(&error);
-                address_failed(nw, addr, 0);
+                connection_failed(nw, addr);
                 return false;
         }
 
@@ -743,12 +812,16 @@ ntb_network_get_peer_stats(struct ntb_network *nw,
         stats->attempts = nw->attempts;
         stats->setup_timeouts = nw->setup_timeouts;
         stats->rejections = nw->rejections;
+        stats->lists = nw->catch_up.lists;
+        stats->caught_up = nw->catch_up.done;
 }
 
 static void
 pump_requests(struct ntb_network *nw, struct ntb_network_peer *peer);
 static void
 release_stalled_requests(struct ntb_network *nw, struct ntb_network_peer *peer);
+static size_t
+n_wanted(const struct ntb_network_peer *peer);
 
 static void
 retry_preferred_listen_port(struct ntb_network *nw);
@@ -761,9 +834,9 @@ ntb_network_tick(struct ntb_network *nw)
         struct ntb_network_addr *addr, *selected;
         struct ntb_network_peer_stats stats;
         unsigned pending_limit = nw->use_proxy ? 4 : 16;
-        /* The tick runs on every main loop iteration; downloads are
-         * topped up a few times a second (and as each inv arrives). */
-        bool pump = now - nw->last_pump_us >= UINT64_C(250000);
+        /* The tick runs on every main loop iteration; downloads are topped up
+         * four times a second, and by nothing else (see pump_requests) */
+        bool pump = now - nw->last_pump_us >= NTB_NETWORK_PUMP_INTERVAL_US;
 
         if (pump)
                 nw->last_pump_us = now;
@@ -804,6 +877,13 @@ ntb_network_tick(struct ntb_network *nw)
                         release_stalled_requests(nw, peer);
                         pump_requests(nw, peer);
                 }
+                /* While hashes wait on a queue, the loop must not sleep past
+                 * the next pump: with nothing else to do it sleeps a second */
+                if (n_wanted(peer))
+                        ntb_main_context_wake_within(
+                                NULL,
+                                nw->last_pump_us +
+                                NTB_NETWORK_PUMP_INTERVAL_US - now);
                 if (peer->state == NTB_NETWORK_PEER_STATE_CONNECTED)
                         continue;
                 if (peer->direction == NTB_NETWORK_OUTGOING &&
@@ -1203,7 +1283,9 @@ queue_wanted(struct ntb_network_peer *peer, const uint8_t *hash)
 
 /* Requests objects this peer advertised, up to its share of requests in
  * flight. A hash already requested from another peer stays queued here,
- * so that if that peer stalls this one can still be asked for it. */
+ * so that if that peer stalls this one can still be asked for it. Only the
+ * tick calls this: it walks the whole queue, which the peer fills, so no
+ * message of a peer may set it off */
 static void
 pump_requests(struct ntb_network *nw, struct ntb_network_peer *peer)
 {
@@ -1290,18 +1372,30 @@ handle_inv(struct ntb_network *nw,
            struct ntb_network_peer *peer,
            struct ntb_connection_inv_event *event)
 {
+        struct ntb_network_inventory *inv;
         const uint8_t *hash;
         uint64_t i;
 
+        /* Told what it has, even if that is nothing. notbit's nodes send a long
+         * list in pieces: a full one is not taken for the last */
+        if (event->n_inventories != NTB_CONNECTION_MAX_HASHES)
+                peer->sent_inv = true;
+
         for (i = 0; i < event->n_inventories; i++) {
                 hash = event->inventories + i * NTB_PROTO_HASH_LENGTH;
+                inv = ntb_hash_table_get(nw->inventory_hash, hash);
 
-                if (ntb_hash_table_get(nw->inventory_hash, hash) == NULL)
+                /* Kept also while another peer is asked for it: if that one
+                 * stalls or goes, it is asked of this one */
+                if (inv == NULL ||
+                    (inv->state == NTB_NETWORK_INV_STATE_STUB &&
+                     inv->requester != peer))
                         queue_wanted(peer, hash);
         }
 
-        pump_requests(nw, peer);
-
+        /* Nothing is asked for here: a pump walks the whole queue, which the
+         * peer fills, so it must not run as often as the peer likes. The tick
+         * runs it */
         return true;
 }
 
@@ -1466,7 +1560,7 @@ reject_inventory(struct ntb_network *nw,
                                            struct ntb_network_inventory,
                                            link);
                 ntb_list_remove(&old_inv->link);
-                ntb_hash_table_remove(nw->inventory_hash, old_inv->hash);
+                ntb_hash_table_remove(nw->inventory_hash, old_inv);
                 free_inventory(old_inv);
         } else {
                 nw->n_rejected_inventories++;
@@ -1973,6 +2067,11 @@ ntb_network_new(void)
         struct ntb_network *nw = ntb_alloc(sizeof *nw);
         memset(nw, 0, sizeof *nw);
         size_t hash_offset;
+        const char *sleep_env = getenv("YNOTBIT_SLEEP_SECONDS");
+        long sleep_seconds = sleep_env ? atol(sleep_env) : 0;
+
+        nw->sleep_seconds = sleep_seconds > 0 ? sleep_seconds :
+                NTB_NETWORK_SLEEP_SECONDS;
 
         ntb_list_init(&nw->listen_sockets);
         ntb_list_init(&nw->peers);
@@ -1985,6 +2084,7 @@ ntb_network_new(void)
         ntb_list_init(&nw->delayed_broadcasts);
 
         ntb_signal_init(&nw->new_object_signal);
+        ntb_buffer_init(&nw->awaited);
 
         nw->n_outgoing_peers = 0;
         nw->n_incoming_peers = 0;
@@ -2384,6 +2484,7 @@ ntb_network_free(struct ntb_network *nw)
         free_delayed_broadcasts(&nw->delayed_broadcasts);
 
         ntb_hash_table_free(nw->inventory_hash);
+        ntb_buffer_destroy(&nw->awaited);
 
 
         assert(nw->n_outgoing_peers == 0);
@@ -2425,6 +2526,129 @@ int ntb_network_pending_objects(struct ntb_network *nw)
         }
         return count + queued;
 }
+
+/* Writes down what the judgement of ntb-catch-up.h waits for: what the
+ * connected outgoing peers have listed and is not here, asked of them or
+ * waiting in their queues. It is done once and nothing is added later, so what
+ * is listed from then on, by them or by others, cannot put the end off. An
+ * object that several of them have listed is written several times, which does
+ * no harm: only "nothing" and "less than before" are read from the count. */
+static void
+write_down_awaited(struct ntb_network *nw)
+{
+        struct ntb_network_inventory *inv;
+        struct ntb_network_peer *peer;
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                if (peer->direction != NTB_NETWORK_OUTGOING ||
+                    peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
+                        continue;
+
+                ntb_list_for_each(inv, &peer->requested_inventories, link)
+                        ntb_buffer_append(&nw->awaited,
+                                          inv->hash,
+                                          NTB_PROTO_HASH_LENGTH);
+                if (n_wanted(peer))
+                        ntb_buffer_append(&nw->awaited,
+                                          peer->wanted.data +
+                                          peer->wanted_start,
+                                          n_wanted(peer) *
+                                          NTB_PROTO_HASH_LENGTH);
+        }
+}
+
+/* How many of those written down are still to come. What has come is taken out,
+ * so it is looked up only until it is found. A queue may also name what was
+ * here already: the first count takes that out. */
+static int
+count_awaited(struct ntb_network *nw)
+{
+        struct ntb_network_inventory *inv;
+        size_t i, kept = 0;
+
+        for (i = 0; i < nw->awaited.length; i += NTB_PROTO_HASH_LENGTH) {
+                inv = ntb_hash_table_get(nw->inventory_hash,
+                                         nw->awaited.data + i);
+                if (inv && inv->state != NTB_NETWORK_INV_STATE_STUB)
+                        continue;
+                memmove(nw->awaited.data + kept,
+                        nw->awaited.data + i,
+                        NTB_PROTO_HASH_LENGTH);
+                kept += NTB_PROTO_HASH_LENGTH;
+        }
+        nw->awaited.length = kept;
+
+        return kept / NTB_PROTO_HASH_LENGTH;
+}
+
+/* The judgement is made, or starts again. */
+static void
+drop_awaited(struct ntb_network *nw)
+{
+        ntb_buffer_destroy(&nw->awaited);
+        ntb_buffer_init(&nw->awaited);
+}
+
+/* The computer has slept if more than sleep_seconds went by since the last
+ * call, which comes once a second: what the connections held is old and many of
+ * them are dead, so they are all made anew. The caller then finds no peer and
+ * starts the count of ntb-catch-up.h again. This is looked at here, not in
+ * ntb_network_tick: the computer can fall asleep between the two, and the time
+ * that goes into the status has to be the one that decides, so that no status
+ * written after the wake says what was so before it. The first call has no last
+ * one, and a clock that was set back is no sleep. */
+static void
+notice_sleep(struct ntb_network *nw, int64_t wall_now)
+{
+        int64_t since = wall_now - nw->last_second_wall;
+
+        if (nw->last_second_wall && since > nw->sleep_seconds) {
+                ntb_log("Slept for %" PRIi64 " seconds: connecting again", since);
+                nw->grace_end_wall = wall_now + NTB_NETWORK_WAKE_GRACE_SECONDS;
+                free_peers(nw);
+        }
+        nw->last_second_wall = wall_now;
+}
+
+/* Desktop bridge: once a second, before any count is taken for the status.
+ * Notices a sleep, counts the outgoing peers that have told what they have since
+ * the last call and looks whether the node has caught up (ntb-catch-up.h). */
+void
+ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
+{
+        uint64_t now = ntb_main_context_get_monotonic_clock(NULL);
+        struct ntb_network_peer *peer;
+        bool connected = false;
+
+        notice_sleep(nw, wall_now);
+
+        ntb_list_for_each(peer, &nw->peers, link) {
+                if (peer->direction != NTB_NETWORK_OUTGOING ||
+                    peer->state != NTB_NETWORK_PEER_STATE_CONNECTED)
+                        continue;
+                connected = true;
+                if (!peer->counted &&
+                    ntb_peer_told(now, peer->connected_us, peer->sent_inv)) {
+                        peer->counted = true;
+                        ntb_catch_up_list(&nw->catch_up, now);
+                }
+        }
+
+        if (!connected) {
+                ntb_catch_up_reset(&nw->catch_up);
+                drop_awaited(nw);
+        } else if (!nw->catch_up.done &&
+                   ntb_catch_up_enough(&nw->catch_up, now)) {
+                if (!nw->catch_up.counting)
+                        write_down_awaited(nw);
+                ntb_catch_up_judge(&nw->catch_up, now,
+                                   count_awaited(nw) +
+                                   ntb_store_unsaved_objects(NULL));
+                if (nw->catch_up.done)
+                        drop_awaited(nw);
+        }
+}
+
 void ntb_network_offer(struct ntb_network *nw, const uint8_t *hash)
 {
         broadcast_inv(nw, hash);

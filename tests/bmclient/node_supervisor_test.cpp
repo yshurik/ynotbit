@@ -197,11 +197,13 @@ TEST(a_new_config_is_what_the_next_start_runs) {
 // it, the pipe it writes into is read, as QProcess::waitForFinished() read its channels. A node
 // blocked on a full pipe would never exit and would be killed instead of shut down. The child says
 // "ready" on stderr first, so the stop cannot arrive before its trap is installed -- which is a
-// race this test lost once already.
+// race this test lost once already. And it waits for its `sleep` with `wait`: a shell runs a trap
+// only when its command in the foreground has ended, and a stop that came before `sleep` had
+// started left that one without the signal, and the shell waiting for it until it was killed.
 TEST(a_child_that_logs_its_way_out_is_not_killed_for_it) {
     Child child("trap 'i=0; while [ $i -lt 4000 ]; do "
                 "echo \"a line of the node log, long enough to fill a pipe\"; i=$((i+1)); "
-                "done; echo came-out-fine >&2; exit 0' TERM; echo ready >&2; sleep 30");
+                "done; echo came-out-fine >&2; exit 0' TERM; sleep 30 & echo ready >&2; wait");
     bmc::NodeSupervisor node(child.config);
     CHECK(node.start());
     CHECK(untilSaid(node, "ready"));
@@ -239,8 +241,10 @@ TEST(a_child_that_ignores_sigterm_is_killed_after_three_seconds) {
 TEST(its_own_children_go_with_it) {
     Child child("sleep 2");
     const auto pidFile = child.config.root + "/grandchild.pid";
+    // The grandchild writes its pid itself, once it ignores SIGTERM: a stop that came before its
+    // trap would end it with that signal, and say nothing about the SIGKILL.
     child.config.bin =
-        scriptFor("sh -c 'trap \"\" TERM; sleep 30' & echo $! > " + pidFile + "; wait");
+        scriptFor("sh -c 'trap \"\" TERM; echo $$ > " + pidFile + "; sleep 30' & wait");
     bmc::NodeSupervisor node(child.config);
     CHECK(node.start());
     CHECK(until([&] { return !fileText(pidFile).empty(); }));

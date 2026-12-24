@@ -103,6 +103,12 @@ ntb_main_context_remove_source(struct ntb_main_context_source *source);
 void
 ntb_main_context_poll(struct ntb_main_context *mc);
 
+/* The next poll waits no longer than this: for what is due at a time that no
+ * source stands for. Only the main thread calls this */
+void
+ntb_main_context_wake_within(struct ntb_main_context *mc,
+                             uint64_t microseconds);
+
 uint64_t
 ntb_main_context_get_monotonic_clock(struct ntb_main_context *mc);
 

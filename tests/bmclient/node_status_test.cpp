@@ -6,9 +6,10 @@
 
 // The object src/relay_bridge.cpp writes, key for key (QJsonObject sorts them).
 static const char *kFullStatus =
-    R"({"attempts":1,"eligible_addresses":3,"established_incoming":2,"established_outgoing":1,)"
-    R"("known_addresses":4,"listen_port":8444,"object_bytes":2048,"objects":7,"peers":3,)"
-    R"("pending":2,"pending_outgoing":5,"rejections":6,"setup_timeouts":9,"time":1700000000})";
+    R"({"attempts":1,"caught_up":true,"eligible_addresses":3,"established_incoming":2,)"
+    R"("established_outgoing":1,"known_addresses":4,"listen_port":8444,"lists":8,)"
+    R"("object_bytes":2048,"objects":7,"peers":3,"pending":2,"pending_outgoing":5,)"
+    R"("rejections":6,"setup_timeouts":9,"time":1700000000})";
 
 TEST(the_counters_are_read) {
     const auto status = bmc::NodeStatus::parse(kFullStatus);
@@ -27,6 +28,15 @@ TEST(the_counters_are_read) {
     CHECK_EQ(status->setupTimeouts, int64_t(9));
     CHECK_EQ(status->rejections, int64_t(6));
     CHECK_EQ(status->listenPort, 8444);
+    CHECK_EQ(status->lists, 8);
+    CHECK(status->caughtUp);
+}
+
+TEST(a_status_without_the_catching_up_has_caught_up_with_nothing) {
+    const auto status = bmc::NodeStatus::parse(R"({"objects":7,"peers":3,"time":1700000000})");
+    CHECK(status.has_value());
+    CHECK_EQ(status->lists, 0);
+    CHECK(!status->caughtUp);
 }
 
 TEST(a_status_without_objects_is_not_a_status) {
@@ -37,13 +47,16 @@ TEST(a_status_without_objects_is_not_a_status) {
 }
 
 TEST(a_member_of_another_type_reads_as_zero) {
-    const auto status =
-        bmc::NodeStatus::parse(R"({"objects":"lots","peers":"3","time":null,"listen_port":true})");
+    const auto status = bmc::NodeStatus::parse(
+        R"({"objects":"lots","peers":"3","time":null,"listen_port":true,"lists":"3",)"
+        R"("caught_up":1})");
     CHECK(status.has_value()); // "objects" is there, of whatever type, so this is a status
     CHECK_EQ(status->objects, int64_t(0));
     CHECK_EQ(status->peers, 0);
     CHECK_EQ(status->time, int64_t(0));
     CHECK_EQ(status->listenPort, 0);
+    CHECK_EQ(status->lists, 0);
+    CHECK(!status->caughtUp);
 }
 
 TEST(a_status_older_than_the_grace_is_not_fresh) {

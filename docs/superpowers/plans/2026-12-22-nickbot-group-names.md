@@ -296,16 +296,16 @@ Each of the two parts waits for the user's word. The host, its folders and the s
 
 **Merge**
 
-- [ ] **Step 1:** Commit the approved design in both languages and this plan. Run all of `ctest --test-dir build` in parts.
-- [ ] **Step 2:** Push the branch and run CI on its exact tip: Linux, macOS, Windows and the Qt-free core (which builds the nickbot and runs its end-to-end test) are green. Merge with `--no-ff`.
+- [x] **Step 1:** Commit the approved design in both languages and this plan. Run all of `ctest --test-dir build` in parts.
+- [x] **Step 2:** Push the branch and run CI on its exact tip: Linux, macOS, Windows and the Qt-free core (which builds the nickbot and runs its end-to-end test) are green. Merge with `--no-ff`.
 
 **Go live**
 
-- [ ] **Step 3:** Build the image from a clean checkout of the merged commit: `scripts/build-image.sh [ssh-host] ynotbit-nickbot:[date] nickbot`.
-- [ ] **Step 4:** Keep a consistent copy of the registry, the seed file, and the output of `admin stats` and `admin export`.
-- [ ] **Step 5:** Rehearse with the new image. On the copy of the registry `admin export` is the same as before and `admin stats` has `groups: 0`. In an empty data folder, with a throwaway phrase, `--public=false --peer 127.0.0.1:1` and the live seed file plus the three names, the log says `seed: N names`, three more than before.
-- [ ] **Step 6:** Stop the service, put the new seed file in place, start the new image. Expected: healthy within about a minute, the same address in the first line of the log, the same number of names, `reserved` three higher.
-- [ ] **Step 7:** Check it live from ynotbit 0.9.0, with an identity made for the test:
+- [x] **Step 3:** Build the image from a clean checkout of the merged commit: `scripts/build-image.sh [ssh-host] ynotbit-nickbot:[date] nickbot`.
+- [x] **Step 4:** Keep a consistent copy of the registry, the seed file, and the output of `admin stats` and `admin export`.
+- [x] **Step 5:** Rehearse with the new image. On the copy of the registry `admin export` is the same as before and `admin stats` has `groups: 0`. In an empty data folder, with a throwaway phrase, `--public=false --peer 127.0.0.1:1` and the live seed file plus the three names, the log says `seed: N names`, three more than before.
+- [x] **Step 6:** Stop the service, put the new seed file in place, start the new image. Expected: healthy within about a minute, the same address in the first line of the log, the same number of names, `reserved` three higher.
+- [x] **Step 7:** Check it live from ynotbit 0.9.0, with an identity made for the test:
   1. A chat `/register +general` is answered with `+general is reserved.`
   2. A chat `/register +ynotbit_test` succeeds.
   3. *Find people* for `ynotbit_test` gets an answer and shows no group. This is the case that must not break.
