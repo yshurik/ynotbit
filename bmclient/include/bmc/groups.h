@@ -67,6 +67,9 @@ class Groups {
     uint64_t noted_ = 0;
     uint64_t loaded_ = 0; // timesOpened() of the mailbox that memory follows; 0: of none
 
+    // Whether something that the scan has passed is still looked through for a group.
+    static bool stillReading(const GroupStore &store, const std::string &address,
+                             const GroupPass &pass, const GroupPass &letters);
     // Makes what is in memory, if it is not that of this mailbox already.
     void load(Mailbox &mailbox);
     // The group anew from its rows.

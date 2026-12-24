@@ -18,6 +18,9 @@ class Mailbox;
 // up to `to`.
 struct GroupPass {
     int64_t from = 0, to = 0;
+    bool isOpen() const { // whether there is anything left
+        return from < to;
+    }
 };
 
 // What the mailbox keeps of groups: rows, and no rules.
