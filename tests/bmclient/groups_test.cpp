@@ -2028,6 +2028,36 @@ TEST(groups_flood) {
 }
 
 // When more than 4 MB of messages wait, they are taken before settle() is asked.
+// The 20,000 hold also when nothing comes but what a stranger says in the chat.
+TEST(groups_strangers_are_trimmed) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const int64_t at = kCreated + 2 * kHour;
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    {
+        bmc::GroupStore store(*ben.mailbox);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        for (int i = 0; i < 20000; ++i)
+            store.drop(friends.address(),
+                       {std::to_string(i), "BM-nobody", Cmd::Chat, "BM-x", i + 1});
+        batch.commit();
+    }
+    ben.get(friends.say("zoe", chat("buy"), at), at);
+    ben.readAll(kNow);
+    const auto dropped = bmc::GroupStore(*ben.mailbox).dropped(friends.address());
+    CHECK_EQ(dropped.size(), size_t(20000));
+    CHECK_EQ(std::count_if(dropped.begin(), dropped.end(),
+                           [](const auto &row) { return row.object == "0"; }),
+             std::ptrdiff_t(0)); // the oldest
+    CHECK_EQ(
+        std::count_if(dropped.begin(), dropped.end(),
+                      [](const auto &row) { return row.sender == fake::person("zoe").address; }),
+        std::ptrdiff_t(1));
+}
+
 TEST(groups_many_messages_at_once) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     admit(friends, {});
@@ -2232,6 +2262,54 @@ TEST(groups_letters_pass_goes_on) {
     CHECK_EQ(alice.members(friends.address()), std::string("alice"));
 }
 
+// What was set aside is passed over when its sender may say it, if it is gone from the node's
+// store, or is one that is skipped, as what has ended the program before.
+TEST(groups_dropped_and_gone) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const int64_t at = kCreated + 2 * kHour;
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    fake::join(ben, friends);
+    const auto hello = friends.say("zoe", chat("hello"), at);
+    const auto skipped = friends.say("zoe", chat("skipped"), at);
+    ben.get({hello, skipped}, at);
+    ben.readAll(kNow);
+    CHECK(droppedIn(ben, friends.address()) == list({"zoe chat", "zoe chat"}));
+    ben.mailbox->setSetting("group-skip:" + bmc::Protocol::inventoryHash(skipped), "1");
+    ben.restart();
+    sqlite3 *db = nullptr;
+    const std::string file = ben.folder + "/" NTB_OBJECT_DB_FILE;
+    CHECK_EQ(sqlite3_open_v2(file.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr), SQLITE_OK);
+    const std::string sql =
+        "DELETE FROM objects WHERE hash=x'" + bmc::Protocol::inventoryHash(hello) + "'";
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    CHECK_EQ(sqlite3_changes(db), 1);
+    sqlite3_close(db);
+    friends.letIn("zoe", kDayMade);
+    friends.nextChan();
+    ben.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    ben.readAll(kNow);
+    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK_EQ(holds(ben, friends.address()), std::string("chat:; statements: 0; dropped:"));
+}
+
+// The pass over what was sent to the coordinator is opened with the first title, and no later state
+// opens it again.
+TEST(groups_letters_pass_opens_once) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("ben", kDayMade);
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    fake::join(alice, friends);
+    alice.readAll(kNow);
+    const auto letters = [&] { return bmc::GroupStore(*alice.mailbox).groups().at(0).letters; };
+    CHECK(!letters().isOpen());
+    friends.letIn("carol", kDayMade);
+    alice.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    fake::settleOnce(alice);
+    CHECK_EQ(alice.members(friends.address()), std::string("alice ben carol"));
+    CHECK(!letters().isOpen());
+}
+
 // Letters and chats come in as before beside a group, and only the letter is acknowledged.
 TEST(groups_letters_as_before) {
     const int64_t now = bmc::now(); // a chat that has expired is refused
@@ -2315,6 +2393,43 @@ TEST(groups_leave_of_the_removed) {
     ben.read(kNow);
     CHECK(droppedIn(ben, friends.address()).empty());
     CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(3));
+}
+
+// Who was let in and put out by statements alone has left when they say so, also after a restart:
+// the owner may dismiss the admin who put them out, and then nothing but the leave keeps them out.
+// The leave of somebody whose add only waits is kept as well.
+TEST(groups_leave_after_a_restart) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.draft.list.limits.add = 1; // the first that ben adds counts, the next waits
+    admit(friends, {"carol"});
+    friends.draft.list.admins.push_back(fake::person("carol").address);
+    const auto first = friends.state(kCreated + kHour);
+    const int64_t at = kCreated + 2 * kHour;
+    const std::vector<bmc::Bytes> spoken{friends.say("ben", said(Cmd::Add, "erin"), at),
+                                         friends.say("ben", said(Cmd::Add, "dave"), at + 1),
+                                         friends.say("carol", said(Cmd::Remove, "erin"), at + 2)};
+    const std::vector<bmc::Bytes> leaves{friends.say("erin", said(Cmd::Leave), at + 3),
+                                         friends.say("dave", said(Cmd::Leave), at + 4)};
+    friends.draft.list.admins = {fake::person("ben").address};
+    const auto dismissed = friends.state(kCreated + 3 * kHour);
+    for (const bool left : {true, false}) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(first, kCreated + kHour);
+        ben.get(spoken, at + 2);
+        ben.readAll(kNow);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol"));
+        ben.restart();
+        if (left)
+            ben.get(leaves, at + 4);
+        ben.readAll(kNow);
+        CHECK(droppedIn(ben, friends.address()).empty());
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(left ? 5 : 3));
+        ben.get(dismissed, kCreated + 3 * kHour);
+        ben.readAll(kNow);
+        CHECK_EQ(ben.members(friends.address()),
+                 std::string(left ? "alice ben carol" : "alice ben carol erin"));
+    }
 }
 
 // What is read again lets somebody else say what was set aside, and that is read in the same

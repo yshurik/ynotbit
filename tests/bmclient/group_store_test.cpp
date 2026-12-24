@@ -583,6 +583,33 @@ TEST(group_store_dropped) {
     CHECK_EQ(few.dropped("BM-b").size(), size_t(5)); // 20000 stay
 }
 
+// A message of the very first millisecond of an hour or of a day counts in that one, not in the one
+// before.
+TEST(group_store_taken_at_the_turn) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    constexpr int64_t kHour = 3600, kDay = 86400;
+    const int64_t day = 20000 * kDay, hour = day + 5 * kHour; // in seconds
+    const auto add = [&](int64_t moment, uint8_t id) {
+        bmc::GroupMessage message;
+        message.author = "BM-zoe";
+        message.time = moment * 1000;
+        message.id = Bytes(32, id);
+        store.addMessage("BM-a", message);
+    };
+    add(hour, 1);       // of the hour and the day that begin with it
+    add(day + kDay, 2); // of the next day
+    const auto taken = [&](int64_t moment) {
+        const auto count = store.taken("BM-a", "BM-zoe", false, moment);
+        return std::to_string(count.hour) + " of " + std::to_string(count.day);
+    };
+    CHECK_EQ(taken(hour - 1), std::string("0 of 1"));
+    CHECK_EQ(taken(hour), std::string("1 of 1"));
+    CHECK_EQ(taken(day + kDay - 1), std::string("0 of 1")); // the next day is not this one
+    CHECK_EQ(taken(day + kDay), std::string("1 of 1"));
+}
+
 TEST(group_store_requests) {
     Box box;
     GroupStore store(box.mailbox);

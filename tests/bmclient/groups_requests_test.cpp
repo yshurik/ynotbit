@@ -2,6 +2,7 @@
 // "Messages" and "What a program takes from the chan"). The coordinator of every group here is the
 // test itself.
 #include "group_world.h"
+#include <algorithm>
 #include <cstring>
 
 using bmc::group::Cmd;
@@ -334,6 +335,41 @@ TEST(groups_request_200) {
     CHECK_EQ(count(), size_t(2));
 }
 
+// While 200 wait, who was refused, or whose request has run out, gets no place by asking again.
+TEST(groups_request_200_and_again) {
+    fake::HandmadeGroup square("alice", "Square", Kind::Public, kCreated);
+    square.draft.requests = true;
+    admit(square, {});
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    join(alice, square);
+    {
+        bmc::GroupStore store(*alice.mailbox);
+        bmc::Mailbox::Batch batch(*alice.mailbox);
+        const auto wait = [&](int number, int64_t until) {
+            store.addRequest(square.address(),
+                             {stranger(number).address, "x" + std::to_string(number), until});
+        };
+        for (int i = 1; i <= 200; ++i)
+            wait(i, kNow + 5 * kDay);
+        // After the 200: one who is refused and one whose request has run out.
+        wait(201, kNow + kDay);
+        wait(202, kNow - kDay);
+        store.refuseRequest(square.address(), stranger(201).address);
+        batch.commit();
+    }
+    CHECK_EQ(requestsOf(alice, square.address()).size(), size_t(200));
+    std::vector<bmc::Bytes> objects;
+    for (const int i : {202, 201}) // one that has run out goes once somebody else is taken
+        objects.push_back(
+            square.send(stranger(i), square.chan(square.draft.number), request("again"), kAt));
+    give(alice, objects, kAt);
+    const auto now = requestsOf(alice, square.address());
+    CHECK_EQ(now.size(), size_t(200));
+    CHECK(std::none_of(now.begin(), now.end(), [](const auto &one) {
+        return one.person == stranger(201).address || one.person == stranger(202).address;
+    }));
+}
+
 TEST(groups_request_ends) {
     fake::HandmadeGroup square("alice", "Square", Kind::Public, kCreated);
     square.draft.requests = true;
@@ -575,6 +611,38 @@ TEST(groups_request_restart) {
 }
 
 // A request that the node has before the state that gives the key is found when the state comes.
+// A request that was sent to the coordinator of a private group is set aside while statements wait,
+// as all else is, and read back with the coordinator's keys, also after a restart.
+TEST(groups_request_set_aside) {
+    for (const bool restarted : {false, true}) {
+        fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+        friends.draft.requests = true;
+        friends.letIn("ben", kDayMade);
+        friends.nextChan();
+        fake::Reader alice(bmc::test::tempDir(), "alice");
+        join(alice, friends);
+        // ben is no admin yet, and says more than one slice takes.
+        std::vector<bmc::Bytes> early;
+        for (int i = 0; i < 300; ++i)
+            early.push_back(friends.say("ben", fake::newcomer(i), kAt));
+        give(alice, early, kAt);
+        CHECK_EQ(droppedIn(alice, friends.address()).size(), size_t(300));
+        friends.draft.list.admins = {fake::person("ben").address};
+        alice.get(friends.state(kAt + kHour), kAt + kHour);
+        alice.get(friends.tell("zoe", request("let me in"), kAt + 2 * kHour), kAt + 2 * kHour);
+        settleOnce(alice);
+        const auto set = droppedIn(alice, friends.address());
+        CHECK_EQ(set.size(), size_t(45)); // the statements that are left, and the request
+        CHECK_EQ(std::count(set.begin(), set.end(), "zoe request"), 1);
+        CHECK_EQ(waiting(alice, friends.address()), std::string());
+        if (restarted)
+            alice.restart();
+        alice.readAll(kNow);
+        CHECK(droppedIn(alice, friends.address()).empty());
+        CHECK_EQ(words(alice, friends.address()), std::string("zoe: let me in"));
+    }
+}
+
 TEST(groups_request_before_state) {
     for (const bool atOnce : {false, true})
         for (const Kind kind : {Kind::Public, Kind::Private}) {

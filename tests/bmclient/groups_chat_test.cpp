@@ -1261,6 +1261,92 @@ TEST(groups_nothing_judged_before_the_statements) {
     CHECK(droppedIn(ben, friends.address()) == list({"erin chat"}));
 }
 
+// What a stranger has lying set aside changes nothing about that: while a statement waits, the rest
+// of the group is set aside.
+TEST(groups_nothing_judged_beside_a_stranger) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.letIn("carol", kDayMade);
+    friends.letIn("ola", kDayMade);
+    friends.nextChan();
+    const int64_t at = kCreated + 2 * kHour;
+    fake::Reader ola(bmc::test::tempDir(), "ola");
+    join(ola, friends);
+    // ben is no admin yet: more adds than one slice takes, and then carol put out, which comes back
+    // after them. zoe is nobody.
+    std::vector<bmc::Bytes> early{friends.say("zoe", chat("buy"), at)};
+    for (int i = 0; i < 256; ++i)
+        early.push_back(friends.say("ben", fake::newcomer(i), at));
+    early.push_back(friends.say("ben", said(Cmd::Remove, "carol"), at + 1));
+    ola.get(early, at + 10);
+    ola.readAll(kNow);
+    CHECK_EQ(droppedIn(ola, friends.address()).size(), size_t(258));
+
+    friends.draft.list.admins = {fake::person("ben").address};
+    ola.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    ola.get(friends.say("carol", chat("after the remove"), at + 100), at + 100);
+    settleOnce(ola);
+    CHECK(shown(ola, friends.address()).empty());
+    CHECK(droppedIn(ola, friends.address()) == list({"ben remove", "carol chat", "zoe chat"}));
+    countedAll(ola);
+    CHECK_EQ(ola.members(friends.address()).find("carol"), std::string::npos);
+    CHECK(shown(ola, friends.address()).empty());
+}
+
+// A private group becomes public and private again. Who reads as it comes and who comes late end up
+// with the same list and with all that was said in the chans of both kinds, also in one that the
+// group had already left.
+TEST(groups_kind_changes) {
+    for (const char *name : {"alice", "ben"}) {
+        fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+        admit(friends, {"carol"});
+        const int64_t first = friends.draft.number;
+        fake::Reader live(bmc::test::tempDir(), name), late(bmc::test::tempDir(), name);
+        CHECK(opensAt(live, friends, kCreated));
+        CHECK(opensAt(late, friends, kCreated));
+        std::vector<bmc::Bytes> all;
+        const auto say = [&](const bmc::Bytes &object, int64_t time) {
+            all.push_back(object);
+            live.get(object, time);
+            live.readAll(kNow);
+        };
+        int64_t t = kCreated + kHour;
+        say(friends.state(t), t);
+        say(friends.say("carol", chat("in the private chan"), t + 60), t + 60);
+        say(friends.say("ben", said(Cmd::Add, "dave"), t + 120), t + 120);
+        friends.draft.list.kind = Kind::Public;
+        ++friends.draft.number;
+        t += kHour;
+        say(friends.state(t), t);
+        say(friends.say("carol", chat("in the public chan"), t + 60), t + 60);
+        say(friends.sayIn(first, "carol", chat("late in the private chan"), t + 90), t + 90);
+        say(friends.say("dave", chat("here by the add"), t + 120), t + 120);
+        friends.letIn("dave", kDayMade);
+        friends.draft.list.kind = Kind::Private;
+        friends.nextChan();
+        t += kHour;
+        say(friends.state(t), t);
+        say(friends.say("ben", chat("private again"), t + 60), t + 60);
+        late.get(all, t + 600);
+        late.readAll(kNow);
+        for (auto *reader : {&live, &late}) {
+            CHECK(shown(*reader, friends.address()) ==
+                  list({"carol in the private chan", "carol in the public chan",
+                        "carol late in the private chan", "dave here by the add",
+                        "ben private again"}));
+            CHECK_EQ(reader->members(friends.address()), std::string("alice ben carol dave"));
+            const auto &settled = openGroup(*reader, friends.address()).settled.list;
+            CHECK(settled.kind == Kind::Private);
+            CHECK(settled.admins == std::vector<std::string>{fake::person("ben").address});
+            CHECK(droppedIn(*reader, friends.address()).empty());
+            CHECK(folded(*reader, friends.address()).empty());
+        }
+        live.restart();
+        CHECK_EQ(live.members(friends.address()), std::string("alice ben carol dave"));
+        CHECK_EQ(shown(live, friends.address()).size(), size_t(5));
+    }
+}
+
 // A statement that its sender may not say holds nothing up, also while the rest that was set aside
 // takes more than one slice.
 TEST(groups_refused_statement_holds_nothing_up) {
