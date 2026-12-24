@@ -167,7 +167,7 @@ A state whose box stayed closed is not known to have any chan, so for `leftAt` i
 
 `settle` gives `listAfter` what `judge` takes, with `last` of the current state as P. For a `leave` it says that its author was a member (`wentOut` set): `listAfter` ignores the `leave` of a stranger itself, and whether somebody was one depends on what came.
 
-`wentOutAt`: of the `add`, `remove`, `ban` and `leave` about the person that are `Done` or `Counts`, take the last one of each author. *In* is the later of `first` of the newest state that had them and the times of the `add`s among these. They went out at the earliest of: `first` of every state newer than the newest that had them; the time of a `remove` or `ban` that `Counts`; the time of any other `remove`, `ban` or `leave` among these that is later than *in*. Who is in no state and has no `add` that is `Done` or `Counts` was never a member.
+`wentOutAt` is one walk through what is known of the person, in the order of time: the states by their `first`, and the `add`, `remove`, `ban` and `unban` about them that are `Done` or `Counts`, and every `leave` of theirs, whatever became of it. The last time it goes from in to out is the answer. (The rule that stood here went by the last word of each author. Even when mended it was wrong in 5 to 11 of 100 random histories. The walk is not wrong in any with a coordinator that keeps to the rules, and in 3 to 4 of 100 when statements reach it late.)
 
 - [ ] **Step 4: Run the tests of `group_`**, then all. Expected: 0 failed. `group_order` takes less than 5 seconds in a Release build.
 
@@ -818,3 +818,30 @@ Done by whoever runs the plan, not by a worker.
 - [ ] **Step 4:** How long a scan of the store takes with 0, 10 and 50 groups.
 - [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
 - [ ] **Step 6:** `docs/groups.md` ("does not send or read any of it yet") and `bmclient/README.md` say what is there now.
+
+## What came out otherwise
+
+Where this and a task above differ, this and the comments in the code count.
+
+1. **What was dropped** (Tasks 4 to 6) comes back by one rule: its sender may say it now (`Groups::may`). Statements come first, and while some of a group still wait, its other messages are set aside as well. One call reads back at most 256 objects or 4 MB. A statement whose own time and expiry do not fit together is kept nowhere.
+2. **The title** (Task 4) is the first one that this program has stored, as section 5 of the design says, and not the first in the order of the objects.
+3. **Lines** (Task 7): who went out and by whose doing is what the statement of the second says that `wentOutAt` gives. If there is none, a state did it and the line names nobody. The last line about somebody always says what the list says. For that a line gets the time of the one before it when it would be earlier, and then it names nobody.
+4. **Requests** (Task 8): `judge` also takes a `request` that was sent to the coordinator of a private group. A request ends as well when the person has gone out since they asked. An `asks` is stored in every member's program, but only the owner's and the admins' show who waits. `leaked` goes by what was dropped with the current chan, a day after it came. Whoever an `add` from that chan is about is no outsider.
+5. **Known and left so:** two programs can differ in what they fold of somebody who came and went between two readings; a removal by a state that comes before the statement it has taken in is told without a name; a new admin reads old requests back by address, so of more than 200 others may wait there; the owner's program does not notice an outsider who writes nothing but a `request`.
+
+## For the plans after this one
+
+What goes out, and the coordinator:
+
+- Whoever writes an `add` looks first whether the person is banned.
+- The `until` of an `asks` is the expiry of the request that it passes on. A `request` is sent with its full 7 days.
+- Nothing is sent and no state is made while a pass of the group is not at its end (`Group::catchingUp`), and the chan is looked at once more before a job is handed to the node.
+- What `judge` dropped of somebody who is an admin now goes to `nextState` as `Ignored`. `applied` and `held` go into the draft before the state is written.
+
+The app (step 5):
+
+- `Session::lock()` has to call `client.groups().forget()`.
+- `Groups::Reading::settle()` counts chats and posts only, so a page learns of a new list, a new line or a new request in another way.
+- `Groups::unfold()` has no limit, and `GroupStore::messages()` reads every row of a group.
+- "Removed" without a name is also what a program shows of somebody who left through the coordinator, so the words have to be neutral: "@dave is no longer in the group".
+- One notification for requests until their list was opened, and one warning about a leaked key for each number of the chan.

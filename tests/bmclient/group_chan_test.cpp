@@ -118,6 +118,8 @@ TEST(group_chan_verdicts) {
         for (const auto &name : row.at("stateAdmins").items())
             state.admins.push_back(addressNamed(name.toString()));
         Place place{list, state, coordinator, chan};
+        if (row.at("toCoordinator").toBool())
+            place.chan = {};
         if (row.at("closed").toBool()) // the vectors' `published` is that of the first such state
             place.closed = row.at("published").toInteger();
         place.requests = row.at("requests").toBool();
