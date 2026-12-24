@@ -47,19 +47,19 @@ A Qt-free build is enough for all tasks: `build-core` in the worktree is one. "R
 
 This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide` or an `unhide`, a statement, an order of the owner, or a state.
 
-**A look.** `Groups::tick` looks at a group when something about it has changed (its book or list, a row, an own message that has come back, whether it is caught up) or when the earliest time that the last look has noted has come. Otherwise it reads nothing of the group. *Caught up* means for a group: `tick` was told so, and no pass is open (`Group::catchingUp`). A look goes through the rows by their numbers, so what was said first goes first. A tick makes objects for 50 ms at most; the rest comes in the next one.
+**A look.** `Groups::tick` looks at a group when something about it has changed (its book or list, a row, an own message that has come back, whether it is caught up, whether the vault has its identity), when the earliest time that the last look has noted has come, or when the clock is behind the last look. Otherwise it reads nothing of the group. *Caught up* means for a group: `tick` was told so, and no pass is open (`Group::catchingUp`). A look goes through the rows by their numbers, so what was said first goes first. A tick makes objects for 50 ms at most; the rest comes in the next one.
 
 **Where it goes.** To the group's chan, but a `leave` in a public group to the coordinator. If it was written while the group was private (`GroupOut::kind`) and the group is public now, a statement that is no `leave` goes into the chan that the group had while it was private last, until 7 days after it left that chan. Everything else of the private time goes nowhere then.
 
 **A chat, a post, a `hide` or an `unhide`:** the first line that fits.
 
-1. It has failed: nothing.
-2. It is out. When the mailbox knows its message (`GroupStore::known`), the row goes. An hour after it went out, and caught up, it has failed: `Lost`. Until then nothing.
-3. Not caught up: it waits for `Network`. An object that is worked on goes on being worked on.
+1. It has failed: nothing, but one that is `Lost` goes when the mailbox knows its message after all.
+2. It is out. When the mailbox knows its message (`GroupStore::known`), the row goes. An hour after it went out, and caught up, it has failed: `Lost`, and its job goes with its files. Until then nothing.
+3. Not caught up: it waits for `Network`, but one whose `next` is ahead goes on waiting for that. An object that is worked on goes on being worked on.
 4. The group is closed: failed, `Closed`. The newest state is not listed, the writer is not on the list (for a `hide` or an `unhide`: neither the owner nor an admin on it), or their identity is not in the vault: `Gone`. It goes nowhere: `Public`.
-5. It works, its job is there, its object goes where it would go now and was made less than a day ago: nothing. Otherwise the job goes, and the next lines count.
-6. Its `next` is ahead: nothing.
-7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC). What the writer has in work or out and what has not come back yet counts with what `GroupStore::taken` says.
+5. It works, its job is there, its object goes where it would go now and was made less than a day ago: nothing. Otherwise the job goes, and the next lines count. A chat or a post keeps its object only while its `sent` is not before that of one of the same command ahead of it, and while it has room (line 7, with the `sent` that it has).
+6. It waits for `Later` and its `next` is ahead: nothing.
+7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC), and every look asks again. What the writer has out and has not come back yet, and what is in work, counts with what `GroupStore::taken` says; for one that works itself, of what is in work only what is ahead of it.
 8. Its object is made. A chat or a post gets this moment as its `sent`, and not the one when it was written: so the others see it where they look, and it has its whole life ahead. The expiry is `sent` in seconds and the life of the command; that of a `hide` or an `unhide` is now and 28 days.
 
 **A statement:** the first line that fits.
@@ -74,9 +74,9 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 
 **An order** goes nowhere: Task 6 says how the owner's program carries it out, and also what becomes of a **state**.
 
-**The job** has the kind `group`, no owner, and the number of the row as its `address`. While the row works, the job is the row's: one goes with the other. `Delivery` asks `mayGo()` each time before it writes the file for the node, calls `handedOver()`, which commits that the row is out, and only then writes it. From then on the job is `Delivery`'s and ends with its receipt, whether the row is there or not. If the program stops between the two writes, the file is not there and the job is still `ready`, so `mayGo()` is asked again. It is true while the group is caught up and the object goes where the row would go now; for a `leave` to the coordinator always.
+**The job** has the kind `group`, no owner, and the number of the row as its `address`. While the row works, the job is the row's: one goes with the other. `Delivery` asks `mayGo()` each time before it writes the file for the node, calls `handedOver()`, which commits that the row is out, and only then writes it. From then on the job is `Delivery`'s and ends with its receipt, whether the row is there or not. If the program stops between the two writes, the file is not there and the job is still `ready`, so `mayGo()` is asked again. A look that finds a row out whose job is still `ready`, with neither its file nor a receipt, takes it for one that works: the node never had this object, and `out` is 0 again. `mayGo()` is true while the group is caught up and the object goes where the row would go now; for a `leave` to the coordinator always.
 
-**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message). Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement.
+**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message). Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement. In the same way a `next` more than a day ahead has come, and an `out` more than 3 hours ahead is long ago.
 
 ---
 
@@ -293,16 +293,26 @@ void rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now);
 ```cpp
 TEST(groups_send_fails)      // ben is put out, the group is closed, the limit goes down to 100 bytes, his
                              // identity leaves the vault, while his chat waits and while it is ready: Gone,
-                             // Closed, Long, Gone, and nothing goes out; again() when he is back sends it
+                             // Closed, Long, Gone, and nothing goes out; again() when he is back sends it.
+                             // The identity goes while nothing else happens in the group
 TEST(groups_send_limits)     // 3 an hour: of 5 chats 3 go at 10:20 and 2 wait until 11:00 and go then; 4 a
                              // day: the fifth goes at 00:00 UTC; the first week; what ben wrote on his other
-                             // computer counts; posts are counted apart; dave has all of them, folds nothing
-TEST(groups_send_new_limit)  // the owner raises the limit while two wait: they go at once
+                             // computer counts; posts are counted apart; dave has all of them, folds nothing.
+                             // With a limit of 0 send() throws State
+TEST(groups_send_new_limit)  // the owner raises the limit while two wait: they go at once; the owner lowers it to
+                             // 2 while three are ready: two go, and the third waits
+TEST(groups_send_order)      // the first chat was made 25 hours ago, the second 15 hours ago, and only now the
+                             // program is caught up: dave has them in their order
 TEST(groups_send_clock)      // the clock is a year ahead for one chat and then right again: the next chat has
                              // the time of now; the clock steps back by ten seconds between two chats: they
-                             // keep their order
-TEST(groups_send_rejected)   // the receipt says `rejected`: nothing for an hour, then it goes out
-TEST(groups_send_lost)       // out, and it never comes: Lost after an hour, not while catching up
+                             // keep their order. What waits for `Later` or `Room` since the year ahead, and what
+                             // is out since then, does not wait until the clock is there again
+TEST(groups_send_rejected)   // the receipt says `rejected`: nothing for an hour, then it goes out. While it waits
+                             // it says `later`, also when the network goes
+TEST(groups_send_lost)       // out, and it never comes: Lost after an hour, not while catching up; it comes after
+                             // all: the row goes
+TEST(groups_send_stopped)    // it is there: now the one with another chan after the start arrives once whatever
+                             // the moment, also when the program was off for two hours in between
 TEST(groups_send_cancel)     // while it waits and while it works: the row and the job go, the work stops and
                              // nothing goes out; out: false; a failed one goes
 TEST(groups_send_was_private) // written while the group was private, and it is public now: Public, waiting or
