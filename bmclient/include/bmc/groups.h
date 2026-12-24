@@ -192,6 +192,7 @@ class Groups {
         std::map<std::pair<std::string, std::string>, Bytes> wrote_;
         std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
         std::set<std::string> dated_;   // groups that got a state
+        std::set<std::string> hides_;   // groups that stored a hide or an unhide
         bool working_ = false;          // workIn() runs: what it reads again waits for it
         int stored_ = 0;                // chats and posts that settle() has not told of yet
         // By group, the list as it was before its first change that no line tells of yet. nullopt

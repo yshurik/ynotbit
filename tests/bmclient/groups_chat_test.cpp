@@ -511,13 +511,13 @@ TEST(groups_limits_over_all_chans) {
     CHECK(folded(carol, friends.address()) == list({"ben chat over 1 day 0"}));
 }
 
-// A `hide` or an `unhide` can name a message that never comes. Such a row goes once a state is 35
-// days later than it, one of a message that is here stays. Only a state moves that day, so only
-// with one is anything forgotten.
+// Of the rows of hides whose message is not here a group keeps the 20,000 newest, by time and then
+// in the order in which they were added. A row of a message that is here, taken or folded, is
+// neither counted nor touched, and the rows of another group are its own.
 TEST(groups_hides_of_nothing) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     friends.draft.list.limits.chat = {1, 1000, 100, 4096};
-    admit(friends, {"ola"});
+    admit(friends, {"carol", "ola"});
     fake::HandmadeGroup others("alice", "Others", Kind::Private, kCreated);
     admit(others, {"ola"});
     fake::Reader ola(bmc::test::tempDir(), "ola");
@@ -527,41 +527,80 @@ TEST(groups_hides_of_nothing) {
     const auto &chan = friends.chan(friends.draft.number);
     const auto taken = friends.say("ben", chat("taken"), at);
     const auto folded = friends.say("ben", chat("folded"), at + 1);
-    const bmc::Bytes nothing(32, 1), unhidden(32, 2), elsewhere(32, 3);
-    ola.get({taken, folded, friends.say("ben", naming(Cmd::Hide, {idOf(taken, chan)}), at + 2),
+    const auto there = others.say("ben", chat("there"), at);
+    const auto thereId = idOf(there, others.chan(others.draft.number));
+    const bmc::Bytes elsewhere(32, 1), fresh(32, 2);
+    ola.get({taken, folded, there,
+             friends.say("ben", naming(Cmd::Hide, {idOf(taken, chan)}), at + 2),
              friends.say("ben", naming(Cmd::Hide, {idOf(folded, chan)}), at + 2),
-             friends.say("ben", naming(Cmd::Hide, {nothing}), at + 2),
-             friends.say("ben", naming(Cmd::Unhide, {unhidden}), at + 2),
              others.say("ben", naming(Cmd::Hide, {elsewhere}), at + 2)},
             at + 2);
     ola.read(kNow);
-    CHECK(shown(ola, friends.address()) == list({"ben taken"}));
     const auto rows = [&](const fake::HandmadeGroup &group, const bmc::Bytes &id) {
         return bmc::GroupStore(*ola.mailbox).hidings(group.address(), id).size();
     };
-    const auto next = [&](int64_t p) {
-        ola.get(friends.state(p), p);
-        ola.read(p);
+    const auto numbered = [](uint8_t kind, int i) { // an id that no message has
+        bmc::Bytes id(32, kind);
+        id[0] = uint8_t(i >> 8);
+        id[1] = uint8_t(i);
+        return id;
     };
-    next(at + 2 + 35 * kDay);
-    CHECK_EQ(rows(friends, nothing) + rows(friends, unhidden), size_t(2));
-    const int64_t later = at + 3 + 35 * kDay;
-    next(later);
-    CHECK_EQ(rows(friends, nothing), size_t(0));
-    CHECK_EQ(rows(friends, unhidden), size_t(0));
-    CHECK_EQ(rows(friends, idOf(taken, chan)), size_t(1));
+    // As many rows of messages that are not here as are kept, the newest added first. The two
+    // oldest have one time, and the first of them names what is here in the other group alone. Then
+    // one of a message that is here, newer than all.
+    {
+        bmc::GroupStore store(*ola.mailbox);
+        bmc::Mailbox::Batch batch(*ola.mailbox);
+        const auto ben = fake::person("ben").address;
+        for (int i = 19999; i >= 0; --i)
+            store.addHide(friends.address(), numbered(7, i),
+                          {true, ben, (at + 10) * 1000 + std::max(i, 1), 0},
+                          {i == 1 ? thereId : numbered(8, i)});
+        store.addHide(friends.address(), numbered(6, 0), {false, ben, (at + 1000) * 1000, 0},
+                      {idOf(taken, chan)});
+        batch.commit();
+    }
+    ola.get(friends.say("ben", naming(Cmd::Hide, {fresh}), at + 100), at + 100);
+    ola.read(kNow);
+    CHECK_EQ(rows(friends, thereId), size_t(0)); // the oldest, added before the other of its time
+    CHECK_EQ(rows(friends, numbered(8, 0)), size_t(1));
+    CHECK_EQ(rows(friends, numbered(8, 19999)), size_t(1));
+    CHECK_EQ(rows(friends, fresh), size_t(1));
+    CHECK_EQ(rows(friends, idOf(taken, chan)), size_t(2));
     CHECK_EQ(rows(friends, idOf(folded, chan)), size_t(1));
     CHECK_EQ(rows(others, elsewhere), size_t(1));
-    // What comes after that state, as old as that, stays until the next one, a statement too.
-    ola.get({friends.say("ben", naming(Cmd::Hide, {nothing}), at + 2),
-             friends.say("ben", said(Cmd::Add, "dave"), at + 2)},
-            later);
+    // A message that comes after its hide, in the same step, is here when the rows are counted, so
+    // its hide stays, though it is older than every row of a message that is not here.
+    const auto spam = friends.say("carol", chat("spam"), at + 3);
+    ola.get({friends.say("ben", naming(Cmd::Hide, {idOf(spam, chan)}), at + 4), spam}, at + 4);
+    ola.read(kNow);
+    CHECK_EQ(fake::nameOf(theOne(ola, friends.address(), "spam").hiddenBy), "ben");
+    CHECK_EQ(rows(friends, idOf(spam, chan)), size_t(1));
+    CHECK_EQ(rows(friends, numbered(8, 0)), size_t(1));
+}
+
+// A message can come long after its `hide`: the node keeps objects for months, and a program can
+// read its store late. It is hidden then too.
+TEST(groups_hidden_long_before) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"ola"});
+    fake::Reader ola(bmc::test::tempDir(), "ola");
+    join(ola, friends);
+    const int64_t at = kCreated + 2 * kHour, later = kCreated + 40 * kDay;
+    const auto late = friends.say("ben", chat("late"), at);
+    const auto id = idOf(late, friends.chan(friends.draft.number));
+    ola.get(friends.say("alice", naming(Cmd::Hide, {id}), at + 1), at + 1);
+    ola.read(kNow);
+    ola.get(friends.state(later), later);
     ola.read(later);
-    CHECK_EQ(rows(friends, nothing), size_t(1));
-    CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(1));
-    next(later + 1);
-    CHECK_EQ(rows(friends, nothing), size_t(0));
-    CHECK(statementsOf(ola, friends.address()).empty());
+    ola.get(late, later + 1);
+    ola.read(later + 1);
+    const auto hiddenBy = [&] {
+        return fake::nameOf(theOne(ola, friends.address(), "late").hiddenBy);
+    };
+    CHECK_EQ(hiddenBy(), "alice");
+    ola.restart();
+    CHECK_EQ(hiddenBy(), "alice");
 }
 
 TEST(groups_outsider) {

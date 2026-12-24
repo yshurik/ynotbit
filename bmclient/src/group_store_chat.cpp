@@ -171,12 +171,14 @@ void GroupStore::addHide(const std::string &group, ByteView message, const group
     t.commit();
 }
 
-void GroupStore::forgetHides(const std::string &group, int64_t before) {
-    Statement s(db_, "DELETE FROM group_hides WHERE group_address=?1 AND time<?2 AND NOT EXISTS "
-                     "(SELECT 1 FROM group_messages m WHERE m.message=group_hides.named AND "
-                     "m.group_address=?1)");
+void GroupStore::trimHides(const std::string &group, int most) {
+    // All after the `most` newest; a LIMIT of -1 is none.
+    Statement s(db_, "DELETE FROM group_hides WHERE id IN (SELECT h.id FROM group_hides h WHERE "
+                     "h.group_address=?1 AND NOT EXISTS (SELECT 1 FROM group_messages m WHERE "
+                     "m.message=h.named AND m.group_address=?1) ORDER BY h.time DESC,h.id DESC "
+                     "LIMIT -1 OFFSET ?2)");
     s.text(1, group);
-    s.number(2, before);
+    s.number(2, most);
     s.row();
 }
 

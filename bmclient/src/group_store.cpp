@@ -136,9 +136,9 @@ void GroupStore::migrate(sqlite3 *db) {
           "group_messages(group_address,day,author,post,kind,time) WHERE kind<>0",
           "CREATE INDEX IF NOT EXISTS group_messages_unread ON group_messages(group_address,post) "
           "WHERE unread<>0",
-          // One row for each message that a `hide` or an `unhide` (`message`) names. The message
-          // that they name can come long after, so a row stays while that is here. Else it goes
-          // with the old statements.
+          // One row for each message that a `hide` or an `unhide` (`message`) names. That message
+          // can come long after, as the node keeps objects for months, so no row goes for its age.
+          // Of the rows for messages that are not here a group keeps the newest (trimHides()).
           "CREATE TABLE IF NOT EXISTS group_hides(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,named BLOB "
           "NOT NULL,hides INTEGER NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL,tag INTEGER "

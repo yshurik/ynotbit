@@ -403,6 +403,7 @@ void Groups::Reading::keepHide(GroupStore &store, const Heard &heard,
                   {said.cmd == group::Cmd::Hide, heard.sender, said.time,
                    group::tagOf(heard.sender, said.id)},
                   said.messages);
+    hides_.insert(heard.group);
     for (const Bytes &id : said.messages)
         named.emplace(heard.group, id);
 }
@@ -512,9 +513,6 @@ void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
 
 void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
     const int64_t before = (group::currentOf(entry.group.book).last - kKept) * 1000;
-    // What was named and has not come by now cannot come: nobody hides what they have not seen,
-    // and no object lives that long.
-    store.forgetHides(entry.group.address, before);
     const auto &statements = entry.group.book.statements;
     if (std::none_of(statements.begin(), statements.end(),
                      [before](const auto &seen) { return seen.statement.time < before; }))
@@ -573,6 +571,10 @@ int Groups::Reading::settle() {
     for (const auto &address : changed_)
         store.trimDropped(address);
     changed_.clear();
+    // Only now, with all messages judged: one that came in the same step as its hide is here.
+    for (const auto &address : hides_)
+        store.trimHides(address);
+    hides_.clear();
     tellChanges(store);
     // How far the store has been read with these groups, in the commit of what was read. Only when
     // it has moved, so that an idle step writes nothing.

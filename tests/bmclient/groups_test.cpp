@@ -2121,6 +2121,24 @@ TEST(groups_old_statements) {
     CHECK(openGroup(ola, friends.address()).settled.list == before);
 }
 
+// Only a state moves the day from which statements are old. One that comes after it, as old as
+// that, stays until the next state.
+TEST(groups_old_statement_after_the_state) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"ola"});
+    fake::Reader ola(bmc::test::tempDir(), "ola");
+    fake::join(ola, friends);
+    const int64_t later = kCreated + 40 * kDay;
+    ola.get(friends.state(later), later);
+    ola.read(later);
+    ola.get(friends.say("ben", said(Cmd::Add, "dave"), kCreated + 2 * kHour), later);
+    ola.read(later);
+    CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(1));
+    ola.get(friends.state(later + 1), later + 1);
+    ola.read(later + 1);
+    CHECK(statementsOf(ola, friends.address()).empty());
+}
+
 // Whoever was a member once can say `leave` for ever, so of one person only the 100 latest are
 // kept: by time, and at the same time by the tag, byte by byte. It does not matter in which order
 // they came. What else they said stays, and so does what others said.

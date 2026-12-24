@@ -194,8 +194,9 @@ class GroupStore {
     // that says it.
     void addHide(const std::string &group, ByteView message, const group::Hiding &said,
                  const std::vector<Bytes> &named);
-    // The rows older than `before`, milliseconds, that name a message which is not here.
-    void forgetHides(const std::string &group, int64_t before);
+    // Of the rows that name a message which is not here, only the `most` newest stay, by `time`
+    // and then by `id`. Those of messages that are here are neither counted nor touched.
+    void trimHides(const std::string &group, int most = 20000);
     std::vector<group::Hiding> hidings(const std::string &group, ByteView id) const; // about one
     void setHiddenBy(const std::string &group, ByteView id, const std::string &who);
 
