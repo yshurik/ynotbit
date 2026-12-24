@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace bmc;
@@ -358,6 +359,78 @@ TEST(group_book_went_out) {
         b.state(1, 1000);
         b.say(Cmd::Leave, "dave", "dave", 2000);
         CHECK_EQ(daveWentOut(b), -1);
+    }
+    { // removed twice by one admin: the first time is when they went out
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        b.state(1, 1000, {"carol", "dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.say(Cmd::Remove, "ben", "dave", 3000);
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 2000);
+        // the same, and carol adds them afterwards: ben's word keeps them out
+        b.say(Cmd::Add, "carol", "dave", 5000);
+        CHECK_EQ(settle(b.book).fates[2], Fate::Counts);
+        CHECK_EQ(members(settle(b.book).list), "ben carol owner");
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // left twice
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.say(Cmd::Leave, "dave", "dave", 3000);
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // removed, added and removed again by ben: their add is over the removal before it
+        Builder b;
+        b.state(1, 500);
+        b.say(Cmd::Remove, "ben", "dave", 1000);
+        b.say(Cmd::Add, "ben", "dave", 2000);
+        b.say(Cmd::Remove, "ben", "dave", 3000);
+        CHECK(settle(b.book).fates ==
+              (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 3000);
+    }
+    { // a removal that one state has taken in and the next undone, and then another
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000);
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        CHECK_EQ(settle(b.book).fates[0], Fate::Done);
+        b.state(3, 6000, {"dave"});
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        b.say(Cmd::Remove, "ben", "dave", 7000);
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Done, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 7000);
+    }
+    for (const bool backwards : {false, true}) {
+        // ben lets them in and puts them out twice over, and carol's add afterwards does nothing.
+        // The order in which the book has ben's words plays no part.
+        std::vector<std::pair<Cmd, int64_t>> bens{
+            {Cmd::Add, 1000}, {Cmd::Remove, 2000}, {Cmd::Add, 3000}, {Cmd::Remove, 4000}};
+        if (backwards)
+            std::reverse(bens.begin(), bens.end());
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        b.state(1, 500, {"carol"});
+        for (const auto &[act, time] : bens)
+            b.say(act, "ben", "dave", time);
+        b.say(Cmd::Add, "carol", "dave", 5000);
+        CHECK_EQ(daveWentOut(b), 4000);
+    }
+    { // the coordinator has passed over ben's later removal, so neither of theirs keeps them out
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        b.state(1, 1000, {"carol", "dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.say(Cmd::Remove, "ben", "dave", 3000);
+        b.say(Cmd::Remove, "owner", "dave", 4000);
+        b.say(Cmd::Add, "carol", "dave", 5000);
+        b.book.state.applied = {b.book.statements[1].statement.tag};
+        CHECK(settle(b.book).fates ==
+              (std::vector<Fate>{Fate::Counts, Fate::Done, Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 4000);
     }
 }
 
