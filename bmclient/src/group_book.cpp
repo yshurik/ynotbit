@@ -104,9 +104,7 @@ Settled settle(const Book &book, const Answers &answers) {
     const auto closed = closedAt(book);
     std::map<std::string_view, std::optional<int64_t>> left;
     std::vector<Statement> taken;
-    std::vector<size_t> places; // of the taken ones in the book
-    for (size_t i = 0; i < book.statements.size(); ++i) {
-        const SeenStatement &seen = book.statements[i];
+    for (const SeenStatement &seen : book.statements) {
         const Statement &s = seen.statement;
         if (seen.chan.empty() && s.act != Cmd::Leave)
             continue; // sent to the coordinator: it is none there
@@ -123,16 +121,21 @@ Settled settle(const Book &book, const Answers &answers) {
         if (s.act == Cmd::Leave)
             place.wentOut = 0;
         const Arrival arrival{s.act, s.author, s.time, seen.expires, s.arrived, 0};
-        if (judge(arrival, place, [](int64_t) { return Taken{}; }) == Verdict::Take) {
+        if (judge(arrival, place, [](int64_t) { return Taken{}; }) == Verdict::Take)
             taken.push_back(s);
-            places.push_back(i);
-        }
     }
     const Outcome outcome = listAfter(book.state, published, taken, answers);
-    Settled settled{outcome.list, std::vector<Fate>(book.statements.size(), Fate::Ignored),
-                    closed.has_value()};
-    for (size_t i = 0; i < places.size(); ++i)
-        settled.fates[places[i]] = outcome.fates[i];
+    // A statement that comes again is still one (docs/groups.md), so its copies share one fate,
+    // also a copy that judge() has not taken. later() ranks copies, and only them, as equal.
+    const auto earlier = [](const Statement *a, const Statement *b) { return later(*b, *a); };
+    std::map<const Statement *, Fate, decltype(earlier)> fates(earlier);
+    for (size_t i = 0; i < taken.size(); ++i)
+        fates.emplace(&taken[i], outcome.fates[i]);
+    Settled settled{outcome.list, {}, closed.has_value()};
+    for (const SeenStatement &seen : book.statements) {
+        const auto fate = fates.find(&seen.statement);
+        settled.fates.push_back(fate == fates.end() ? Fate::Ignored : fate->second);
+    }
     return settled;
 }
 

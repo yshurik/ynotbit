@@ -213,6 +213,25 @@ TEST(group_book_fates) {
     CHECK_EQ(members(allowed.list), "ben frank gina owner");
 }
 
+TEST(group_book_copies) {
+    // A statement that comes again is still one, also when judge() takes only one of its copies.
+    Builder b;
+    b.state(1, 1000, {}, "a");
+    b.state(2, 5000, {}, "b");
+    const size_t late = b.say(Cmd::Add, "owner", "erin", 6000, "a");
+    b.book.statements[late].expires = 5000 + 35 * kDay + 1;
+    CHECK(settle(b.book).fates == std::vector<Fate>{Fate::Ignored}); // too late for the old chan
+    SeenStatement copy = b.book.statements[late];
+    copy.chan = "b";
+    b.book.statements.push_back(copy);
+    for (int order = 0; order < 2; ++order) {
+        const Settled settled = settle(b.book);
+        CHECK(settled.fates == std::vector<Fate>(2, Fate::Counts));
+        CHECK_EQ(members(settled.list), "ben erin owner");
+        std::swap(b.book.statements[0], b.book.statements[1]);
+    }
+}
+
 TEST(group_book_leave_first) {
     Builder b;
     b.book.state.kind = Kind::Public;
@@ -556,6 +575,23 @@ TEST(group_book_went_out) {
         b.book.statements[1].statement.time += 100;
         b.say(Cmd::Remove, "owner", "dave", 6000);
         CHECK_EQ(daveWentOut(b), 6000);
+    }
+    { // one leave, into the old chan too late for it and also to the coordinator: the copies
+      // count as one, however the book has them
+        Builder b;
+        b.state(1, 1000, {"dave"}, "a");
+        b.state(2, 5000, {"dave"}, "b");
+        const size_t late = b.say(Cmd::Leave, "dave", "dave", 2000, "a");
+        b.book.statements[late].expires = 5000 + 35 * kDay + 1;
+        CHECK(settle(b.book).fates == std::vector<Fate>{Fate::Ignored});
+        SeenStatement copy = b.book.statements[late];
+        copy.chan = "";
+        b.book.statements.push_back(copy);
+        b.say(Cmd::Remove, "owner", "dave", 6000, "b");
+        for (int order = 0; order < 2; ++order) {
+            CHECK_EQ(daveWentOut(b), 2000);
+            std::swap(b.book.statements[0], b.book.statements[1]);
+        }
     }
     { // one fate for each statement, or it is the caller's mistake
         Builder b;

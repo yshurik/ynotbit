@@ -44,7 +44,8 @@ const SeenState &currentOf(const Book &book); // of the listed ones
 
 struct Settled {
     List list;
-    std::vector<Fate> fates; // one for each statement; Ignored also for what judge() does not take
+    std::vector<Fate> fates; // one for each statement, copies share one; Ignored for what judge()
+                             // takes no copy of
     bool closed = false;
 };
 // The list with the statements that count. Of what was sent to the coordinator only a `leave` is
