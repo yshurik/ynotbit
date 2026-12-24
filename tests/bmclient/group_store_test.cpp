@@ -315,6 +315,32 @@ TEST(group_store_opened_later) {
     CHECK_EQ(onceIn(store, "BM-behind"), std::string("alice:1 bob:2 "));
 }
 
+// A public group shows its list in the clear, so its states are listed also when the box stayed
+// closed. They have no key then.
+TEST(group_store_key_later) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+    auto first = aState(1, 1, 1, 100), second = aState(1, 2, 2, 200);
+    first.content = bmc::Secret();
+    second.content = bmc::Secret();
+    CHECK(store.addState("BM-group", first, {"alice"}, bmc::view("rev 1")));
+    CHECK(store.addState("BM-group", second, {"alice"}, bmc::view("rev 2")));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2]"));
+    // The box of the newest opens, at the same P: its key comes, and that is a change.
+    const auto opened = aState(1, 2, 2, 200);
+    CHECK(store.addState("BM-group", opened, {"alice"}, bmc::view("rev 2")));
+    CHECK_EQ(show(store.states("BM-group")[1]), show(opened));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
+    // A reading that could not open the box takes nothing away.
+    CHECK(!store.addState("BM-group", second, {"alice"}, bmc::view("rev 2")));
+    CHECK_EQ(show(store.states("BM-group")[1]), show(opened));
+    // The older one has given up its object, so its key does not come back.
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("rev 1")));
+    CHECK_EQ(show(store.states("BM-group")[0]), show(first));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
+}
+
 TEST(group_store_one_rev) {
     Box box;
     GroupStore store(box.mailbox);

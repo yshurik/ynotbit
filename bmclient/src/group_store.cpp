@@ -175,10 +175,10 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
     // Joins the scan's batch, if there is one: the state and what follows from it go together.
     Transaction t(db_);
     int64_t id = 0, first = 0, last = 0;
-    bool listed = false;
+    bool listed = false, hasObject = false, hasKey = false;
     {
-        Statement s(db_, "SELECT id,first,last,listed FROM group_states WHERE group_address=? AND "
-                         "created=? AND rev=? AND sha256=?");
+        Statement s(db_, "SELECT id,first,last,listed,object<>X'',content<>X'' FROM group_states "
+                         "WHERE group_address=? AND created=? AND rev=? AND sha256=?");
         s.text(1, group);
         s.number(2, seen.version.created);
         s.number(3, seen.version.rev);
@@ -188,12 +188,17 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
             first = s.number(1);
             last = s.number(2);
             listed = s.number(3) != 0;
+            hasObject = s.number(4) != 0;
+            hasKey = s.number(5) != 0;
         }
     }
     const bool isNew = !id;
-    // A box that stayed closed before is open now: a `key` has come, or the identity of `me`. A
-    // reading that could not open a box never takes a list away again.
-    const bool opened = !isNew && seen.listed && !listed;
+    // The box is open now and was not before: a `key` has come, or the identity of `me`. That
+    // brings the list of a private group. A public group shows its list in the clear, so there it
+    // brings the key alone, and a row that gave up its object takes no key back. A reading that
+    // could not open a box never takes anything away.
+    const bool opened =
+        !isNew && ((seen.listed && !listed) || (row.content.size() && hasObject && !hasKey));
     // Otherwise all that a copy of a state can tell is another time.
     const bool changed = isNew || opened || seen.first < first || seen.last > last;
     if (isNew) {
@@ -240,7 +245,7 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
         s.number(5, id);
         s.row();
     }
-    // Only a new row or a list that is news changes who was where and which rows are the newest.
+    // A new row or an opened box may change who was where and which rows are the newest.
     if (isNew || opened) {
         rememberPeople(db_, group, id, seen.version, members);
         dropOlderObjects(db_, group);

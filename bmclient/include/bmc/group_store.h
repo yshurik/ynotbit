@@ -53,9 +53,9 @@ class GroupStore {
         Secret content; // the key of its box; empty when that stayed closed
     };
     // A state that came in the broadcast `object`. One that is there already gets the earlier
-    // `first` and the later `last` with its object. One that was there without its list and comes
-    // with it gets all that the opened box tells. Only the newest state and the newest listed one
-    // keep their objects. Whether anything has changed.
+    // `first` and the later `last` with its object. One whose box opens only now gets what the box
+    // tells: all of it when its list was not known, else its key, if it still has its object. Only
+    // the newest state and the newest listed one keep their objects. Whether anything has changed.
     bool addState(const std::string &group, const StateRow &row,
                   const std::vector<std::string> &members, ByteView object);
     std::vector<StateRow> states(const std::string &group) const; // by id
@@ -71,7 +71,8 @@ class GroupStore {
         GroupPass pass;
     };
     void addChan(const std::string &group, const Chan &chan); // nothing when it is there
-    std::vector<Chan> chans(const std::string &group) const;  // the newest number first
+    // The later `created` first, then the higher number, then the one added later.
+    std::vector<Chan> chans(const std::string &group) const;
     void setPass(const std::string &group, const std::string &chan, GroupPass pass);
 };
 } // namespace bmc
