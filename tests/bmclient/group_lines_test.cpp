@@ -259,7 +259,7 @@ TEST(group_lines_out) {
         g.say(Cmd::Leave, "dave", "dave", 3000);
         CHECK_EQ(g.since(was), std::string("left dave by nobody 3000"));
     }
-    { // one that counts is taken ahead of a later one that is done
+    { // what put them out says it, not a later remove that the state has taken in
         Made g({"carol", "dave"});
         g.appoint("carol");
         const Tag taken = g.say(Cmd::Remove, "carol", "dave", 2600);
@@ -269,16 +269,18 @@ TEST(group_lines_out) {
         g.say(Cmd::Remove, "ben", "dave", 2500);
         CHECK_EQ(g.since(was), std::string("removed dave by ben 2500"));
     }
-    { // a remove that counts although somebody else's add is later
+    { // a remove that counts although somebody else's add is later, also in the same second
         Made g({"carol", "dave"});
         g.appoint("carol");
         g.publish(1500);
         const Settled was = g.settled();
-        g.say(Cmd::Remove, "ben", "dave", 2000);
-        g.say(Cmd::Add, "carol", "dave", 2100);
-        CHECK_EQ(g.since(was), std::string("removed dave by ben 2000"));
+        g.say(Cmd::Remove, "carol", "dave", 2000);
+        g.say(Cmd::Add, "ben", "dave", 2000);
+        g.book.statements.back().statement.time += 250;
+        g.say(Cmd::Add, "ben", "dave", 2100);
+        CHECK_EQ(g.since(was), std::string("removed dave by carol 2000"));
     }
-    { // of those that are done the later one says it, when none counts
+    { // of two that the state has taken in, they went with the first
         Made g({"carol", "dave"});
         g.appoint("carol");
         g.publish(1500);
@@ -288,21 +290,69 @@ TEST(group_lines_out) {
         g.putOut("dave");
         g.book.state.applied = {first, second};
         g.publish(2000);
-        CHECK_EQ(g.since(was), std::string("removed dave by ben 1800"));
+        CHECK_EQ(g.since(was), std::string("removed dave by carol 1700"));
     }
-    { // of two that count the later one says it
+    { // who has left is not removed by what comes after
         Made g({"dave"});
         const Settled was = g.settled();
         g.say(Cmd::Leave, "dave", "dave", 2000);
         g.say(Cmd::Remove, "ben", "dave", 2100);
-        CHECK_EQ(g.since(was), std::string("removed dave by ben 2100"));
+        CHECK_EQ(g.since(was), std::string("left dave by nobody 2000"));
+    }
+    { // and who was removed does not leave
+        Made g({"dave"});
+        const Settled was = g.settled();
+        g.say(Cmd::Remove, "ben", "dave", 2000);
+        g.say(Cmd::Leave, "dave", "dave", 2100);
+        CHECK_EQ(g.since(was), std::string("removed dave by ben 2000"));
+    }
+    { // of two said in the second in which they went, the later one says it
+        Made g({"dave"});
+        const Settled was = g.settled();
+        g.say(Cmd::Leave, "dave", "dave", 2000);
+        g.say(Cmd::Remove, "ben", "dave", 2000);
+        g.book.statements.back().statement.time += 250;
+        CHECK_EQ(g.since(was), std::string("removed dave by ben 2000.250"));
     }
     {
         Made g({"dave"});
         const Settled was = g.settled();
         g.say(Cmd::Remove, "ben", "dave", 2000);
-        g.say(Cmd::Leave, "dave", "dave", 2100);
-        CHECK_EQ(g.since(was), std::string("left dave by nobody 2100"));
+        g.say(Cmd::Leave, "dave", "dave", 2000);
+        g.book.statements.back().statement.time += 250;
+        CHECK_EQ(g.since(was), std::string("left dave by nobody 2000.250"));
+    }
+    { // removed, let in again, and this time put out by a state alone: nobody's doing, not ben's
+        Made g({"dave"});
+        const Tag removed = g.say(Cmd::Remove, "ben", "dave", 1500);
+        g.book.state.applied = {removed};
+        g.putOut("dave");
+        g.publish(2000);
+        g.letIn("dave");
+        g.publish(3000);
+        const Settled was = g.settled();
+        g.putOut("dave");
+        g.publish(4000);
+        CHECK_EQ(g.since(was), std::string("removed dave by nobody 4000"));
+    }
+    { // who was put out by a state went with the first state without them, not with a later one
+        Made g({"dave"});
+        const Settled was = g.settled();
+        g.putOut("dave");
+        g.publish(4000);
+        g.book.state.limits.chat.hour = 60;
+        g.publish(5000);
+        CHECK_EQ(g.since(was), std::string("removed dave by nobody 4000; limits by owner 5000"));
+    }
+    { // carol let dave in and is put out: what carol said has no say, and nobody removed dave
+        Made g({"carol"});
+        g.appoint("carol");
+        g.publish(1500);
+        g.say(Cmd::Add, "carol", "dave", 1600);
+        const Settled was = g.settled();
+        g.say(Cmd::Remove, "owner", "carol", 2000);
+        CHECK_EQ(g.since(was),
+                 std::string("removed dave by nobody 1500; removed carol by owner 2000"));
     }
     { // the time is that of the statement, with its milliseconds
         Made g({"dave"});
@@ -355,6 +405,90 @@ TEST(group_lines_out) {
         CHECK_EQ(g.since(was),
                  std::string("added erin by nobody 5000; removed dave by nobody 5000; "
                              "unbanned yan by nobody 5000"));
+    }
+}
+
+// A statement explains a joining, a ban or an unban only if nobody has said the contrary after it.
+// Each time a state does it without a statement.
+TEST(group_lines_taken_back) {
+    for (const bool open : {true, false}) { // an add, taken back by a remove
+        Made g;
+        if (!open)
+            g.closeBox();
+        const Tag added = g.say(Cmd::Add, "ben", "dave", 1500);
+        const Tag removed = g.say(Cmd::Remove, "owner", "dave", 1600);
+        g.book.state.applied = {added, removed};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.letIn("dave", open ? "ben" : "");
+        g.publish(3000);
+        CHECK_EQ(g.since(was),
+                 std::string(open ? "added dave by ben 3000" : "added dave by nobody 3000"));
+        // An add that comes after the remove explains it.
+        g.say(Cmd::Add, "ben", "dave", 1700);
+        CHECK_EQ(g.since(was), std::string("added dave by ben 1700"));
+    }
+    { // taken back by a ban, although the ban was lifted again
+        Made g;
+        const Tag added = g.say(Cmd::Add, "ben", "dave", 1500);
+        const Tag banned = g.say(Cmd::Ban, "owner", "dave", 1600);
+        const Tag lifted = g.say(Cmd::Unban, "owner", "dave", 1700);
+        g.book.state.applied = {added, banned, lifted};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.letIn("dave", "ben");
+        g.publish(3000);
+        CHECK_EQ(g.since(was), std::string("added dave by ben 3000"));
+    }
+    { // taken back by their leave, also by one that counts for nothing
+        Made g;
+        const Tag added = g.say(Cmd::Add, "ben", "dave", 1500);
+        g.say(Cmd::Leave, "dave", "dave", 1600);
+        g.book.statements.back().expires = 0; // said long after its object: judge() drops it
+        g.book.state.applied = {added};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.letIn("dave", "ben");
+        g.publish(3000);
+        CHECK(settle(g.book).fates.back() == Fate::Ignored);
+        CHECK_EQ(g.since(was), std::string("added dave by ben 3000"));
+    }
+    { // a ban, taken back by an unban
+        Made g;
+        const Tag banned = g.say(Cmd::Ban, "ben", "zoe", 1500);
+        const Tag lifted = g.say(Cmd::Unban, "owner", "zoe", 1600);
+        g.book.state.applied = {banned, lifted};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.book.state.banned->emplace("zoe", "ben");
+        g.publish(3000);
+        CHECK_EQ(g.since(was), std::string("banned zoe by ben 3000"));
+        g.say(Cmd::Ban, "ben", "zoe", 1700);
+        CHECK_EQ(g.since(was), std::string("banned zoe by ben 1700"));
+    }
+    { // to a program that did not know the banned, a ban that counts is news although an unban has
+      // come since: it is told, and dated by neither
+        Made g;
+        g.closeBox();
+        g.publish(1500);
+        const Settled was = g.settled();
+        g.say(Cmd::Ban, "ben", "zoe", 2000);
+        g.say(Cmd::Unban, "owner", "zoe", 2100);
+        CHECK_EQ(g.since(was), std::string("banned zoe by ben 1500"));
+    }
+    { // an unban, taken back by a ban
+        Made g;
+        const Tag lifted = g.say(Cmd::Unban, "owner", "zoe", 1500);
+        const Tag banned = g.say(Cmd::Ban, "ben", "zoe", 1600);
+        g.book.state.banned->emplace("zoe", "ben");
+        g.book.state.applied = {lifted, banned};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.book.state.banned->erase("zoe");
+        g.publish(3000);
+        CHECK_EQ(g.since(was), std::string("unbanned zoe by nobody 3000"));
+        g.say(Cmd::Unban, "owner", "zoe", 1700);
+        CHECK_EQ(g.since(was), std::string("unbanned zoe by owner 1700"));
     }
 }
 
