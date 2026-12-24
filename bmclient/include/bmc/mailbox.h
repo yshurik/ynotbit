@@ -18,6 +18,7 @@
 struct sqlite3;
 namespace bmc {
 class Transaction;
+class GroupStore;
 
 // A letter brought in from another client's mailbox: with the date it was received then, whether it
 // was read, the folder it is in, and the network object it came from (if that is known).
@@ -51,6 +52,7 @@ std::string letterFingerprint(std::string_view sender, std::string_view recipien
                               std::string_view subject, std::string_view body);
 
 class Mailbox {
+    friend class GroupStore; // uses the connection for the tables of groups
     sqlite3 *db_ = nullptr;
     uint64_t messageRevision_ = 0;
     // How many calls of create() and open() have succeeded. Never reset.

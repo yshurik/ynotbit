@@ -1,0 +1,473 @@
+// The rows the mailbox keeps of groups (bmc/group_store.h). The one rule of a group that is looked
+// at here is which of two states is newer.
+#include <bmc/group_store.h>
+#include <bmc/mailbox.h>
+#include <bmc/test.h>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <sqlcipher/sqlite3.h>
+#include <string>
+#include <vector>
+
+using bmc::Bytes;
+using bmc::GroupStore;
+using bmc::Mailbox;
+
+namespace {
+bmc::Secret filled(uint8_t fill) {
+    bmc::Secret key(32);
+    for (size_t i = 0; i < key.size(); ++i)
+        key.data()[i] = fill;
+    return key;
+}
+
+// A mailbox of its own, in a directory of its own.
+struct Box {
+    const std::string path = bmc::test::tempDir() + "/m.bmmail";
+    Mailbox mailbox;
+    Box() {
+        mailbox.create(path, "key-1", filled(1));
+    }
+    void reopen() {
+        mailbox.close();
+        mailbox.open(path, filled(1));
+    }
+};
+
+// SQL on the file itself, which has to be closed: for what the store has no way to do. The values
+// of what it answers, each with a space after it.
+std::string sqlOn(const std::string &path, const char *sql) {
+    sqlite3 *db = nullptr;
+    if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK)
+        bmc::test::fail(__FILE__, __LINE__, "cannot open the mailbox file");
+    std::string answer;
+    const auto key = filled(1);
+    const auto keep = [](void *out, int columns, char **values, char **) {
+        for (int i = 0; i < columns; ++i)
+            *static_cast<std::string *>(out) += std::string(values[i] ? values[i] : "") + " ";
+        return 0;
+    };
+    const bool ran = sqlite3_key(db, key.data(), 32) == SQLITE_OK &&
+                     sqlite3_exec(db, sql, keep, &answer, nullptr) == SQLITE_OK;
+    const std::string why = ran ? std::string() : sqlite3_errmsg(db);
+    sqlite3_close(db);
+    if (!ran)
+        bmc::test::fail(__FILE__, __LINE__, why);
+    return answer;
+}
+
+std::string show(bmc::GroupPass pass) {
+    return std::to_string(pass.from) + "-" + std::to_string(pass.to);
+}
+std::string show(const bmc::Secret &key) {
+    return bmc::hex({key.data(), key.size()});
+}
+
+// Every group the mailbox has, a line each.
+std::string groupsIn(Mailbox &mailbox) {
+    std::string out;
+    for (const auto &row : GroupStore(mailbox).groups())
+        out += row.address + " me=" + row.me + " title=" + row.title +
+               " added=" + std::to_string(row.added) + " pass=" + show(row.pass) +
+               " letters=" + show(row.letters) + "\n";
+    return out;
+}
+
+// A state of a group. `mark` fills its SHA-256 and the content key of its box. One that stayed
+// closed (`listed` false) has no chan and no key.
+GroupStore::StateRow aState(int64_t created, int64_t rev, uint8_t mark, int64_t published,
+                            bool listed = true) {
+    GroupStore::StateRow row;
+    row.seen.version = {created, rev, Bytes(32, mark)};
+    row.seen.number = rev;
+    row.seen.listed = listed;
+    row.seen.first = row.seen.last = published;
+    if (listed) {
+        row.seen.chan = "BM-chan-" + std::to_string(mark);
+        row.content = filled(mark);
+    }
+    return row;
+}
+std::string show(const GroupStore::StateRow &row) {
+    const auto &seen = row.seen;
+    return std::to_string(seen.version.created) + "." + std::to_string(seen.version.rev) +
+           " sha=" + bmc::hex(seen.version.sha256) + " number=" + std::to_string(seen.number) +
+           " chan=" + seen.chan + " listed=" + std::to_string(seen.listed) +
+           " closed=" + std::to_string(seen.closed) + " first=" + std::to_string(seen.first) +
+           " last=" + std::to_string(seen.last) + " requests=" + std::to_string(row.requests) +
+           " content=" + show(row.content);
+}
+
+// What each state of the group still keeps, in the order of the rows: its object, and whether it
+// has its content key.
+std::string keeps(GroupStore &store, const std::string &group) {
+    std::string out;
+    for (const auto &row : store.states(group))
+        out += "[" + bmc::stringOf(store.stateObject(row.id)) + (row.content.size() ? " key" : "") +
+               "]";
+    return out;
+}
+
+// once() as text: each person with the rev of the state that it names.
+std::string onceIn(GroupStore &store, const std::string &group) {
+    std::map<int64_t, std::string> revs;
+    for (const auto &row : store.states(group))
+        revs[row.id] = std::to_string(row.seen.version.rev);
+    std::string out;
+    for (const auto &[person, id] : store.once(group))
+        out += person + ":" + revs.at(id) + " ";
+    return out;
+}
+
+// A chan whose key, signing key and pass come from `mark`.
+GroupStore::Chan aChan(const std::string &address, int64_t created, int64_t number, uint8_t mark) {
+    GroupStore::Chan chan;
+    chan.address = address;
+    chan.created = created;
+    chan.number = number;
+    chan.key = filled(mark);
+    chan.signing = Bytes(33, mark);
+    chan.pass = {mark, mark + 100};
+    return chan;
+}
+std::string show(const GroupStore::Chan &chan) {
+    return chan.address + " " + std::to_string(chan.created) + "." + std::to_string(chan.number) +
+           " key=" + show(chan.key) + " signing=" + bmc::hex(chan.signing) +
+           " pass=" + show(chan.pass) + "\n";
+}
+std::string chansIn(GroupStore &store, const std::string &group) {
+    std::string out;
+    for (const auto &chan : store.chans(group))
+        out += show(chan);
+    return out;
+}
+} // namespace
+
+TEST(group_store_groups) {
+    Box box;
+    const std::string first = "BM-group me=BM-me title=The title added=1000 pass=5-9 letters=2-7\n";
+    const std::string both =
+        "BM-group me=BM-me title=Second title added=1000 pass=11-12 letters=13-14\n"
+        "BM-read me= title= added=1001 pass=0-0 letters=0-0\n";
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.groups().empty());
+        CHECK(store.add({"BM-group", "BM-me", "The title", 1000, {5, 9}, {2, 7}}));
+        // A group that is there is not opened again, and keeps what it has.
+        CHECK(!store.add({"BM-group", "BM-other", "Another", 2000, {1, 2}, {3, 4}}));
+        CHECK_EQ(groupsIn(box.mailbox), first);
+        // Writing to a group that is not there makes none.
+        store.setTitle("BM-nobody", "A title");
+        store.setPass("BM-nobody", {1, 2});
+        store.setLetters("BM-nobody", {3, 4});
+        CHECK_EQ(groupsIn(box.mailbox), first);
+        store.setTitle("BM-group", "Second title");
+        store.setPass("BM-group", {11, 12});
+        store.setLetters("BM-group", {13, 14});
+        // Somebody who only reads takes no part, and no title has come yet.
+        CHECK(store.add({"BM-read", "", "", 1001, {}, {}}));
+        CHECK_EQ(groupsIn(box.mailbox), both);
+    }
+    box.reopen();
+    CHECK_EQ(groupsIn(box.mailbox), both);
+    // A store lasts as long as the mailbox is open.
+    box.mailbox.close();
+    try {
+        GroupStore closed(box.mailbox);
+        bmc::test::fail(__FILE__, __LINE__, "a store of a closed mailbox was made");
+    } catch (const bmc::Error &e) {
+        CHECK_EQ(int(e.code()), int(bmc::Code::State));
+    }
+}
+
+TEST(group_store_states) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+    CHECK(store.states("BM-group").empty());
+    // The newest has a later `created`, which goes before a higher rev, and its box stayed closed:
+    // the newest listed one is another.
+    auto newest = aState(200, 1, 0xcc, 3000, false);
+    newest.seen.number = 8;
+    newest.requests = true;
+    auto listed = aState(100, 6, 0xbb, 1000);
+    listed.seen.number = 7;
+    listed.seen.closed = true;
+    listed.seen.last = 2000;
+    auto older = aState(100, 5, 0xaa, 10);
+    older.seen.number = 6;
+    older.seen.last = 20;
+    older.requests = true;
+    const Bytes closedObject{0, 'c', 0, 0xff}; // an object is bytes, not text
+    CHECK(store.addState("BM-group", newest, {}, closedObject));
+    CHECK(store.addState("BM-group", listed, {"alice"}, bmc::view("listed")));
+    CHECK(store.addState("BM-group", older, {"alice"}, bmc::view("older")));
+    const auto states = store.states("BM-group");
+    CHECK_EQ(states.size(), size_t(3));
+    CHECK(states[0].id < states[1].id && states[1].id < states[2].id);
+    CHECK_EQ(show(states[0]), show(newest));
+    CHECK_EQ(show(states[1]), show(listed));
+    older.content = bmc::Secret(); // it went with the object
+    CHECK_EQ(show(states[2]), show(older));
+    CHECK(store.stateObject(states[0].id) == closedObject);
+    CHECK_EQ(bmc::stringOf(store.stateObject(states[1].id)), std::string("listed"));
+    CHECK(store.stateObject(states[2].id).empty());
+    CHECK(store.stateObject(states[2].id + 1).empty());
+
+    // The other way round: each gives up its object when a newer one takes its place.
+    CHECK(store.add({"BM-up", "BM-me", "", 1, {}, {}}));
+    CHECK(store.addState("BM-up", aState(1, 1, 1, 100), {}, bmc::view("one")));
+    CHECK_EQ(keeps(store, "BM-up"), std::string("[one key]"));
+    CHECK(store.addState("BM-up", aState(1, 2, 2, 200), {}, bmc::view("two")));
+    CHECK_EQ(keeps(store, "BM-up"), std::string("[][two key]"));
+    // A newer one whose box stayed closed leaves the listed one its object.
+    CHECK(store.addState("BM-up", aState(1, 3, 3, 300, false), {}, bmc::view("three")));
+    CHECK_EQ(keeps(store, "BM-up"), std::string("[][two key][three]"));
+    CHECK(store.addState("BM-up", aState(1, 4, 4, 400), {}, bmc::view("four")));
+    CHECK_EQ(keeps(store, "BM-up"), std::string("[][][][four key]"));
+    // A state of a group that is not there is refused.
+    CHECK_THROWS(store.addState("BM-nobody", aState(1, 1, 1, 100), {"alice"}, bmc::view("one")));
+    CHECK(store.states("BM-nobody").empty());
+
+    // What the scan writes is part of its batch.
+    {
+        Mailbox::Batch batch(box.mailbox);
+        CHECK(store.add({"BM-batch", "BM-me", "", 1, {}, {}}));
+        CHECK(store.addState("BM-batch", aState(1, 1, 1, 100), {"alice"}, bmc::view("one")));
+        store.addChan("BM-batch", aChan("BM-chan", 1, 1, 1));
+    } // no commit
+    CHECK(store.states("BM-batch").empty());
+    CHECK(store.once("BM-batch").empty());
+    CHECK(store.chans("BM-batch").empty());
+    CHECK_EQ(store.groups().size(), size_t(2));
+}
+
+TEST(group_store_said_again) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+    // The object is that of the latest copy, whatever order they come in.
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 300), {"alice"}, bmc::view("at 300")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("at 100")));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[at 300 key]"));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 500), {"alice"}, bmc::view("at 500")));
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 200), {"alice"}, bmc::view("at 200")));
+    // A copy that is no later, as a scan that starts over finds it, changes nothing.
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 500), {"alice"}, bmc::view("other")));
+    auto states = store.states("BM-group");
+    CHECK_EQ(states.size(), size_t(1));
+    CHECK_EQ(states[0].seen.first, int64_t(100));
+    CHECK_EQ(states[0].seen.last, int64_t(500));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[at 500 key]"));
+    // A state that has given up its object takes none back, however late its copy is.
+    CHECK(store.addState("BM-group", aState(1, 2, 2, 600), {"alice"}, bmc::view("rev 2")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 900), {"alice"}, bmc::view("at 900")));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
+    states = store.states("BM-group");
+    CHECK_EQ(states[0].seen.first, int64_t(100));
+    CHECK_EQ(states[0].seen.last, int64_t(900));
+    CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:2 "));
+}
+
+TEST(group_store_one_rev) {
+    Box box;
+    GroupStore store(box.mailbox);
+    // Of two states of one `created` and `rev` the one with the lower SHA-256 is the newer,
+    // whichever came first.
+    for (const std::string group : {"BM-low-first", "BM-high-first"}) {
+        const bool lowFirst = group == "BM-low-first";
+        const uint8_t first = lowFirst ? 0x10 : 0x20, second = lowFirst ? 0x20 : 0x10;
+        CHECK(store.add({group, "BM-me", "", 1, {}, {}}));
+        CHECK(store.addState(group, aState(1, 4, first, 100), {"alice"}, bmc::view("first")));
+        CHECK(store.addState(group, aState(1, 4, second, 100), {"alice"}, bmc::view("second")));
+        const auto states = store.states(group);
+        CHECK_EQ(states.size(), size_t(2));
+        CHECK_EQ(keeps(store, group), std::string(lowFirst ? "[first key][]" : "[][second key]"));
+        const auto &lower = states[lowFirst ? 0 : 1];
+        CHECK_EQ(int(lower.seen.version.sha256[0]), 0x10);
+        CHECK_EQ(store.once(group).at("alice"), lower.id);
+    }
+}
+
+TEST(group_store_once) {
+    Box box;
+    // dave is in rev 1 and 3, not in 2 and 4; carol only in 2; alice in all of them.
+    const std::vector<std::string> members[] = {
+        {"alice", "dave"}, {"alice", "carol"}, {"alice", "dave"}, {"alice"}};
+    // As they were made, backwards, and with rev 3 before rev 1.
+    const int orders[][4] = {{1, 2, 3, 4}, {4, 3, 2, 1}, {3, 1, 4, 2}};
+    {
+        GroupStore store(box.mailbox);
+        for (const auto &order : orders) {
+            const auto group = "BM-" + std::to_string(order[0]);
+            CHECK(store.add({group, "BM-me", "", 1, {}, {}}));
+            for (const int rev : order)
+                CHECK(store.addState(group, aState(1, rev, uint8_t(rev), 100 * rev),
+                                     members[rev - 1], bmc::view("object")));
+            CHECK_EQ(onceIn(store, group), std::string("alice:4 carol:2 dave:3 "));
+        }
+        CHECK(store.add({"BM-half", "BM-me", "", 1, {}, {}}));
+    }
+    // A state and its people are written together: what fails half way leaves nothing behind, so
+    // the state is new when it comes again.
+    box.mailbox.close();
+    sqlOn(box.path, "CREATE TRIGGER no_people BEFORE INSERT ON group_people BEGIN SELECT "
+                    "RAISE(ABORT,'no'); END");
+    box.reopen();
+    GroupStore store(box.mailbox);
+    CHECK_THROWS(store.addState("BM-half", aState(1, 1, 1, 100), {"alice"}, bmc::view("object")));
+    CHECK(store.states("BM-half").empty());
+}
+
+TEST(group_store_chans) {
+    Box box;
+    const auto two = show(aChan("BM-two", 100, 2, 2));
+    auto one = aChan("BM-one", 100, 2, 1);
+    one.pass = {40, 50};
+    const std::string all = show(aChan("BM-later", 200, 1, 5)) + show(aChan("BM-four", 100, 4, 4)) +
+                            show(aChan("BM-three", 100, 3, 3)) + two + show(one);
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+        CHECK(store.chans("BM-group").empty());
+        // Two chans with one number and two addresses: the one added later is in front.
+        store.addChan("BM-group", aChan("BM-one", 100, 2, 1));
+        store.addChan("BM-group", aChan("BM-two", 100, 2, 2));
+        store.setPass("BM-group", "BM-one", {40, 50});
+        // Adding one again changes nothing, its pass least of all.
+        store.addChan("BM-group", aChan("BM-one", 300, 9, 7));
+        CHECK_EQ(chansIn(store, "BM-group"), two + show(one));
+        // The newest number is first, and a later `created` goes before any number.
+        store.addChan("BM-group", aChan("BM-four", 100, 4, 4));
+        store.addChan("BM-group", aChan("BM-three", 100, 3, 3));
+        store.addChan("BM-group", aChan("BM-later", 200, 1, 5));
+        CHECK_EQ(chansIn(store, "BM-group"), all);
+        // A chan that is not there gets no pass, and a group that is not there no chan.
+        store.setPass("BM-group", "BM-nowhere", {1, 2});
+        CHECK_EQ(chansIn(store, "BM-group"), all);
+        CHECK_THROWS(store.addChan("BM-nobody", aChan("BM-one", 100, 2, 1)));
+        CHECK(store.chans("BM-nobody").empty());
+    }
+    box.reopen();
+    GroupStore store(box.mailbox);
+    CHECK_EQ(chansIn(store, "BM-group"), all);
+}
+
+TEST(group_store_two_groups) {
+    Box box;
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+        // One state and one chan stand in both: each group has its own.
+        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), {"alice"}, bmc::view("a's")));
+        CHECK(store.addState("BM-b", aState(1, 1, 1, 200), {"alice"}, bmc::view("b's")));
+        store.addChan("BM-a", aChan("BM-chan", 1, 1, 1));
+        store.addChan("BM-b", aChan("BM-chan", 1, 1, 2));
+        // What a newer state, a copy or a setting does to one group leaves the other alone.
+        CHECK(store.addState("BM-b", aState(1, 2, 2, 300), {"bob"}, bmc::view("b's second")));
+        CHECK(!store.addState("BM-a", aState(1, 1, 1, 100), {"alice"}, bmc::view("a's")));
+        store.setTitle("BM-a", "A again");
+        store.setPass("BM-a", {5, 6});
+        store.setLetters("BM-a", {7, 8});
+        store.setPass("BM-a", "BM-chan", {9, 10});
+        CHECK_EQ(groupsIn(box.mailbox),
+                 std::string("BM-a me=BM-me title=A again added=1 pass=5-6 letters=7-8\n"
+                             "BM-b me=BM-me title=B added=2 pass=0-0 letters=0-0\n"));
+        CHECK_EQ(keeps(store, "BM-a"), std::string("[a's key]"));
+        CHECK_EQ(keeps(store, "BM-b"), std::string("[][b's second key]"));
+        CHECK_EQ(store.states("BM-a")[0].seen.last, int64_t(100));
+        CHECK_EQ(onceIn(store, "BM-a"), std::string("alice:1 "));
+        CHECK_EQ(onceIn(store, "BM-b"), std::string("alice:1 bob:2 "));
+        auto mine = aChan("BM-chan", 1, 1, 1);
+        mine.pass = {9, 10};
+        CHECK_EQ(chansIn(store, "BM-a"), show(mine));
+        CHECK_EQ(chansIn(store, "BM-b"), show(aChan("BM-chan", 1, 1, 2)));
+    }
+    // Every table hangs on the list of groups: what a group has goes when it does.
+    box.mailbox.close();
+    sqlOn(box.path, "PRAGMA foreign_keys=ON; DELETE FROM group_list WHERE address='BM-a'");
+    box.reopen();
+    GroupStore store(box.mailbox);
+    CHECK(store.states("BM-a").empty());
+    CHECK(store.once("BM-a").empty());
+    CHECK(store.chans("BM-a").empty());
+    CHECK_EQ(store.states("BM-b").size(), size_t(2));
+    CHECK_EQ(store.once("BM-b").size(), size_t(2));
+    CHECK_EQ(store.chans("BM-b").size(), size_t(1));
+}
+
+TEST(group_store_new_cache) {
+    Box box;
+    box.mailbox.bindCache("cache-1");
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {1, 2}, {3, 4}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {5, 6}, {7, 8}}));
+        store.addChan("BM-a", aChan("BM-chan-a", 1, 1, 1));
+        store.addChan("BM-b", aChan("BM-chan-b", 1, 1, 2));
+    }
+    const auto everything = [&] {
+        GroupStore store(box.mailbox);
+        return groupsIn(box.mailbox) + chansIn(store, "BM-a") + chansIn(store, "BM-b");
+    };
+    const auto before = everything();
+    box.mailbox.advance(42);
+    // The store of the node is the same: every pass stays.
+    box.mailbox.bindCache("cache-1");
+    CHECK_EQ(everything(), before);
+    CHECK_EQ(box.mailbox.checkpoint(), int64_t(42));
+    // It is another one: the scan starts over with every key, so nothing is left to pass.
+    box.mailbox.bindCache("cache-2");
+    CHECK_EQ(box.mailbox.checkpoint(), int64_t(0));
+    auto a = aChan("BM-chan-a", 1, 1, 1), b = aChan("BM-chan-b", 1, 1, 2);
+    a.pass = b.pass = {};
+    CHECK_EQ(everything(), "BM-a me=BM-me title=A added=1 pass=0-0 letters=0-0\n"
+                           "BM-b me=BM-me title=B added=2 pass=0-0 letters=0-0\n" +
+                               show(a) + show(b));
+
+    // With the same store no row of a group is written, and with another one the checkpoint and
+    // the passes change together or not at all. A trigger makes each write to a group fail.
+    {
+        GroupStore store(box.mailbox);
+        store.setPass("BM-a", {1, 2});
+        store.setPass("BM-a", "BM-chan-a", {3, 4});
+    }
+    box.mailbox.close();
+    sqlOn(box.path, "CREATE TRIGGER no_list BEFORE UPDATE ON group_list BEGIN SELECT "
+                    "RAISE(ABORT,'no'); END; CREATE TRIGGER no_chans BEFORE UPDATE ON group_chans "
+                    "BEGIN SELECT RAISE(ABORT,'no'); END");
+    box.reopen();
+    box.mailbox.advance(7);
+    box.mailbox.bindCache("cache-2");
+    CHECK_THROWS(box.mailbox.bindCache("cache-3"));
+    CHECK_EQ(box.mailbox.checkpoint(), int64_t(7));
+    box.mailbox.close();
+    sqlOn(box.path, "DROP TRIGGER no_list; DROP TRIGGER no_chans");
+    box.reopen();
+    // The one that failed left nothing behind: the id is still the second one.
+    box.mailbox.bindCache("cache-3");
+    CHECK_EQ(box.mailbox.checkpoint(), int64_t(0));
+}
+
+TEST(group_store_older_mailbox) {
+    Box box;
+    box.mailbox.close();
+    // A mailbox from before there were groups: none of their tables.
+    sqlOn(box.path, "DROP TABLE group_people; DROP TABLE group_states; DROP TABLE group_chans; "
+                    "DROP TABLE group_list");
+    box.reopen();
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.groups().empty());
+        CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+        CHECK(store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("object")));
+        store.addChan("BM-group", aChan("BM-chan", 1, 1, 1));
+        CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:1 "));
+        CHECK_EQ(chansIn(store, "BM-group"), show(aChan("BM-chan", 1, 1, 1)));
+    }
+    box.mailbox.close();
+    // An app from before leaves tables alone that it does not know, so the format stays this one.
+    CHECK_EQ(sqlOn(box.path, "PRAGMA user_version"), std::string("2 "));
+}
