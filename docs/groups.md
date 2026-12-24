@@ -409,6 +409,9 @@ them out, or at the P of a state without them: the earliest of these that the pr
 The coordinator treats a `leave` that was sent to it as line 6 says. A `request` that was sent to it is taken as line 5 says, but
 when the group is private: who asks to get into a public group does so in its chan.
 
+Whoever was a member once can send one `leave` after another, and in a public group nobody can keep them from it. Only the last
+one matters for the list. So of the `leave`s of one person a program keeps the 100 latest.
+
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
 of the moment).
 
