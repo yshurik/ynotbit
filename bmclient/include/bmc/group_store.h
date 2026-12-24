@@ -1,13 +1,15 @@
-// What the mailbox keeps of groups: the states that came, who was ever in them, the keys of their
-// chans and how far the scan still has to go back. Rows only. Which of two states is newer is the
-// one rule of a group that is looked at here.
+// What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
+// the keys of their chans, what was dropped for who sent it, and how far the scan still has to go
+// back. Rows only. Which of two states is newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
 #include <bmc/secret.h>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct sqlite3;
@@ -65,6 +67,34 @@ class GroupStore {
     Bytes stateObject(int64_t id) const;                          // empty for an older one
     // Everybody whom a state had as a member, with the id of the newest of these states.
     std::map<std::string, int64_t> once(const std::string &group) const;
+
+    // Whether a message with this id was taken or folded before.
+    bool known(ByteView message) const;
+    // A statement that came, with the id of its message. One that is there already gets the earlier
+    // arrival. Whether anything has changed.
+    bool addStatement(const std::string &group, ByteView message, const group::SeenStatement &said);
+    std::vector<group::SeenStatement> statements(const std::string &group) const; // as they came
+    void forgetStatements(const std::string &group, int64_t before); // by their time, milliseconds
+    // The public encryption key of somebody, 33 bytes. Written only when it is another one.
+    void setKey(const std::string &group, const std::string &person, ByteView encryption);
+
+    // What was dropped because of who sent it: where to find it again, should they turn out to be
+    // somebody who may say it.
+    struct Dropped {
+        std::string object; // the hash of the object; it stands here once
+        std::string sender;
+        group::Cmd cmd = group::Cmd::Chat;
+        std::string chan; // its address; empty: it was sent to the coordinator
+        int64_t arrived = 0;
+    };
+    void drop(const std::string &group, const Dropped &dropped);
+    std::vector<Dropped> dropped(const std::string &group) const; // as they came
+    // Who has something here, and what: without a row for each message.
+    std::set<std::pair<std::string, group::Cmd>> droppedOf(const std::string &group) const;
+    // The oldest `most` of one sender and command, which are removed here.
+    std::vector<Dropped> takeDropped(const std::string &group, const std::string &sender,
+                                     group::Cmd cmd, int most);
+    void trimDropped(const std::string &group, int most = 20000); // the oldest go
 
     struct Chan {
         std::string address;

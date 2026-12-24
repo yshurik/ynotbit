@@ -595,7 +595,7 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
         }
         std::optional<DecodedEnvelope> decoded;
         bool chanBroadcast = false, toChan = false;
-        if (h->type == 2 && token.empty())
+        if (h->type == 2 && token.empty()) {
             for (const auto &i : v.identities()) {
                 decoded = Wire::decodeMessage(data, i);
                 if (decoded) {
@@ -603,6 +603,13 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                     break;
                 }
             }
+            // What no identity opens may be for a group: its chan, or a letter to its coordinator.
+            // Nothing is published for it, an acknowledgment least of all.
+            if (!decoded && reading && reading->message(o, *h)) {
+                passed = o.sequence;
+                continue;
+            }
+        }
         if (h->type == 3) {
             // The groups are asked first: what is theirs is nobody else's.
             if (reading && reading->broadcast(o, *h)) {

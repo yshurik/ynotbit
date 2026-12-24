@@ -4,16 +4,21 @@
 #include <bmc/bytes.h>
 #include <bmc/cache.h>
 #include <bmc/group_book.h>
+#include <bmc/group_message.h>
 #include <bmc/group_state.h>
 #include <bmc/group_store.h>
+#include <bmc/identity.h>
 #include <bmc/reading_note.h>
+#include <bmc/secret.h>
 #include <bmc/wire.h>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bmc {
@@ -46,11 +51,23 @@ class Groups {
     bool catchingUp() const;
 
   private:
+    // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
+    // half, the key that decrypts, is known.
+    struct ChanKey {
+        Secret keys{64};
+        GroupPass pass;              // as in its row (group_store.h)
+        std::optional<int64_t> left; // group::leftAt() of it
+    };
     // A group as it is kept in memory.
     struct Entry {
         Group group;
         Bytes tag;               // of its coordinator's broadcasts
         GroupPass pass, letters; // as in its row (group_store.h)
+        std::map<std::string, ChanKey> chans; // by address
+        std::set<std::string> added;          // whom an add that is kept here lets in
+        std::optional<Identity> coordinator;  // its keys, in the owner's program
+        bool sought = false;                  // whether they have been worked out
+        bool ask = false; // whether what was dropped is to be looked through again
     };
     // A state that was read and is not stored yet.
     struct Waiting {
@@ -58,6 +75,16 @@ class Groups {
         int64_t published = 0; // P of docs/groups.md
         group::State state;
         Bytes object;
+    };
+    // A message of a group that was opened and is not stored yet.
+    struct Heard {
+        std::string group; // the address of its coordinator
+        std::string chan;  // it came from this one; empty: it was sent to the coordinator
+        std::string sender;
+        group::Message message;
+        Bytes id;           // DecodedEnvelope::id
+        std::string object; // its hash
+        int64_t expires = 0, arrived = 0;
     };
 
     std::string root_;
@@ -74,6 +101,13 @@ class Groups {
     void load(Mailbox &mailbox);
     // The group anew from its rows.
     void remake(const GroupStore &store, Entry &entry);
+    // Its statements from their rows, and the list that follows with them. Nothing without a state.
+    static void resettle(const GroupStore &store, Entry &entry);
+    // Whether this sender may say this, by the list as it is (docs/groups.md, "What a program
+    // takes from the chan").
+    static bool may(const Entry &entry, const std::string &sender, group::Cmd cmd);
+    // Whether something was dropped here that its sender may say now.
+    static bool mayBeReadAgain(const GroupStore &store, const Entry &entry);
     // The note of the mailbox that is open. When a new one is made, what the last run was reading
     // is skipped from then on.
     ReadingNote &note(Mailbox &mailbox, int64_t now);
@@ -91,7 +125,10 @@ class Groups {
         Reading &operator=(const Reading &) = delete;
         // Whether the object was one of a group, and so nobody else's.
         bool broadcast(const CachedObject &object, const ObjectHeader &header);
-        // Works in what was given since the last time. How many messages were stored.
+        // The same for a message that no identity could open.
+        bool message(const CachedObject &object, const ObjectHeader &header);
+        // Works in what was given since the last time, and reads again a slice of what was dropped
+        // and may be said now. How many messages were stored.
         int settle();
         // A slice of what the scan had passed before a group or a key came.
         int catchUp(int budgetMs = 50);
@@ -103,14 +140,35 @@ class Groups {
         const Vault &vault_;
         const int64_t now_;
         const int exceptions_; // std::uncaught_exceptions() when it was made
-        std::vector<Waiting> waiting_;
-        size_t waitingBytes_ = 0;
-        int64_t reached_ = 0; // the highest sequence that was given to broadcast()
+        std::vector<Waiting> waiting_; // states
+        std::vector<Heard> heard_;     // messages
+        size_t waitingBytes_ = 0;      // of the objects of both
+        int64_t reached_ = 0; // the highest sequence that was given to broadcast() or message()
+        // Who has sent something that a group's keys open, with their public encryption key: by
+        // the group and the sender.
+        std::map<std::pair<std::string, std::string>, Bytes> wrote_;
+        std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
+        bool fresh_ = false;            // a statement was stored that was not there before
 
         // Stores what waits, and what follows from it.
         void takeIn();
         // Stores a state with what it brings. Whether anything of the group has changed.
         bool keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed);
+        // Stores a statement, or where to find it when its author may not say it. Whether the
+        // statements of the group have changed.
+        bool keepStatement(GroupStore &store, Entry &entry, const Heard &heard);
+        // Opens a message with a key of the group and queues what it says. false: not with this
+        // key. `chan` is empty for the coordinator's.
+        bool hear(Entry &entry, const std::string &chan, const IdentityRef &key,
+                  const CachedObject &object, const ObjectHeader &header);
+        // The keys of the group's coordinator, in the owner's program; else nullptr.
+        const Identity *coordinatorKeys(Entry &entry);
+        // Takes up to `left` of the dropped rows whose sender may say them now, and reads them.
+        void readBack(GroupStore &store, Entry &entry, int &left);
+        // Reads what was dropped as the scan has read it.
+        void again(Entry &entry, const GroupStore::Dropped &dropped);
+        // Removes the statements that the state has left behind long ago.
+        void forgetOld(GroupStore &store, Entry &entry);
     };
 };
 } // namespace bmc

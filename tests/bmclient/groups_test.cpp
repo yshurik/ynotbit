@@ -4,11 +4,14 @@
 #include <algorithm>
 #include <array>
 #include <bmc/cache.h>
+#include <bmc/chat_format.h>
+#include <bmc/clock.h>
 #include <bmc/error.h>
 #include <bmc/group_message.h>
 #include <bmc/group_store.h>
 #include <bmc/hash.h>
 #include <bmc/path.h>
+#include <bmc/pow.h>
 #include <bmc/protocol.h>
 #include <bmc/reading_note.h>
 #include <cstring>
@@ -16,15 +19,20 @@
 #include <functional>
 #include <ntb-object-db.h>
 #include <numeric>
+#include <random>
 #include <sqlcipher/sqlite3.h>
+#include <thread>
 extern "C" {
 #include "config.h"
 #include "ntb-address.h"
 }
 
+using bmc::group::Cmd;
 using bmc::group::Kind;
+using fake::chat;
 using fake::kDay;
 using fake::kHour;
+using fake::said;
 
 namespace {
 constexpr int64_t kCreated = 1797552000; // when the groups of these tests were made
@@ -129,6 +137,66 @@ void damage(fake::Reader &reader, const std::string &sql) {
     CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
     CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
     sqlite3_close(db);
+}
+// The public encryption key that the mailbox has for somebody of a group, in hex; empty for none.
+std::string keyOf(fake::Reader &reader, const std::string &group, const std::string &name) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(sqlite3_open_v2(reader.mailPath.c_str(), &db, SQLITE_OPEN_READONLY, nullptr),
+             SQLITE_OK);
+    const auto &key = reader.vault->mailboxKey(reader.mailboxKey);
+    CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
+    const std::string sql = "SELECT lower(hex(encryption)) FROM group_people WHERE "
+                            "group_address='" +
+                            group + "' AND person='" + fake::person(name).address + "'";
+    std::string found;
+    const auto keep = [](void *out, int, char **values, char **) {
+        *static_cast<std::string *>(out) = values[0] ? values[0] : "";
+        return 0;
+    };
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), keep, &found, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+    return found;
+}
+std::vector<bmc::group::SeenStatement> statementsOf(fake::Reader &reader,
+                                                    const std::string &address) {
+    return bmc::GroupStore(*reader.mailbox).statements(address);
+}
+// What was dropped, each as "sender command", in order of the text.
+std::vector<std::string> droppedIn(fake::Reader &reader, const std::string &address) {
+    static const char *const commands[] = {"chat",  "post",  "add",  "remove", "ban",
+                                           "unban", "leave", "hide", "unhide"};
+    std::vector<std::string> found;
+    for (const auto &dropped : bmc::GroupStore(*reader.mailbox).dropped(address))
+        found.push_back(fake::nameOf(dropped.sender) + " " + commands[int(dropped.cmd)]);
+    std::sort(found.begin(), found.end());
+    return found;
+}
+std::vector<std::string> list(std::initializer_list<const char *> entries) {
+    return {entries.begin(), entries.end()};
+}
+// The jobs that publish an acknowledgment.
+std::vector<bmc::NetworkJob> acknowledgments(fake::Reader &reader) {
+    std::vector<bmc::NetworkJob> found;
+    for (auto &job : reader.mailbox->jobs())
+        if (job.kind == "incoming-ack")
+            found.push_back(std::move(job));
+    return found;
+}
+// An acknowledgment that the network would take: its proof of work is done.
+bmc::Bytes acknowledgment(uint8_t mark, int64_t expires) {
+    bmc::ProofOfWork pow;
+    pow.start(bmc::Wire::acknowledgment(bmc::Bytes(32, mark), expires));
+    while (!pow.done())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return pow.take();
+}
+// ben as an admin and these as members, in a chan of their own.
+void admit(fake::HandmadeGroup &group, std::initializer_list<const char *> others) {
+    group.letIn("ben", kDayMade);
+    group.draft.list.admins = {fake::person("ben").address};
+    for (const char *name : others)
+        group.letIn(name, kDayMade);
+    group.nextChan();
 }
 } // namespace
 
@@ -977,4 +1045,933 @@ TEST(groups_broadcast_settles_by_itself) {
     CHECK_EQ(reading.settle(), 0);
     batch.commit();
     CHECK_EQ(statesOf(zoe, friends.address()).size(), size_t(1));
+}
+
+// What the owner, the admins and those who leave say in the chan changes the list at once.
+
+TEST(groups_add_at_once) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    CHECK(opens(carol, friends, true));
+    carol.get(friends.state(kCreated + kHour), kCreated + kHour);
+    carol.read(kNow);
+
+    const int64_t at = kCreated + 2 * kHour; // when ben lets dave in
+    carol.get(friends.say("ben", said(Cmd::Add, "dave"), at), at + 5);
+    carol.read(kNow);
+    const auto dave = fake::person("dave");
+    const auto once = [&] {
+        CHECK_EQ(carol.members(friends.address()), std::string("alice ben carol dave"));
+        const auto entry =
+            openGroup(carol, friends.address()).settled.list.members.at(dave.address);
+        CHECK_EQ(fake::nameOf(entry.by), std::string("ben"));
+        CHECK_EQ(entry.day, int(at / kDay));
+        CHECK_EQ(statementsOf(carol, friends.address()).size(), size_t(1));
+    };
+    once();
+    const auto kept = statementsOf(carol, friends.address()).at(0);
+    CHECK_EQ(kept.statement.arrived, at + 5); // when the node got it
+    CHECK_EQ(kept.statement.time, at * 1000);
+    CHECK_EQ(kept.expires, at + 28 * kDay);
+    CHECK_EQ(kept.chan, friends.chanAddress());
+    // The key of whoever was let in is kept, although no state has had them.
+    CHECK_EQ(keyOf(carol, friends.address(), "dave"),
+             bmc::hex(bmc::group::publicKeys(dave).encryption));
+    CHECK_EQ(openGroup(carol, friends.address()).book.once.count(dave.address), size_t(0));
+    carol.restart(); // the statements are read from the rows
+    once();
+
+    // The next state has dave and nothing in `applied`: they are on the list still once.
+    friends.draft.list.members[dave.address] = {int(at / kDay), fake::person("ben").address,
+                                                bmc::group::publicKeys(dave).encryption};
+    carol.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    carol.read(kNow);
+    CHECK(stateOf(carol, friends.address()).list.applied.empty());
+    once();
+    CHECK(openGroup(carol, friends.address()).settled.fates.at(0) == bmc::group::Fate::Done);
+}
+
+TEST(groups_statement_ahead) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.letIn("carol", kDayMade);
+    friends.nextChan();
+    const auto member = friends.state(kCreated + kHour);
+    friends.draft.list.admins = {fake::person("carol").address};
+    const auto admin = friends.state(kCreated + 3 * kHour);
+    const auto add = friends.say("carol", said(Cmd::Add, "dave"), kCreated + 2 * kHour);
+
+    // The statement comes while carol is a member, and the state that makes them an admin later.
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(member, kCreated + kHour);
+    ben.read(kNow);
+    ben.get(add, kCreated + 2 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol"));
+    CHECK(droppedIn(ben, friends.address()) == list({"carol add"}));
+    CHECK(statementsOf(ben, friends.address()).empty());
+    ben.get(admin, kCreated + 3 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(1));
+
+    // In one scan, whichever of the two comes first.
+    for (const bool stateFirst : {true, false}) {
+        fake::Reader reader(bmc::test::tempDir(), "ben");
+        CHECK(opens(reader, friends, true));
+        reader.get(member, kCreated + kHour);
+        reader.read(kNow);
+        reader.get(stateFirst ? admin : add, kCreated + 2 * kHour);
+        reader.get(stateFirst ? add : admin, kCreated + 3 * kHour);
+        reader.read(kNow, 1);
+        CHECK_EQ(reader.members(friends.address()), std::string("alice ben carol dave"));
+        CHECK(droppedIn(reader, friends.address()).empty());
+    }
+}
+
+TEST(groups_leave_ahead) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const auto state = friends.state(kCreated + kHour);
+    // ben lets dave in and dave leaves after that, but the leave is read first.
+    const auto leave = friends.say("dave", said(Cmd::Leave), kCreated + 3 * kHour);
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), kCreated + 2 * kHour);
+    for (const bool oneScan : {false, true}) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(state, kCreated + kHour);
+        ben.read(kNow);
+        ben.get(leave, kCreated + 3 * kHour);
+        if (!oneScan) {
+            ben.read(kNow);
+            CHECK(droppedIn(ben, friends.address()) == list({"dave leave"}));
+        }
+        ben.get(add, kCreated + 4 * kHour);
+        ben.read(kNow);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+        CHECK(droppedIn(ben, friends.address()).empty());
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(2));
+    }
+}
+
+// Statements in a chan come before the state that gives its key.
+TEST(groups_message_ahead) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const auto first = friends.state(kCreated + kHour);
+    friends.letIn("carol", kDayMade);
+    friends.nextChan();
+    const auto second = friends.state(kCreated + 3 * kHour);
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), kCreated + 2 * kHour);
+    const auto start = [&](fake::Reader &reader) {
+        CHECK(opens(reader, friends, true));
+        reader.get(first, kCreated + kHour);
+        reader.read(kNow);
+    };
+    // In an earlier scan than the key.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        start(ben);
+        ben.get(add, kCreated + 2 * kHour);
+        ben.read(kNow);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+        CHECK(statementsOf(ben, friends.address()).empty());
+        CHECK(droppedIn(ben, friends.address()).empty()); // not even opened
+        ben.get(second, kCreated + 3 * kHour);
+        ben.read(kNow);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+    }
+    // In the same scan.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        start(ben);
+        ben.get(add, kCreated + 2 * kHour);
+        ben.get(second, kCreated + 3 * kHour);
+        ben.read(kNow, 1);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+    }
+    // The pass of the chan ends at the last object that was offered before its key came.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        start(ben);
+        ben.get(second, kCreated + 3 * kHour);
+        ben.get(add, kCreated + 2 * kHour);
+        const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+        CHECK_EQ(objects.size(), size_t(2));
+        bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                     *ben.vault, kNow);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        CHECK(reading.broadcast(objects[0], *bmc::Wire::header(objects[0].payload)));
+        CHECK(!reading.message(objects[1], *bmc::Wire::header(objects[1].payload)));
+        reading.settle();
+        const auto chans = chansOf(ben, friends.address());
+        CHECK_EQ(chans.at(0).address, friends.chanAddress());
+        CHECK_EQ(chans.at(0).pass.to, objects[1].sequence);
+        CHECK(openGroup(ben, friends.address()).catchingUp);
+        reading.catchUp();
+        batch.commit();
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+        CHECK(!openGroup(ben, friends.address()).catchingUp);
+    }
+}
+
+// A chan that the group has left is read for what expires up to 35 days after it was left.
+TEST(groups_earlier_chan) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const int64_t earlier = friends.draft.number;
+    const auto first = friends.state(kCreated + kHour);
+    friends.letIn("carol", kDayMade);
+    friends.nextChan();
+    const int64_t left = kCreated + 2 * kHour; // the P of the state that leaves the first chan
+    const auto second = friends.state(left);
+    // One statement that lives to the last second of the 35 days, and one that lives longer.
+    const auto in = friends.sayIn(earlier, "ben", said(Cmd::Add, "dave"), left + 7 * kDay);
+    const auto late = friends.sayIn(earlier, "ben", said(Cmd::Add, "erin"), left + 7 * kDay + 1);
+    // 0: the two states, then what was said in the first chan. 1: it comes before the program knows
+    // that the group has left. 2: the first state comes last, and its chan's own pass reads it.
+    for (int order = 0; order < 3; ++order) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(order == 2 ? second : first, kCreated + kHour);
+        ben.read(kNow);
+        if (order == 0) {
+            ben.get(second, left);
+            ben.read(kNow);
+        }
+        ben.get(in, left + 7 * kDay);
+        ben.get(late, left + 7 * kDay + 1);
+        if (order == 1)
+            ben.get(second, left);
+        if (order == 2)
+            ben.get(first, left);
+        ben.read(kNow);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+        // What expires later is not opened, where the program knows by then that the group left.
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(order == 1 ? 2 : 1));
+    }
+}
+
+// A leave of a public group goes to the coordinator, and only the owner's program can read it.
+TEST(groups_leave_public) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.letIn("carol", kDayMade);
+    const auto state = friends.state(kCreated + kHour);
+    const auto leave = friends.tell("ben", said(Cmd::Leave), kCreated + 2 * kHour);
+    // After the state, and after a restart, when the key is worked out again.
+    {
+        fake::Reader alice(bmc::test::tempDir(), "alice");
+        CHECK(opens(alice, friends, true));
+        alice.get(state, kCreated + kHour);
+        alice.read(kNow);
+        alice.restart();
+        alice.get(leave, kCreated + 2 * kHour);
+        alice.read(kNow);
+        CHECK_EQ(alice.members(friends.address()), std::string("alice carol"));
+        CHECK(droppedIn(alice, friends.address()).empty());
+        const auto kept = statementsOf(alice, friends.address());
+        CHECK_EQ(kept.size(), size_t(1));
+        CHECK(kept[0].chan.empty()); // it came from no chan
+    }
+    // The letter came before the group was opened, and before any state.
+    {
+        fake::Reader alice(bmc::test::tempDir(), "alice");
+        alice.get(leave, kCreated + 2 * kHour);
+        alice.read(kNow);
+        CHECK(opens(alice, friends, true));
+        alice.read(kNow);
+        alice.get(state, kCreated + 3 * kHour);
+        alice.read(kNow);
+        CHECK_EQ(alice.members(friends.address()), std::string("alice carol"));
+        const auto row = bmc::GroupStore(*alice.mailbox).groups().at(0);
+        CHECK_EQ(row.letters.to, int64_t(0)); // looked through
+    }
+    // A member's program does not see it.
+    {
+        fake::Reader carol(bmc::test::tempDir(), "carol");
+        carol.get(leave, kCreated + 2 * kHour);
+        carol.read(kNow);
+        CHECK(opens(carol, friends, true));
+        carol.get(state, kCreated + 3 * kHour);
+        carol.read(kNow);
+        carol.get(friends.tell("carol", said(Cmd::Leave), kCreated + 4 * kHour),
+                  kCreated + 4 * kHour);
+        carol.read(kNow);
+        CHECK_EQ(carol.members(friends.address()), std::string("alice ben carol"));
+        CHECK(statementsOf(carol, friends.address()).empty());
+        CHECK(droppedIn(carol, friends.address()).empty());
+    }
+}
+
+TEST(groups_strangers) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.nextChan();
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    ben.get(friends.say("zoe", said(Cmd::Remove, "ben"), at), at);
+    ben.get(friends.say("zoe", said(Cmd::Leave), at), at);
+    ben.get(friends.say("zoe", chat("hello"), at), at);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+    CHECK(statementsOf(ben, friends.address()).empty());
+    CHECK(droppedIn(ben, friends.address()) == list({"zoe chat", "zoe leave", "zoe remove"}));
+    CHECK(ben.mailbox->messages().empty()); // none is a letter
+    CHECK(acknowledgments(ben).empty());
+}
+
+// Who may say what (docs/groups.md, "What a program takes from the chan").
+TEST(groups_who_may_say) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol", "erin"}); // erin is a member in the first state only
+    const auto first = friends.state(kCreated + kHour);
+    friends.putOut("erin");
+    friends.nextChan();
+    const auto second = friends.state(kCreated + 2 * kHour);
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    CHECK(opens(alice, friends, true));
+    alice.get(first, kCreated + kHour);
+    alice.get(second, kCreated + 2 * kHour);
+    alice.read(kNow);
+
+    int64_t at = kCreated + 3 * kHour;
+    const auto say = [&](const char *who, bmc::group::Message message) {
+        ++at;
+        alice.get(friends.say(who, std::move(message), at), at);
+    };
+    const auto hide = [](Cmd cmd) {
+        auto message = said(cmd);
+        message.messages = {bmc::Bytes(32, 7)};
+        return message;
+    };
+    const auto post = [] {
+        auto message = said(Cmd::Post);
+        message.subject = "News";
+        message.body = "none";
+        return message;
+    };
+    say("ben", said(Cmd::Add, "dave"));    // an admin
+    say("carol", said(Cmd::Add, "frank")); // a member
+    say("erin", said(Cmd::Leave));         // who was a member
+    say("zoe", said(Cmd::Leave));          // who never was
+    say("ben", hide(Cmd::Hide));
+    say("carol", hide(Cmd::Hide));
+    say("dave", hide(Cmd::Unhide)); // a member by the statement, and no admin
+    say("carol", chat("hi"));
+    say("dave", chat("hi"));
+    say("erin", chat("hi")); // on no list any more
+    say("zoe", post());
+    // What is nobody's in the chan is passed over, from anybody.
+    auto request = said(Cmd::Request);
+    request.words = "let me in";
+    say("zoe", std::move(request));
+    auto accept = said(Cmd::Accept);
+    accept.token = bmc::Bytes(16, 1);
+    say("carol", std::move(accept));
+    // Nobody writes anonymously, and what the chan's own address says is not even kept.
+    const auto &chan = friends.chan(friends.draft.number);
+    alice.get(friends.send(chan, chan, said(Cmd::Remove, "carol"), at), at);
+    alice.get(friends.send(chan, chan, chat("hi"), at), at);
+    // Of what is sent to the coordinator only a leave is taken.
+    alice.get(friends.tell("ben", said(Cmd::Add, "gina"), at), at);
+    alice.get(friends.tell("zoe", said(Cmd::Remove, "carol"), at), at);
+    alice.get(friends.tell("zoe", chat("hi"), at), at);
+    alice.read(kNow);
+
+    CHECK_EQ(alice.members(friends.address()), std::string("alice ben carol dave"));
+    CHECK(droppedIn(alice, friends.address()) ==
+          list({"carol add", "carol hide", "dave unhide", "erin chat", "zoe leave", "zoe post"}));
+    std::vector<std::string> kept;
+    for (const auto &seen : statementsOf(alice, friends.address()))
+        kept.push_back(fake::nameOf(seen.statement.author) + " " +
+                       fake::nameOf(seen.statement.address));
+    CHECK(kept == list({"ben dave", "erin erin"}));
+    // A key is kept of every member who writes, whatever they write.
+    CHECK(!keyOf(alice, friends.address(), "carol").empty());
+    CHECK(keyOf(alice, friends.address(), "zoe").empty());
+
+    // An admin whom a statement has put out: they are an admin of the newest state still, so their
+    // statements are kept, but they are no admin on the list, whose hides are not taken.
+    say("alice", said(Cmd::Remove, "ben"));
+    alice.read(kNow);
+    say("ben", hide(Cmd::Hide));
+    say("ben", said(Cmd::Add, "gina"));
+    alice.read(kNow);
+    // With them, what they had said as an admin is no more.
+    CHECK_EQ(alice.members(friends.address()), std::string("alice carol"));
+    CHECK(droppedIn(alice, friends.address()) ==
+          list({"ben hide", "carol add", "carol hide", "dave unhide", "erin chat", "zoe leave",
+                "zoe post"}));
+    CHECK_EQ(statementsOf(alice, friends.address()).size(), size_t(4));
+}
+
+// Nobody writes anonymously: not even where a state names the address of the chan.
+TEST(groups_chan_says_nothing) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("ben", kDayMade);
+    const auto &chan = friends.chan(1);
+    friends.draft.list.members[chan.address] = {int(kDayMade), friends.owner.address,
+                                                bmc::group::publicKeys(chan).encryption};
+    friends.draft.list.admins = {chan.address};
+    fake::Reader zoe(bmc::test::tempDir(), "zoe");
+    CHECK(opens(zoe, friends));
+    zoe.get(friends.state(kCreated + kHour), kCreated + kHour);
+    zoe.read(kNow);
+    zoe.get(friends.send(chan, chan, said(Cmd::Remove, "ben"), kCreated + 2 * kHour),
+            kCreated + 2 * kHour);
+    zoe.read(kNow);
+    CHECK_EQ(
+        openGroup(zoe, friends.address()).settled.list.members.count(fake::person("ben").address),
+        size_t(1));
+    CHECK(statementsOf(zoe, friends.address()).empty());
+    CHECK(droppedIn(zoe, friends.address()).empty());
+}
+
+TEST(groups_copy) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const auto state = friends.state(kCreated + kHour);
+    const int64_t at = kCreated + 2 * kHour;
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), at);
+    const auto again = fake::HandmadeGroup::copy(add); // sent again, a day later
+    CHECK(add != again);
+    const auto once = [&](fake::Reader &reader) {
+        const auto kept = statementsOf(reader, friends.address());
+        CHECK_EQ(kept.size(), size_t(1));
+        CHECK_EQ(kept[0].statement.arrived, at);
+    };
+    // The one that came first, and then the copy.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(state, kCreated + kHour);
+        ben.read(kNow);
+        ben.get(add, at);
+        ben.read(kNow);
+        ben.get(again, at + kDay);
+        ben.read(kNow);
+        once(ben);
+        CHECK(droppedIn(ben, friends.address()).empty());
+    }
+    // The pass of the chan finds the first one after the scan has read the copy.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        std::vector<bmc::Bytes> junks;
+        for (int i = 0; i < 300; ++i)
+            junks.push_back(junk(i));
+        ben.get(junks, kCreated);
+        ben.get(add, at);
+        ben.read(kNow);
+        CHECK(opens(ben, friends, true));
+        ben.get(state, kCreated + kHour);
+        {
+            bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                         *ben.vault, kNow);
+            bmc::Mailbox::Batch batch(*ben.mailbox);
+            const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+            CHECK(reading.broadcast(objects.at(0), *bmc::Wire::header(objects.at(0).payload)));
+            reading.settle();
+            reading.catchUp(0); // one step, of the broadcasts
+            batch.commit();
+        }
+        CHECK(statementsOf(ben, friends.address()).empty());
+        ben.get(again, at + kDay);
+        ben.read(kNow);
+        once(ben);
+    }
+}
+
+TEST(groups_arrival) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.draft.list.limits.add = 3;
+    admit(friends, {});
+    const auto state = friends.state(kCreated + kHour);
+    const int64_t day = (kDayMade + 1) * kDay; // the next one, from its start
+    std::vector<bmc::Bytes> adds;
+    for (const char *name : {"dave", "erin", "frank", "gina"})
+        adds.push_back(friends.say("ben", said(Cmd::Add, name), day + adds.size()));
+    // Four on one day, read two days later: three count, those that came first.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(state, kCreated + kHour);
+        ben.read(kNow);
+        for (size_t i = 0; i < adds.size(); ++i)
+            ben.get(adds[i], day + 100 - 10 * int64_t(i)); // the last one first
+        ben.read(day + 2 * kDay);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben erin frank gina"));
+        const auto kept = statementsOf(ben, friends.address());
+        CHECK_EQ(kept.size(), size_t(4));
+        for (const auto &seen : kept)
+            CHECK(seen.statement.arrived >= day + 70 && seen.statement.arrived <= day + 100);
+    }
+    // Two on each of two days: all count, however late they are read.
+    {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(state, kCreated + kHour);
+        ben.read(kNow);
+        for (size_t i = 0; i < adds.size(); ++i)
+            ben.get(adds[i], day + (i < 2 ? 0 : kDay) + int64_t(i));
+        ben.read(day + 3 * kDay);
+        CHECK_EQ(ben.members(friends.address()), std::string("alice ben dave erin frank gina"));
+    }
+}
+
+TEST(groups_wrong_group) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    admit(friends, {"carol"});
+    const auto state = friends.state(kCreated + kHour);
+    const int64_t at = kCreated + 2 * kHour;
+    auto elsewhere = said(Cmd::Remove, "carol");
+    elsewhere.group = fake::person("zoe").address;
+    auto removal = said(Cmd::Remove, "carol");
+    removal.group = friends.address();
+    removal.id = fake::newId();
+    removal.time = at * 1000;
+    const auto chan = bmc::Wire::publicIdentity(friends.chan(friends.draft.number));
+    const std::vector<bmc::Bytes> objects{
+        friends.say("ben", std::move(elsewhere), at),
+        bmc::Wire::encodeMessage(fake::person("ben"), chan, "With a subject",
+                                 bmc::group::writeMessage(removal), at + 28 * kDay),
+        bmc::Wire::encodeMessage(fake::person("ben"), chan, "", "no JSON at all", at + 28 * kDay)};
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    CHECK(opens(carol, friends, true));
+    carol.get(state, kCreated + kHour);
+    carol.read(kNow);
+    for (const auto &object : objects)
+        carol.get(object, at);
+    carol.read(kNow);
+    CHECK_EQ(carol.members(friends.address()), std::string("alice ben carol"));
+    CHECK(statementsOf(carol, friends.address()).empty());
+    CHECK(droppedIn(carol, friends.address()).empty());
+    CHECK(carol.mailbox->messages().empty());
+
+    // The group takes them all the same, so that nobody else reads them.
+    bmc::Groups::Reading reading(carol.client->groups(), carol.client->cache(), *carol.mailbox,
+                                 *carol.vault, kNow);
+    bmc::Mailbox::Batch batch(*carol.mailbox);
+    int taken = 0;
+    for (const auto &object : carol.client->cache().after(0))
+        if (const auto header = bmc::Wire::header(object.payload); header->type == 2) {
+            CHECK(reading.message(object, *header));
+            ++taken;
+        }
+    CHECK_EQ(taken, 3);
+}
+
+// A message that ended the program once is skipped, as a state is.
+TEST(groups_message_crashed) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), kCreated + 2 * kHour);
+    const auto hash = bmc::Protocol::inventoryHash(add);
+    bmc::ReadingNote(noteOf(ben)).begin(hash);
+    ben.restart();
+    ben.get(add, kCreated + 2 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+    CHECK(statementsOf(ben, friends.address()).empty());
+    CHECK(!ben.mailbox->setting("group-skip:" + hash).empty());
+    bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                 *ben.vault, kNow);
+    bmc::Mailbox::Batch batch(*ben.mailbox);
+    const auto object = ben.client->cache().object(hash);
+    CHECK(object && reading.message(*object, *bmc::Wire::header(object->payload)));
+}
+
+// The same objects, in any order and in any number of steps, give one list.
+TEST(groups_any_order) {
+    const std::vector<std::string> names{"ben", "carol", "dave", "erin", "frank", "gina"};
+    const std::vector<std::string> authors{"alice", "ben",  "ben",  "carol",
+                                           "carol", "dave", "erin", "zoe"};
+    std::mt19937 random(11);
+    const auto below = [&](size_t n) { return size_t(random() % n); };
+    int changed = 0; // groups whose list is not that of their last state
+    for (int group = 0; group < 10; ++group) {
+        fake::HandmadeGroup friends("alice", "Order " + std::to_string(group),
+                                    group % 2 ? Kind::Public : Kind::Private, kCreated);
+        for (const char *name : {"ben", "carol", "dave", "erin"})
+            friends.letIn(name, kDayMade);
+        friends.draft.list.admins = {fake::person("ben").address, fake::person("carol").address};
+        friends.nextChan();
+
+        std::vector<std::pair<bmc::Bytes, int64_t>> objects; // each with when the node got it
+        std::vector<int64_t> numbers;                        // of the chans the group has had
+        const size_t dismissed = 1 + below(2); // the state that has carol as an admin no more
+        for (size_t i = 0; i < 3; ++i) {
+            if (i) { // the owner puts people in and out, and bans one now and then
+                const auto name = names[2 + below(4)];
+                const auto address = fake::person(name).address;
+                if (below(2)) {
+                    friends.draft.list.banned->erase(address);
+                    friends.letIn(name, kDayMade);
+                } else {
+                    friends.putOut(name);
+                    if (below(2))
+                        (*friends.draft.list.banned)[address] = friends.owner.address;
+                }
+                if (i == dismissed)
+                    std::erase(friends.draft.list.admins, fake::person("carol").address);
+                if (below(2))
+                    friends.nextChan();
+            }
+            numbers.push_back(friends.draft.number);
+            const int64_t published = kCreated + (1 + 9 * int64_t(i)) * kHour;
+            objects.emplace_back(friends.state(published), published);
+        }
+        for (int i = 0; i < 12; ++i) {
+            const auto author = authors[below(authors.size())];
+            const auto about = names[below(names.size())];
+            const int64_t at = kCreated + (2 + int64_t(below(28))) * kHour;
+            bmc::group::Message message;
+            switch (below(10)) {
+            case 0:
+            case 1:
+            case 2:
+                message = said(Cmd::Add, about);
+                break;
+            case 3:
+                message = said(Cmd::Remove, about);
+                break;
+            case 4:
+                message = said(Cmd::Ban, about);
+                break;
+            case 5:
+                message = said(Cmd::Unban, about);
+                break;
+            case 6:
+            case 7:
+            case 8:
+                message = said(Cmd::Leave);
+                break;
+            default:
+                message = chat("hello " + std::to_string(i));
+            }
+            // Into any chan the group has had; a leave of a public group also to the coordinator.
+            const int64_t number = numbers[below(numbers.size())];
+            const bool told = message.cmd == Cmd::Leave && group % 2 && below(2);
+            objects.emplace_back(told ? friends.tell(author, std::move(message), at)
+                                      : friends.sayIn(number, author, std::move(message), at),
+                                 at + int64_t(below(3000)));
+        }
+
+        std::vector<size_t> order(objects.size());
+        std::iota(order.begin(), order.end(), size_t(0));
+        std::optional<bmc::group::List> one;
+        bmc::group::Version version;
+        // All at once, twice; one by one; and in a few steps with the program closed in between.
+        for (int way = 0; way < 4; ++way) {
+            std::shuffle(order.begin(), order.end(), random);
+            fake::Reader alice(bmc::test::tempDir(), "alice");
+            CHECK(opens(alice, friends, true));
+            for (size_t i = 0; i < order.size(); ++i) {
+                alice.get(objects[order[i]].first, objects[order[i]].second);
+                if (way == 2)
+                    alice.read(kNow, 1);
+                if (way == 3 && i % 4 == 3) {
+                    alice.read(kNow, 1);
+                    alice.restart();
+                }
+            }
+            alice.readAll(kNow);
+            const auto &shown = openGroup(alice, friends.address());
+            CHECK(shown.state);
+            if (!one) {
+                one = shown.settled.list;
+                version = bmc::group::versionOf(*shown.state);
+                changed += !(shown.settled.list == shown.state->list);
+            } else {
+                CHECK(shown.settled.list == *one);
+                CHECK(bmc::group::versionOf(*shown.state) == version);
+            }
+        }
+    }
+    CHECK(changed >= 5); // the statements take part
+}
+
+// A batch that fails leaves what was dropped where it was, and the next step has it.
+TEST(groups_failed_statements) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.letIn("carol", kDayMade);
+    friends.nextChan();
+    const auto member = friends.state(kCreated + kHour);
+    friends.draft.list.admins = {fake::person("carol").address};
+    const auto admin = friends.state(kCreated + 3 * kHour);
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(member, kCreated + kHour);
+    ben.read(kNow);
+    ben.get(friends.say("carol", said(Cmd::Add, "dave"), kCreated + 2 * kHour),
+            kCreated + 2 * kHour);
+    ben.read(kNow);
+    CHECK(droppedIn(ben, friends.address()) == list({"carol add"}));
+    ben.get(admin, kCreated + 3 * kHour);
+    const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+    CHECK_EQ(objects.size(), size_t(1));
+    struct Fails {};
+    try {
+        bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                     *ben.vault, kNow);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        CHECK(reading.broadcast(objects[0], *bmc::Wire::header(objects[0].payload)));
+        reading.settle();
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(1));
+        CHECK(droppedIn(ben, friends.address()).empty());
+        throw Fails{};
+    } catch (const Fails &) {
+    }
+    CHECK(statementsOf(ben, friends.address()).empty()); // rolled back
+    CHECK(droppedIn(ben, friends.address()) == list({"carol add"}));
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol"));
+    ben.read(kNow, 1);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+    CHECK(droppedIn(ben, friends.address()).empty());
+}
+
+// What was dropped is read back 256 objects at a time, and the next call goes on, also in a program
+// that was closed meanwhile.
+TEST(groups_dropped_slices) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.letIn("carol", kDayMade);
+    friends.nextChan();
+    const auto member = friends.state(kCreated + kHour);
+    friends.draft.list.admins = {fake::person("carol").address};
+    const auto admin = friends.state(kCreated + 3 * kHour);
+    std::vector<bmc::Bytes> adds;
+    for (int i = 0; i < 300; ++i)
+        adds.push_back(friends.say("carol", fake::newcomer(i), kCreated + 2 * kHour));
+    for (const bool restarts : {false, true}) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(member, kCreated + kHour);
+        ben.read(kNow);
+        ben.get(adds, kCreated + 2 * kHour);
+        ben.readAll(kNow);
+        const bmc::GroupStore store(*ben.mailbox);
+        CHECK_EQ(store.dropped(friends.address()).size(), size_t(300));
+        ben.get(admin, kCreated + 3 * kHour);
+        {
+            bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                         *ben.vault, kNow);
+            bmc::Mailbox::Batch batch(*ben.mailbox);
+            const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+            CHECK(reading.broadcast(objects.at(0), *bmc::Wire::header(objects.at(0).payload)));
+            reading.settle();
+            ben.mailbox->advance(objects.at(0).sequence);
+            batch.commit();
+        }
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(256));
+        CHECK_EQ(store.dropped(friends.address()).size(), size_t(44));
+        CHECK(openGroup(ben, friends.address()).catchingUp);
+        if (restarts)
+            ben.restart();
+        CHECK(openGroup(ben, friends.address()).catchingUp);
+        ben.readAll(kNow);
+        CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(300));
+        CHECK(bmc::GroupStore(*ben.mailbox).dropped(friends.address()).empty());
+        CHECK_EQ(openGroup(ben, friends.address()).settled.list.members.size(), size_t(53));
+    }
+
+    // Chats that may be said now are read again in slices too, though none of them is a statement.
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(member, kCreated + kHour);
+    ben.read(kNow);
+    std::vector<bmc::Bytes> chats;
+    for (int i = 0; i < 300; ++i)
+        chats.push_back(friends.say("zoe", chat("hi " + std::to_string(i)), kCreated + 2 * kHour));
+    ben.get(chats, kCreated + 2 * kHour);
+    ben.readAll(kNow);
+    friends.letIn("zoe", kDayMade);
+    ben.get(friends.state(kCreated + 4 * kHour), kCreated + 4 * kHour);
+    {
+        bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                     *ben.vault, kNow);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+        CHECK(reading.broadcast(objects.at(0), *bmc::Wire::header(objects.at(0).payload)));
+        reading.settle();
+        ben.mailbox->advance(objects.at(0).sequence);
+        batch.commit();
+    }
+    CHECK_EQ(bmc::GroupStore(*ben.mailbox).dropped(friends.address()).size(), size_t(44));
+    CHECK(openGroup(ben, friends.address()).catchingUp);
+    ben.readAll(kNow);
+    CHECK(bmc::GroupStore(*ben.mailbox).dropped(friends.address()).empty());
+}
+
+// Somebody with the key of the chan, and an admin who adds without end: all is read, and the limit
+// for a day holds.
+TEST(groups_flood) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const auto state = friends.state(kCreated + kHour);
+    const int64_t at = kCreated + 2 * kHour;
+    std::vector<bmc::Bytes> objects;
+    for (int i = 0; i < 700; ++i) {
+        objects.push_back(friends.say("ben", fake::newcomer(i), at));
+        objects.push_back(friends.say("zoe", chat("buy " + std::to_string(i)), at));
+    }
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(state, kCreated + kHour);
+    ben.read(kNow);
+    { // as many rows as are kept of what was dropped, all older than what comes now
+        bmc::GroupStore store(*ben.mailbox);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        for (int i = 0; i < 20000; ++i)
+            store.drop(friends.address(), {std::to_string(i), "BM-nobody", Cmd::Chat, "BM-x", 0});
+        batch.commit();
+    }
+    ben.get(objects, at);
+    ben.readAll(kNow);
+    CHECK_EQ(openGroup(ben, friends.address()).settled.list.members.size(), size_t(52));
+    CHECK(!openGroup(ben, friends.address()).catchingUp);
+    CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(700));
+    const auto dropped = bmc::GroupStore(*ben.mailbox).dropped(friends.address());
+    CHECK_EQ(dropped.size(), size_t(20000));
+    CHECK_EQ(
+        std::count_if(dropped.begin(), dropped.end(),
+                      [](const auto &row) { return row.sender == fake::person("zoe").address; }),
+        std::ptrdiff_t(700));
+    CHECK_EQ(ben.mailbox->checkpoint(), ben.client->cache().after(0, 10000).back().sequence);
+}
+
+// When more than 4 MB of messages wait, they are taken before settle() is asked.
+TEST(groups_many_messages_at_once) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    ben.get(friends.say("ben", said(Cmd::Add, "dave"), at), at);
+    const std::string large(200000, 'x');
+    for (int i = 0; i < 24; ++i)
+        ben.get(friends.say("ben", chat(large), at + i), at);
+    bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                 *ben.vault, kNow);
+    bmc::Mailbox::Batch batch(*ben.mailbox);
+    for (const auto &object : ben.client->cache().after(ben.mailbox->checkpoint()))
+        CHECK(reading.message(object, *bmc::Wire::header(object.payload)));
+    CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(1));
+}
+
+// Statements from long before the newest state are forgotten. The list stays, also after the
+// node's store is read anew, as it is for another identity.
+TEST(groups_old_statements) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"ola"});
+    const auto first = friends.state(kCreated + kHour);
+    const int64_t next = kCreated + 40 * kDay; // the P of the next state
+    const int64_t gone = next - 36 * kDay, kept = next - 30 * kDay;
+    const auto old = friends.say("ben", said(Cmd::Add, "dave"), gone);
+    const auto recent = friends.say("ben", said(Cmd::Add, "erin"), kept);
+    friends.letIn("dave", gone / kDay); // the owner's program has taken both in
+    friends.letIn("erin", kept / kDay);
+    const auto second = friends.state(next);
+    fake::Reader ola(bmc::test::tempDir(), "ola");
+    CHECK(opens(ola, friends, true));
+    ola.get(first, kCreated + kHour);
+    ola.get(old, gone);
+    ola.get(recent, kept);
+    ola.read(kept);
+    CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(2));
+    ola.get(second, next);
+    ola.read(next);
+    const auto erins = [&] {
+        const auto left = statementsOf(ola, friends.address());
+        CHECK_EQ(left.size(), size_t(1));
+        CHECK_EQ(fake::nameOf(left.at(0).statement.address), std::string("erin"));
+    };
+    erins();
+    const auto before = openGroup(ola, friends.address()).settled.list;
+    CHECK_EQ(before.members.size(), size_t(5));
+
+    damage(ola, "DELETE FROM group_statements"); // so that reading anew shows
+    ola.restart();
+    ola.vault->addIdentity("a second identity");
+    ola.readAll(next + kHour);
+    erins();
+    CHECK(openGroup(ola, friends.address()).settled.list == before);
+}
+
+// Letters and chats come in as before beside a group, and only the letter is acknowledged.
+TEST(groups_letters_as_before) {
+    const int64_t now = bmc::now(); // a chat that has expired is refused
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, now - 3 * kDay);
+    admit(friends, {"vera"});
+    fake::Reader vera(bmc::test::tempDir(), "vera");
+    const auto chan = vera.vault->addChannel("the chan of the letters test beside a group", "");
+    bmc::PublicIdentity toChan;
+    for (const auto &identity : vera.vault->identities())
+        if (identity.address == chan)
+            toChan = bmc::Wire::publicIdentity(identity);
+    CHECK(opens(vera, friends, true));
+    vera.get(friends.state(now - kHour), now - kHour);
+    vera.read(now);
+
+    const auto letter = acknowledgment(1, now + kDay);
+    const auto zoe = fake::person("zoe");
+    const auto toVera = bmc::Wire::publicIdentity(fake::person("vera"));
+    vera.get(bmc::Wire::encodeMessage(zoe, toVera, "A letter", "Hello", now + kDay, letter), now);
+    vera.get(bmc::Wire::encodeMessage(zoe, toVera, "", bmc::chatMessageBody(1, "Hi"), now + kDay),
+             now);
+    vera.get(bmc::Wire::encodeMessage(zoe, toChan, "To the chan", "Hello all", now + kDay,
+                                      acknowledgment(2, now + kDay)),
+             now);
+    auto add = said(Cmd::Add, "dave");
+    add.group = friends.address();
+    add.id = fake::newId();
+    add.time = now * 1000;
+    vera.get(bmc::Wire::encodeMessage(
+                 fake::person("ben"), bmc::Wire::publicIdentity(friends.chan(friends.draft.number)),
+                 "", bmc::group::writeMessage(add), now + 28 * kDay, acknowledgment(3, now + kDay)),
+             now);
+    vera.read(now);
+    CHECK(subjects(vera, "Inbox") == list({"A letter"}));
+    CHECK(subjects(vera, "Channels") == list({"To the chan"}));
+    CHECK_EQ(vera.mailbox->messages().size(), size_t(2));
+    CHECK_EQ(vera.mailbox->chatMessages(vera.me, zoe.address).size(), size_t(1));
+    CHECK_EQ(vera.members(friends.address()), std::string("alice ben dave vera"));
+    const auto acks = acknowledgments(vera);
+    CHECK_EQ(acks.size(), size_t(1));
+    CHECK(acks.at(0).payload == letter);
+}
+
+// A copy that the node got earlier, of a statement of a group whose state can be read no more:
+// it is taken, and nothing stops the rest of the mail.
+TEST(groups_copy_without_state) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), at);
+    ben.get(add, at + 10);
+    ben.read(kNow);
+    damage(ben, "UPDATE group_states SET object=x'00'");
+    ben.restart();
+    ben.get(fake::HandmadeGroup::copy(add), at);
+    ben.read(kNow);
+    CHECK(!openGroup(ben, friends.address()).state);
+    CHECK_EQ(statementsOf(ben, friends.address()).at(0).statement.arrived, at);
+    CHECK_EQ(ben.mailbox->checkpoint(), ben.client->cache().after(0).back().sequence);
 }

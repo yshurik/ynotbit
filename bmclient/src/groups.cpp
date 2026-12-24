@@ -6,6 +6,7 @@
 #include <bmc/mailbox.h>
 #include <bmc/path.h>
 #include <bmc/vault.h>
+#include <cstring>
 #include <filesystem>
 #include <string_view>
 #include <utility>
@@ -95,6 +96,8 @@ void Groups::load(Mailbox &mailbox) {
         entry.pass = row.pass;
         entry.letters = row.letters;
         remake(store, entry);
+        // What a call has left to be read again is read by the next.
+        entry.group.catchingUp = entry.group.catchingUp || mayBeReadAgain(store, entry);
     }
     // A mailbox without a group asks for nothing more.
     if (!entries_.empty())
@@ -109,6 +112,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     shown.receives = false;
     shown.book = {};
     shown.settled = {};
+    entry.added.clear();
     const auto rows = store.states(shown.address);
     const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
     for (const auto &row : rows) {
@@ -136,9 +140,71 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
         for (const auto &[person, id] : store.once(shown.address))
             if (const auto place = places.find(id); place != places.end())
                 shown.book.once[person] = place->second;
-        shown.settled = group::settle(shown.book);
+        resettle(store, entry);
+    }
+    // The keys of its chans, and since when the group has left each.
+    for (const auto &chan : store.chans(shown.address)) {
+        if (chan.key.size() != 32)
+            continue; // as only a damaged mailbox has it
+        const auto [found, fresh] = entry.chans.try_emplace(chan.address);
+        ChanKey &key = found->second;
+        if (fresh)
+            std::memcpy(key.keys.data() + 32, chan.key.data(), 32);
+        key.pass = chan.pass;
+        key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;
     }
     shown.catchingUp = stillReading(store, shown.address, entry.pass, entry.letters);
+}
+
+void Groups::resettle(const GroupStore &store, Entry &entry) {
+    Group &shown = entry.group;
+    // There is no list to go by when the listed state cannot be read, and nothing here may keep
+    // the rest of the mail from coming in.
+    if (!shown.state)
+        return;
+    shown.book.statements = store.statements(shown.address);
+    shown.settled = group::settle(shown.book);
+    entry.added.clear();
+    for (const auto &seen : shown.book.statements)
+        if (seen.statement.act == group::Cmd::Add)
+            entry.added.insert(seen.statement.address);
+    entry.ask = true; // who may say what can be another now
+}
+
+bool Groups::may(const Entry &entry, const std::string &sender, group::Cmd cmd) {
+    using group::Cmd;
+    const Group &shown = entry.group;
+    if (!shown.state)
+        return false; // while no state is listed, nobody may say anything
+    const group::List &list = shown.settled.list;
+    const auto among = [&sender](const std::vector<std::string> &admins) {
+        return std::find(admins.begin(), admins.end(), sender) != admins.end();
+    };
+    switch (cmd) {
+    case Cmd::Add:
+    case Cmd::Remove:
+    case Cmd::Ban:
+    case Cmd::Unban:
+        // Also an admin whom a statement has put out since: the list says what comes of it.
+        return sender == shown.book.state.owner || among(shown.book.state.admins);
+    case Cmd::Leave:
+        return shown.book.once.count(sender) || list.members.count(sender) ||
+               entry.added.count(sender);
+    case Cmd::Hide:
+    case Cmd::Unhide:
+        return sender == list.owner || among(list.admins);
+    case Cmd::Chat:
+    case Cmd::Post:
+        return list.members.count(sender);
+    default:
+        return false;
+    }
+}
+
+bool Groups::mayBeReadAgain(const GroupStore &store, const Entry &entry) {
+    const auto who = store.droppedOf(entry.group.address);
+    return std::any_of(who.begin(), who.end(),
+                       [&entry](const auto &one) { return may(entry, one.first, one.second); });
 }
 
 ReadingNote &Groups::note(Mailbox &mailbox, int64_t now) {

@@ -74,6 +74,10 @@ void dropOlderObjects(sqlite3 *db, const std::string &group) {
     s.number(3, listed ? listed->second : 0);
     s.row();
 }
+// A row of SELECT object,sender,cmd,chan,arrived FROM group_dropped.
+GroupStore::Dropped droppedFrom(const Statement &row) {
+    return {row.text(0), row.text(1), group::Cmd(row.number(2)), row.text(3), row.number(4)};
+}
 } // namespace
 
 GroupStore::GroupStore(Mailbox &mailbox) : db_(mailbox.db_) {
@@ -101,7 +105,24 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE TABLE IF NOT EXISTS group_chans(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,address TEXT NOT NULL,created "
           "INTEGER NOT NULL,number INTEGER NOT NULL,key BLOB NOT NULL,signing BLOB NOT NULL,"
-          "pass_from INTEGER NOT NULL,pass_to INTEGER NOT NULL,UNIQUE(group_address,address))"}) {
+          "pass_from INTEGER NOT NULL,pass_to INTEGER NOT NULL,UNIQUE(group_address,address))",
+          // `message` is the id of the message (wire.h), `tag` the 64 bits of a group::Tag.
+          "CREATE TABLE IF NOT EXISTS group_statements(id INTEGER PRIMARY KEY,group_address TEXT "
+          "NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,act "
+          "INTEGER NOT NULL,author TEXT NOT NULL,address TEXT NOT NULL,tag INTEGER NOT NULL,time "
+          "INTEGER NOT NULL,arrived INTEGER NOT NULL,expires INTEGER NOT NULL,chan TEXT NOT NULL,"
+          "key BLOB NOT NULL,UNIQUE(group_address,message))",
+          "CREATE INDEX IF NOT EXISTS group_statements_message ON group_statements(message)",
+          // One row for each object. The first index finds those of one sender and command, the
+          // second the oldest.
+          "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "
+          "NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,object TEXT NOT NULL,sender "
+          "TEXT NOT NULL,cmd INTEGER NOT NULL,chan TEXT NOT NULL,arrived INTEGER NOT NULL,"
+          "UNIQUE(group_address,object))",
+          "CREATE INDEX IF NOT EXISTS group_dropped_sender ON "
+          "group_dropped(group_address,sender,cmd,arrived)",
+          "CREATE INDEX IF NOT EXISTS group_dropped_arrived ON "
+          "group_dropped(group_address,arrived)"}) {
         Statement s(db, table);
         s.row();
     }
@@ -284,11 +305,148 @@ Bytes GroupStore::stateObject(int64_t id) const {
 
 std::map<std::string, int64_t> GroupStore::once(const std::string &group) const {
     std::map<std::string, int64_t> people;
-    Statement s(db_, "SELECT person,state FROM group_people WHERE group_address=?");
+    // A row with state 0 is that of somebody who wrote, or was let in, and was in no state yet.
+    Statement s(db_, "SELECT person,state FROM group_people WHERE group_address=? AND state<>0");
     s.text(1, group);
     while (s.row())
         people[s.text(0)] = s.number(1);
     return people;
+}
+
+bool GroupStore::known(ByteView message) const {
+    Statement s(db_, "SELECT 1 FROM group_statements WHERE message=?");
+    s.blob(1, message);
+    return s.row();
+}
+
+bool GroupStore::addStatement(const std::string &group, ByteView message,
+                              const group::SeenStatement &said) {
+    const group::Statement &statement = said.statement;
+    // The earlier arrival stays: the limits of an admin count by it.
+    Statement s(db_, "INSERT INTO group_statements(group_address,message,act,author,address,tag,"
+                     "time,arrived,expires,chan,key) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT("
+                     "group_address,message) DO UPDATE SET arrived=excluded.arrived WHERE "
+                     "excluded.arrived<arrived");
+    s.text(1, group);
+    s.blob(2, message);
+    s.number(3, int(statement.act));
+    s.text(4, statement.author);
+    s.text(5, statement.address);
+    s.number(6, int64_t(statement.tag));
+    s.number(7, statement.time);
+    s.number(8, statement.arrived);
+    s.number(9, said.expires);
+    s.text(10, said.chan);
+    s.blob(11, statement.key);
+    s.row();
+    return sqlite3_changes(db_) > 0;
+}
+
+std::vector<group::SeenStatement> GroupStore::statements(const std::string &group) const {
+    std::vector<group::SeenStatement> rows;
+    Statement s(db_, "SELECT act,author,address,tag,time,arrived,expires,chan,key FROM "
+                     "group_statements WHERE group_address=? ORDER BY id");
+    s.text(1, group);
+    while (s.row()) {
+        group::SeenStatement seen;
+        seen.statement.act = group::Cmd(s.number(0));
+        seen.statement.author = s.text(1);
+        seen.statement.address = s.text(2);
+        seen.statement.tag = group::Tag(s.number(3));
+        seen.statement.time = s.number(4);
+        seen.statement.arrived = s.number(5);
+        seen.expires = s.number(6);
+        seen.chan = s.text(7);
+        seen.statement.key = s.blob(8);
+        rows.push_back(std::move(seen));
+    }
+    return rows;
+}
+
+void GroupStore::forgetStatements(const std::string &group, int64_t before) {
+    Statement s(db_, "DELETE FROM group_statements WHERE group_address=? AND time<?");
+    s.text(1, group);
+    s.number(2, before);
+    s.row();
+}
+
+void GroupStore::setKey(const std::string &group, const std::string &person, ByteView encryption) {
+    // Somebody whom no state had yet gets a row with state 0, which once() passes over.
+    Statement s(db_, "INSERT INTO group_people(group_address,person,state,encryption) VALUES(?,?,"
+                     "0,?) ON CONFLICT(group_address,person) DO UPDATE SET encryption=excluded."
+                     "encryption WHERE encryption<>excluded.encryption");
+    s.text(1, group);
+    s.text(2, person);
+    s.blob(3, encryption);
+    s.row();
+}
+
+void GroupStore::drop(const std::string &group, const Dropped &dropped) {
+    Statement s(db_, "INSERT INTO group_dropped(group_address,object,sender,cmd,chan,arrived) "
+                     "VALUES(?,?,?,?,?,?) ON CONFLICT(group_address,object) DO NOTHING");
+    s.text(1, group);
+    s.text(2, dropped.object);
+    s.text(3, dropped.sender);
+    s.number(4, int(dropped.cmd));
+    s.text(5, dropped.chan);
+    s.number(6, dropped.arrived);
+    s.row();
+}
+
+std::vector<GroupStore::Dropped> GroupStore::dropped(const std::string &group) const {
+    std::vector<Dropped> rows;
+    Statement s(db_, "SELECT object,sender,cmd,chan,arrived FROM group_dropped WHERE "
+                     "group_address=? ORDER BY id");
+    s.text(1, group);
+    while (s.row())
+        rows.push_back(droppedFrom(s));
+    return rows;
+}
+
+std::set<std::pair<std::string, group::Cmd>> GroupStore::droppedOf(const std::string &group) const {
+    std::set<std::pair<std::string, group::Cmd>> who;
+    Statement s(db_, "SELECT DISTINCT sender,cmd FROM group_dropped WHERE group_address=?");
+    s.text(1, group);
+    while (s.row())
+        who.emplace(s.text(0), group::Cmd(s.number(1)));
+    return who;
+}
+
+std::vector<GroupStore::Dropped> GroupStore::takeDropped(const std::string &group,
+                                                         const std::string &sender, group::Cmd cmd,
+                                                         int most) {
+    Transaction t(db_);
+    std::vector<Dropped> rows;
+    std::vector<int64_t> ids;
+    {
+        Statement s(db_, "SELECT object,sender,cmd,chan,arrived,id FROM group_dropped WHERE "
+                         "group_address=? AND sender=? AND cmd=? ORDER BY arrived,id LIMIT ?");
+        s.text(1, group);
+        s.text(2, sender);
+        s.number(3, int(cmd));
+        s.number(4, most);
+        while (s.row()) {
+            rows.push_back(droppedFrom(s));
+            ids.push_back(s.number(5));
+        }
+    }
+    Statement s(db_, "DELETE FROM group_dropped WHERE id=?");
+    for (const int64_t id : ids) {
+        s.reset();
+        s.number(1, id);
+        s.row();
+    }
+    t.commit();
+    return rows;
+}
+
+void GroupStore::trimDropped(const std::string &group, int most) {
+    // All after the `most` newest; a LIMIT of -1 is none.
+    Statement s(db_, "DELETE FROM group_dropped WHERE id IN (SELECT id FROM group_dropped WHERE "
+                     "group_address=? ORDER BY arrived DESC,id DESC LIMIT -1 OFFSET ?)");
+    s.text(1, group);
+    s.number(2, most);
+    s.row();
 }
 
 void GroupStore::addChan(const std::string &group, const Chan &chan) {

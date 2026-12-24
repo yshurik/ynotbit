@@ -1,8 +1,11 @@
-// One call of Delivery::scan() for the groups of a mailbox (groups.h): the states that come in, and
-// the passes over what the scan had left behind before a group or a key came.
+// One call of Delivery::scan() for the groups of a mailbox (groups.h): the states and messages that
+// come in, what was dropped and may be said now, and the passes over what the scan had left behind
+// before a group or a key came.
 #include <algorithm>
+#include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
-#include <bmc/group_message.h>
+#include <bmc/group_rules.h>
+#include <bmc/group_title.h>
 #include <bmc/groups.h>
 #include <bmc/mailbox.h>
 #include <bmc/vault.h>
@@ -14,11 +17,22 @@
 
 namespace bmc {
 namespace {
+constexpr int64_t kDay = 86400; // in seconds
 // What waits for settle() is bounded by the bytes of its objects.
 constexpr size_t kMaxWaiting = 4 * 1024 * 1024;
 // How many objects a pass takes between two looks at the clock.
 constexpr int kPassStep = 256;
+// How many dropped objects one settle() reads again.
+constexpr int kReadBack = 256;
+// Statements from longer than this before the P of the newest listed state are forgotten. The list
+// passes them over from 28 days on (docs/groups.md, "The list"); 7 more are a margin.
+constexpr int64_t kKept = 35 * kDay;
 
+// Whether the key of a chan is tried on an object that expires then: while the group has not left
+// the chan, and for what expires at most the longest life of a message and 7 days after it did.
+bool tried(const std::optional<int64_t> &left, int64_t expires) {
+    return !left || expires <= *left + group::lifeOf(group::Cmd::Add) + 7 * kDay;
+}
 // The private encryption key of the identity with this address. Nothing when the vault has none, as
 // when a group is only read.
 ByteView encryptionKeyOf(const Vault &vault, const std::string &address) {
@@ -107,22 +121,130 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     return true;
 }
 
+bool Groups::Reading::message(const CachedObject &object, const ObjectHeader &header) {
+    reached_ = std::max(reached_, object.sequence);
+    if (groups_.entries_.empty())
+        return false;
+    if (groups_.skipped_.count(object.hash))
+        return true; // nobody else reads it either
+    for (auto &[address, entry] : groups_.entries_) {
+        for (const auto &[chan, key] : entry.chans)
+            if (tried(key.left, header.expires) &&
+                hear(entry, chan, {chan, true, key.keys.data()}, object, header))
+                return true;
+        if (const Identity *coordinator = coordinatorKeys(entry);
+            coordinator && hear(entry, {}, *coordinator, object, header))
+            return true;
+    }
+    return false;
+}
+
+bool Groups::Reading::hear(Entry &entry, const std::string &chan, const IdentityRef &key,
+                           const CachedObject &object, const ObjectHeader &header) {
+    auto read = Wire::decodeMessage(object.payload, key);
+    if (!read)
+        return false;
+    // Whatever it says, it is the group's. Nobody writes anonymously: what the chan's own address
+    // says is nothing.
+    const std::string sender = read->sender.address;
+    if (sender == chan)
+        return true;
+    const std::string &coordinator = entry.group.address;
+    wrote_[{coordinator, sender}] = read->sender.encryptionKey;
+    ReadingNote &note = groups_.note(mailbox_, now_);
+    note.begin(object.hash);
+    auto message = group::readMessage(read->message.body);
+    note.end();
+    if (!message || !read->message.subject.empty() || message->group != coordinator)
+        return true; // passed over
+    heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
+                      object.hash, header.expires, object.received});
+    waitingBytes_ += object.payload.size();
+    if (waitingBytes_ > kMaxWaiting)
+        takeIn();
+    return true;
+}
+
+const Identity *Groups::Reading::coordinatorKeys(Entry &entry) {
+    const Group &shown = entry.group;
+    if (!shown.state || shown.state->list.owner != shown.me)
+        return nullptr;
+    // The owner and the title give them. Working them out is a search, made once.
+    if (!entry.sought && group::titleFault(shown.title) == group::TitleFault::None)
+        for (const auto &identity : vault_.identities())
+            if (identity.address == shown.me) {
+                entry.sought = true;
+                Identity made = group::coordinatorOf(identity, shown.title);
+                if (made.address == shown.address)
+                    entry.coordinator = std::move(made);
+            }
+    return entry.coordinator ? &*entry.coordinator : nullptr;
+}
+
 void Groups::Reading::takeIn() {
-    if (waiting_.empty())
+    if (waiting_.empty() && heard_.empty() && wrote_.empty())
         return;
     GroupStore store(mailbox_);
     // The scan has passed what the checkpoint says, or what it has given here.
     const int64_t passed = std::max(mailbox_.checkpoint(), reached_);
-    std::set<std::string> changed;
+    // The states first: they say who may say what the messages say.
+    std::set<std::string> states, titled;
     for (auto &waiting : waiting_) {
         const auto found = groups_.entries_.find(waiting.address);
-        if (found != groups_.entries_.end() && keep(store, found->second.group, waiting, passed))
-            changed.insert(waiting.address);
+        if (found == groups_.entries_.end())
+            continue;
+        Group &shown = found->second.group;
+        const bool untitled = shown.title.empty();
+        if (keep(store, shown, waiting, passed))
+            states.insert(waiting.address);
+        if (untitled && !shown.title.empty())
+            titled.insert(waiting.address);
     }
     waiting_.clear();
-    waitingBytes_ = 0;
-    for (const auto &address : changed)
+    for (const auto &address : states) {
         groups_.remake(store, groups_.entries_.at(address));
+        changed_.insert(address);
+    }
+    // With the first title the owner's program can open what was sent to the coordinator, so what
+    // was passed is looked through for it.
+    for (const auto &address : titled) {
+        Entry &entry = groups_.entries_.at(address);
+        if (coordinatorKeys(entry)) {
+            entry.letters = {0, passed};
+            store.setLetters(address, entry.letters);
+        }
+    }
+    // Then the statements, so that the rest is judged by the list with them.
+    std::set<std::string> stated;
+    for (const Heard &heard : heard_)
+        if (keepStatement(store, groups_.entries_.at(heard.group), heard))
+            stated.insert(heard.group);
+    for (const auto &address : stated) {
+        groups_.resettle(store, groups_.entries_.at(address));
+        changed_.insert(address);
+    }
+    for (const Heard &heard : heard_) {
+        using group::Cmd;
+        const Cmd cmd = heard.message.cmd;
+        // Of the rest only a chat, a post, a hide or an unhide into a chan means something, and
+        // what of them may be said is read by nobody yet.
+        if (heard.chan.empty() ||
+            (cmd != Cmd::Chat && cmd != Cmd::Post && cmd != Cmd::Hide && cmd != Cmd::Unhide))
+            continue;
+        if (!may(groups_.entries_.at(heard.group), heard.sender, cmd)) {
+            store.drop(heard.group, {heard.object, heard.sender, cmd, heard.chan, heard.arrived});
+            changed_.insert(heard.group);
+        }
+    }
+    // A key is kept of everybody on the list who writes.
+    for (const auto &[who, key] : wrote_) {
+        const auto &[address, sender] = who;
+        if (groups_.entries_.at(address).group.settled.list.members.count(sender))
+            store.setKey(address, sender, group::compressed(key));
+    }
+    heard_.clear();
+    wrote_.clear();
+    waitingBytes_ = 0;
 }
 
 bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed) {
@@ -155,9 +277,98 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
     return changed;
 }
 
+bool Groups::Reading::keepStatement(GroupStore &store, Entry &entry, const Heard &heard) {
+    const auto statement = group::statementOf(heard.message, heard.sender, heard.arrived);
+    // Of what was sent to the coordinator only a leave counts.
+    if (!statement || (heard.chan.empty() && statement->act != group::Cmd::Leave))
+        return false;
+    const std::string &address = entry.group.address;
+    const bool isNew = !store.known(heard.id);
+    if (isNew && !may(entry, heard.sender, statement->act)) {
+        store.drop(address,
+                   {heard.object, heard.sender, statement->act, heard.chan, heard.arrived});
+        changed_.insert(address);
+        return false;
+    }
+    if (!store.addStatement(address, heard.id, {*statement, heard.expires, heard.chan}))
+        return false;
+    if (statement->act == group::Cmd::Add) {
+        entry.added.insert(statement->address);
+        store.setKey(address, statement->address, statement->key);
+    }
+    fresh_ = fresh_ || isNew;
+    return true;
+}
+
+void Groups::Reading::readBack(GroupStore &store, Entry &entry, int &left) {
+    entry.ask = false;
+    const std::string &address = entry.group.address;
+    for (const auto &[sender, cmd] : store.droppedOf(address))
+        if (left > 0 && may(entry, sender, cmd)) {
+            const auto rows = store.takeDropped(address, sender, cmd, left);
+            left -= int(rows.size());
+            for (const auto &row : rows)
+                again(entry, row);
+        }
+    if (left <= 0)
+        entry.ask = true; // there may be more
+}
+
+void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
+    // What the node has no more is gone.
+    const auto object = cache_.object(dropped.object);
+    if (!object || groups_.skipped_.count(object->hash))
+        return;
+    const auto header = Wire::header(object->payload);
+    if (!header)
+        return;
+    if (dropped.chan.empty()) {
+        if (const Identity *coordinator = coordinatorKeys(entry))
+            hear(entry, {}, *coordinator, *object, *header);
+    } else if (const auto found = entry.chans.find(dropped.chan);
+               found != entry.chans.end() && tried(found->second.left, header->expires)) {
+        hear(entry, found->first, {found->first, true, found->second.keys.data()}, *object,
+             *header);
+    }
+}
+
+void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
+    const int64_t before = (group::currentOf(entry.group.book).last - kKept) * 1000;
+    const auto &statements = entry.group.book.statements;
+    if (std::none_of(statements.begin(), statements.end(),
+                     [before](const auto &seen) { return seen.statement.time < before; }))
+        return;
+    store.forgetStatements(entry.group.address, before);
+    groups_.resettle(store, entry);
+}
+
 int Groups::Reading::settle() {
     takeIn();
-    return 0; // no message of a group is read yet
+    if (groups_.entries_.empty())
+        return 0;
+    GroupStore store(mailbox_);
+    // What was dropped and may be said now is read again, a slice in each call. A statement among
+    // it can let others say something, so this goes on while a statement comes that was not there
+    // before. Each one comes so only once, so it ends.
+    int left = kReadBack;
+    do {
+        fresh_ = false;
+        for (auto &[address, entry] : groups_.entries_)
+            if (entry.ask && left > 0)
+                readBack(store, entry, left);
+        takeIn();
+    } while (fresh_ && left > 0);
+    for (const auto &address : changed_) {
+        Entry &entry = groups_.entries_.at(address);
+        if (entry.group.state)
+            forgetOld(store, entry);
+        store.trimDropped(address);
+    }
+    changed_.clear();
+    for (auto &[address, entry] : groups_.entries_)
+        entry.group.catchingUp = stillReading(store, address, entry.pass, entry.letters) ||
+                                 (entry.ask && mayBeReadAgain(store, entry));
+    return 0; // no chat or post of a group is stored yet
 }
 
 int Groups::Reading::catchUp(int budgetMs) {
@@ -167,12 +378,12 @@ int Groups::Reading::catchUp(int budgetMs) {
     const auto late = [&] {
         return std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(budgetMs);
     };
-    GroupStore store(mailbox_);
-    for (auto &[address, entry] : groups_.entries_) {
-        GroupPass &pass = entry.pass;
-        if (!pass.isOpen())
-            continue;
-        do {
+    // Goes through a pass, a step at a time while there is time, and gives what is left of it. The
+    // first step of all is made whatever the time.
+    bool stepped = false;
+    const auto walk = [&](GroupPass pass, const auto &each) {
+        while (pass.isOpen() && !(stepped && late())) {
+            stepped = true;
             const auto batch = cache_.after(pass.from, kPassStep);
             if (batch.empty())
                 pass.from = pass.to;
@@ -182,25 +393,50 @@ int Groups::Reading::catchUp(int budgetMs) {
                     break;
                 }
                 pass.from = object.sequence;
-                if (const auto header = Wire::header(object.payload); header && header->type == 3)
-                    broadcast(object, *header);
+                if (const auto header = Wire::header(object.payload))
+                    each(object, *header);
             }
-        } while (pass.isOpen() && !late());
-        if (!pass.isOpen())
-            pass = {};
-        store.setPass(address, pass);
-        if (late())
-            break;
+        }
+        return pass.isOpen() ? pass : GroupPass{};
+    };
+    // Whether the object is a message that a group's keys may be tried on, as the scan does it.
+    const auto readable = [&](const CachedObject &object, const ObjectHeader &header) {
+        return header.type == 2 && !groups_.skipped_.count(object.hash) &&
+               Wire::acknowledgmentToken(object.payload).empty();
+    };
+    GroupStore store(mailbox_);
+    for (auto &[address, entry] : groups_.entries_) {
+        if (entry.pass.isOpen()) {
+            entry.pass = walk(entry.pass, [&](const auto &object, const auto &header) {
+                if (header.type == 3)
+                    broadcast(object, header);
+            });
+            // What it finds is stored by settle(), and a new chan of it is looked through from the
+            // next call on.
+            store.setPass(address, entry.pass);
+        }
+        for (auto &[chan, key] : entry.chans) {
+            if (!key.pass.isOpen())
+                continue;
+            const auto rest = walk(key.pass, [&](const auto &object, const auto &header) {
+                if (readable(object, header) && tried(key.left, header.expires))
+                    hear(entry, chan, {chan, true, key.keys.data()}, object, header);
+            });
+            store.setPass(address, chan, rest);
+            key.pass = rest;
+        }
+        if (entry.letters.isOpen()) {
+            // Without the coordinator's keys there is nothing to look for.
+            const Identity *coordinator = coordinatorKeys(entry);
+            entry.letters = !coordinator
+                                ? GroupPass{}
+                                : walk(entry.letters, [&](const auto &object, const auto &header) {
+                                      if (readable(object, header))
+                                          hear(entry, {}, *coordinator, object, header);
+                                  });
+            store.setLetters(address, entry.letters);
+        }
     }
-    // Until the messages in the chans are read (the next task removes this), there is nothing to
-    // look through them for, so their passes end at once.
-    for (const auto &[address, entry] : groups_.entries_)
-        for (const auto &chan : store.chans(address))
-            if (chan.pass.isOpen())
-                store.setPass(address, chan.address, {});
-    const int stored = settle();
-    for (auto &[address, entry] : groups_.entries_)
-        entry.group.catchingUp = stillReading(store, address, entry.pass, entry.letters);
-    return stored;
+    return settle();
 }
 } // namespace bmc
