@@ -366,7 +366,7 @@ TEST(groups_too_big) {
     carol.get(friends.say("ben", chat(std::string(4097, 'c')), at + 4), at + 4);
     CHECK_EQ(scanned(carol), 1);
     // What was folded stays folded, also when another copy of it comes.
-    carol.get(another(large, 1), at + 5);
+    carol.get(friends.copy(large), at + 5);
     CHECK_EQ(scanned(carol), 0);
     CHECK_EQ(shown(carol, friends.address()).size(), size_t(2));
     CHECK(folded(carol, friends.address()) == lines);
@@ -378,9 +378,10 @@ TEST(groups_former) {
     fake::Reader ben(bmc::test::tempDir(), "ben");
     join(ben, friends);
     const int64_t at = kCreated + 2 * kHour;
-    const std::vector<bmc::Bytes> before{friends.say("dave", chat("one"), at + 1),
-                                         friends.say("dave", chat("two"), at + 2),
-                                         friends.say("dave", post("p", "three"), at + 3)};
+    // zoe was never a member: what is known of one sender says nothing of another.
+    const std::vector<bmc::Bytes> before{
+        friends.say("dave", chat("one"), at + 1), friends.say("zoe", chat("buy"), at + 1),
+        friends.say("dave", chat("two"), at + 2), friends.say("dave", post("p", "three"), at + 3)};
     ben.get(friends.say("ben", said(Cmd::Remove, "dave"), at + 10), at + 10);
     ben.read(kNow);
     CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
@@ -389,21 +390,21 @@ TEST(groups_former) {
     CHECK(shown(ben, friends.address()).empty() && shown(ben, friends.address(), true).empty());
     const auto lines = list({"dave chat former 2 day 0", "dave post former 1 day 0"});
     CHECK(folded(ben, friends.address()) == lines);
-    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK(droppedIn(ben, friends.address()) == list({"zoe chat"}));
     CHECK(behind(ben, friends.address(), foldsOf(ben, friends.address()).at(0)) ==
           list({"dave one", "dave two"}));
 
     // What dave writes after the remove is no former member's chat: it is set aside.
     ben.get(friends.say("dave", chat("later"), at + 30), at + 30);
     ben.read(kNow);
-    CHECK(droppedIn(ben, friends.address()) == list({"dave chat"}));
+    CHECK(droppedIn(ben, friends.address()) == list({"dave chat", "zoe chat"}));
     CHECK(folded(ben, friends.address()) == lines);
     CHECK(shown(ben, friends.address()).empty());
     // Let in again: what was set aside is judged again, and is taken.
     ben.get(friends.say("ben", said(Cmd::Add, "dave"), at + 40), at + 40);
     CHECK_EQ(scanned(ben), 1);
     CHECK(shown(ben, friends.address()) == list({"dave later"}));
-    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK(droppedIn(ben, friends.address()) == list({"zoe chat"}));
     ben.get(friends.say("dave", chat("again"), at + 50), at + 50);
     CHECK_EQ(scanned(ben), 1);
     CHECK(folded(ben, friends.address()) == lines);
@@ -452,24 +453,28 @@ TEST(groups_chat_in_order_of_objects) {
     CHECK(folded(ben, friends.address()) == list({"dave chat over 1 day 0"}));
 }
 
-// A chat that comes with the news that lets an earlier statement count is judged by the list with
-// that statement.
+// A chat that comes with the news that lets earlier statements count is judged by the list with
+// them: what an add has let in is taken, and what a remove has put out is not.
 TEST(groups_chat_after_the_statements) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
-    admit(friends, {});
+    admit(friends, {"erin"});
     fake::Reader ben(bmc::test::tempDir(), "ben");
     join(ben, friends);
     const int64_t at = kCreated + 2 * kHour;
-    ben.get(friends.say("zoe", said(Cmd::Add, "dave"), at), at);
+    // zoe is no admin yet.
+    ben.get({friends.say("zoe", said(Cmd::Add, "dave"), at),
+             friends.say("zoe", said(Cmd::Remove, "erin"), at)},
+            at);
     CHECK_EQ(scanned(ben), 0);
-    CHECK(droppedIn(ben, friends.address()) == list({"zoe add"}));
+    CHECK(droppedIn(ben, friends.address()) == list({"zoe add", "zoe remove"}));
     friends.letIn("zoe", kDayMade);
     friends.draft.list.admins.push_back(fake::person("zoe").address);
     ben.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
-    ben.get(friends.say("dave", chat("hello"), at + 1), at + 1);
+    ben.get({friends.say("dave", chat("hello"), at + 1), friends.say("erin", chat("bye"), at + 1)},
+            at + 1);
     CHECK_EQ(settleOnce(ben), 1);
     CHECK(shown(ben, friends.address()) == list({"dave hello"}));
-    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK(droppedIn(ben, friends.address()) == list({"erin chat"}));
 }
 
 // The limits are for all chans of a group together, and what is hidden counts for them too.
@@ -932,7 +937,7 @@ TEST(groups_many_chats_at_once) {
         objects.push_back(
             friends.say("alice", post(std::to_string(i), std::string(200000, 'x')), at + i));
     // A copy of one that is stored by then, and a chat.
-    objects.push_back(another(objects[1], 1));
+    objects.push_back(friends.copy(objects[1]));
     objects.push_back(friends.say("ben", chat("last"), at + 100));
     ben.get(objects, at + 200);
     // The objects up to the one with which more than 4 MB wait.
