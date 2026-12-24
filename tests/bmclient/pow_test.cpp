@@ -1,3 +1,4 @@
+#include "pow_guards.h"
 #include <algorithm>
 #include <atomic>
 #include <bmc/clock.h>
@@ -7,6 +8,9 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+
+using fake::EasyWork;
+using fake::HeldWork;
 
 namespace {
 bool waitDone(bmc::ProofOfWork &pow, int ms) {
@@ -36,24 +40,6 @@ class LyingSolver : public bmc::PowSolver {
     }
     void disable(const std::string &) override {
         ++disabled;
-    }
-};
-// Both switch off again when they go out of scope, however that happens: the next test must not
-// run with them.
-struct Held {
-    Held() {
-        bmc::ProofOfWork::holdForTesting(true);
-    }
-    ~Held() {
-        bmc::ProofOfWork::holdForTesting(false);
-    }
-};
-struct Easy {
-    Easy() {
-        bmc::ProofOfWork::easyForTesting(true);
-    }
-    ~Easy() {
-        bmc::ProofOfWork::easyForTesting(false);
     }
 };
 } // namespace
@@ -209,7 +195,7 @@ TEST(pow_easy) {
     object.resize(200000, 'x');
     ProofOfWork pow;
     {
-        const Easy easy;
+        const EasyWork easy;
         pow.start(object);
         CHECK(pow.done());
         CHECK_EQ(pow.take(), object); // with the nonce that it came with
@@ -226,7 +212,7 @@ TEST(pow_easy) {
     }
     // Off again: the nonce counts, and start() searches.
     CHECK(!ProofOfWork::valid(object, at));
-    const Held held;
+    const HeldWork held;
     pow.start(object);
     CHECK(!pow.done());
 }

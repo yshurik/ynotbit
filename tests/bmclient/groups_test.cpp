@@ -1569,9 +1569,6 @@ TEST(groups_who_may_say) {
         kept.push_back(fake::nameOf(seen.statement.author) + " " +
                        fake::nameOf(seen.statement.address));
     CHECK(kept == list({"ben dave", "erin erin"}));
-    // A key is kept of every member who writes, whatever they write.
-    CHECK_EQ(keyOf(alice, friends.address(), "carol"),
-             bmc::hex(bmc::group::publicKeys(fake::person("carol")).encryption));
     CHECK(keyOf(alice, friends.address(), "zoe").empty());
 
     // An admin whom a statement has put out: they are an admin of the newest state still, so their

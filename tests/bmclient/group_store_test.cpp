@@ -974,6 +974,20 @@ TEST(group_store_older_mailbox) {
     CHECK_EQ(sqlOn(box.path, "PRAGMA user_version"), std::string("2 "));
 }
 
+// A row with nothing but its group, as one is first written: what is empty comes back empty.
+TEST(group_store_outbox_bare) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    bmc::GroupOut out;
+    out.group = "BM-a";
+    out.row = store.addOut(out);
+    const auto found = store.outAt(out.row);
+    CHECK(found);
+    CHECK_EQ(showAll(*found), showAll(out));
+    CHECK_EQ(outsIn(store, "BM-a"), showAll(out));
+}
+
 TEST(group_store_outbox) {
     Box box;
     std::vector<bmc::GroupOut> mine, others; // of BM-a and of BM-b, as they should come back

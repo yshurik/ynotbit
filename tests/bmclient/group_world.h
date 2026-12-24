@@ -3,6 +3,7 @@
 // work, which the scan does not check.
 #pragma once
 #include "fake_node.h"
+#include "pow_guards.h"
 #include <algorithm>
 #include <bmc/client.h>
 #include <bmc/group_chan.h>

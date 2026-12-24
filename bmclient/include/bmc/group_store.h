@@ -75,6 +75,8 @@ struct GroupOut {
         Lost,   // the node had it, and it never came back
         Crowd,  // an order: the group has more members than a private one holds
         Exists  // a new group: there is one with this title
+        // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
+        // against it.
     };
     int64_t row = 0;
     std::string group;

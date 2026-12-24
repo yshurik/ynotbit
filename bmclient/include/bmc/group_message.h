@@ -29,7 +29,7 @@ enum class Cmd {
     Key,
     Owner,
     State,
-    Order
+    Order // stays the last one: the outbox's rows are checked against it (group_store_out.cpp)
 };
 struct Undo {
     std::string admin;
