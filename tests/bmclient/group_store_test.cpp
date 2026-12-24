@@ -1,5 +1,6 @@
 // The rows the mailbox keeps of groups (bmc/group_store.h). The one rule of a group that is looked
 // at here is which of two states is newer.
+#include <algorithm>
 #include <bmc/group_store.h>
 #include <bmc/mailbox.h>
 #include <bmc/test.h>
@@ -268,6 +269,50 @@ TEST(group_store_said_again) {
     CHECK_EQ(states[0].seen.first, int64_t(100));
     CHECK_EQ(states[0].seen.last, int64_t(900));
     CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:2 "));
+}
+
+TEST(group_store_opened_later) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
+    // Both boxes stay closed, so rev 2 leaves rev 1 without its object.
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 100, false), {}, bmc::view("rev 1")));
+    CHECK(store.addState("BM-group", aState(1, 2, 2, 200, false), {}, bmc::view("rev 2")));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2]"));
+    // Rev 1 is read again and opens now, at the same P: that is a change all the same.
+    auto opened = aState(1, 1, 1, 100);
+    opened.requests = true;
+    CHECK(store.addState("BM-group", opened, {"alice", "bob"}, bmc::view("rev 1 again")));
+    CHECK_EQ(store.states("BM-group").size(), size_t(2));
+    CHECK_EQ(show(store.states("BM-group")[0]), show(opened));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[rev 1 again key][rev 2]"));
+    CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:1 bob:1 "));
+    // A reading that cannot open the box takes nothing back.
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 100, false), {}, bmc::view("closed")));
+    CHECK_EQ(show(store.states("BM-group")[0]), show(opened));
+    CHECK_EQ(keeps(store, "BM-group"), std::string("[rev 1 again key][rev 2]"));
+    CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:1 bob:1 "));
+
+    // One that still has its object takes that of the copy which opens it only when it is later.
+    for (const int published : {200, 400}) {
+        const auto group = "BM-" + std::to_string(published);
+        CHECK(store.add({group, "BM-me", "", 1, {}, {}}));
+        CHECK(store.addState(group, aState(1, 1, 1, 300, false), {}, bmc::view("at 300")));
+        CHECK(store.addState(group, aState(1, 1, 1, published), {"alice"}, bmc::view("copy")));
+        CHECK_EQ(keeps(store, group), std::string(published > 300 ? "[copy key]" : "[at 300 key]"));
+        CHECK_EQ(store.states(group)[0].seen.first, int64_t(std::min(published, 300)));
+        CHECK_EQ(store.states(group)[0].seen.last, int64_t(std::max(published, 300)));
+    }
+
+    // Behind a newer listed state it gives up its object and key again, as a new row does. Its
+    // people are in once() all the same.
+    CHECK(store.add({"BM-behind", "BM-me", "", 1, {}, {}}));
+    CHECK(store.addState("BM-behind", aState(1, 1, 1, 100, false), {}, bmc::view("rev 1")));
+    CHECK(store.addState("BM-behind", aState(1, 2, 2, 200), {"bob"}, bmc::view("rev 2")));
+    CHECK(store.addState("BM-behind", aState(1, 1, 1, 100), {"alice"}, bmc::view("rev 1")));
+    CHECK(store.states("BM-behind")[0].seen.listed);
+    CHECK_EQ(keeps(store, "BM-behind"), std::string("[][rev 2 key]"));
+    CHECK_EQ(onceIn(store, "BM-behind"), std::string("alice:1 bob:2 "));
 }
 
 TEST(group_store_one_rev) {

@@ -53,7 +53,8 @@ class GroupStore {
         Secret content; // the key of its box; empty when that stayed closed
     };
     // A state that came in the broadcast `object`. One that is there already gets the earlier
-    // `first` and the later `last` with its object. Only the newest state and the newest listed one
+    // `first` and the later `last` with its object. One that was there without its list and comes
+    // with it gets all that the opened box tells. Only the newest state and the newest listed one
     // keep their objects. Whether anything has changed.
     bool addState(const std::string &group, const StateRow &row,
                   const std::vector<std::string> &members, ByteView object);

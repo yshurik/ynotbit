@@ -175,8 +175,9 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
     // Joins the scan's batch, if there is one: the state and what follows from it go together.
     Transaction t(db_);
     int64_t id = 0, first = 0, last = 0;
+    bool listed = false;
     {
-        Statement s(db_, "SELECT id,first,last FROM group_states WHERE group_address=? AND "
+        Statement s(db_, "SELECT id,first,last,listed FROM group_states WHERE group_address=? AND "
                          "created=? AND rev=? AND sha256=?");
         s.text(1, group);
         s.number(2, seen.version.created);
@@ -186,25 +187,16 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
             id = s.number(0);
             first = s.number(1);
             last = s.number(2);
+            listed = s.number(3) != 0;
         }
     }
-    bool changed = true;
-    if (id) {
-        // The same state said again, or read again: all that a copy can tell is another time.
-        changed = seen.first < first || seen.last > last;
-        if (changed) {
-            // In a SET every right side still sees the row as it was.
-            Statement s(db_, "UPDATE group_states SET object=CASE WHEN object<>X'' AND ?>last "
-                             "THEN ? ELSE object END,first=min(first,?),last=max(last,?) WHERE "
-                             "id=?");
-            s.number(1, seen.last);
-            s.blob(2, object);
-            s.number(3, seen.first);
-            s.number(4, seen.last);
-            s.number(5, id);
-            s.row();
-        }
-    } else {
+    const bool isNew = !id;
+    // A box that stayed closed before is open now: a `key` has come, or the identity of `me`. A
+    // reading that could not open a box never takes a list away again.
+    const bool opened = !isNew && seen.listed && !listed;
+    // Otherwise all that a copy of a state can tell is another time.
+    const bool changed = isNew || opened || seen.first < first || seen.last > last;
+    if (isNew) {
         {
             Statement s(db_, "INSERT INTO group_states(group_address,created,rev,sha256,number,"
                              "chan,listed,closed,first,last,requests,content,object) "
@@ -223,8 +215,33 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
             s.blob(12, ByteView(row.content.data(), row.content.size()));
             s.blob(13, object);
             s.row();
-            id = sqlite3_last_insert_rowid(db_);
         }
+        id = sqlite3_last_insert_rowid(db_);
+    } else if (changed) {
+        // In a SET every right side still sees the row as it was.
+        Statement s(db_, "UPDATE group_states SET object=CASE WHEN object<>X'' AND ?>last THEN ? "
+                         "ELSE object END,first=min(first,?),last=max(last,?) WHERE id=?");
+        s.number(1, seen.last);
+        s.blob(2, object);
+        s.number(3, seen.first);
+        s.number(4, seen.last);
+        s.number(5, id);
+        s.row();
+    }
+    if (opened) {
+        // The row may have given up its object to a newer state that stayed closed too. Every copy
+        // has the same body, so this one can be read as well as any.
+        Statement s(db_, "UPDATE group_states SET listed=1,chan=?,requests=?,content=?,object=CASE "
+                         "WHEN object=X'' THEN ? ELSE object END WHERE id=?");
+        s.text(1, seen.chan);
+        s.number(2, row.requests);
+        s.blob(3, ByteView(row.content.data(), row.content.size()));
+        s.blob(4, object);
+        s.number(5, id);
+        s.row();
+    }
+    // Only a new row or a list that is news changes who was where and which rows are the newest.
+    if (isNew || opened) {
         rememberPeople(db_, group, id, seen.version, members);
         dropOlderObjects(db_, group);
     }
