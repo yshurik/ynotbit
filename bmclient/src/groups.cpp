@@ -144,11 +144,11 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     }
     // The keys of its chans, and since when the group has left each.
     for (const auto &chan : store.chans(shown.address)) {
-        if (chan.key.size() != 32)
-            continue; // as only a damaged mailbox has it
         const auto [found, fresh] = entry.chans.try_emplace(chan.address);
         ChanKey &key = found->second;
-        if (fresh)
+        // A key of another length, as only a damaged mailbox has it, stays zero and opens
+        // nothing; the passes of the chan end like any other.
+        if (fresh && chan.key.size() == 32)
             std::memcpy(key.keys.data() + 32, chan.key.data(), 32);
         key.pass = chan.pass;
         key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;

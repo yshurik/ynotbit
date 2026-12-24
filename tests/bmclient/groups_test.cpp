@@ -991,6 +991,15 @@ TEST(groups_damaged_row) {
         ben.read(kNow);
         CHECK(!openGroup(ben, friends.address()).state);
     }
+    // A chan whose key is damaged opens nothing, and the reading of it ends all the same.
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(state, kCreated + kHour);
+    ben.read(kNow);
+    damage(ben, "UPDATE group_chans SET key=x'00',pass_from=0,pass_to=1");
+    ben.restart();
+    ben.readAll(kNow);
+    CHECK(openGroup(ben, friends.address()).state);
 }
 
 TEST(groups_damaged_person) {
@@ -1394,7 +1403,8 @@ TEST(groups_who_may_say) {
                        fake::nameOf(seen.statement.address));
     CHECK(kept == list({"ben dave", "erin erin"}));
     // A key is kept of every member who writes, whatever they write.
-    CHECK(!keyOf(alice, friends.address(), "carol").empty());
+    CHECK_EQ(keyOf(alice, friends.address(), "carol"),
+             bmc::hex(bmc::group::publicKeys(fake::person("carol")).encryption));
     CHECK(keyOf(alice, friends.address(), "zoe").empty());
 
     // An admin whom a statement has put out: they are an admin of the newest state still, so their
@@ -1974,4 +1984,55 @@ TEST(groups_copy_without_state) {
     CHECK(!openGroup(ben, friends.address()).state);
     CHECK_EQ(statementsOf(ben, friends.address()).at(0).statement.arrived, at);
     CHECK_EQ(ben.mailbox->checkpoint(), ben.client->cache().after(0).back().sequence);
+}
+
+// Somebody whom a statement let in and another took out again, before a state had them, may still
+// say that they leave.
+TEST(groups_leave_of_the_removed) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    ben.get(friends.say("ben", said(Cmd::Add, "dave"), at), at);
+    ben.get(friends.say("ben", said(Cmd::Remove, "dave"), at + 1), at + 1);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+    ben.get(friends.say("dave", said(Cmd::Leave), at + 2), at + 2);
+    ben.read(kNow);
+    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK_EQ(statementsOf(ben, friends.address()).size(), size_t(3));
+}
+
+// What is read again lets somebody else say what was set aside, and that is read in the same
+// call: the add of ben once ben is an admin, and then the leave of whom it let in.
+TEST(groups_read_again_in_one_call) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.nextChan();
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    ben.get(friends.say("ben", said(Cmd::Add, "dave"), at), at);
+    ben.get(friends.say("dave", said(Cmd::Leave), at + 1), at + 1);
+    ben.read(kNow);
+    CHECK(droppedIn(ben, friends.address()) == list({"ben add", "dave leave"}));
+    friends.draft.list.admins = {fake::person("ben").address};
+    ben.get(friends.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    {
+        bmc::Groups::Reading reading(ben.client->groups(), ben.client->cache(), *ben.mailbox,
+                                     *ben.vault, kNow);
+        bmc::Mailbox::Batch batch(*ben.mailbox);
+        const auto objects = ben.client->cache().after(ben.mailbox->checkpoint());
+        CHECK(reading.broadcast(objects.at(0), *bmc::Wire::header(objects.at(0).payload)));
+        reading.settle(); // one call
+        ben.mailbox->advance(objects.at(0).sequence);
+        batch.commit();
+    }
+    CHECK(droppedIn(ben, friends.address()).empty());
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
 }
