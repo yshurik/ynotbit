@@ -158,6 +158,12 @@ TEST(group_book_closed) {
     CHECK_EQ(settled.fates[after], Fate::Ignored);
     b.state(4, 6000);
     CHECK_EQ(when(closedAt(b.book)), -1);
+
+    // No state in which it was open has come.
+    Builder late;
+    late.state(2, 5000).closed = true;
+    late.state(3, 4000).closed = true;
+    CHECK_EQ(when(closedAt(late.book)), 4000);
 }
 
 TEST(group_book_old_chan) {
@@ -285,6 +291,32 @@ TEST(group_book_went_out) {
         CHECK(settle(b.book).fates ==
               (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
         CHECK_EQ(daveWentOut(b), 4000);
+    }
+    { // what a stranger says and an unban put nobody out
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000);
+        b.say(Cmd::Remove, "zoe", "dave", 2000);
+        b.say(Cmd::Unban, "owner", "dave", 3000);
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Ignored, Fate::Done}));
+        CHECK_EQ(daveWentOut(b), 5000);
+    }
+    { // a `remove` in the very second of the state that had them is not later than that
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000);
+        b.say(Cmd::Remove, "ben", "dave", 1000);
+        CHECK_EQ(daveWentOut(b), 5000);
+    }
+    { // left, let back in and then banned: the leave from before is not when they went out
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.say(Cmd::Add, "ben", "dave", 3000);
+        b.say(Cmd::Ban, "owner", "dave", 5000);
+        CHECK(settle(b.book).fates ==
+              (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 5000);
     }
 }
 
