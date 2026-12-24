@@ -577,7 +577,8 @@ TEST(groups_outsider) {
     // Nobody writes anonymously.
     alice.get(friends.send(chan, chan, chat("anonymous"), at), at);
     alice.get(friends.send(chan, chan, post("p", "anonymous"), at), at);
-    // At the coordinator nothing but a leave means anything, whoever says it.
+    // At the coordinator nothing but a leave means anything, and a request to get into a private
+    // group.
     alice.get(friends.tell("zoe", chat("to the coordinator"), at), at);
     alice.get(friends.tell("ben", chat("to the coordinator too"), at), at);
     CHECK_EQ(scanned(alice), 0);

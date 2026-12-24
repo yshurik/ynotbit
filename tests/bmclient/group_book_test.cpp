@@ -39,6 +39,8 @@ struct Builder {
                 return other.listed && newer(other.version, version);
             });
         others.insert(others.end(), {"owner", "ben"});
+        std::sort(others.begin(), others.end()); // each name once
+        others.erase(std::unique(others.begin(), others.end()), others.end());
         for (const auto &name : others) {
             const auto had = book.once.find(name);
             if (had == book.once.end() || newer(version, book.states[had->second].version))

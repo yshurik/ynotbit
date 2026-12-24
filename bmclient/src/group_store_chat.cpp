@@ -11,6 +11,7 @@ constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
 // The column `kind` of group_messages: 0 for what was taken, and why the rest was folded. The
 // queries write 0 themselves, as the index on the taken rows asks for it.
 constexpr int kOver = 1, kFormer = 2;
+
 // A row of SELECT person,object,until,refused FROM group_requests.
 GroupStore::RequestRow requestFrom(const Statement &row) {
     return {row.text(0), row.text(1), row.number(2), row.number(3) != 0};
@@ -230,6 +231,7 @@ std::vector<group::Line> GroupStore::lines(const std::string &group) const {
         rows.push_back({group::Change(s.number(0)), s.text(1), s.text(2), s.number(3)});
     return rows;
 }
+
 bool GroupStore::addRequest(const std::string &group, const RequestRow &row) {
     Statement s(db_, "INSERT INTO group_requests(group_address,person,object,until,refused) "
                      "VALUES(?,?,?,?,0) ON CONFLICT(group_address,person) DO UPDATE SET object="

@@ -1,6 +1,7 @@
-// Who asks to get into a group, and whether the key of its chan has got out (docs/groups.md,
-// "Messages" and "What a program takes from the chan"). The coordinator of every group here is the
-// test itself.
+// Who asks to get into a group (docs/groups.md, "Messages" and "What a program takes from the
+// chan"), and whether the key of its chan has got out (section 10 of
+// docs/superpowers/specs/2026-12-18-group-chats-design.md). The coordinator of every group here is
+// the test itself.
 #include "group_world.h"
 #include <algorithm>
 #include <cstring>

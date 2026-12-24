@@ -113,9 +113,13 @@ Settled settle(const Book &book, const Answers &answers) {
             since->second = leftAt(book, seen.chan);
         // About a statement judge() looks at nothing of the list that statements change, so the
         // state's list serves for both.
-        Place place{book.state, book.state, book.coordinator, seen.chan};
-        place.left = since->second;
-        place.closed = closed;
+        Place place{.list = book.state,
+                    .state = book.state,
+                    .coordinator = book.coordinator,
+                    .chan = seen.chan,
+                    .left = since->second,
+                    .closed = closed,
+                    .wentOut = {}};
         // Whether the author of a leave was ever a member depends on what came, so say that they
         // were: listAfter() ignores the leave of a stranger itself.
         if (s.act == Cmd::Leave)
@@ -173,7 +177,8 @@ std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const
     // their lists.
     const auto once = book.once.find(who);
     const SeenState *newest = once == book.once.end() ? nullptr : &book.states[once->second];
-    Standing them{newest != nullptr}; // before the first state that is known
+    // Before the first state that is known.
+    Standing them{.had = newest != nullptr, .leave = {}, .words = {}};
     bool was = them.in();
     std::optional<int64_t> out;
     const auto note = [&](int64_t time) {

@@ -1,6 +1,7 @@
-// Who asks to get into a group, and whether the key of its chan has got out (docs/groups.md,
-// "Messages" and "What a program takes from the chan"). GroupStore keeps the rows. What they mean
-// is here.
+// Who asks to get into a group (docs/groups.md, "Messages" and "What a program takes from the
+// chan"), and whether the key of its chan has got out (section 10 of
+// docs/superpowers/specs/2026-12-18-group-chats-design.md). GroupStore keeps the rows. What they
+// mean is here.
 #include <algorithm>
 #include <bmc/group_book.h>
 #include <bmc/group_chan.h>

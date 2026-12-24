@@ -1551,7 +1551,8 @@ TEST(groups_who_may_say) {
     const auto &chan = friends.chan(friends.draft.number);
     alice.get(friends.send(chan, chan, said(Cmd::Remove, "carol"), at), at);
     alice.get(friends.send(chan, chan, chat("hi"), at), at);
-    // Of what is sent to the coordinator only a leave is taken.
+    // Of what is sent to the coordinator only a leave is taken, and in a private group a request
+    // to get in.
     alice.get(friends.tell("ben", said(Cmd::Add, "gina"), at), at);
     alice.get(friends.tell("zoe", said(Cmd::Remove, "carol"), at), at);
     alice.get(friends.tell("zoe", chat("hi"), at), at);
