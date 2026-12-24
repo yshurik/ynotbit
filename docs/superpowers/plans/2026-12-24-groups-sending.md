@@ -1,0 +1,663 @@
+# Groups: what goes out, and the coordinator (implementation plan)
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A program sends what its user says to a group, and the owner's program runs the group: it makes the first state, takes in what the admins say, changes the chan when somebody goes, carries out the owner's orders and says the state again every 14 days. Nobody can be invited yet, and no window shows any of it.
+
+**Architecture:** Everything that is to go out is a row of an outbox in the mailbox, so a program can be stopped at any moment. `Groups::tick` stands between the scan and `Delivery::tick`: it looks at the rows of a group when something has changed or a noted time has come, makes the objects and gives them to `Delivery` as jobs of the kind `group`. `Delivery` asks once more before it hands one to the node. What the next state says, and when it is due, is worked out by a pure function (`group_next`) from the book of the group and the orders of the owner.
+
+**Tech Stack:** C++20 without Qt (`bmclient/`), SQLCipher, the groups code of step 3 and of the first part of step 4 (`bmc::group`, `bmc::Groups`), the harness `bmc/test.h`, CTest.
+
+**Spec:** `docs/groups.md` is the exact format and the rules. `docs/superpowers/specs/2026-12-18-group-chats-design.md` says why (sections 6 to 10, 12, 14 and 16). This is the second of three plans for step 4 of its section 17. The first was about what comes in ([2026-12-24-groups-reading.md](2026-12-24-groups-reading.md)), the third is about getting in, restoring and the messages between people.
+
+## Global Constraints
+
+- **`docs/groups.md` decides**, and after it the design. If a task and one of them disagree, or both leave something open that changes what is sent, stored or shown, stop and report it. No task changes these documents, `tests/group_vectors.py` or the vectors.
+- No Qt, nothing in `src/` or `bmbot/`, no new thread.
+- **Nothing goes out unless `Client::step` is told that the program has caught up with the network.** The one exception is a `leave` to the coordinator. The new parameter is `false` by default, so the app and the bots send nothing of a group before step 5.
+- **Nothing of the private time goes into a public chan.**
+- Nothing is published for a message to a group or to its coordinator, an acknowledgment least of all, and no message of a group asks for one.
+- **Nothing that comes from the network makes this code throw.** Errors of the mailbox or the node's store throw as they do today and roll the batch back. An object or a state that cannot be made is tried again an hour later and stops nothing else.
+- A mailbox without a group behaves as before: the same rows, the same jobs, no measurable work per step. An idle step with groups reads no row of them.
+- The core throws `Error(Code::..., "...")` for its caller's mistakes. No `require(..., "...")` and no `runtime_error("...")` in new code: that text would go into the translation catalogue (`python3 scripts/update-error-catalog.py --check` stays silent). Why something waits or was not sent is an enum, never a text.
+- Private keys and content keys live in `Secret`, or are wiped before the memory goes back.
+- Times: `sent` and `time` of a message are milliseconds, every other time is in seconds. The day is a UTC day.
+- Text in the tests that is not ASCII is written as bytes. No committed test asks for the time of day. Lines changed or added are formatted with the repository's `.clang-format`. Comments say why, in short plain English sentences. No em dashes.
+- Work on `feature/groups-sending`. Stage named paths only. Nothing is pushed or merged.
+
+A Qt-free build is enough for all tasks: `build-core` in the worktree is one. "Run the tests of X" means `cmake --build build-core --target bmclient_tests && build-core/tests/bmclient/bmclient_tests --filter X`. The last step of every task runs all tests of the core.
+
+## Review Focus
+
+1. The program is stopped at any moment, between any two writes. What the user has said arrives once: nothing is lost, and nothing comes twice. (Tasks 2, 4 and 6)
+2. The chan, the kind, the list or a limit changes while something waits or is worked on. Nothing goes into a chan that the group has left, and nothing of the private time into a public one. (Tasks 2, 3, 4 and 7)
+3. Two computers of the owner at once: all orders and statements come in, and the making of states ends when nothing is new. (Tasks 5, 6 and 8)
+4. The computer was off for days or weeks with things in the outbox. (Tasks 2, 4 and 6)
+5. The clock of this computer or of another one is wrong by minutes, was wrong by a year, or steps back. (Tasks 3 and 4)
+
+## What is there already
+
+- `Groups` (`bmc/groups.h`) keeps for each group its book, its list (`Settled`) and the keys of its chans, all made from rows of the mailbox. `Groups::Reading` works in what the scan brings, inside the scan's one commit. An own message comes back through the node's store like anybody's.
+- `settle(book, answers)`, `placeOf`, `judge`, `nextState`, `writeState`, `writeMessage`, `privateChan`, `publicChan`, `lifeOf`, `currentOf`, `newestOf`, `leftAt`, `wentOutAt`.
+- `Delivery::processJobs` mines the job with the least work first and writes a finished object into `publish/<id>.object`. The node writes `receipts/<id>.json` before it removes that file. `offered` and `rejected` end the job, and so does its expiry. The work for a job whose row is gone stops by itself.
+- `DecodedEnvelope::id` is the SHA-256 of the signed bytes. The nonce is not in it, nor anything random: the same text, sender, chan and expiry always give the same id, and another expiry another one.
+- `tests/bmclient/group_world.h`: people by name, `HandmadeGroup` (a group whose coordinator is the test), `Reader` (a program with its vault, mailbox and node's store).
+
+## The outbox
+
+This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide` or an `unhide`, a statement, an order of the owner, or a state.
+
+**A look.** `Groups::tick` looks at a group when something about it has changed (its book or list, a row, an own message that has come back, whether it is caught up) or when the earliest time that the last look has noted has come. Otherwise it reads nothing of the group. *Caught up* means for a group: `tick` was told so, and no pass is open (`Group::catchingUp`). A look goes through the rows by their numbers, so what was said first goes first. A tick makes objects for 50 ms at most; the rest comes in the next one.
+
+**Where it goes.** To the group's chan, but a `leave` in a public group to the coordinator. If it was written while the group was private (`GroupOut::kind`) and the group is public now, a statement that is no `leave` goes into the chan that the group had while it was private last, until 7 days after it left that chan. Everything else of the private time goes nowhere then.
+
+**A chat, a post, a `hide` or an `unhide`:** the first line that fits.
+
+1. It has failed: nothing.
+2. It is out. When the mailbox knows its message (`GroupStore::known`), the row goes. An hour after it went out, and caught up, it has failed: `Lost`. Until then nothing.
+3. Not caught up: it waits for `Network`. An object that is worked on goes on being worked on.
+4. The group is closed: failed, `Closed`. The newest state is not listed, the writer is not on the list (for a `hide` or an `unhide`: neither the owner nor an admin on it), or their identity is not in the vault: `Gone`. It goes nowhere: `Public`.
+5. It works, its job is there, its object goes where it would go now and was made less than a day ago: nothing. Otherwise the job goes, and the next lines count.
+6. Its `next` is ahead: nothing.
+7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC). What the writer has in work or out and what has not come back yet counts with what `GroupStore::taken` says.
+8. Its object is made. A chat or a post gets this moment as its `sent`, and not the one when it was written: so the others see it where they look, and it has its whole life ahead. The expiry is `sent` in seconds and the life of the command; that of a `hide` or an `unhide` is now and 28 days.
+
+**A statement:** the first line that fits.
+
+1. It has failed: nothing.
+2. Not caught up: it waits for `Network` as above, but a `leave` to the coordinator goes on.
+3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if no object of it was ever handed over, it has failed: `Old`. Else the row goes.
+4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count.
+5. The group is closed (`Closed`), the newest state is not listed, its fate is `Ignored` or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if no object of it was ever handed over, it has failed. Else nothing: others have it.
+6. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
+7. Lines 5, 6 and 8 from above. Its id and its time stay whatever happens, and the expiry is now and 28 days. So it is one statement, however often it goes out.
+
+**An order** goes nowhere: Task 6 says how the owner's program carries it out, and also what becomes of a **state**.
+
+**The job** has the kind `group`, no owner, and the number of the row as its `address`. While the row works, the job is the row's: one goes with the other. `Delivery` asks `mayGo()` each time before it writes the file for the node, calls `handedOver()`, which commits that the row is out, and only then writes it. From then on the job is `Delivery`'s and ends with its receipt, whether the row is there or not. If the program stops between the two writes, the file is not there and the job is still `ready`, so `mayGo()` is asked again. It is true while the group is caught up and the object goes where the row would go now; for a `leave` to the coordinator always.
+
+**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message). Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement.
+
+---
+
+### Task 1: What the rest stands on
+
+Rows and small helpers. Nothing uses them yet.
+
+**Files:**
+- Modify: `bmclient/include/bmc/pow.h`, `bmclient/src/pow.cpp`, `bmclient/include/bmc/group_store.h`, `bmclient/src/group_store.cpp`, `bmclient/src/group_store_chat.cpp`, `bmclient/include/bmc/group_keys.h`, `bmclient/src/group_keys.cpp`, `bmclient/include/bmc/group_rules.h`, `bmclient/src/group_rules.cpp`, `bmclient/include/bmc/group_state.h`, `bmclient/src/group_state.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/CMakeLists.txt`
+- Create: `bmclient/src/group_store_out.cpp`
+- Test: `tests/bmclient/pow_test.cpp`, `tests/bmclient/group_store_test.cpp`, `tests/bmclient/group_keys_test.cpp`
+
+**Interfaces, all of it produced here:**
+
+```cpp
+// pow.h, in ProofOfWork
+// While on, start() has its answer at once and without a thread, and valid() takes any nonce. The
+// expiry is checked as always. For tests with many programs or many days.
+static void easyForTesting(bool on);
+
+// group_keys.h
+// The 65 bytes that Wire wants of a public key of 33. Throws Error(Argument) for what is none.
+Bytes uncompressed(ByteView key);
+
+// group_state.h: they move here from group_state.cpp
+constexpr size_t kMaxAdmins = 10;
+constexpr size_t kMaxAbout = 500; // code points
+
+// group_rules.h: it is there already, inside group_rules.cpp
+// Whether a list has what a statement asks for (docs/groups.md, "The list").
+bool shows(const List &list, const Statement &statement);
+```
+
+```cpp
+// group_store.h
+// Something that this program has to send to a group: what its user says, or a state that it has
+// made as the coordinator.
+struct GroupOut {
+    enum class State {
+        Waits, // for what `why` says, or for its turn
+        Works, // its object is made and has a job
+        Out,   // its object was handed to the node
+        Done,  // a state has it, so nothing is to be sent
+        Failed // it is not sent, for what `why` says, unless the user sends it again
+    };
+    enum class Why {
+        None,
+        // It waits:
+        Network, // the program has not caught up with the network
+        Room,    // the writer has reached a limit: until `next`
+        Later,   // the node did not take it, or it could not be made: until `next`
+        Key,     // the public key of `person` is asked for on the network
+        // It has failed:
+        Public, // it was written while the group was private
+        Gone,   // its writer may not say it any more
+        Closed, // the group is closed
+        Long,   // longer than the group allows now
+        Old,    // a statement that found no way out for 28 days
+        Lost,   // the node had it, and it never came back
+        Crowd,  // an order: the group has more members than a private one holds
+        Exists  // a new group: there is one with this title
+    };
+    int64_t row = 0;
+    std::string group;
+    std::optional<group::Cmd> cmd;   // nullopt: a state
+    std::optional<group::Kind> kind; // of the group when it was written; nullopt: it had no state yet
+    std::string person;              // whom an add, a remove, a ban or an unban is about
+    std::string body;                // what writeMessage() gives, or the body of the state
+    int64_t time = 0; // milliseconds: when it was written; of an order the P of the state with it
+    State state = State::Waits;
+    Why why = Why::None;
+    int64_t next = 0; // seconds: nothing is made of it before
+    // The object that is worked on or has gone out:
+    std::string chan;    // where it goes; empty: to the coordinator, and a state to everybody
+    Bytes message;       // DecodedEnvelope::id; of a state the SHA-256 of its body
+    Bytes base;          // of a state: the SHA-256 of the body of the newest state when it was made
+    int64_t expires = 0; // seconds
+    std::string job;     // the id of its job; empty: none
+    // When an object of it was last handed to the node (0: never), and where that went:
+    int64_t out = 0;
+    std::string outTo;
+};
+// in GroupStore:
+int64_t addOut(const GroupOut &out); // gives its row
+// By row. `body` is empty in those of a chat, a post and a state: these can be long.
+std::vector<GroupOut> outs(const std::string &group) const;
+std::optional<GroupOut> outAt(int64_t row) const; // with its body
+// Everything but its row, its group and its command. The body stays when `body` is empty.
+void setOut(const GroupOut &out);
+void removeOut(int64_t row);
+bool hasJob(const std::string &id) const; // whether network_jobs has it
+// Since when each tag has stood in `applied` or `held` of the group's states. noteTags() adds the
+// ones that are new with `when`, and forgets those that are not among `tags`.
+void noteTags(const std::string &group, const std::vector<group::Tag> &tags, int64_t when);
+std::set<group::Tag> tagsSince(const std::string &group, int64_t before) const; // noted then or earlier
+// Everybody with a row, as they stood in the newest state that had them, and with the key that is
+// known of them. Who was in no state yet has only the key.
+std::map<std::string, group::Member> people(const std::string &group) const;
+```
+
+`addState()` takes the members as `const std::map<std::string, group::Member> &` in place of their addresses. `group_people` gets the columns `day` and `by`. They follow the newest state that has the person, and a key that the state brings is kept too. A state without a key takes none away. No released program has these tables, so they are changed where they are made, without a migration.
+
+`trimHides()` counts the rows first and does nothing while there are not more than `most`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(pow_easy)                 // an object of 28 days and 200,000 bytes: start() is done at once and take()
+                               // gives the object as it was; valid() takes it, but not when it has run
+                               // out or lives longer than 28 days and 3 hours; off again: refused
+TEST(group_keys_uncompressed)  // compressed(uncompressed(k)) == k for 100 keys; 33 bytes that are no
+                               // point, and 32 bytes: Error(Argument)
+TEST(group_store_outbox)       // two groups with rows of every state, reason and command: all columns come
+                               // back, by row; outs() without the long bodies, outAt() with them; setOut()
+                               // changes one and keeps its body; removeOut(); a body of 261,000 bytes; hasJob()
+TEST(group_store_tags)         // noted at 100: {1, 2}; at 200: {2, 3}; tagsSince(150) is {2}, (200) {2, 3}
+TEST(group_store_people)       // a private state brings day, by and key; a later public one another day
+                               // and no key, and the key stays; an older state that comes late changes
+                               // nothing; setKey() of a stranger: day 0, nobody, the key
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run all tests of the core.** Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): an outbox for groups, and what its rows stand on`
+
+### Task 2: A chat and a post go out
+
+**Files:**
+- Create: `bmclient/src/groups_sending.h` (inside the core only), `bmclient/src/groups_sending.cpp`, `tests/bmclient/groups_sending_test.cpp`
+- Modify: `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/include/bmc/delivery.h`, `bmclient/src/delivery.cpp`, `bmclient/include/bmc/client.h`, `bmclient/src/client.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
+
+**Interfaces:**
+- Consumes: Task 1, and "The outbox" above.
+- Produces, in `Groups`:
+
+```cpp
+// Takes what the user says to a group and gives its row. It goes out when it can. The message has
+// its command and what belongs to it; the group, the id and the time are filled in here. Throws
+// Error(State) for what cannot be said in the group as it is now, and Error(Argument) for what no
+// program would take.
+int64_t send(Mailbox &mailbox, const Vault &vault, const std::string &group, group::Message message,
+             int64_t nowMs);
+// What is to go out, by row, with the bodies. What has come back is in the chat and not here.
+std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
+// One turn of what goes out. `caughtUp`: with the network, and the node's store is read to the end.
+void tick(Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp);
+
+// For Delivery, about a job of the kind "group":
+bool mayGo(Mailbox &mailbox, const NetworkJob &job); // the last look before the node gets it
+void handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now);
+```
+
+- Produces: `Delivery::tick(Mailbox &, const Vault &, bool online, int64_t now, Groups *groups = nullptr)` and `Client::step(int64_t now, bool online, bool caughtUp = false)`, which calls the scan, `groups.tick` and `delivery.tick` in this order. Without `groups` no job of the kind `group` is handed over.
+- Produces, in `group_world.h`: `EasyWork` (a guard for `easyForTesting`); `int pass(std::initializer_list<Reader *> all, int64_t now)`, which puts every object that lies in the folder `publish` of one into the stores of all with `now` as its arrival and writes the receipt `offered` (it has to pass `ProofOfWork::valid`), and gives their number; `void goOn(std::initializer_list<Reader *> all, int64_t now)`: `step(now, true, true)` of each and `pass`, until nothing moves any more; `std::string outbox(Reader &reader, const std::string &group)`: the rows as `chat waits network; post works; remove failed gone; state out`.
+
+`send()` takes a chat or a post in this task and throws `Error(Argument)` for any other command (the test asks with a `request`, which no task of this plan sends). It throws `Error(State)` when the group is not open here, has no state, is closed, when its newest state is not listed, and when `me` is empty or not on the list. It throws `Error(Argument)` for what `writeMessage` refuses, for more bytes than the limit of the group, and for a text that does not fit into an object (`letterTextBytes("", body) > kMaxLetterText`, as for a letter).
+
+All lines of "The outbox" for a chat and a post are written in this task but line 7, which is the next one's, as are the tests for what fails.
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(groups_send_chat)       // ben is a member: his chat waits for the network and there is no job; told
+                             // that he has caught up it works, then it is out; dave reads it, and so does
+                             // ben, not as unread, and ben's row is gone. The object has no acknowledgment
+TEST(groups_send_post)       // subject and body; it lives 28 days, the chat 7
+TEST(groups_send_sent)       // written at 10:00:00.250, sent at 11:00:00: `sent` is 11:00:00.000; three
+                             // written before the network came keep their order at everybody
+TEST(groups_send_public)     // a public group: a member's post is read by somebody who only follows
+TEST(groups_send_not_yet)    // the object is ready and is not handed over: not caught up; a pass is open;
+                             // the store has an object that was not read; the scan was never told (step()
+                             // with its default); the delivery has no Groups. Then it goes out
+TEST(groups_send_other_chan) // the post is ready when the next number comes: one object goes out, dave
+                             // opens it with the new key, and nothing goes into the former chan
+TEST(groups_send_stopped)    // the program is stopped and started again after every single step from the
+                             // writing to the receipt, and after handedOver() with no file written: dave gets
+                             // the message once. The same with another chan after the start: once, in that one,
+                             // or it is `Lost` and nobody has it
+TEST(groups_send_old_work)   // the computer sleeps two days with the object ready: it is made anew with the
+                             // `sent` of now; a chat that was written three weeks ago goes out too
+TEST(groups_send_refused)    // every case of the text above; a post of 200,000 quotation marks: Argument
+TEST(groups_send_idle)       // a chat that the test writes into the outbox past `Groups` is not noticed by ten
+                             // steps in which nothing changes, and goes out with the next send(): so an idle
+                             // step reads no row
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.** `groups_sending.h` declares the class that does one tick; Tasks 3, 4, 6 and 7 add to it. Whatever a tick writes for the groups is one commit, opened only when there is something to look at. An exception while an object is made concerns its row alone (`Later`, an hour); one of the mailbox rolls back and drops memory (`forget()`), as `Reading` does.
+- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): chats and posts go out to a group`
+
+### Task 3: What keeps a message back
+
+**Files:**
+- Modify: `bmclient/src/groups_sending.h`, `bmclient/src/groups_sending.cpp`, `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/delivery.cpp`
+- Test: `tests/bmclient/groups_sending_test.cpp`
+
+**Interfaces:**
+- Consumes: Task 2; `judge`, `placeOf`, `arrivalOf`, `GroupStore::taken`.
+- Produces, in `Groups`:
+
+```cpp
+// Takes back what was not handed to the node yet, or removes what has failed. false: too late.
+bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
+// Sends a chat or a post that has failed as if it were written now. false: it is none.
+bool again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
+// For Delivery: the node has refused the object. It is made anew after an hour.
+void rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now);
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(groups_send_fails)      // ben is put out, the group is closed, the limit goes down to 100 bytes, his
+                             // identity leaves the vault, while his chat waits and while it is ready: Gone,
+                             // Closed, Long, Gone, and nothing goes out; again() when he is back sends it
+TEST(groups_send_limits)     // 3 an hour: of 5 chats 3 go at 10:20 and 2 wait until 11:00 and go then; 4 a
+                             // day: the fifth goes at 00:00 UTC; the first week; what ben wrote on his other
+                             // computer counts; posts are counted apart; dave has all of them, folds nothing
+TEST(groups_send_new_limit)  // the owner raises the limit while two wait: they go at once
+TEST(groups_send_clock)      // the clock is a year ahead for one chat and then right again: the next chat has
+                             // the time of now; the clock steps back by ten seconds between two chats: they
+                             // keep their order
+TEST(groups_send_rejected)   // the receipt says `rejected`: nothing for an hour, then it goes out
+TEST(groups_send_lost)       // out, and it never comes: Lost after an hour, not while catching up
+TEST(groups_send_cancel)     // while it waits and while it works: the row and the job go, the work stops and
+                             // nothing goes out; out: false; a failed one goes
+TEST(groups_send_was_private) // written while the group was private, and it is public now: Public, waiting or
+                             // ready; again(): it goes into the public chan. The other way round it goes out
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): a message to a group waits for its turn, or says why it cannot go`
+
+### Task 4: Statements, hides and leaving
+
+**Files:**
+- Modify: `bmclient/src/groups_sending.h`, `bmclient/src/groups_sending.cpp`, `bmclient/src/groups.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/include/bmc/groups.h`, `tests/bmclient/group_world.h`, `tests/bmclient/CMakeLists.txt`
+- Test: `tests/bmclient/groups_saying_test.cpp` (new)
+
+**Interfaces:**
+- Consumes: Tasks 2 and 3, `shows`.
+- Produces: `send()` takes `Add`, `Remove`, `Ban`, `Unban`, `Leave`, `Hide` and `Unhide`.
+
+**At home it counts at once.** `Groups::resettle` adds the statements of the outbox to the book, but for those that have failed and those that the book has already (the same author and tag): it has arrived when it was written, its chan is where it goes, and its object ends 28 days after it was written. So the list and the lines about who came and went follow the user's word without waiting for the network. The lines are told wherever the list changes: in `send()`, in `cancel()` and in a look in which a row fails, with the code that `Reading::tellChanges` has.
+
+**What may be said.** `Error(State)` for a statement that would not do what it asks for: the list shows it already, or with the statement in the book (`settle`) the list does not show it, unless it waits for the owner. That covers who has no right, the owner's own `leave`, an `add` of somebody who is banned, into a full group, or against a `remove` that no state has yet. `Error(State)` also for what Task 2 names, for a `hide` or an `unhide` of who is neither the owner nor an admin on the list, and for a `hide` by an admin of what the owner wrote. `Error(Argument)`: what `writeMessage` refuses. The id is 8 random bytes.
+
+The public keys of the coordinator, for a `leave` to it, are those of the sender in its newest broadcast (`GroupStore::stateObject`).
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(groups_say_at_once)     // ben, an admin, removes dave before the network is there: at ben's dave is off
+                             // the list and one line says so. When it has gone round carol's list is the
+                             // same, and ben has still one line
+TEST(groups_say_refused)     // every case of the text above
+TEST(groups_say_new_chan)    // ben's add of erin comes after the next number: it goes out again at once in
+                             // the new chan, with its id and its time and a later end; a state that has
+                             // erin comes: nothing more
+TEST(groups_say_14_days)     // the state does not have it: again after 14 days, not after 13; the owner is
+                             // silent for two months: still every 14 days; when a state comes whose P is 28
+                             // days after it: never again, and the row is gone
+TEST(groups_say_held)        // over ben's limit: again after 14 days, until its tag is in `held`
+TEST(groups_say_dismissed)   // ben is dismissed while it waits: Gone, and at ben's dave is a member again;
+                             // ben is an admin again: it still does not go out
+TEST(groups_say_too_late)    // ben's computer was off for five weeks, the owner's was not: Old
+TEST(groups_say_two_at_once) // add and remove of erin in one millisecond: everybody has the remove as the
+                             // later one, whatever the tags are
+TEST(groups_say_fast_clock)  // carol's clock is 5 minutes ahead; she removes dave and a state takes it in; ben
+                             // adds dave a minute later: dave is in everywhere. The same for a hide and an
+                             // unhide. A time that is a year ahead is no reason for another one
+TEST(groups_say_another)     // another state wins that has not taken it in: a Done row goes out again
+TEST(groups_say_hide)        // a hide and an unhide go out once; not again in a new chan nor after 14 days
+TEST(groups_say_leave)       // private: into the chan, caught up only; public: to the coordinator, not caught
+                             // up; again after 14 days while the state has him; done when a state has him not.
+                             // His waiting chat: Gone. Erin, whom an add has let in and no state has yet,
+                             // leaves: it goes out
+TEST(groups_say_was_private) // ben's remove, written while the group was private, and it is public now: for 7
+                             // days into the former private chan, then Public; what went out there before the
+                             // switch does not go again
+TEST(groups_say_stopped)     // as groups_send_stopped, for a remove: one statement, one line
+TEST(groups_say_thousand)    // 1,000 statements: a tick makes objects for 50 ms and the rest later, and in the
+                             // end each has gone out once
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): what an admin says to a group, and what its author sends again`
+
+### Task 5: The next state, and when it is due
+
+A pure unit. Nothing is stored, nothing is sent and nothing asks for the clock.
+
+**Files:**
+- Create: `bmclient/include/bmc/group_next.h`, `bmclient/src/group_next.cpp`, `tests/bmclient/group_next_test.cpp`
+- Modify: both `CMakeLists.txt`
+
+**Interfaces:**
+- Consumes: `Book`, `settle`, `wentOutAt`, `nextState`, `Order`, `State`, `privateChan`, `signOwner`.
+- Produces:
+
+```cpp
+// What the coordinator's program makes of all that it knows (docs/groups.md, "The next state"): what
+// the next state says, and when it is to go out.
+namespace bmc::group {
+// An order of the owner, as their program keeps it.
+struct Given {
+    OrderMade made;
+    Order order;
+    bool done = false; // the newest state has carried it out
+};
+// The owner's answers in these orders. Of two about one statement the later order counts.
+Answers answersOf(const std::vector<Given> &orders);
+
+// What the program knows beside the book.
+struct Known {
+    std::map<std::string, Member> people; // GroupStore::people()
+    // What judge() has dropped of those whom an order makes admins: their statements but a leave.
+    std::vector<Statement> dropped;
+    std::set<Tag> old; // tags that have stood in the states for 28 days
+};
+struct Planned {
+    List list; // with `applied` and `held`
+    std::string name, about;
+    bool requests = false, closed = false;
+    bool moves = false;               // the chan takes a new number
+    std::optional<int64_t> at;        // when it is to go out; nullopt: none is due
+    std::vector<size_t> crowded;      // orders, by their place, that a private group has no room for
+    std::vector<std::string> keyless; // who is left out of a group that becomes private: no key is known
+};
+// `orders`: in the order in which they were given. `now`: the P of the next state.
+Planned planNext(const State &current, const Book &book, const std::vector<Given> &orders,
+                 const Known &known, int64_t now);
+// The state itself, for writeState(): the next `rev`, the number, and the keys of the chan.
+State stateFrom(const State &current, const Planned &planned, IdentityRef coordinator);
+// What stands before the first state of a new group: `rev` 0, the number 1, the owner alone.
+State newGroup(IdentityRef owner, IdentityRef coordinator, const std::string &title, Kind kind,
+               int64_t created);
+}
+```
+
+**The list.** `settle(book, answersOf(orders))` gives it. Then the orders that are not `done` change it, one after the other: `admins` (all of them; who is no member is passed over), `name`, `about`, `requests`, `history`, `limits`, `close`, `changeKey` (the chan moves in a private group, nothing in a public one), `kind`, `undo`. In one order `undo` comes ahead of `admins`, and `kind` last. `takeOver` is for the next plan and changes nothing. After a closed state none is due.
+
+- **`undo`** of an admin since a second *s*. Members whom the admin let in (`by`) on the day of *s* or later go, but for the owner and the admins of the list. Whoever went out at *t* = `wentOutAt` >= *s* comes back if every `remove`, `ban` and `leave` about them from the second *t* on that is done or counts is that admin's, there is at least one, and there is room. They come back as `known.people` has them, else with the day, the author and the key of the latest `add` about them before *t*. The admin's bans go whose `ban` is known and not before *s*, and, if *s* is more than 28 days before now, also those of which no `ban` is known. A ban of somebody who comes back goes too. Whoever is in `except` is left as they are in all of this.
+- **`kind`** to private: everybody without a key in the list and in `known.people`, an admin too, is left out and named in `keyless`; the owner's key is in the record of the state. If more than 200 are left, the whole order is not carried out and stands in `crowded`. To public: nobody goes.
+- In a public group the admins get their keys from `known.people`, for the wraps.
+- Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out.
+- The chan moves if `Next::moves` says so or `changeKey` asks for it.
+
+**When.** With an order that is carried out: now. Otherwise nothing is due unless `Next::due`. If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins, and with `keyChanges` 0 never, as it waits for an order then. If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have. No arrival counts as later than now.
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(group_next_quiet)       // a state that has taken in everything: nothing is due
+TEST(group_next_add)         // an add of an admin, arrived at a: at a + 1 day; the number stays
+TEST(group_next_remove)      // two removals at a and a + 30: at a + 60, and an add of the day before does not
+                             // make it earlier; the number goes up. The same for a leave and a ban of a
+                             // member. A ban of a stranger: a + 1 day, the number stays. A removal in a
+                             // public group: a + 1 day, the number stays
+TEST(group_next_history)     // `history` off: an add moves the chan at a + 60; on: it does not
+TEST(group_next_six)         // six numbers today: the removal waits for 00:00 UTC; five: it does not;
+                             // `changeKey` goes at once; `keyChanges` 0: never by itself, with the next order
+TEST(group_next_settings)    // each member of an order alone, and what it leaves alone
+TEST(group_next_two_orders)  // the later one counts; one that is done is not carried out again, and its tag
+                             // stays in `applied`
+TEST(group_next_answers)     // 25 removals of ben, the limit 20: 5 wait and get into `held`; allow: they count;
+                             // refuse: `applied`; first one answer and then the other: the later
+TEST(group_next_undo)        // ben let in erin and removed carol, dave; dave had left himself before, carol is
+                             // back with her day, her `by` and her key; erin is out. Then one by one: `except`;
+                             // frank whom alice removed as well; gina whom an add of the same day let in and no
+                             // state has; ben's bans with and without a statement; a group that is full
+TEST(group_next_undo_dismiss) // both in one order: what ben did is undone, and none of his tags is listed
+TEST(group_next_to_public)   // the list, the bans and the admins stay; the number goes up
+TEST(group_next_to_private)  // keys from the list of people; who has none is left out and named; 201 with a
+                             // key: `crowded`, and the new `about` of another order still comes
+TEST(group_next_new_admin)   // eve said `remove dave` before she was an admin: with the order that makes her
+                             // one its tag is in `applied`
+TEST(group_next_old_tags)    // a tag of nobody stays, and goes when it is in `old`; one of a known statement
+                             // goes by the rules
+TEST(group_next_closed)      // an order closes the group: now, `closed`; after a closed state nothing is due
+TEST(group_next_state)       // stateFrom(): the next `rev`; a new number has the key of privateChan() with the
+                             // members of the list; else the key stays; `restored` stays; writeState() and
+                             // readState() agree
+TEST(group_next_first)       // newGroup() and planNext() with the wishes: `rev` 1, the number 1, the owner alone
+TEST(group_next_settles)     // 2,000 random groups with random statements and orders: the state that comes out
+                             // of planNext() goes into the book, and nothing more is due. The same when it was
+                             // made by another program that had only half of the statements: at most two more
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run the tests of `group_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): what the next state of a group says, and when it is due`
+
+### Task 6: The owner's program runs the group
+
+**Files:**
+- Create: `bmclient/src/groups_running.cpp`, `tests/bmclient/groups_running_test.cpp`
+- Modify: `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/src/groups_sending.h`, `bmclient/src/groups_sending.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
+
+**Interfaces:**
+- Consumes: Tasks 1 to 5.
+- Produces, in `Groups`:
+
+```cpp
+// Opens a new group of this identity and asks for its first state. Gives its address. `wishes`: its
+// kind (private if nothing is said), name, about, requests, history and limits. Throws Error(State)
+// when this mailbox has the group, and Error(Argument) for a title with a fault, for an identity that
+// the vault does not have, and for a chan.
+std::string create(Mailbox &mailbox, const Vault &vault, const std::string &owner,
+                   const std::string &title, group::Order wishes, int64_t nowMs);
+```
+
+  `send()` takes an `Order`, and `Group` has `std::optional<int64_t> due`: in the owner's program, when the next state is to go out.
+
+**An order** is refused with `Error(State)` when this program does not have the coordinator's keys, when a server runs the group (`State::server`), when the group is closed, for `kind` private with more than 200 members on the list, and for `changeKey` in a public group. `Error(Argument)`: what `writeMessage` refuses, more than 10 admins, one who is no member, an `about` of more than 500 code points, `takeOver`.
+
+Its row works while a state with it is worked on and is out when that state was handed over; it waits again when that state is dropped. It is **done** when its tag is in `applied` of the newest state. One that was done stays so while that state's `applied` is full (2000): its tag may have given way, and it must not be carried out again and again. When a state is made with it, it gets the P of this state as its time, so that its tag stands in `applied` for the next 28 days; its id, and so its tag, stay. A done order goes 28 days after its time. It has failed when the group was closed before it was done (`Closed`) and when `planNext` names it in `crowded` (`Crowd`). `cancel()` takes back an order that waits or works, and with it the state that is worked on. `Groups::resettle` uses `answersOf` the orders in the owner's program.
+
+**Creating** opens the group with its title and with a pass for what was sent to the coordinator, and keeps the wishes as an order whose row has no `kind`. The coordinator's keys can be worked out before there is a state, as the title is known. When the program is caught up and no state has come, the first state is made from `newGroup()` with `created` = now and this order. When there is a state that does not have the order in `applied`, the order has failed: `Exists`. The group stays open, as the one that was there, with the title of its state.
+
+**The coordinator's part of a look**, after the other rows. It does nothing without the coordinator's keys, when a server runs the group, when not caught up, when the newest state is not listed, and when that state is no longer on the network (its last P is 28 days ago or more; the next plan asks the members then). The orders wait for `Network` meanwhile.
+
+1. There is a row of a state. It works, its `base` is the newest state, its job is there, it was made less than a day ago and there is no order after it that is not done: nothing. It is out: when the book has this state with a `last` of its P or later, the row goes; when an hour has passed, it goes too; until then nothing. It waits for `Later`: nothing until then. In every other case the row and its job go, and the rest is worked out anew.
+2. The tags of the newest state are noted (`noteTags`), and `planNext` is asked. `Known::dropped` is read from the node's store for those whom an open order makes admins: their newest 2,000 dropped statements. `Known::old` is what was noted 28 days ago or earlier.
+3. If the next state is due now, it is made (`stateFrom`, `writeState`, `Wire::encodeBroadcast`) and becomes a row with a job. It lives exactly 28 days from now. New statements do not start its work again; they come into the one after it. A state that cannot be made leaves a row that waits for `Later`. `mayGo()` is true for a state while the group is caught up and its `base` is the newest state.
+4. Otherwise, 14 days after the last P of the newest state, the same body goes out once more, byte for byte. Its `base` is that state itself. A closed state is said again too.
+5. The time for the next look is the earlier of the two.
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(groups_create)          // the address is coordinatorOf()'s; nothing goes out before the network is there;
+                             // then one state: `rev` 1, the number 1, the wishes, the owner alone. A follower
+                             // who opens the address of a public one reads the same. Again with the title in
+                             // capitals: State. A bad title, a stranger's identity, a chan: Argument
+TEST(groups_create_exists)   // the group is on the network: Exists, no state goes out, the group that was
+                             // there is shown with its title, and the leave that somebody has sent to its
+                             // coordinator counts
+TEST(groups_create_stopped)  // stopped after every step: one group, one first state
+TEST(groups_run_day)         // alice's program, ben an admin and dave: ben's add of erin is in the next state a
+                             // day later, and erin can open it; his remove of dave gives the next number 60 s
+                             // after it, dave cannot open it, and dave's program says it receives nothing more
+TEST(groups_run_order)       // an order: a state at once, with its tag; a second order while the first is worked
+                             // on: one state with both; one after it is out: a second state
+TEST(groups_run_order_refused) // every case of the text above
+TEST(groups_run_base)        // alice's other computer has made a state while this one worked on its own: that
+                             // is dropped, and the order comes on top of the other's
+TEST(groups_run_repeat)      // nothing happens for 14 days: the same body, byte for byte, with a later end; not
+                             // on day 13; ben's program has one state with a later `last`
+TEST(groups_run_rejected)    // `rejected`: an hour later; never came back: an hour later
+TEST(groups_run_old)         // the newest state is 28 days old: no state and no repeat; an order waits
+TEST(groups_run_server)      // a state with `server`: nothing goes out, an order: State
+TEST(groups_run_full)        // `applied` has 2000 tags and none of an order that was done: no new state
+TEST(groups_run_tags)        // a tag of nobody is in every state for 28 days and not in the one after
+TEST(groups_run_new_admin)   // eve wrote `remove dave` into the chan as a member; alice makes her an admin: dave
+                             // is a member in every program
+TEST(groups_run_undo)        // ben's day is undone: every program has the list of before
+TEST(groups_run_waits)       // ben removes 25 of 60: 20 go, 5 wait; alice allows them: they go. `due` tells when
+TEST(groups_run_close)       // the last state; what waits at ben's: Closed; a repeat after 14 days, no other
+TEST(groups_run_cancel)      // an order while its state is worked on: gone, and the state is made without it if it
+                             // is still due; when it is out: false
+TEST(groups_run_long_sleep)  // the state was ready when the computer went to sleep for two days: made anew
+TEST(groups_run_big)         // 1000 members, 500 banned, 2000 tags in `applied` and 100 in `held` for each of 10
+                             // admins: an order still gets its state out
+TEST(groups_run_stopped)     // stopped after every step of groups_run_order: every order is carried out once
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): the owner's program runs its group`
+
+### Task 7: From private to public and back
+
+**Files:**
+- Modify: `bmclient/src/groups_sending.cpp`, `bmclient/src/groups_running.cpp`, `bmclient/src/groups_sending.h`, `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/delivery.cpp`, `bmclient/include/bmc/delivery.h`, `tests/bmclient/CMakeLists.txt`
+- Test: `tests/bmclient/groups_kinds_test.cpp` (new)
+
+**Interfaces:**
+- Consumes: Tasks 2, 3, 4 and 6; `Planned::keyless`; `Mailbox::publicKey`, `Wire::getPubkey`, `Wire::decodePubkey`, `Delivery::rereadKept`.
+- Produces, for `Delivery`: `const std::set<std::string> &Groups::wanted() const` (whose keys are looked for) and `void Groups::found(const std::string &address)` (their key is in the mailbox now).
+
+**Who has no key** when a group becomes private (`Planned::keyless`) gets a row, made together with the state that leaves them out: an `add` with their address in `person`, no body and the kind private, which waits for `Key`. It is no statement yet and does not count in the book. While it waits, a `getpubkey` for the person goes out once a day (life 1 day, a job of the kind `getpubkey` without an owner). The scan and `catchUpBroadcasts` keep a public key that comes for one of `wanted()`, and `rereadKept` looks through what the node has already. When the mailbox has the key, or the person is an identity of this vault, the row gets its body with the time of now and is an `add` like any other. The row goes when the person is on the list of the private group or banned, and when the group is public with no state on its way that makes it private.
+
+- [ ] **Step 1: Write the failing tests**
+
+```cpp
+TEST(groups_kind_nothing_leaks) // ben's chat, post, hide and remove of dave wait when alice makes the group
+                                // public: Public three times, and the remove goes into the former private chan.
+                                // zoe, who follows the public group from its start with everything that was ever
+                                // sent in her node's store, opens nothing of ben's and no earlier message
+TEST(groups_kind_ready)         // the same with objects that are ready when the state comes
+TEST(groups_kind_seven_days)    // ben is off for 8 days: Public; for 6: into the former chan, and alice's program
+                                // takes it in
+TEST(groups_kind_leave)         // carol's leave waits, private: it goes to the coordinator, and nobody but alice
+                                // can read it
+TEST(groups_kind_back)          // public, then private again while ben was off: his chat goes into the new chan
+TEST(groups_kind_to_private)    // 5 members, of one no key is known: 4 are in the private state, one getpubkey a
+                                // day goes out; her key comes: an add, and a day later she can open the state
+TEST(groups_kind_key_is_here)   // the node has her key already: found without a request
+TEST(groups_kind_key_too_late)  // she is banned, or the group is public again, before her key comes: no add
+TEST(groups_kind_too_many)      // the order was given with 200 members and there are 201 when it is carried out:
+                                // Crowd, and another order still comes in
+TEST(groups_kind_number)        // both ways the number goes up by one and the address stays
+```
+
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(core): a group becomes public or private, and nothing private gets out`
+
+### Task 8: Several programs together
+
+Tests, and what they bring to light.
+
+**Files:**
+- Test: `tests/bmclient/groups_together_test.cpp` (new), `tests/bmclient/group_world.h`, `tests/bmclient/CMakeLists.txt`
+- Modify: whatever is wrong
+
+**Interfaces:**
+- Consumes: everything above. `Reader` can be made twice for one person, with two folders: the two computers of an owner.
+
+- [ ] **Step 1: Write the tests**
+
+```cpp
+TEST(groups_together_two_owners_remove) // alice's two computers remove carol and dave at the same second, each
+                                  // before it hears of the other: in the end one state without both, the same
+                                  // in all programs, and neither can open the chan. Ten days more: no other state
+TEST(groups_together_two_owners_orders) // one sets the description, the other the admins: both are in the end
+TEST(groups_together_owner_off)   // alice is off for 10 days. ben lets in erin and removes dave; the talk goes on;
+                                  // back again, alice's program makes one state with all of it
+TEST(groups_together_admin_off)   // ben removes dave without the network and goes on two days later in another
+                                  // number: it still counts
+TEST(groups_together_missed_add)  // alice's node never got ben's add of erin: he sends it again in the next chan,
+                                  // and erin stays in
+TEST(groups_together_old_add)     // an add of three weeks ago that turns up after a remove brings nobody back
+TEST(groups_together_wake)        // carol's computer sleeps, dave is removed, she writes in the second after waking:
+                                  // it goes into the new chan, and nothing into the former one
+TEST(groups_together_limits)      // alice lowers a limit: ben's program waits for room by the new one
+TEST(groups_together_months)      // 90 days with a step an hour: 10 states or fewer when nobody says anything, the
+                                  // talk of every day at everybody once
+```
+
+- [ ] **Step 2: Run them.** What fails is a fault of the code or of the test: find out which, and repair it. A fault in the rules of this plan is reported, not worked around.
+- [ ] **Step 3: Run all tests of the core.** Expected: 0 failed.
+- [ ] **Step 4: Commit** as `test: several programs of one group, and the owner on two computers`, with a commit of its own ahead of it for each fault.
+
+### Task 9: The whole
+
+Done by whoever runs the plan, not by a worker.
+
+- [ ] **Step 1:** A simulation outside the repository: groups of up to 12 people over 60 days, the owner with two computers, everybody on and off at random, objects that come late or never, orders, statements, chats, switches of the kind. In the end, when everybody has been on for a day: one state and one list everywhere; every chat that a member's program calls sent is at all who were members; nobody who was put out can open what came after; nothing of the private time is in a public chan; the making of states ends.
+- [ ] **Step 2:** Change one rule at a time in the new code and see a test fail for each.
+- [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`.
+- [ ] **Step 4:** What an idle step costs with 0, 10 and 50 groups, and a look with 2,000 rows.
+- [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
+- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now.
+
+## For the plans after this one
+
+Getting in and restoring (the third plan of step 4):
+
+- `invite`, `accept`, `key`, `owner` with every state, `state`, `request` and `asks`, `group-recover`; an `add` that goes out again takes a new `key` with it.
+- `me` is still fixed at `Groups::open()`; `Groups::create()` is the only way to a group of one's own.
+- When the newest state is no longer on the network, the coordinator does nothing: it has to ask the members and wait a day or for the owner's *Go on*, then go on with a `rev` 1000 higher and `restored`.
+- The order `takeOver`.
+
+The app (step 5):
+
+- `Session` works out `caughtUp` from a status that it has read before the step: not older than 10 seconds, and `caught_up`.
+- The app says what waits and why (`GroupOut::Why`), and beforehand how many of an admin's statements would wait for the owner.
+- *Undo* needs a function that lists what an admin has done since a day, the messages they hid among it. The order `undo` is about people only; for the messages that the owner leaves in the list the app sends `unhide`, up to 100 in one.
+- `applied` is full when it has 2,000 tags: the owner is told. With `keyChanges` 0 a removal waits for *Change key*: the owner is told that too.
+- The name of a new group is registered from the coordinator's address, once the first state is out.
+- Before a group becomes private the owner is shown who has no known key and who is too many.
+
+A coordinator on a server (step 7): the orders are messages to the coordinator then, with the rules of a `leave` to it.
