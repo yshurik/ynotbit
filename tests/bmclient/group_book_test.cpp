@@ -392,6 +392,16 @@ TEST(group_book_went_out) {
               (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
         CHECK_EQ(daveWentOut(b), 3000);
     }
+    { // left, let in again by ben and then removed by ben: the removal is when they went out
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.say(Cmd::Add, "ben", "dave", 3000);
+        b.say(Cmd::Remove, "ben", "dave", 4000);
+        CHECK(settle(b.book).fates ==
+              (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 4000);
+    }
     { // a removal that one state has taken in and the next undone, and then another
         Builder b;
         b.state(1, 1000, {"dave"});

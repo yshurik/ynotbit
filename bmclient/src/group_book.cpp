@@ -128,18 +128,15 @@ std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const
     if (had == book.once.end() && lastAdd.empty())
         return {}; // never a member
 
+    const Statement *latestAdd = nullptr;
+    for (const auto &[author, word] : lastAdd)
+        if (!latestAdd || later(*word->statement, *latestAdd))
+            latestAdd = word->statement;
     // `in`, when they were last in: `first` of the newest state that had them, or the latest add if
     // that is later. Times of statements are cut off to seconds; 0 is before every time.
     int64_t in = had == book.once.end() ? 0 : book.states[had->second].first;
-    for (const Word &word : words)
-        if (word.statement->act == Cmd::Add)
-            in = std::max(in, word.statement->time / 1000);
-
-    // The latest add that is the last word of its author: a leave has to be later to put out.
-    const Statement *standing = nullptr;
-    for (const auto &[author, word] : lastWord)
-        if (word->statement->act == Cmd::Add && (!standing || later(*word->statement, *standing)))
-            standing = word->statement;
+    if (latestAdd)
+        in = std::max(in, latestAdd->time / 1000);
     // Whether the author of the remove or ban `s` keeps them out, whatever others have added since:
     // their last word is a remove or a ban that counts, and `s` is after their own last add.
     const auto keptOutBy = [&](const Statement &s) {
@@ -165,8 +162,10 @@ std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const
         const bool afterIn = time > in;
         // c. A remove or ban that counts, by somebody who keeps them out with it.
         const bool keptOut = word.counts && s.act != Cmd::Leave && keptOutBy(s);
-        // d. A leave that counts and is later than every add that is the last word of its author.
-        const bool left = word.counts && s.act == Cmd::Leave && (!standing || later(s, *standing));
+        // d. A leave that counts and is later than every add. Somebody who left, was let in again
+        // and was then removed went out at the removal, not at the leave.
+        const bool left =
+            word.counts && s.act == Cmd::Leave && (!latestAdd || later(s, *latestAdd));
         if (afterIn || keptOut || left)
             candidate(time);
     }
