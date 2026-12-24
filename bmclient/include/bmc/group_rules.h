@@ -33,6 +33,18 @@ std::optional<Statement> statementOf(const Message &message, std::string_view au
 // Whether `a` is the later of two statements (docs/groups.md, "The list"). Copies are neither.
 bool later(const Statement &a, const Statement &b);
 
+// A `hide` or an `unhide` about one message.
+struct Hiding {
+    bool hides = false; // else an `unhide`
+    std::string author;
+    int64_t time = 0; // milliseconds
+    Tag tag = 0;
+};
+// Who has folded a message of `author` for everybody, by all that was said about it; empty: it
+// shows. `owner`: that of the list.
+std::string hiddenBy(const std::vector<Hiding> &said, std::string_view author,
+                     std::string_view owner);
+
 enum class Fate { Ignored, Done, Refused, Waits, Counts };
 // The owner's answers to what waits. Only the coordinator's program has them.
 struct Answers {

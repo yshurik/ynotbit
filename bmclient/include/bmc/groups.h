@@ -4,6 +4,7 @@
 #include <bmc/bytes.h>
 #include <bmc/cache.h>
 #include <bmc/group_book.h>
+#include <bmc/group_chan.h>
 #include <bmc/group_message.h>
 #include <bmc/group_state.h>
 #include <bmc/group_store.h>
@@ -49,6 +50,10 @@ class Groups {
     void forget();
     // Whether something that the scan has passed is still looked through for any group.
     bool catchingUp() const;
+    // What stands behind a line of folded messages, read again from the node's store and stored
+    // nowhere. What the node has no more is left out. Nothing for a group that is not open.
+    std::vector<GroupMessage> unfold(Cache &cache, Mailbox &mailbox, const Vault &vault,
+                                     const std::string &group, const GroupFold &fold);
 
   private:
     // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
@@ -68,6 +73,7 @@ class Groups {
         std::optional<Identity> coordinator;  // its keys, in the owner's program
         bool sought = false;                  // whether they have been worked out
         bool ask = false; // whether what was dropped is to be looked through again
+        int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
     };
     // A state that was read and is not stored yet.
     struct Waiting {
@@ -85,6 +91,8 @@ class Groups {
         Bytes id;           // DecodedEnvelope::id
         std::string object; // its hash
         int64_t expires = 0, arrived = 0;
+        int64_t sequence = 0; // of the object in the node's store
+        size_t bytes = 0;     // of the object
     };
 
     std::string root_;
@@ -113,6 +121,8 @@ class Groups {
     ReadingNote &note(Mailbox &mailbox, int64_t now);
     // The group whose coordinator sent the broadcast, as far as its tag tells.
     Entry *ofBroadcast(ByteView object);
+    // A chat or a post as it is stored, but for its row, `unread` and `hiddenBy`.
+    static GroupMessage messageOf(const Heard &heard);
 
   public:
     // One call of Delivery::scan(). Made ahead of its batch, because what is written here on the
@@ -128,9 +138,9 @@ class Groups {
         // The same for a message that no identity could open.
         bool message(const CachedObject &object, const ObjectHeader &header);
         // Works in what was given since the last time, and reads again a slice of what was dropped
-        // and may be said now. How many messages were stored.
+        // and may be said now. How many chats and posts were stored since this was asked last.
         int settle();
-        // A slice of what the scan had passed before a group or a key came.
+        // A slice of what the scan had passed before a group or a key came. It settles at the end.
         int catchUp(int budgetMs = 50);
 
       private:
@@ -148,10 +158,20 @@ class Groups {
         // the group and the sender.
         std::map<std::pair<std::string, std::string>, Bytes> wrote_;
         std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
-        bool fresh_ = false;            // a statement was stored that was not there before
+        bool working_ = false;          // workIn() runs: what it reads again waits for it
+        int stored_ = 0;                // chats and posts that settle() has not told of yet
 
-        // Stores what waits, and what follows from it.
+        // The whole course of settle(): what waits and what was dropped is stored and judged.
+        void workIn();
+        // Whether more than the bytes that may wait do.
+        bool full() const;
+        // Stores what waits of states and statements; chats, posts and hides go on waiting.
         void takeIn();
+        // Judges the chats, posts and hides that wait, in the order of their objects.
+        void judgeMessages(GroupStore &store);
+        void keepMessage(GroupStore &store, const Entry &entry, const Heard &heard,
+                         group::Verdict verdict);
+        void keepHide(GroupStore &store, const Entry &entry, const Heard &heard);
         // Stores a state with what it brings. Whether anything of the group has changed.
         bool keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed);
         // Stores a statement, or where to find it when its author may not say it. Whether the
@@ -163,8 +183,9 @@ class Groups {
                   const CachedObject &object, const ObjectHeader &header);
         // The keys of the group's coordinator, in the owner's program; else nullptr.
         const Identity *coordinatorKeys(Entry &entry);
-        // Takes up to `left` of the dropped rows whose sender may say them now, and reads them.
-        void readBack(GroupStore &store, Entry &entry, int &left);
+        // Takes up to `left` of the dropped rows whose sender may say them now, and reads them:
+        // those of statements, or those of all else. Whether it took any.
+        bool readBack(GroupStore &store, bool statements, int &left);
         // Reads what was dropped as the scan has read it.
         void again(Entry &entry, const GroupStore::Dropped &dropped);
         // Removes the statements that the state has left behind long ago.

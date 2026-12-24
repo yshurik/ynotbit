@@ -1,6 +1,7 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
-// the keys of their chans, what was dropped for who sent it, and how far the scan still has to go
-// back. Rows only. Which of two states is newer is the one rule of a group that is looked at here.
+// the keys of their chans, the chat and the posts with what was folded and hidden, what was dropped
+// for who sent it, and how far the scan still has to go back. Rows only. Which of two states is
+// newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -23,6 +24,27 @@ struct GroupPass {
     bool isOpen() const { // whether there is anything left
         return from < to;
     }
+};
+
+// A chat message or a post of a group.
+struct GroupMessage {
+    int64_t seq = 0; // its row
+    bool post = false;
+    std::string author, subject, body;
+    int64_t time = 0;    // milliseconds: the moment it counts for, and its place in the chat
+    int64_t arrived = 0; // seconds
+    bool unread = false;
+    std::string hiddenBy; // who has folded it for everybody; empty: it shows
+    Bytes id;             // SHA-256 of what its author signed
+    std::string object;   // the hash of the network object it came in
+};
+// Messages that are not kept: one line for each person, day (of the moment) and reason.
+struct GroupFold {
+    std::string author;
+    int64_t day = 0;
+    bool post = false;
+    bool former = false; // written while they were a member; else over a limit
+    int count = 0;
 };
 
 // What the mailbox keeps of groups: rows, and no rules.
@@ -107,5 +129,35 @@ class GroupStore {
     // The later `created` first, then the higher number, then the one added later.
     std::vector<Chan> chans(const std::string &group) const;
     void setPass(const std::string &group, const std::string &chan, GroupPass pass);
+
+    // A chat message or a post that was taken.
+    void addMessage(const std::string &group, const GroupMessage &message);
+    // One that was folded: no text of it is kept. `chan` is the one it came from, `time` the moment
+    // it counts for (milliseconds) and `day` that of the moment (UTC, since 1970-01-01).
+    void addFold(const std::string &group, ByteView message, const std::string &object,
+                 const std::string &chan, const std::string &author, int64_t day, bool post,
+                 bool former, int64_t time);
+    // Of the messages of one author and kind that were taken: how many have their time in the hour
+    // of the clock of a moment (seconds), and how many on its day (UTC).
+    group::Taken taken(const std::string &group, const std::string &author, bool post,
+                       int64_t moment) const;
+    std::vector<GroupMessage> messages(const std::string &group, bool post) const; // by time
+    // By day, author, the chat ahead of the posts and over a limit ahead of former.
+    std::vector<GroupFold> folds(const std::string &group) const;
+    // What stands behind one of these lines: the hash of each object and the chan it came from, by
+    // time.
+    std::vector<std::pair<std::string, std::string>> foldedObjects(const std::string &group,
+                                                                   const GroupFold &fold) const;
+    // Of what was taken and is not hidden.
+    int unread(const std::string &group, bool post) const;
+    void markRead(const std::string &group, bool post);
+    // The author of a message that was taken; empty when there is none with this id.
+    std::string authorOf(const std::string &group, ByteView id) const;
+    // A `hide` or an `unhide` with the messages that it names, kept for good. `message` is the id
+    // of the message that says it.
+    void addHide(const std::string &group, ByteView message, const group::Hiding &said,
+                 const std::vector<Bytes> &named);
+    std::vector<group::Hiding> hidings(const std::string &group, ByteView id) const; // about one
+    void setHiddenBy(const std::string &group, ByteView id, const std::string &who);
 };
 } // namespace bmc

@@ -2,6 +2,8 @@
 // Memory is made from them, so it can be dropped and made again at any time.
 #include <algorithm>
 #include <bmc/error.h>
+#include <bmc/group_chan.h>
+#include <bmc/group_rules.h>
 #include <bmc/groups.h>
 #include <bmc/mailbox.h>
 #include <bmc/path.h>
@@ -62,6 +64,51 @@ const Groups::Group *Groups::find(Mailbox &mailbox, const Vault &vault,
     return found == entries_.end() ? nullptr : &found->second.group;
 }
 
+std::vector<GroupMessage> Groups::unfold(Cache &cache, Mailbox &mailbox, const Vault &vault,
+                                         const std::string &group, const GroupFold &fold) {
+    if (!find(mailbox, vault, group))
+        return {};
+    const Entry &entry = entries_.at(group);
+    GroupStore store(mailbox);
+    std::vector<GroupMessage> found;
+    // The scan has read these objects before without harm, so no note is made of them here.
+    for (const auto &[hash, chan] : store.foldedObjects(group, fold)) {
+        const auto key = entry.chans.find(chan);
+        const auto object = cache.object(hash);
+        if (key == entry.chans.end() || !object)
+            continue;
+        const auto header = Wire::header(object->payload);
+        auto read = Wire::decodeMessage(object->payload, {chan, true, key->second.keys.data()});
+        if (!header || !read)
+            continue;
+        auto said = group::readMessage(read->message.body);
+        if (!said)
+            continue;
+        found.push_back(messageOf({group, chan, read->sender.address, std::move(*said),
+                                   std::move(read->id), hash, header->expires, object->received}));
+        GroupMessage &message = found.back();
+        message.hiddenBy = group::hiddenBy(store.hidings(group, message.id), message.author,
+                                           entry.group.settled.list.owner);
+    }
+    return found;
+}
+
+GroupMessage Groups::messageOf(const Heard &heard) {
+    const group::Message &said = heard.message;
+    const int64_t moment = group::momentOf(said.cmd, said.time, heard.expires, heard.arrived);
+    GroupMessage message;
+    message.post = said.cmd == group::Cmd::Post;
+    message.author = heard.sender;
+    message.subject = said.subject;
+    message.body = said.body;
+    // Where the moment is that of the sender's own time, its milliseconds stay.
+    message.time = moment == said.time / 1000 ? said.time : moment * 1000;
+    message.arrived = heard.arrived;
+    message.id = heard.id;
+    message.object = heard.object;
+    return message;
+}
+
 void Groups::forget() {
     entries_.clear();
     skipped_.clear();
@@ -95,6 +142,7 @@ void Groups::load(Mailbox &mailbox) {
         entry.tag = Wire::tagOfAddress(row.address).value_or(Bytes());
         entry.pass = row.pass;
         entry.letters = row.letters;
+        entry.openedAt = row.added;
         remake(store, entry);
         // What a call has left to be read again is read by the next.
         entry.group.catchingUp = entry.group.catchingUp || mayBeReadAgain(store, entry);

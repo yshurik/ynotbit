@@ -405,6 +405,22 @@ bool later(const Statement &a, const Statement &b) {
            std::tie(b.time, b.tag, b.act, b.address, b.author);
 }
 
+std::string hiddenBy(const std::vector<Hiding> &said, std::string_view author,
+                     std::string_view owner) {
+    // Of all that counts the last one: by time, then by tag, and of two with both the same the
+    // `unhide`.
+    const auto rank = [](const Hiding &one) { return std::tuple(one.time, one.tag, !one.hides); };
+    const Hiding *last = nullptr;
+    for (const Hiding &one : said) {
+        // An admin cannot hide what the owner wrote.
+        if (one.hides && author == owner && one.author != owner)
+            continue;
+        if (!last || rank(*last) < rank(one))
+            last = &one;
+    }
+    return last && last->hides ? last->author : std::string();
+}
+
 std::optional<Statement> statementOf(const Message &message, std::string_view author,
                                      int64_t arrived) {
     Statement statement;

@@ -1,5 +1,6 @@
-// The tables of the mailbox for groups. No rule of a group is here. Which of two states is newer
-// is asked of group::newer(), so that it is not written a second time in SQL.
+// The tables of the mailbox for groups, but for the rows of their chat and posts, which
+// group_store_chat.cpp keeps. No rule of a group is here. Which of two states is newer is asked of
+// group::newer(), so that it is not written a second time in SQL.
 #include <bmc/error.h>
 #include <bmc/group_store.h>
 #include <bmc/mailbox.h>
@@ -113,6 +114,24 @@ void GroupStore::migrate(sqlite3 *db) {
           "INTEGER NOT NULL,arrived INTEGER NOT NULL,expires INTEGER NOT NULL,chan TEXT NOT NULL,"
           "key BLOB NOT NULL,UNIQUE(group_address,message))",
           "CREATE INDEX IF NOT EXISTS group_statements_message ON group_statements(message)",
+          // The chat and the posts. `kind`: 0 for a message that was taken, else why it was folded
+          // (group_store_chat.cpp), and then no text of it is kept. `time` is in milliseconds and
+          // `day` that of it (UTC, since 1970-01-01). The index is for counting the limits.
+          "CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY,group_address TEXT "
+          "NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,kind "
+          "INTEGER NOT NULL,post INTEGER NOT NULL,author TEXT NOT NULL,day INTEGER NOT NULL,time "
+          "INTEGER NOT NULL,arrived INTEGER NOT NULL,unread INTEGER NOT NULL,hidden_by TEXT NOT "
+          "NULL,subject TEXT NOT NULL,body TEXT NOT NULL,object TEXT NOT NULL,chan TEXT NOT NULL,"
+          "UNIQUE(message,group_address))",
+          "CREATE INDEX IF NOT EXISTS group_messages_taken ON "
+          "group_messages(group_address,author,post,time) WHERE kind=0",
+          // One row for each message that a `hide` or an `unhide` (`message`) names. These rows
+          // are kept for good: the message that they name can come long after.
+          "CREATE TABLE IF NOT EXISTS group_hides(id INTEGER PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,named BLOB "
+          "NOT NULL,hides INTEGER NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL,tag INTEGER "
+          "NOT NULL,UNIQUE(message,named,group_address))",
+          "CREATE INDEX IF NOT EXISTS group_hides_named ON group_hides(group_address,named)",
           // One row for each object. The first index finds those of one sender and command, the
           // second the oldest.
           "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "
@@ -314,7 +333,10 @@ std::map<std::string, int64_t> GroupStore::once(const std::string &group) const 
 }
 
 bool GroupStore::known(ByteView message) const {
-    Statement s(db_, "SELECT 1 FROM group_statements WHERE message=?");
+    // The id is of all that was signed, which names the group.
+    Statement s(db_, "SELECT 1 FROM group_statements WHERE message=?1 UNION ALL SELECT 1 FROM "
+                     "group_messages WHERE message=?1 UNION ALL SELECT 1 FROM group_hides WHERE "
+                     "message=?1");
     s.blob(1, message);
     return s.row();
 }

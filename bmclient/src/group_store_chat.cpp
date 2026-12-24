@@ -1,0 +1,187 @@
+// The chat and the posts of a group in its mailbox: the messages that were taken, one row for each
+// that was folded, and what was said about hiding. GroupStore::migrate() (group_store.cpp) makes
+// the tables.
+#include <bmc/group_store.h>
+#include <bmc/sqlite.h>
+#include <sqlcipher/sqlite3.h>
+
+namespace bmc {
+namespace {
+constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
+// The column `kind` of group_messages: 0 for what was taken, and why the rest was folded. The
+// queries write 0 themselves, as the index on the taken rows asks for it.
+constexpr int kOver = 1, kFormer = 2;
+} // namespace
+
+void GroupStore::addMessage(const std::string &group, const GroupMessage &message) {
+    Statement s(db_, "INSERT INTO group_messages(group_address,message,kind,post,author,day,time,"
+                     "arrived,unread,hidden_by,subject,body,object,chan) VALUES(?,?,0,?,?,?,?,?,?,"
+                     "?,?,?,?,'') ON CONFLICT(message,group_address) DO NOTHING");
+    s.text(1, group);
+    s.blob(2, message.id);
+    s.number(3, message.post);
+    s.text(4, message.author);
+    s.number(5, message.time / 1000 / kDay);
+    s.number(6, message.time);
+    s.number(7, message.arrived);
+    s.number(8, message.unread);
+    s.text(9, message.hiddenBy);
+    s.text(10, message.subject);
+    s.text(11, message.body);
+    s.text(12, message.object);
+    s.row();
+}
+
+void GroupStore::addFold(const std::string &group, ByteView message, const std::string &object,
+                         const std::string &chan, const std::string &author, int64_t day, bool post,
+                         bool former, int64_t time) {
+    Statement s(db_, "INSERT INTO group_messages(group_address,message,kind,post,author,day,time,"
+                     "arrived,unread,hidden_by,subject,body,object,chan) VALUES(?,?,?,?,?,?,?,0,0,"
+                     "'','','',?,?) ON CONFLICT(message,group_address) DO NOTHING");
+    s.text(1, group);
+    s.blob(2, message);
+    s.number(3, former ? kFormer : kOver);
+    s.number(4, post);
+    s.text(5, author);
+    s.number(6, day);
+    s.number(7, time);
+    s.text(8, object);
+    s.text(9, chan);
+    s.row();
+}
+
+group::Taken GroupStore::taken(const std::string &group, const std::string &author, bool post,
+                               int64_t moment) const {
+    // The column `time` is in milliseconds, and its second is that of the moment.
+    const int64_t hour = moment / kHour * kHour * 1000, day = moment / kDay * kDay * 1000;
+    Statement s(db_, "SELECT sum(time>=? AND time<?),count(*) FROM group_messages WHERE "
+                     "group_address=? AND author=? AND post=? AND kind=0 AND time>=? AND time<?");
+    s.number(1, hour);
+    s.number(2, hour + kHour * 1000);
+    s.text(3, group);
+    s.text(4, author);
+    s.number(5, post);
+    s.number(6, day);
+    s.number(7, day + kDay * 1000);
+    s.row();
+    return {s.number(0), s.number(1)};
+}
+
+std::vector<GroupMessage> GroupStore::messages(const std::string &group, bool post) const {
+    std::vector<GroupMessage> rows;
+    Statement s(db_, "SELECT id,author,subject,body,time,arrived,unread,hidden_by,message,object "
+                     "FROM group_messages WHERE group_address=? AND post=? AND kind=0 ORDER BY "
+                     "time,id");
+    s.text(1, group);
+    s.number(2, post);
+    while (s.row()) {
+        GroupMessage message;
+        message.seq = s.number(0);
+        message.post = post;
+        message.author = s.text(1);
+        message.subject = s.text(2);
+        message.body = s.text(3);
+        message.time = s.number(4);
+        message.arrived = s.number(5);
+        message.unread = s.number(6) != 0;
+        message.hiddenBy = s.text(7);
+        message.id = s.blob(8);
+        message.object = s.text(9);
+        rows.push_back(std::move(message));
+    }
+    return rows;
+}
+
+std::vector<GroupFold> GroupStore::folds(const std::string &group) const {
+    std::vector<GroupFold> rows;
+    Statement s(db_, "SELECT author,day,post,kind,count(*) FROM group_messages WHERE "
+                     "group_address=? AND kind<>0 GROUP BY day,author,post,kind ORDER BY day,"
+                     "author,post,kind");
+    s.text(1, group);
+    while (s.row())
+        rows.push_back(
+            {s.text(0), s.number(1), s.number(2) != 0, s.number(3) == kFormer, int(s.number(4))});
+    return rows;
+}
+
+std::vector<std::pair<std::string, std::string>>
+GroupStore::foldedObjects(const std::string &group, const GroupFold &fold) const {
+    std::vector<std::pair<std::string, std::string>> rows;
+    Statement s(db_, "SELECT object,chan FROM group_messages WHERE group_address=? AND author=? "
+                     "AND day=? AND post=? AND kind=? ORDER BY time,id");
+    s.text(1, group);
+    s.text(2, fold.author);
+    s.number(3, fold.day);
+    s.number(4, fold.post);
+    s.number(5, fold.former ? kFormer : kOver);
+    while (s.row())
+        rows.emplace_back(s.text(0), s.text(1));
+    return rows;
+}
+
+int GroupStore::unread(const std::string &group, bool post) const {
+    Statement s(db_, "SELECT count(*) FROM group_messages WHERE group_address=? AND post=? AND "
+                     "kind=0 AND unread<>0 AND hidden_by=''");
+    s.text(1, group);
+    s.number(2, post);
+    s.row();
+    return int(s.number(0));
+}
+
+void GroupStore::markRead(const std::string &group, bool post) {
+    Statement s(db_, "UPDATE group_messages SET unread=0 WHERE group_address=? AND post=? AND "
+                     "unread<>0");
+    s.text(1, group);
+    s.number(2, post);
+    s.row();
+}
+
+std::string GroupStore::authorOf(const std::string &group, ByteView id) const {
+    Statement s(db_, "SELECT author FROM group_messages WHERE message=? AND group_address=? AND "
+                     "kind=0");
+    s.blob(1, id);
+    s.text(2, group);
+    return s.row() ? s.text(0) : std::string();
+}
+
+void GroupStore::addHide(const std::string &group, ByteView message, const group::Hiding &said,
+                         const std::vector<Bytes> &named) {
+    // Joins the scan's batch, if there is one: the message is known with all that it names, or not
+    // at all.
+    Transaction t(db_);
+    Statement s(db_, "INSERT INTO group_hides(group_address,message,named,hides,author,time,tag) "
+                     "VALUES(?,?,?,?,?,?,?) ON CONFLICT(message,named,group_address) DO NOTHING");
+    for (const Bytes &id : named) {
+        s.reset();
+        s.text(1, group);
+        s.blob(2, message);
+        s.blob(3, id);
+        s.number(4, said.hides);
+        s.text(5, said.author);
+        s.number(6, said.time);
+        s.number(7, int64_t(said.tag));
+        s.row();
+    }
+    t.commit();
+}
+
+std::vector<group::Hiding> GroupStore::hidings(const std::string &group, ByteView id) const {
+    std::vector<group::Hiding> rows;
+    Statement s(db_, "SELECT hides,author,time,tag FROM group_hides WHERE group_address=? AND "
+                     "named=?");
+    s.text(1, group);
+    s.blob(2, id);
+    while (s.row())
+        rows.push_back({s.number(0) != 0, s.text(1), s.number(2), group::Tag(s.number(3))});
+    return rows;
+}
+
+void GroupStore::setHiddenBy(const std::string &group, ByteView id, const std::string &who) {
+    Statement s(db_, "UPDATE group_messages SET hidden_by=? WHERE message=? AND group_address=? "
+                     "AND kind=0");
+    s.text(1, who);
+    s.blob(2, id);
+    s.text(3, group);
+    s.row();
+}
+} // namespace bmc
