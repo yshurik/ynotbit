@@ -26,6 +26,8 @@ constexpr size_t kMaxWaiting = 4 * 1024 * 1024;
 constexpr int kPassStep = 256;
 // How many dropped objects are read again in one go.
 constexpr int kReadBack = 256;
+// How many `leave`s of one person are kept (docs/groups.md).
+constexpr int kKeptLeaves = 100;
 // Statements from longer than this before the P of the newest listed state are forgotten. The list
 // passes them over from 28 days on (docs/groups.md, "The list"); 7 more are a margin.
 constexpr int64_t kKept = 35 * kDay;
@@ -242,6 +244,7 @@ void Groups::Reading::takeIn() {
         const auto found = groups_.entries_.find(waiting.address);
         if (found == groups_.entries_.end())
             continue;
+        dated_.insert(waiting.address); // also by a copy that changes nothing
         Group &shown = found->second.group;
         const bool untitled = shown.title.empty();
         if (keep(store, shown, waiting, passed))
@@ -266,10 +269,17 @@ void Groups::Reading::takeIn() {
     }
     // Then the statements, so that the rest is judged by the list with them.
     std::set<std::string> stated;
+    std::set<std::pair<std::string, std::string>> leavers; // group and person
     for (const Heard &heard : heard_)
         if (isStatement(heard.message.cmd) &&
-            keepStatement(store, groups_.entries_.at(heard.group), heard))
+            keepStatement(store, groups_.entries_.at(heard.group), heard)) {
             stated.insert(heard.group);
+            if (heard.message.cmd == group::Cmd::Leave)
+                leavers.emplace(heard.group, heard.sender);
+        }
+    // Only the last one matters for the list, and nobody can keep a person from saying more.
+    for (const auto &[address, person] : leavers)
+        store.trimLeaves(address, person, kKeptLeaves);
     for (const auto &address : stated) {
         remember(groups_.entries_.at(address));
         groups_.resettle(store, groups_.entries_.at(address));
@@ -502,12 +512,17 @@ void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
 
 void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
     const int64_t before = (group::currentOf(entry.group.book).last - kKept) * 1000;
+    // What was named and has not come by now cannot come: nobody hides what they have not seen,
+    // and no object lives that long.
+    store.forgetHides(entry.group.address, before);
     const auto &statements = entry.group.book.statements;
     if (std::none_of(statements.begin(), statements.end(),
                      [before](const auto &seen) { return seen.statement.time < before; }))
         return;
     store.forgetStatements(entry.group.address, before);
+    const bool asked = entry.ask;
     groups_.resettle(store, entry);
+    entry.ask = asked; // what is forgotten lets nobody say more
 }
 
 void Groups::Reading::remember(const Entry &entry) {
@@ -550,12 +565,13 @@ int Groups::Reading::settle() {
         return 0;
     workIn();
     GroupStore store(mailbox_);
-    for (const auto &address : changed_) {
-        Entry &entry = groups_.entries_.at(address);
-        if (entry.group.state)
+    // Only a state moves the time that decides what is old.
+    for (const auto &address : dated_)
+        if (Entry &entry = groups_.entries_.at(address); entry.group.state)
             forgetOld(store, entry);
+    dated_.clear();
+    for (const auto &address : changed_)
         store.trimDropped(address);
-    }
     changed_.clear();
     tellChanges(store);
     // How far the store has been read with these groups, in the commit of what was read. Only when
@@ -565,8 +581,7 @@ int Groups::Reading::settle() {
         groups_.readTo_ = checkpoint;
     }
     for (auto &[address, entry] : groups_.entries_)
-        entry.group.catchingUp = stillReading(store, address, entry.pass, entry.letters) ||
-                                 (entry.ask && mayBeReadAgain(store, entry));
+        entry.group.catchingUp = stillReading(entry);
     return std::exchange(stored_, 0);
 }
 

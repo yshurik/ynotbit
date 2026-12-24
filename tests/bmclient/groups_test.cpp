@@ -20,6 +20,7 @@
 #include <ntb-object-db.h>
 #include <numeric>
 #include <random>
+#include <set>
 #include <sqlcipher/sqlite3.h>
 #include <thread>
 extern "C" {
@@ -2084,6 +2085,151 @@ TEST(groups_old_statements) {
     ola.readAll(next + kHour);
     erins();
     CHECK(openGroup(ola, friends.address()).settled.list == before);
+}
+
+// Whoever was a member once can say `leave` for ever, so of one person only the 100 latest are
+// kept: by time, and at the same time by the tag, byte by byte. It does not matter in which order
+// they came. What else they said stays, and so does what others said.
+TEST(groups_many_leaves) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    admit(friends, {"carol", "dave"});
+    const auto dave = fake::person("dave").address;
+    friends.draft.list.admins.push_back(dave);
+    const auto first = friends.state(kCreated + kHour);
+    const int64_t at = kCreated + 2 * kHour;
+    const std::vector<bmc::Bytes> before{first, friends.say("dave", said(Cmd::Add, "erin"), at),
+                                         friends.say("carol", said(Cmd::Leave), at + 1),
+                                         friends.say("carol", said(Cmd::Leave), at + 2)};
+    friends.putOut("dave");
+    const auto second = friends.state(kCreated + 3 * kHour);
+    // 70 at one time and 60 later, so the boundary of the 100 cuts the 70 apart by their tags.
+    std::vector<bmc::Bytes> leaves;
+    std::vector<bmc::group::Statement> all;
+    for (int i = 0; i < 130; ++i) {
+        auto leave = said(Cmd::Leave);
+        leave.id = fake::newId();
+        const int64_t time = i < 70 ? at + 100 : at + 101 + i;
+        all.push_back({Cmd::Leave, dave, dave, bmc::group::tagOf(dave, leave.id), time * 1000});
+        leaves.push_back(i % 2 ? friends.say("dave", std::move(leave), time)
+                               : friends.tell("dave", std::move(leave), time));
+    }
+    std::sort(all.begin(), all.end(),
+              [](const auto &a, const auto &b) { return bmc::group::later(a, b); });
+    using Kept = std::multiset<std::pair<int64_t, bmc::group::Tag>>;
+    Kept latest;
+    for (size_t i = 0; i < 100; ++i)
+        latest.insert({all[i].time, all[i].tag});
+    const auto davesLeaves = [&dave](const std::vector<bmc::group::SeenStatement> &statements) {
+        Kept found;
+        for (const auto &seen : statements)
+            if (seen.statement.act == Cmd::Leave && seen.statement.author == dave)
+                found.insert({seen.statement.time, seen.statement.tag});
+        return found;
+    };
+    // The rows and the book say the same: the 100, the two of carol and what dave added.
+    const auto check = [&](fake::Reader &reader) {
+        const auto rows = statementsOf(reader, friends.address());
+        CHECK_EQ(davesLeaves(rows).size(), size_t(100));
+        CHECK(davesLeaves(rows) == latest);
+        CHECK_EQ(rows.size(), size_t(103));
+        const auto &book = openGroup(reader, friends.address()).book.statements;
+        CHECK_EQ(book.size(), size_t(103));
+        CHECK(davesLeaves(book) == latest);
+    };
+
+    const auto owner = [&](fake::Reader &reader) {
+        CHECK(opens(reader, friends, true));
+        reader.get(before, kCreated + kHour);
+        reader.readAll(kNow);
+        reader.get(second, kCreated + 3 * kHour);
+        reader.readAll(kNow);
+    };
+    fake::Reader inOrder(bmc::test::tempDir(), "alice");
+    owner(inOrder);
+    inOrder.get(leaves, at + 300);
+    inOrder.readAll(kNow);
+    check(inOrder);
+    fake::Reader backwards(bmc::test::tempDir(), "alice");
+    owner(backwards);
+    std::reverse(leaves.begin(), leaves.end());
+    for (size_t i = 0; i < leaves.size(); i += 17) {
+        const std::vector<bmc::Bytes> portion(leaves.begin() + i,
+                                              leaves.begin() + std::min(i + 17, leaves.size()));
+        backwards.get(portion, at + 300);
+        backwards.readAll(kNow);
+    }
+    check(backwards);
+    backwards.restart();
+    check(backwards);
+
+    // A later add by the owner lets dave in, whatever is left of the leaves.
+    CHECK_EQ(backwards.members(friends.address()), std::string("alice ben"));
+    backwards.get(friends.say("alice", said(Cmd::Add, "dave"), kCreated + 5 * kHour),
+                  kCreated + 5 * kHour);
+    backwards.readAll(kNow);
+    CHECK_EQ(backwards.members(friends.address()), std::string("alice ben dave"));
+}
+
+// With all read, a step asks for no row of a group: with the tables gone it goes on as before. The
+// passes and whether something is to be read again are in memory.
+TEST(groups_idle_step) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    const int64_t at = kCreated + 2 * kHour, later = kCreated + 40 * kDay;
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    fake::join(alice, friends);
+    alice.get({friends.say("ben", chat("hi"), at), friends.say("zoe", chat("hi"), at),
+               friends.say("ben", said(Cmd::Add, "dave"), at)},
+              at);
+    alice.readAll(kNow);
+    CHECK(droppedIn(alice, friends.address()) == list({"zoe chat"}));
+    // Forgetting old statements lets nobody say more, so nothing is read again for it.
+    alice.get(friends.state(later), later);
+    fake::settleOnce(alice);
+    CHECK(statementsOf(alice, friends.address()).empty());
+    CHECK(!openGroup(alice, friends.address()).catchingUp);
+    alice.restart();
+    CHECK(!openGroup(alice, friends.address()).catchingUp); // as the rows say
+    alice.readAll(kNow);
+    damage(alice, "DROP TABLE group_states; DROP TABLE group_people; DROP TABLE group_chans;"
+                  "DROP TABLE group_statements; DROP TABLE group_messages;"
+                  "DROP TABLE group_hides; DROP TABLE group_lines; DROP TABLE group_requests;"
+                  "DROP TABLE group_dropped; DROP TABLE group_list");
+    for (int i = 0; i < 3; ++i)
+        CHECK(alice.client->step(kNow, false).upToDate);
+    CHECK(!openGroup(alice, friends.address()).catchingUp);
+}
+
+// A pass over what was sent to the coordinator keeps the reading going, also when it is the only
+// one left.
+TEST(groups_letters_pass_goes_on) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("ben", kDayMade);
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    CHECK(opens(alice, friends, true));
+    // ben's leave comes before the state, whose title gives the keys that open it.
+    alice.get(friends.tell("ben", said(Cmd::Leave), kCreated + 2 * kHour), kCreated + 2 * kHour);
+    alice.get(friends.state(kCreated + kHour), kCreated + kHour);
+    // What the scan has not passed goes to one Reading. Then it catches up as long as `budget`
+    // says, and not at all for a budget below 0.
+    const auto step = [&](int budget) {
+        bmc::Groups::Reading reading(alice.client->groups(), alice.client->cache(), *alice.mailbox,
+                                     *alice.vault, kNow);
+        bmc::Mailbox::Batch batch(*alice.mailbox);
+        for (const auto &object : alice.client->cache().after(alice.mailbox->checkpoint(), 100)) {
+            const auto header = *bmc::Wire::header(object.payload);
+            header.type == 3 ? reading.broadcast(object, header) : reading.message(object, header);
+            alice.mailbox->advance(object.sequence);
+        }
+        budget < 0 ? reading.settle() : reading.catchUp(budget);
+        batch.commit();
+    };
+    step(-1);
+    step(0); // one step of a pass: that of the chan
+    CHECK(openGroup(alice, friends.address()).catchingUp);
+    CHECK_EQ(alice.members(friends.address()), std::string("alice ben"));
+    alice.readAll(kNow);
+    CHECK_EQ(alice.members(friends.address()), std::string("alice"));
 }
 
 // Letters and chats come in as before beside a group, and only the letter is acknowledged.

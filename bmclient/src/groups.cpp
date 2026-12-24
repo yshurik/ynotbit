@@ -127,13 +127,10 @@ bool Groups::catchingUp() const {
                        [](const auto &entry) { return entry.second.group.catchingUp; });
 }
 
-bool Groups::stillReading(const GroupStore &store, const std::string &address,
-                          const GroupPass &pass, const GroupPass &letters) {
-    if (pass.isOpen() || letters.isOpen())
-        return true;
-    const auto chans = store.chans(address);
-    return std::any_of(chans.begin(), chans.end(),
-                       [](const auto &chan) { return chan.pass.isOpen(); });
+bool Groups::stillReading(const Entry &entry) {
+    return entry.ask || entry.pass.isOpen() || entry.letters.isOpen() ||
+           std::any_of(entry.chans.begin(), entry.chans.end(),
+                       [](const auto &chan) { return chan.second.pass.isOpen(); });
 }
 
 void Groups::load(Mailbox &mailbox) {
@@ -152,7 +149,8 @@ void Groups::load(Mailbox &mailbox) {
         entry.openedAt = row.added;
         remake(store, entry);
         // What a call has left to be read again is read by the next.
-        entry.group.catchingUp = entry.group.catchingUp || mayBeReadAgain(store, entry);
+        entry.ask = entry.ask && mayBeReadAgain(store, entry);
+        entry.group.catchingUp = stillReading(entry);
     }
     // A mailbox without a group asks for nothing more.
     if (!entries_.empty())
@@ -208,7 +206,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
         key.pass = chan.pass;
         key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;
     }
-    shown.catchingUp = stillReading(store, shown.address, entry.pass, entry.letters);
+    shown.catchingUp = stillReading(entry);
 }
 
 void Groups::resettle(const GroupStore &store, Entry &entry) {

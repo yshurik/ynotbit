@@ -511,6 +511,59 @@ TEST(groups_limits_over_all_chans) {
     CHECK(folded(carol, friends.address()) == list({"ben chat over 1 day 0"}));
 }
 
+// A `hide` or an `unhide` can name a message that never comes. Such a row goes once a state is 35
+// days later than it, one of a message that is here stays. Only a state moves that day, so only
+// with one is anything forgotten.
+TEST(groups_hides_of_nothing) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.draft.list.limits.chat = {1, 1000, 100, 4096};
+    admit(friends, {"ola"});
+    fake::HandmadeGroup others("alice", "Others", Kind::Private, kCreated);
+    admit(others, {"ola"});
+    fake::Reader ola(bmc::test::tempDir(), "ola");
+    join(ola, friends);
+    join(ola, others);
+    const int64_t at = kCreated + 2 * kHour;
+    const auto &chan = friends.chan(friends.draft.number);
+    const auto taken = friends.say("ben", chat("taken"), at);
+    const auto folded = friends.say("ben", chat("folded"), at + 1);
+    const bmc::Bytes nothing(32, 1), unhidden(32, 2), elsewhere(32, 3);
+    ola.get({taken, folded, friends.say("ben", naming(Cmd::Hide, {idOf(taken, chan)}), at + 2),
+             friends.say("ben", naming(Cmd::Hide, {idOf(folded, chan)}), at + 2),
+             friends.say("ben", naming(Cmd::Hide, {nothing}), at + 2),
+             friends.say("ben", naming(Cmd::Unhide, {unhidden}), at + 2),
+             others.say("ben", naming(Cmd::Hide, {elsewhere}), at + 2)},
+            at + 2);
+    ola.read(kNow);
+    CHECK(shown(ola, friends.address()) == list({"ben taken"}));
+    const auto rows = [&](const fake::HandmadeGroup &group, const bmc::Bytes &id) {
+        return bmc::GroupStore(*ola.mailbox).hidings(group.address(), id).size();
+    };
+    const auto next = [&](int64_t p) {
+        ola.get(friends.state(p), p);
+        ola.read(p);
+    };
+    next(at + 2 + 35 * kDay);
+    CHECK_EQ(rows(friends, nothing) + rows(friends, unhidden), size_t(2));
+    const int64_t later = at + 3 + 35 * kDay;
+    next(later);
+    CHECK_EQ(rows(friends, nothing), size_t(0));
+    CHECK_EQ(rows(friends, unhidden), size_t(0));
+    CHECK_EQ(rows(friends, idOf(taken, chan)), size_t(1));
+    CHECK_EQ(rows(friends, idOf(folded, chan)), size_t(1));
+    CHECK_EQ(rows(others, elsewhere), size_t(1));
+    // What comes after that state, as old as that, stays until the next one, a statement too.
+    ola.get({friends.say("ben", naming(Cmd::Hide, {nothing}), at + 2),
+             friends.say("ben", said(Cmd::Add, "dave"), at + 2)},
+            later);
+    ola.read(later);
+    CHECK_EQ(rows(friends, nothing), size_t(1));
+    CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(1));
+    next(later + 1);
+    CHECK_EQ(rows(friends, nothing), size_t(0));
+    CHECK(statementsOf(ola, friends.address()).empty());
+}
+
 TEST(groups_outsider) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     admit(friends, {});

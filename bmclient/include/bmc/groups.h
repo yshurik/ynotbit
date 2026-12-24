@@ -128,9 +128,9 @@ class Groups {
     // The read_to that the rows of the groups were given last (group_store.h).
     std::optional<int64_t> readTo_;
 
-    // Whether something that the scan has passed is still looked through for a group.
-    static bool stillReading(const GroupStore &store, const std::string &address,
-                             const GroupPass &pass, const GroupPass &letters);
+    // Whether something that the scan has passed is still looked through for a group, or what was
+    // dropped is to be read again. All of it from memory: an idle step reads no rows.
+    static bool stillReading(const Entry &entry);
     // Makes what is in memory, if it is not that of this mailbox already.
     void load(Mailbox &mailbox);
     // The group anew from its rows.
@@ -191,6 +191,7 @@ class Groups {
         // the group and the sender.
         std::map<std::pair<std::string, std::string>, Bytes> wrote_;
         std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
+        std::set<std::string> dated_;   // groups that got a state
         bool working_ = false;          // workIn() runs: what it reads again waits for it
         int stored_ = 0;                // chats and posts that settle() has not told of yet
         // By group, the list as it was before its first change that no line tells of yet. nullopt

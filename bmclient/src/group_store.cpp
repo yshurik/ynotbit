@@ -136,8 +136,9 @@ void GroupStore::migrate(sqlite3 *db) {
           "group_messages(group_address,day,author,post,kind,time) WHERE kind<>0",
           "CREATE INDEX IF NOT EXISTS group_messages_unread ON group_messages(group_address,post) "
           "WHERE unread<>0",
-          // One row for each message that a `hide` or an `unhide` (`message`) names. These rows
-          // are kept for good: the message that they name can come long after.
+          // One row for each message that a `hide` or an `unhide` (`message`) names. The message
+          // that they name can come long after, so a row stays while that is here. Else it goes
+          // with the old statements.
           "CREATE TABLE IF NOT EXISTS group_hides(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,message BLOB NOT NULL,named BLOB "
           "NOT NULL,hides INTEGER NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL,tag INTEGER "
@@ -438,6 +439,19 @@ std::vector<group::SeenStatement> GroupStore::statements(const std::string &grou
         rows.push_back(std::move(seen));
     }
     return rows;
+}
+
+void GroupStore::trimLeaves(const std::string &group, const std::string &person, int most) {
+    // The tag is 64 unsigned bits in a signed column, so those with the top bit come first. Two
+    // rows with one time and tag are copies of one statement.
+    Statement s(db_, "DELETE FROM group_statements WHERE id IN (SELECT id FROM "
+                     "group_statements WHERE group_address=? AND act=? AND author=? ORDER BY "
+                     "time DESC,tag<0 DESC,tag DESC,message DESC LIMIT -1 OFFSET ?)");
+    s.text(1, group);
+    s.number(2, int(group::Cmd::Leave));
+    s.text(3, person);
+    s.number(4, most);
+    s.row();
 }
 
 void GroupStore::forgetStatements(const std::string &group, int64_t before) {

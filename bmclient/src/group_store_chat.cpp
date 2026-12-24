@@ -170,6 +170,15 @@ void GroupStore::addHide(const std::string &group, ByteView message, const group
     t.commit();
 }
 
+void GroupStore::forgetHides(const std::string &group, int64_t before) {
+    Statement s(db_, "DELETE FROM group_hides WHERE group_address=?1 AND time<?2 AND NOT EXISTS "
+                     "(SELECT 1 FROM group_messages m WHERE m.message=group_hides.named AND "
+                     "m.group_address=?1)");
+    s.text(1, group);
+    s.number(2, before);
+    s.row();
+}
+
 std::vector<group::Hiding> GroupStore::hidings(const std::string &group, ByteView id) const {
     std::vector<group::Hiding> rows;
     Statement s(db_, "SELECT hides,author,time,tag FROM group_hides WHERE group_address=? AND "

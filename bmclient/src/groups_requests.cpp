@@ -129,7 +129,7 @@ int64_t Groups::leaked(Mailbox &mailbox, const Vault &vault, const std::string &
     const auto maySitThere = [&](const std::string &person) {
         const auto once = book.once.find(person);
         return shown->settled.list.members.count(person) || addedHere.count(person) ||
-               (once != book.once.end() && book.states[once->second].number == current.number);
+               (once != book.once.end() && book.states[once->second].chan == current.chan);
     };
     const auto senders = GroupStore(mailbox).droppedSenders(group, current.chan, now - kDay);
     return std::all_of(senders.begin(), senders.end(), maySitThere) ? 0 : current.number;

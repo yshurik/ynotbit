@@ -104,6 +104,8 @@ class GroupStore {
     // A statement that came, with the id of its message. One that is there already gets the earlier
     // arrival. Whether anything has changed.
     bool addStatement(const std::string &group, ByteView message, const group::SeenStatement &said);
+    // Of the `leave`s of this person only the `most` latest stay, by group::later().
+    void trimLeaves(const std::string &group, const std::string &person, int most);
     std::vector<group::SeenStatement> statements(const std::string &group) const; // as they came
     void forgetStatements(const std::string &group, int64_t before); // by their time, milliseconds
     // The public encryption key of somebody, 33 bytes. Written only when it is another one.
@@ -188,10 +190,12 @@ class GroupStore {
     void markRead(const std::string &group, bool post);
     // The author of a message that was taken; empty when there is none with this id.
     std::string authorOf(const std::string &group, ByteView id) const;
-    // A `hide` or an `unhide` with the messages that it names, kept for good. `message` is the id
-    // of the message that says it.
+    // A `hide` or an `unhide` with the messages that it names. `message` is the id of the message
+    // that says it.
     void addHide(const std::string &group, ByteView message, const group::Hiding &said,
                  const std::vector<Bytes> &named);
+    // The rows older than `before`, milliseconds, that name a message which is not here.
+    void forgetHides(const std::string &group, int64_t before);
     std::vector<group::Hiding> hidings(const std::string &group, ByteView id) const; // about one
     void setHiddenBy(const std::string &group, ByteView id, const std::string &who);
 

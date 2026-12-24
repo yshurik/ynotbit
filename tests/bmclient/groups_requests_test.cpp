@@ -18,6 +18,7 @@ using fake::kNow;
 using fake::list;
 using fake::makeAnew;
 using fake::opens;
+using fake::opensAt;
 using fake::Reopen;
 using fake::said;
 using fake::settleOnce;
@@ -677,6 +678,25 @@ TEST(groups_leaked_after_the_change) {
         CHECK_EQ(leaked(alice, friends.address(), kAt + kDay), 0);
         give(alice, {friends.say(who, chat("in the new one"), kAt + 2 * kHour)}, kAt + 2 * kHour);
         CHECK_EQ(leaked(alice, friends.address(), kAt + 2 * kHour + kDay), 3);
+    }
+}
+
+// A group that is made anew with the same title has the same coordinator, and its numbers begin at
+// 1 again: who was in the old one under a number has no key of the chan with that number now.
+TEST(groups_leaked_made_anew) {
+    for (const bool wasInIt : {false, true}) {
+        fake::HandmadeGroup before("alice", "Friends", Kind::Private, kCreated - 20 * kDay);
+        fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+        before.letIn("ben", kDayMade - 20);
+        if (wasInIt)
+            before.letIn("dave", kDayMade - 20);
+        friends.letIn("ben", kDayMade);
+        fake::Reader alice(bmc::test::tempDir(), "alice");
+        CHECK(opensAt(alice, friends, kCreated - 20 * kDay));
+        give(alice, {before.state(kCreated - 19 * kDay)}, kCreated - 19 * kDay);
+        give(alice, {friends.state(kCreated + kHour)}, kCreated + kHour);
+        give(alice, {friends.say("dave", chat("I have the key"), kAt)}, kAt);
+        CHECK_EQ(leaked(alice, friends.address(), kAt + kDay), 1);
     }
 }
 
