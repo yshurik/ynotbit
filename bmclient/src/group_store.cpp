@@ -1,6 +1,6 @@
-// The tables of the mailbox for groups, but for the rows of their chat, posts and lines, which
-// group_store_chat.cpp keeps. No rule of a group is here. Which of two states is newer is asked of
-// group::newer(), so that it is not written a second time in SQL.
+// The tables of the mailbox for groups, but for the rows of their chat, posts, lines and requests,
+// which group_store_chat.cpp keeps. No rule of a group is here. Which of two states is newer is
+// asked of group::newer(), so that it is not written a second time in SQL.
 #include <bmc/error.h>
 #include <bmc/group_store.h>
 #include <bmc/mailbox.h>
@@ -145,6 +145,10 @@ void GroupStore::migrate(sqlite3 *db) {
           "TEXT NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL)",
           "CREATE INDEX IF NOT EXISTS group_lines_time ON group_lines(group_address,time)",
           "CREATE INDEX IF NOT EXISTS group_lines_person ON group_lines(group_address,person,time)",
+          // Who has asked to get in: one row for each person.
+          "CREATE TABLE IF NOT EXISTS group_requests(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,object TEXT NOT NULL,until "
+          "INTEGER NOT NULL,refused INTEGER NOT NULL,PRIMARY KEY(group_address,person))",
           // One row for each object. The first index finds those of one sender and command, the
           // second the oldest.
           "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "
@@ -482,6 +486,19 @@ void GroupStore::trimDropped(const std::string &group, int most) {
     s.text(1, group);
     s.number(2, most);
     s.row();
+}
+
+std::set<std::string> GroupStore::droppedSenders(const std::string &group, const std::string &chan,
+                                                 int64_t latest) const {
+    std::set<std::string> senders;
+    Statement s(db_, "SELECT DISTINCT sender FROM group_dropped WHERE group_address=? AND chan=? "
+                     "AND arrived<=?");
+    s.text(1, group);
+    s.text(2, chan);
+    s.number(3, latest);
+    while (s.row())
+        senders.insert(s.text(0));
+    return senders;
 }
 
 void GroupStore::addChan(const std::string &group, const Chan &chan) {

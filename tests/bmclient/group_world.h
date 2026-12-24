@@ -338,6 +338,32 @@ inline bool opens(Reader &reader, const HandmadeGroup &of, bool takesPart = fals
     return reader.client->groups().open(*reader.mailbox, of.address(), takesPart ? reader.me : "",
                                         kNow);
 }
+// As opens() for one that takes part, at `when`: what arrives from then on is unread.
+inline bool opensAt(Reader &reader, const HandmadeGroup &of, int64_t when) {
+    return reader.client->groups().open(*reader.mailbox, of.address(), reader.me, when);
+}
+// The reader takes part in the group, which was opened then, and has read its next state.
+inline void join(Reader &reader, HandmadeGroup &group, int64_t opened = kNow) {
+    CHECK(opensAt(reader, group, opened));
+    reader.get(group.state(kCreated + kHour), kCreated + kHour);
+    reader.read(kNow);
+}
+// What the scan has not passed is given to one Reading, up to 100 objects, all of them of groups,
+// and settle() is asked once. What it counts.
+inline int settleOnce(Reader &reader) {
+    bmc::Groups::Reading reading(reader.client->groups(), reader.client->cache(), *reader.mailbox,
+                                 *reader.vault, kNow);
+    bmc::Mailbox::Batch batch(*reader.mailbox);
+    for (const auto &object : reader.client->cache().after(reader.mailbox->checkpoint(), 100)) {
+        const auto header = *bmc::Wire::header(object.payload);
+        CHECK(header.type == 3 ? reading.broadcast(object, header)
+                               : reading.message(object, header));
+        reader.mailbox->advance(object.sequence);
+    }
+    const int stored = reading.settle();
+    batch.commit();
+    return stored;
+}
 // A group that has to be open, or to have a state: a failed check says so, where a null pointer
 // would end the whole run.
 inline const bmc::Groups::Group &openGroup(Reader &reader, const std::string &address) {
@@ -351,8 +377,8 @@ inline std::vector<bmc::group::SeenStatement> statementsOf(Reader &reader,
 }
 // What was dropped, each as "sender command", in order of the text.
 inline std::vector<std::string> droppedIn(Reader &reader, const std::string &address) {
-    static const char *const commands[] = {"chat",  "post",  "add",  "remove", "ban",
-                                           "unban", "leave", "hide", "unhide"};
+    static const char *const commands[] = {"chat",  "post", "add",    "remove", "ban",    "unban",
+                                           "leave", "hide", "unhide", "asks",   "request"};
     std::vector<std::string> found;
     for (const auto &dropped : bmc::GroupStore(*reader.mailbox).dropped(address))
         found.push_back(nameOf(dropped.sender) + " " + commands[int(dropped.cmd)]);

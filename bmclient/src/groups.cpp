@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <bmc/error.h>
 #include <bmc/group_chan.h>
+#include <bmc/group_keys.h>
 #include <bmc/group_rules.h>
+#include <bmc/group_title.h>
 #include <bmc/groups.h>
 #include <bmc/mailbox.h>
 #include <bmc/path.h>
@@ -248,6 +250,12 @@ bool Groups::may(const Entry &entry, const std::string &sender, group::Cmd cmd) 
     case Cmd::Chat:
     case Cmd::Post:
         return list.members.count(sender);
+    case Cmd::Asks:
+        return list.kind == group::Kind::Private &&
+               (sender == list.owner || sender == shown.address);
+    case Cmd::Request:
+        // Anybody may ask. Only the programs of the owner and the admins take it.
+        return isBoss(shown);
     default:
         return false;
     }
@@ -257,6 +265,29 @@ bool Groups::mayBeReadAgain(const GroupStore &store, const Entry &entry) {
     const auto who = store.droppedOf(entry.group.address);
     return std::any_of(who.begin(), who.end(),
                        [&entry](const auto &one) { return may(entry, one.first, one.second); });
+}
+
+bool Groups::isBoss(const Group &shown) {
+    const group::List &list = shown.settled.list;
+    return shown.state &&
+           (shown.me == list.owner ||
+            std::find(list.admins.begin(), list.admins.end(), shown.me) != list.admins.end());
+}
+
+const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
+    const Group &shown = entry.group;
+    if (!shown.state || shown.state->list.owner != shown.me)
+        return nullptr;
+    // The owner and the title give them. Working them out is a search, made once.
+    if (!entry.sought && group::titleFault(shown.title) == group::TitleFault::None)
+        for (const auto &identity : vault.identities())
+            if (identity.address == shown.me) {
+                entry.sought = true;
+                Identity made = group::coordinatorOf(identity, shown.title);
+                if (made.address == shown.address)
+                    entry.coordinator = std::move(made);
+            }
+    return entry.coordinator ? &*entry.coordinator : nullptr;
 }
 
 ReadingNote &Groups::note(Mailbox &mailbox, int64_t now) {

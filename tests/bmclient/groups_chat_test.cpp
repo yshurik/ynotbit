@@ -14,6 +14,7 @@ using bmc::group::Kind;
 using fake::admit;
 using fake::chat;
 using fake::droppedIn;
+using fake::join;
 using fake::kCreated;
 using fake::kDay;
 using fake::kDayMade;
@@ -23,8 +24,10 @@ using fake::list;
 using fake::makeAnew;
 using fake::openGroup;
 using fake::opens;
+using fake::opensAt;
 using fake::Reopen;
 using fake::said;
+using fake::settleOnce;
 using fake::statementsOf;
 
 namespace {
@@ -52,16 +55,6 @@ bmc::Bytes another(const bmc::Bytes &object, uint8_t bit) {
     other.at(7) ^= bit;
     return other;
 }
-// As opens() for one that takes part, at `when`: what arrives from then on is unread.
-bool opensAt(fake::Reader &reader, const fake::HandmadeGroup &of, int64_t when) {
-    return reader.client->groups().open(*reader.mailbox, of.address(), reader.me, when);
-}
-// The reader takes part in the group, which was opened then, and has read its next state.
-void join(fake::Reader &reader, fake::HandmadeGroup &group, int64_t opened = kNow) {
-    CHECK(opensAt(reader, group, opened));
-    reader.get(group.state(kCreated + kHour), kCreated + kHour);
-    reader.read(kNow);
-}
 // One scan, as Client::step() makes it, with no limit of time. The mailboxes here have no mail but
 // that of groups, so what is counted is chats and posts.
 int scanned(fake::Reader &reader) {
@@ -80,23 +73,6 @@ int countedAll(fake::Reader &reader) {
     CHECK(!"the reading does not end");
     return count;
 }
-// What the scan has not passed is given to one Reading, all of it of the group, and settle() is
-// asked once. What it counts.
-int settleOnce(fake::Reader &reader) {
-    bmc::Groups::Reading reading(reader.client->groups(), reader.client->cache(), *reader.mailbox,
-                                 *reader.vault, kNow);
-    bmc::Mailbox::Batch batch(*reader.mailbox);
-    for (const auto &object : reader.client->cache().after(reader.mailbox->checkpoint(), 100)) {
-        const auto header = *bmc::Wire::header(object.payload);
-        CHECK(header.type == 3 ? reading.broadcast(object, header)
-                               : reading.message(object, header));
-        reader.mailbox->advance(object.sequence);
-    }
-    const int stored = reading.settle();
-    batch.commit();
-    return stored;
-}
-
 std::vector<bmc::GroupMessage> messagesOf(fake::Reader &reader, const std::string &group,
                                           bool posts = false) {
     return bmc::GroupStore(*reader.mailbox).messages(group, posts);

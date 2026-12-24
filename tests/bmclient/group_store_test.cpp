@@ -581,6 +581,68 @@ TEST(group_store_dropped) {
     CHECK_EQ(few.dropped("BM-b").size(), size_t(5)); // 20000 stay
 }
 
+TEST(group_store_requests) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+    const auto show = [](const GroupStore::RequestRow &row) {
+        return row.person + " " + row.object + " " + std::to_string(row.until) +
+               (row.refused ? " refused" : "");
+    };
+    const auto rows = [&](const char *group) {
+        std::string out;
+        for (const auto &row : store.requests(group))
+            out += show(row) + "; ";
+        return out;
+    };
+    CHECK(store.addRequest("BM-a", {"zoe", "o1", 100}));
+    CHECK(store.addRequest("BM-a", {"yan", "o2", 50}));
+    CHECK(store.addRequest("BM-b", {"zoe", "o1", 100}));
+    // The ones that run out first are in front.
+    CHECK_EQ(rows("BM-a"), std::string("yan o2 50; zoe o1 100; "));
+    CHECK_EQ(show(*store.request("BM-a", "zoe")), std::string("zoe o1 100"));
+    CHECK(!store.request("BM-a", "xin"));
+    // The same or an earlier `until` changes nothing, also of a refused one.
+    CHECK(!store.addRequest("BM-a", {"zoe", "o3", 100}));
+    CHECK(!store.addRequest("BM-a", {"zoe", "o3", 99}));
+    store.refuseRequest("BM-a", "zoe");
+    store.refuseRequest("BM-a", "xin"); // there is nothing to refuse
+    CHECK(!store.addRequest("BM-a", {"zoe", "o3", 100}));
+    CHECK_EQ(rows("BM-a"), std::string("yan o2 50; zoe o1 100 refused; "));
+    // A later one takes the place, and is not refused.
+    CHECK(store.addRequest("BM-a", {"zoe", "o4", 101}));
+    CHECK_EQ(rows("BM-a"), std::string("yan o2 50; zoe o4 101; "));
+    store.refuseRequests("BM-a");
+    CHECK_EQ(rows("BM-a"), std::string("yan o2 50 refused; zoe o4 101 refused; "));
+    CHECK_EQ(rows("BM-b"), std::string("zoe o1 100; "));
+    // Those whose time is over go, at its last second already.
+    store.forgetRequests("BM-a", 50);
+    CHECK_EQ(rows("BM-a"), std::string("zoe o4 101 refused; "));
+    CHECK_EQ(rows("BM-b"), std::string("zoe o1 100; "));
+    box.reopen();
+    GroupStore after(box.mailbox);
+    CHECK_EQ(after.requests("BM-a").size(), size_t(1));
+    CHECK(after.requests("BM-a").at(0).refused);
+}
+
+TEST(group_store_dropped_senders) {
+    using bmc::group::Cmd;
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+    store.drop("BM-a", {"o1", "zoe", Cmd::Chat, "BM-chan", 10});
+    store.drop("BM-a", {"o2", "zoe", Cmd::Add, "BM-chan", 30});
+    store.drop("BM-a", {"o3", "yan", Cmd::Chat, "BM-chan", 20});
+    store.drop("BM-a", {"o4", "xin", Cmd::Chat, "BM-chan", 21});  // too late
+    store.drop("BM-a", {"o5", "uma", Cmd::Chat, "BM-other", 10}); // another chan
+    store.drop("BM-a", {"o6", "vic", Cmd::Leave, "", 10});        // to the coordinator
+    store.drop("BM-b", {"o7", "ben", Cmd::Chat, "BM-chan", 10});  // another group
+    CHECK(store.droppedSenders("BM-a", "BM-chan", 20) == (std::set<std::string>{"yan", "zoe"}));
+    CHECK(store.droppedSenders("BM-a", "BM-chan", 9).empty());
+}
+
 TEST(group_store_two_groups) {
     Box box;
     {

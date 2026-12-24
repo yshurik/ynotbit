@@ -26,6 +26,13 @@ namespace bmc {
 class Mailbox;
 class Vault;
 
+// Somebody who asks to get in. Their words stay in the node's store.
+struct GroupRequest {
+    std::string person;
+    int64_t until = 0;  // seconds: then it runs out
+    std::string object; // the hash of the object it came in
+};
+
 class Groups {
   public:
     struct Group {
@@ -54,6 +61,23 @@ class Groups {
     // nowhere. What the node has no more is left out. Nothing for a group that is not open.
     std::vector<GroupMessage> unfold(Cache &cache, Mailbox &mailbox, const Vault &vault,
                                      const std::string &group, const GroupFold &fold);
+    // Those who wait to be let in, the ones whose requests run out first in front. Nobody where
+    // this program is neither the owner's nor an admin's, in a closed group, and for a group that
+    // is not open.
+    std::vector<GroupRequest> waiting(Mailbox &mailbox, const Vault &vault,
+                                      const std::string &group, int64_t now);
+    // What somebody who waits has written. Empty when the node has their object no more, and for
+    // what is neither their own request nor what is passed on about them.
+    std::string words(Cache &cache, Mailbox &mailbox, const Vault &vault, const std::string &group,
+                      const GroupRequest &request);
+    // They wait no more, until they ask again.
+    void refuse(Mailbox &mailbox, const std::string &group, const std::string &person);
+    void refuseAll(Mailbox &mailbox, const std::string &group);
+    // The number of the current chan of a private group when its key has got out: somebody with no
+    // right to it wrote into it a day ago or longer. Who is on the list, was a member under this
+    // number, or is named by an `add` that came from this chan has that right. 0: nobody did, and
+    // for a public and a closed group.
+    int64_t leaked(Mailbox &mailbox, const Vault &vault, const std::string &group, int64_t now);
 
   private:
     // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
@@ -116,6 +140,13 @@ class Groups {
     static bool may(const Entry &entry, const std::string &sender, group::Cmd cmd);
     // Whether something was dropped here that its sender may say now.
     static bool mayBeReadAgain(const GroupStore &store, const Entry &entry);
+    // Whether this program is the owner's or an admin's, by the list as it is.
+    static bool isBoss(const Group &shown);
+    // Whether the person of this row waits at `now`: not refused, not run out, not on the list, not
+    // known to be banned, and not let in since they asked.
+    static bool stillWaits(const Group &shown, const GroupStore::RequestRow &row, int64_t now);
+    // The keys of the group's coordinator, in the owner's program; else nullptr.
+    static const Identity *coordinatorKeys(Entry &entry, const Vault &vault);
     // The note of the mailbox that is open. When a new one is made, what the last run was reading
     // is skipped from then on.
     ReadingNote &note(Mailbox &mailbox, int64_t now);
@@ -178,6 +209,10 @@ class Groups {
         void judgeMessages(GroupStore &store);
         void keepMessage(GroupStore &store, const Entry &entry, const Heard &heard,
                          group::Verdict verdict);
+        // Keeps somebody who asks to get in, while there is room for one more. `counted` holds how
+        // many wait in each group that has been counted this time.
+        void keepRequest(GroupStore &store, const Entry &entry, const Heard &heard,
+                         std::map<std::string, size_t> &counted);
         // `named` takes the group and the id of each message that it names.
         void keepHide(GroupStore &store, const Heard &heard,
                       std::set<std::pair<std::string, Bytes>> &named);
@@ -192,8 +227,6 @@ class Groups {
         // key. `chan` is empty for the coordinator's.
         bool hear(Entry &entry, const std::string &chan, const IdentityRef &key,
                   const CachedObject &object, const ObjectHeader &header);
-        // The keys of the group's coordinator, in the owner's program; else nullptr.
-        const Identity *coordinatorKeys(Entry &entry);
         // Takes up to `left` of the dropped rows whose sender may say them now, and reads them:
         // those of statements, or those of all else. Whether it took any.
         bool readBack(GroupStore &store, bool statements, int &left);

@@ -1,6 +1,6 @@
 // The chat and the posts of a group in its mailbox: the messages that were taken, one row for each
-// that was folded, what was said about hiding, and the lines about who came and who went.
-// GroupStore::migrate() (group_store.cpp) makes the tables.
+// that was folded, what was said about hiding, the lines about who came and who went, and who asks
+// to get in. GroupStore::migrate() (group_store.cpp) makes the tables.
 #include <bmc/group_store.h>
 #include <bmc/sqlite.h>
 #include <sqlcipher/sqlite3.h>
@@ -11,6 +11,10 @@ constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
 // The column `kind` of group_messages: 0 for what was taken, and why the rest was folded. The
 // queries write 0 themselves, as the index on the taken rows asks for it.
 constexpr int kOver = 1, kFormer = 2;
+// A row of SELECT person,object,until,refused FROM group_requests.
+GroupStore::RequestRow requestFrom(const Statement &row) {
+    return {row.text(0), row.text(1), row.number(2), row.number(3) != 0};
+}
 } // namespace
 
 void GroupStore::addMessage(const std::string &group, const GroupMessage &message) {
@@ -216,5 +220,57 @@ std::vector<group::Line> GroupStore::lines(const std::string &group) const {
     while (s.row())
         rows.push_back({group::Change(s.number(0)), s.text(1), s.text(2), s.number(3)});
     return rows;
+}
+bool GroupStore::addRequest(const std::string &group, const RequestRow &row) {
+    Statement s(db_, "INSERT INTO group_requests(group_address,person,object,until,refused) "
+                     "VALUES(?,?,?,?,0) ON CONFLICT(group_address,person) DO UPDATE SET object="
+                     "excluded.object,until=excluded.until,refused=0 WHERE excluded.until>until");
+    s.text(1, group);
+    s.text(2, row.person);
+    s.text(3, row.object);
+    s.number(4, row.until);
+    s.row();
+    return sqlite3_changes(db_) > 0;
+}
+
+std::optional<GroupStore::RequestRow> GroupStore::request(const std::string &group,
+                                                          const std::string &person) const {
+    Statement s(db_, "SELECT person,object,until,refused FROM group_requests WHERE "
+                     "group_address=? AND person=?");
+    s.text(1, group);
+    s.text(2, person);
+    if (!s.row())
+        return {};
+    return requestFrom(s);
+}
+
+std::vector<GroupStore::RequestRow> GroupStore::requests(const std::string &group) const {
+    std::vector<RequestRow> rows;
+    Statement s(db_, "SELECT person,object,until,refused FROM group_requests WHERE "
+                     "group_address=? ORDER BY until,person");
+    s.text(1, group);
+    while (s.row())
+        rows.push_back(requestFrom(s));
+    return rows;
+}
+
+void GroupStore::refuseRequest(const std::string &group, const std::string &person) {
+    Statement s(db_, "UPDATE group_requests SET refused=1 WHERE group_address=? AND person=?");
+    s.text(1, group);
+    s.text(2, person);
+    s.row();
+}
+
+void GroupStore::refuseRequests(const std::string &group) {
+    Statement s(db_, "UPDATE group_requests SET refused=1 WHERE group_address=?");
+    s.text(1, group);
+    s.row();
+}
+
+void GroupStore::forgetRequests(const std::string &group, int64_t now) {
+    Statement s(db_, "DELETE FROM group_requests WHERE group_address=? AND until<=?");
+    s.text(1, group);
+    s.number(2, now);
+    s.row();
 }
 } // namespace bmc

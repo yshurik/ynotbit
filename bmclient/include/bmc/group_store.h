@@ -1,7 +1,8 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
 // the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
-// who came and who went, what was dropped for who sent it, and how far the scan still has to go
-// back. Rows only. Which of two states is newer is the one rule of a group that is looked at here.
+// who came and who went, who asks to get in, what was dropped for who sent it, and how far the scan
+// still has to go back. Rows only. Which of two states is newer is the one rule of a group that is
+// looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -119,6 +120,26 @@ class GroupStore {
     std::vector<Dropped> takeDropped(const std::string &group, const std::string &sender,
                                      group::Cmd cmd, int most);
     void trimDropped(const std::string &group, int most = 20000); // the oldest go
+    // Who has something here that came into this chan and arrived at `latest` or before.
+    std::set<std::string> droppedSenders(const std::string &group, const std::string &chan,
+                                         int64_t latest) const;
+
+    // Somebody who has asked to get in: one row for each person.
+    struct RequestRow {
+        std::string person;
+        std::string object; // the hash of the object it came in
+        int64_t until = 0;  // seconds
+        bool refused = false;
+    };
+    // Adds the row, or puts it in place of its person's row with an earlier `until`, and it is then
+    // not refused. A row with the same or a later `until` stays as it is. Whether anything changed.
+    bool addRequest(const std::string &group, const RequestRow &row);
+    std::optional<RequestRow> request(const std::string &group, const std::string &person) const;
+    // The ones that run out first in front.
+    std::vector<RequestRow> requests(const std::string &group) const;
+    void refuseRequest(const std::string &group, const std::string &person);
+    void refuseRequests(const std::string &group);              // all of them
+    void forgetRequests(const std::string &group, int64_t now); // those that have run out
 
     struct Chan {
         std::string address;

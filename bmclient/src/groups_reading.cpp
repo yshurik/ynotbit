@@ -6,7 +6,6 @@
 #include <bmc/group_keys.h>
 #include <bmc/group_lines.h>
 #include <bmc/group_rules.h>
-#include <bmc/group_title.h>
 #include <bmc/groups.h>
 #include <bmc/mailbox.h>
 #include <bmc/vault.h>
@@ -47,7 +46,7 @@ bool isDated(group::Cmd cmd) {
 // What is judged when the statements have come to rest.
 bool waitsForList(group::Cmd cmd) {
     return cmd == group::Cmd::Chat || cmd == group::Cmd::Post || cmd == group::Cmd::Hide ||
-           cmd == group::Cmd::Unhide;
+           cmd == group::Cmd::Unhide || cmd == group::Cmd::Asks || cmd == group::Cmd::Request;
 }
 // The identity of the vault with this address, or nullptr.
 const Identity *identityOf(const Vault &vault, const std::string &address) {
@@ -155,7 +154,7 @@ bool Groups::Reading::message(const CachedObject &object, const ObjectHeader &he
             if (tried(key.left, header.expires) &&
                 hear(entry, chan, {chan, true, key.keys.data()}, object, header))
                 return true;
-        if (const Identity *coordinator = coordinatorKeys(entry);
+        if (const Identity *coordinator = coordinatorKeys(entry, vault_);
             coordinator && hear(entry, {}, *coordinator, object, header))
             return true;
     }
@@ -191,22 +190,6 @@ bool Groups::Reading::hear(Entry &entry, const std::string &chan, const Identity
     if (full() && !working_)
         workIn();
     return true;
-}
-
-const Identity *Groups::Reading::coordinatorKeys(Entry &entry) {
-    const Group &shown = entry.group;
-    if (!shown.state || shown.state->list.owner != shown.me)
-        return nullptr;
-    // The owner and the title give them. Working them out is a search, made once.
-    if (!entry.sought && group::titleFault(shown.title) == group::TitleFault::None)
-        for (const auto &identity : vault_.identities())
-            if (identity.address == shown.me) {
-                entry.sought = true;
-                Identity made = group::coordinatorOf(identity, shown.title);
-                if (made.address == shown.address)
-                    entry.coordinator = std::move(made);
-            }
-    return entry.coordinator ? &*entry.coordinator : nullptr;
 }
 
 bool Groups::Reading::full() const {
@@ -260,7 +243,7 @@ void Groups::Reading::takeIn() {
     // was passed is looked through for it.
     for (const auto &address : titled) {
         Entry &entry = groups_.entries_.at(address);
-        if (coordinatorKeys(entry)) {
+        if (coordinatorKeys(entry, vault_)) {
             entry.letters = {0, passed};
             store.setLetters(address, entry.letters);
         }
@@ -276,10 +259,11 @@ void Groups::Reading::takeIn() {
         groups_.resettle(store, groups_.entries_.at(address));
         changed_.insert(address);
     }
-    // Of the rest only a chat, a post, a hide or an unhide into a chan means something. Those go on
-    // waiting.
+    // Of the rest only what the list judges means something, and of what was sent to the
+    // coordinator only a request to get in. Those go on waiting.
     std::erase_if(heard_, [](const Heard &heard) {
-        return heard.chan.empty() || !waitsForList(heard.message.cmd);
+        const group::Cmd cmd = heard.message.cmd;
+        return !waitsForList(cmd) || (heard.chan.empty() && cmd != group::Cmd::Request);
     });
     waitingBytes_ = 0;
     for (const Heard &heard : heard_)
@@ -305,6 +289,8 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
     // What the hides and unhides of this call name. Who has hidden each is worked out once, when
     // all of them are stored: many can name one message.
     std::set<std::pair<std::string, Bytes>> named;
+    // How many wait to get into each group that has been counted.
+    std::map<std::string, size_t> counted;
     // placeOf() walks through all that was said about a person, so it is made once for each sender
     // in a chan, however many messages they sent. The names point into heard_.
     std::map<std::tuple<std::string_view, std::string_view, std::string_view>, group::Place> places;
@@ -325,14 +311,11 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
             const std::tuple<std::string_view, std::string_view, std::string_view> who{
                 heard.group, heard.chan, heard.sender};
             auto place = places.find(who);
-            if (place == places.end()) {
-                // Only the owner and the admins may hide: so is this program one of theirs?
-                const bool boss = may(entry, shown.me, Cmd::Hide);
+            if (place == places.end())
                 place = places
                             .emplace(who, group::placeOf(shown.book, shown.settled, heard.chan,
-                                                         heard.sender, boss))
+                                                         heard.sender, isBoss(shown)))
                             .first;
-            }
             verdict = group::judge(
                 group::arrivalOf(heard.message, heard.sender, heard.expires, heard.arrived),
                 place->second, [&](int64_t moment) {
@@ -345,6 +328,8 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
                 setAside(heard);
         } else if (cmd == Cmd::Chat || cmd == Cmd::Post) {
             keepMessage(store, entry, heard, verdict);
+        } else if (cmd == Cmd::Asks || cmd == Cmd::Request) {
+            keepRequest(store, entry, heard, counted);
         } else {
             keepHide(store, heard, named);
         }
@@ -490,7 +475,7 @@ void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
     if (!header)
         return;
     if (dropped.chan.empty()) {
-        if (const Identity *coordinator = coordinatorKeys(entry))
+        if (const Identity *coordinator = coordinatorKeys(entry, vault_))
             hear(entry, {}, *coordinator, *object, *header);
     } else if (const auto found = entry.chans.find(dropped.chan);
                found != entry.chans.end() && tried(found->second.left, header->expires)) {
@@ -619,7 +604,7 @@ int Groups::Reading::catchUp(int budgetMs) {
         }
         if (entry.letters.isOpen()) {
             // Without the coordinator's keys there is nothing to look for.
-            const Identity *coordinator = coordinatorKeys(entry);
+            const Identity *coordinator = coordinatorKeys(entry, vault_);
             entry.letters = !coordinator
                                 ? GroupPass{}
                                 : walk(entry.letters, [&](const auto &object, const auto &header) {

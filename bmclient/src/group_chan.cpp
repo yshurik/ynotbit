@@ -72,12 +72,14 @@ Verdict judge(const Arrival &arrival, const Place &place,
     // 4. A request that is passed on to the members.
     if (cmd == Cmd::Asks)
         return takeIf(list.kind == Kind::Private && (isOwner || sender == place.coordinator));
-    // 5. A request to get in. The programs of the owner and the admins take it. An admin whose key
-    // the coordinator lacks cannot open the box, does not know who is banned, and takes it.
+    // 5. A request to get in: into the chan of a public group, or to the coordinator of a private
+    // one. The programs of the owner and the admins take it. An admin whose key the coordinator
+    // lacks cannot open the box, does not know who is banned, and takes it.
     if (cmd == Cmd::Request) {
         const bool banned = list.banned && list.banned->count(sender);
-        return takeIf(list.kind == Kind::Public && place.boss && place.requests && !isMember &&
-                      !banned && arrival.expires <= arrival.arrived + lifeOf(cmd) + kClockSkew);
+        const Kind asked = place.chan.empty() ? Kind::Private : Kind::Public;
+        return takeIf(list.kind == asked && place.boss && place.requests && !isMember && !banned &&
+                      arrival.expires <= arrival.arrived + lifeOf(cmd) + kClockSkew);
     }
     // 6. A statement, a hide or an unhide.
     if (statementOrHide(cmd)) {

@@ -47,7 +47,8 @@ struct Place {
     const List &list; // of listAfter()
     // That of the newest state, without the statements: every admin of it is heard about the list.
     const List &state;
-    // Their addresses. `chan` is empty for a `leave` that was sent to the coordinator.
+    // Their addresses. `chan` is empty for what was sent to the coordinator: a `leave`, or a
+    // `request` to get into a private group.
     std::string_view coordinator, chan;
     bool requests = false; // as the newest state says
     bool boss = false;     // this program is the owner's or an admin's
