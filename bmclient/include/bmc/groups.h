@@ -25,7 +25,7 @@ class Groups {
     struct Group {
         std::string address; // of its coordinator
         std::string me;      // the identity that takes part; empty: only reads
-        std::string title;   // the first that came, and the only one shown
+        std::string title;   // the first that was stored here, and the only one shown
         std::shared_ptr<const group::State> state; // the newest listed one; null until one has come
         bool receives = false;                     // the newest state is listed
         bool catchingUp = false; // something that the scan has passed is still looked through
@@ -55,7 +55,6 @@ class Groups {
     // A state that was read and is not stored yet.
     struct Waiting {
         std::string address;   // of the group
-        int64_t sequence = 0;  // of the object
         int64_t published = 0; // P of docs/groups.md
         group::State state;
         Bytes object;

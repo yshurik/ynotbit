@@ -185,8 +185,11 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
             places[row.id] = shown.book.states.size();
             shown.book.states.push_back(row.seen);
         }
+        // A person whose state is not there, as only a damaged mailbox has it, is passed over:
+        // nothing here may keep the rest of the mail from coming in.
         for (const auto &[person, id] : store.once(shown.address))
-            shown.book.once[person] = places.at(id);
+            if (const auto place = places.find(id); place != places.end())
+                shown.book.once[person] = place->second;
         shown.settled = group::settle(shown.book);
     }
     shown.catchingUp = stillReading(store, shown.address, entry.pass, entry.letters);
@@ -258,8 +261,8 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     note.end();
     if (!state)
         return recover; // nothing is done with it yet
-    waiting_.push_back({coordinator, object.sequence, header.expires - group::kStateLife,
-                        std::move(*state), object.payload});
+    waiting_.push_back(
+        {coordinator, header.expires - group::kStateLife, std::move(*state), object.payload});
     waitingBytes_ += object.payload.size();
     if (waitingBytes_ > kMaxWaiting)
         takeIn();
@@ -269,9 +272,6 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
 void Groups::Reading::takeIn() {
     if (waiting_.empty())
         return;
-    // In the order of the objects: the title of the first that has one is the one that stays.
-    std::stable_sort(waiting_.begin(), waiting_.end(),
-                     [](const auto &a, const auto &b) { return a.sequence < b.sequence; });
     GroupStore store(mailbox_);
     // The scan has passed what the checkpoint says, or what it has given here.
     const int64_t passed = std::max(mailbox_.checkpoint(), reached_);
@@ -308,6 +308,7 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
         chan->pass = {0, passed}; // everything before here was passed without the key
         store.addChan(shown.address, *chan);
     }
+    // The first title that is stored here stays, whatever a later state says.
     if (shown.title.empty() && !state.title.empty()) {
         store.setTitle(shown.address, state.title);
         shown.title = state.title;

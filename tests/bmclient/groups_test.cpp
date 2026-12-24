@@ -650,6 +650,68 @@ TEST(groups_other_mailbox) {
     CHECK(!zoe.group(friends.address()));
 }
 
+// Two groups in one mailbox, their states mixed in the store: each is read on its own.
+TEST(groups_two_groups) {
+    fake::HandmadeGroup club("alice", "Club", Kind::Private, kCreated);
+    club.letIn("ben", kDayMade);
+    club.nextChan(); // the chan of alice and ben
+    const auto clubChan = club.chanAddress();
+    fake::HandmadeGroup square("carol", "Square", Kind::Public, kCreated);
+
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    ben.get(club.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    CHECK(opens(ben, square)); // before its states came
+    ben.get(square.state(kCreated + 2 * kHour), kCreated + 2 * kHour);
+    club.letIn("zoe", kDayMade + 1);
+    ben.get(club.state(kCreated + 3 * kHour), kCreated + 3 * kHour);
+    square.letIn("ben", kDayMade + 1);
+    ben.get(square.state(kCreated + 4 * kHour), kCreated + 4 * kHour);
+    CHECK(opens(ben, club, true)); // after its states came
+    ben.read(kNow);
+
+    for (const auto &row : bmc::GroupStore(*ben.mailbox).groups())
+        CHECK_EQ(row.pass.to, int64_t(0)); // both passes came to their end
+    CHECK(ben.client->step(kNow, false).upToDate);
+    CHECK_EQ(openGroup(ben, club.address()).title, std::string("Club"));
+    CHECK_EQ(openGroup(ben, square.address()).title, std::string("Square"));
+    CHECK_EQ(ben.members(club.address()), std::string("alice ben zoe"));
+    CHECK_EQ(ben.members(square.address()), std::string("ben carol"));
+    CHECK_EQ(chansOf(ben, club.address()).size(), size_t(1));
+    CHECK_EQ(chansOf(ben, club.address())[0].address, clubChan);
+    CHECK_EQ(chansOf(ben, square.address()).size(), size_t(1));
+    CHECK_EQ(chansOf(ben, square.address())[0].address,
+             bmc::group::publicChan(square.address(), kCreated, 1).address);
+
+    // A state of one changes nothing in the other.
+    club.putOut("zoe");
+    club.nextChan();
+    ben.get(club.state(kCreated + 5 * kHour), kCreated + 5 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(club.address()), std::string("alice ben"));
+    CHECK_EQ(chansOf(ben, club.address()).size(), size_t(2));
+    CHECK_EQ(stateOf(ben, square.address()).rev, int64_t(2));
+    CHECK_EQ(statesOf(ben, square.address()).size(), size_t(2));
+    CHECK_EQ(ben.members(square.address()), std::string("ben carol"));
+    CHECK_EQ(chansOf(ben, square.address()).size(), size_t(1));
+
+    square.putOut("ben");
+    ben.get(square.state(kCreated + 6 * kHour), kCreated + 6 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(square.address()), std::string("carol"));
+    CHECK_EQ(stateOf(ben, club.address()).rev, int64_t(3));
+    CHECK_EQ(statesOf(ben, club.address()).size(), size_t(3));
+    CHECK_EQ(ben.members(club.address()), std::string("alice ben"));
+    CHECK_EQ(chansOf(ben, club.address()).size(), size_t(2));
+
+    // A new state of each in one step: both show theirs.
+    ben.get(club.state(kCreated + 7 * kHour), kCreated + 7 * kHour);
+    ben.get(square.state(kCreated + 7 * kHour), kCreated + 7 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(stateOf(ben, club.address()).rev, int64_t(4));
+    CHECK_EQ(stateOf(ben, square.address()).rev, int64_t(4));
+}
+
 TEST(groups_failed_batch) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
     fake::Reader zoe(bmc::test::tempDir(), "zoe");
@@ -768,6 +830,7 @@ TEST(groups_note_is_used) {
     CHECK_EQ(textOf(noteOf(zoe)), std::string(64, ' '));
 }
 
+// The title is the first one that this program has stored. No state that is read later changes it.
 TEST(groups_title_stays) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
     const auto first = friends.state(kCreated + kHour);
@@ -784,27 +847,15 @@ TEST(groups_title_stays) {
     zoe.restart();
     CHECK_EQ(openGroup(zoe, friends.address()).title, std::string("Friends"));
 
-    // The first in the order of the objects, whichever state it is.
+    // Read the other way round, the title of the second state is the first one.
     fake::Reader late(bmc::test::tempDir(), "zoe");
-    late.get(second, kCreated + 2 * kHour);
-    late.get(first, kCreated + kHour);
-    late.read(kNow);
     CHECK(opens(late, friends));
+    late.get(second, kCreated + 2 * kHour);
+    late.read(kNow);
+    late.get(first, kCreated + kHour);
     late.read(kNow);
     CHECK_EQ(openGroup(late, friends.address()).title, std::string("FRIENDS"));
     CHECK_EQ(stateOf(late, friends.address()).rev, int64_t(2));
-
-    // The order of the objects, not the one in which the scan comes to them: a new subscription has
-    // the kept broadcasts read again after what is new.
-    fake::Reader both(bmc::test::tempDir(), "zoe");
-    both.get(first, kCreated + kHour);
-    both.read(kNow);
-    CHECK(opens(both, friends));
-    both.mailbox->subscribe(friends.address(), "Friends");
-    both.get(second, kCreated + 2 * kHour);
-    both.read(kNow, 1);
-    CHECK_EQ(openGroup(both, friends.address()).title, std::string("Friends"));
-    CHECK_EQ(stateOf(both, friends.address()).rev, int64_t(2));
 
     // A state whose box stays closed has none, so the next one gives it.
     fake::HandmadeGroup mine("alice", "Mine", Kind::Private, kCreated);
@@ -872,6 +923,34 @@ TEST(groups_damaged_row) {
         ben.read(kNow);
         CHECK(!openGroup(ben, friends.address()).state);
     }
+}
+
+TEST(groups_damaged_person) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("ben", kDayMade);
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends));
+    ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+    ben.read(kNow);
+    // The person who comes first names a state that is not there.
+    const auto alice = fake::person("alice").address, other = ben.me;
+    const auto &damaged = std::min(alice, other), &kept = std::max(alice, other);
+    damage(ben, "UPDATE group_people SET state=999 WHERE person='" + damaged + "'");
+
+    ben.restart(); // find() loads the group
+    const auto &found = openGroup(ben, friends.address());
+    CHECK_EQ(found.book.once.count(damaged), size_t(0));
+    CHECK_EQ(found.book.once.count(kept), size_t(1));
+    CHECK_EQ(found.book.states.at(found.book.once.at(kept)).version.rev, int64_t(1));
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+
+    ben.restart(); // step() loads it, and mail still arrives
+    ben.get(bmc::Wire::encodeMessage(fake::person("alice"),
+                                     bmc::Wire::publicIdentity(fake::person("ben")), "Hello",
+                                     "From alice", kCreated + 28 * kDay),
+            kCreated + kHour);
+    ben.read(kNow);
+    CHECK(subjects(ben, "Inbox") == std::vector<std::string>{"Hello"});
 }
 
 // What waits for settle() is bounded: more than 4 MB of objects are taken in at once.
