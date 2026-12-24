@@ -10,6 +10,7 @@
 #include <bmc/group_message.h>
 #include <bmc/group_seal.h>
 #include <bmc/group_state.h>
+#include <bmc/group_store.h>
 #include <bmc/groups.h>
 #include <bmc/hash.h>
 #include <bmc/identity.h>
@@ -19,8 +20,11 @@
 #include <bmc/wire.h>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <memory>
+#include <ntb-object-db.h>
+#include <sqlcipher/sqlite3.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -302,6 +306,67 @@ struct Reader {
     void start() {
         client = std::make_unique<bmc::Client>(vault, mailbox, folder);
         client->bindMailboxToCache();
+    }
+};
+
+constexpr int64_t kCreated = 1797552000; // when the groups of these tests were made
+constexpr int64_t kDayMade = kCreated / kDay;
+constexpr int64_t kNow = kCreated + 3 * kDay;
+
+inline bool opens(Reader &reader, const HandmadeGroup &of, bool takesPart = false) {
+    return reader.client->groups().open(*reader.mailbox, of.address(), takesPart ? reader.me : "",
+                                        kNow);
+}
+// A group that has to be open, or to have a state: a failed check says so, where a null pointer
+// would end the whole run.
+inline const bmc::Groups::Group &openGroup(Reader &reader, const std::string &address) {
+    const auto *found = reader.group(address);
+    CHECK(found);
+    return *found;
+}
+inline std::vector<bmc::group::SeenStatement> statementsOf(Reader &reader,
+                                                           const std::string &address) {
+    return bmc::GroupStore(*reader.mailbox).statements(address);
+}
+// What was dropped, each as "sender command", in order of the text.
+inline std::vector<std::string> droppedIn(Reader &reader, const std::string &address) {
+    static const char *const commands[] = {"chat",  "post",  "add",  "remove", "ban",
+                                           "unban", "leave", "hide", "unhide"};
+    std::vector<std::string> found;
+    for (const auto &dropped : bmc::GroupStore(*reader.mailbox).dropped(address))
+        found.push_back(nameOf(dropped.sender) + " " + commands[int(dropped.cmd)]);
+    std::sort(found.begin(), found.end());
+    return found;
+}
+inline std::vector<std::string> list(std::initializer_list<const char *> entries) {
+    return {entries.begin(), entries.end()};
+}
+// ben as an admin and these as members, in a chan of their own.
+inline void admit(HandmadeGroup &group, std::initializer_list<const char *> others) {
+    group.letIn("ben", kDayMade);
+    group.draft.list.admins = {person("ben").address};
+    for (const char *name : others)
+        group.letIn(name, kDayMade);
+    group.nextChan();
+}
+// The node empties its store in place and gives it a new id, as it does with one it cannot read.
+inline void makeAnew(const std::string &folder) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(
+        sqlite3_open_v2((folder + "/objects.sqlite").c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
+        SQLITE_OK);
+    CHECK_EQ(sqlite3_exec(db, "PRAGMA user_version=0", nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+    ntb_object_db *store = ntb_object_db_open(folder.c_str());
+    CHECK(store);
+    ntb_object_db_close(store);
+}
+// The vault that a test locks is shared with the others, so it is opened again however it ends.
+struct Reopen {
+    Reader &reader;
+    ~Reopen() {
+        if (!reader.vault->unlocked())
+            reader.vault->unlock(reader.vaultPath, reader.password);
     }
 };
 } // namespace fake

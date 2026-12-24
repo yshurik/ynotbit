@@ -29,20 +29,23 @@ extern "C" {
 
 using bmc::group::Cmd;
 using bmc::group::Kind;
+using fake::admit;
 using fake::chat;
+using fake::droppedIn;
+using fake::kCreated;
 using fake::kDay;
+using fake::kDayMade;
 using fake::kHour;
+using fake::kNow;
+using fake::list;
+using fake::makeAnew;
+using fake::openGroup;
+using fake::opens;
+using fake::Reopen;
 using fake::said;
+using fake::statementsOf;
 
 namespace {
-constexpr int64_t kCreated = 1797552000; // when the groups of these tests were made
-constexpr int64_t kDayMade = kCreated / kDay;
-constexpr int64_t kNow = kCreated + 3 * kDay;
-
-bool opens(fake::Reader &reader, const fake::HandmadeGroup &of, bool takesPart = false) {
-    return reader.client->groups().open(*reader.mailbox, of.address(), takesPart ? reader.me : "",
-                                        kNow);
-}
 std::vector<bmc::GroupStore::Chan> chansOf(fake::Reader &reader, const std::string &address) {
     return bmc::GroupStore(*reader.mailbox).chans(address);
 }
@@ -51,13 +54,6 @@ std::vector<bmc::GroupStore::StateRow> statesOf(fake::Reader &reader, const std:
 }
 std::string hexOf(const bmc::Secret &key) {
     return bmc::hex(bmc::ByteView(key.data(), key.size()));
-}
-// A group that has to be open, or to have a state: a failed check says so, where a null pointer
-// would end the whole run.
-const bmc::Groups::Group &openGroup(fake::Reader &reader, const std::string &address) {
-    const auto *found = reader.group(address);
-    CHECK(found);
-    return *found;
 }
 const bmc::group::State &stateOf(fake::Reader &reader, const std::string &address) {
     const auto &found = openGroup(reader, address);
@@ -89,14 +85,6 @@ std::string textOf(const std::filesystem::path &file) {
 bmc::Bytes junk(int number) {
     return bmc::Wire::getPubkey(fake::person("zoe").address, kCreated + number);
 }
-// The vault that a test locks is shared with the others, so it is opened again however it ends.
-struct Reopen {
-    fake::Reader &reader;
-    ~Reopen() {
-        if (!reader.vault->unlocked())
-            reader.vault->unlock(reader.vaultPath, reader.password);
-    }
-};
 // What the caller of the core sees as an Error, or the code 0 when nothing is thrown.
 bmc::Code codeOf(const std::function<void()> &call) {
     try {
@@ -115,18 +103,6 @@ std::string addressOfVersion(int version) {
     char text[NTB_ADDRESS_MAX_LENGTH + 1];
     ntb_address_encode(&address, text);
     return text;
-}
-// The node empties its store in place and gives it a new id, as it does with one it cannot read.
-void makeAnew(const std::string &folder) {
-    sqlite3 *db = nullptr;
-    CHECK_EQ(
-        sqlite3_open_v2((folder + "/objects.sqlite").c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
-        SQLITE_OK);
-    CHECK_EQ(sqlite3_exec(db, "PRAGMA user_version=0", nullptr, nullptr, nullptr), SQLITE_OK);
-    sqlite3_close(db);
-    ntb_object_db *store = ntb_object_db_open(folder.c_str());
-    CHECK(store);
-    ntb_object_db_close(store);
 }
 // Changes the file of a mailbox behind its back.
 void damage(fake::Reader &reader, const std::string &sql) {
@@ -166,23 +142,6 @@ std::string keyOf(fake::Reader &reader, const std::string &group, const std::str
     sqlite3_close(db);
     return found;
 }
-std::vector<bmc::group::SeenStatement> statementsOf(fake::Reader &reader,
-                                                    const std::string &address) {
-    return bmc::GroupStore(*reader.mailbox).statements(address);
-}
-// What was dropped, each as "sender command", in order of the text.
-std::vector<std::string> droppedIn(fake::Reader &reader, const std::string &address) {
-    static const char *const commands[] = {"chat",  "post",  "add",  "remove", "ban",
-                                           "unban", "leave", "hide", "unhide"};
-    std::vector<std::string> found;
-    for (const auto &dropped : bmc::GroupStore(*reader.mailbox).dropped(address))
-        found.push_back(fake::nameOf(dropped.sender) + " " + commands[int(dropped.cmd)]);
-    std::sort(found.begin(), found.end());
-    return found;
-}
-std::vector<std::string> list(std::initializer_list<const char *> entries) {
-    return {entries.begin(), entries.end()};
-}
 // The jobs that publish an acknowledgment.
 std::vector<bmc::NetworkJob> acknowledgments(fake::Reader &reader) {
     std::vector<bmc::NetworkJob> found;
@@ -198,14 +157,6 @@ bmc::Bytes acknowledgment(uint8_t mark, int64_t expires) {
     while (!pow.done())
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     return pow.take();
-}
-// ben as an admin and these as members, in a chan of their own.
-void admit(fake::HandmadeGroup &group, std::initializer_list<const char *> others) {
-    group.letIn("ben", kDayMade);
-    group.draft.list.admins = {fake::person("ben").address};
-    for (const char *name : others)
-        group.letIn(name, kDayMade);
-    group.nextChan();
 }
 } // namespace
 
