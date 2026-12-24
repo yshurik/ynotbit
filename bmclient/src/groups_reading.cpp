@@ -149,47 +149,61 @@ bool Groups::Reading::message(const CachedObject &object, const ObjectHeader &he
         return false;
     if (groups_.skipped_.count(object.hash))
         return true; // nobody else reads it either
-    for (auto &[address, entry] : groups_.entries_) {
+    // The keys of one group: its chans, then its coordinator's.
+    const auto tryKeys = [&](Entry &entry) {
         for (const auto &[chan, key] : entry.chans)
-            if (tried(key.left, header.expires) &&
-                hear(entry, chan, {chan, true, key.keys.data()}, object, header))
-                return true;
-        if (const Identity *coordinator = coordinatorKeys(entry, vault_);
-            coordinator && hear(entry, {}, *coordinator, object, header))
+            if (tried(key.left, header.expires)) {
+                const Hearing heard =
+                    hear(entry, chan, {chan, true, key.keys.data()}, object, header);
+                if (heard != Hearing::Shut)
+                    return heard;
+            }
+        const Identity *coordinator = coordinatorKeys(entry, vault_);
+        return coordinator ? hear(entry, {}, *coordinator, object, header) : Hearing::Shut;
+    };
+    // A group can name the chan of another group as its own, so a key that opens a message does
+    // not say whose it is. What names another group goes on to the next one.
+    bool opened = false;
+    for (auto &[address, entry] : groups_.entries_) {
+        const Hearing heard = tryKeys(entry);
+        if (heard == Hearing::Ours)
             return true;
+        opened = opened || heard == Hearing::Elsewhere;
     }
-    return false;
+    return opened;
 }
 
-bool Groups::Reading::hear(Entry &entry, const std::string &chan, const IdentityRef &key,
-                           const CachedObject &object, const ObjectHeader &header) {
+Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &chan,
+                                               const IdentityRef &key, const CachedObject &object,
+                                               const ObjectHeader &header) {
     auto read = Wire::decodeMessage(object.payload, key);
     if (!read)
-        return false;
-    // Whatever it says, it is the group's. Nobody writes anonymously: what the chan's own address
-    // says is nothing.
+        return Hearing::Shut;
+    // Nobody writes anonymously: what the chan's own address says is nothing.
     const std::string sender = read->sender.address;
     if (sender == chan)
-        return true;
+        return Hearing::Ours;
     const std::string &coordinator = entry.group.address;
-    wrote_[{coordinator, sender}] = read->sender.encryptionKey;
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
     auto message = group::readMessage(read->message.body);
     note.end();
-    if (!message || !read->message.subject.empty() || message->group != coordinator)
-        return true; // passed over
+    if (message && message->group != coordinator)
+        return Hearing::Elsewhere;
+    wrote_[{coordinator, sender}] = read->sender.encryptionKey;
+    if (!message || !read->message.subject.empty())
+        return Hearing::Ours; // passed over
     // One whose `time` does not fit its object counts in no program at any time: nothing of it is
     // kept.
     if (isDated(message->cmd) && !group::timeFits(message->cmd, message->time, header.expires))
-        return true;
+        return Hearing::Ours;
     heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
                       object.hash, header.expires, object.received, object.sequence,
                       object.payload.size()});
     waitingBytes_ += object.payload.size();
     if (full() && !working_)
         workIn();
-    return true;
+    return Hearing::Ours;
 }
 
 bool Groups::Reading::full() const {

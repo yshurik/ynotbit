@@ -81,6 +81,16 @@ std::filesystem::path noteOf(fake::Reader &reader) {
 std::string textOf(const std::filesystem::path &file) {
     return bmc::stringOf(bmc::test::readFile(file.string()));
 }
+// The chat, the number of statements and what was set aside of a group, in one line.
+std::string holds(fake::Reader &reader, const std::string &group) {
+    std::string all = "chat:";
+    for (const auto &message : bmc::GroupStore(*reader.mailbox).messages(group, false))
+        all += " " + message.body;
+    all += "; statements: " + std::to_string(statementsOf(reader, group).size()) + "; dropped:";
+    for (const auto &one : droppedIn(reader, group))
+        all += " " + one;
+    return all;
+}
 // An object for nobody, which only moves the scan on.
 bmc::Bytes junk(int number) {
     return bmc::Wire::getPubkey(fake::person("zoe").address, kCreated + number);
@@ -738,6 +748,54 @@ TEST(groups_two_groups) {
     ben.read(kNow);
     CHECK_EQ(stateOf(ben, club.address()).rev, int64_t(4));
     CHECK_EQ(stateOf(ben, square.address()).rev, int64_t(4));
+}
+
+// Anybody who has the key of a chan can name it as the chan of a private group of their own, and
+// the chan of a public group is open to all. A message goes to the group that it names, whichever
+// of the two is asked first. The groups are asked in the order of their addresses.
+TEST(groups_one_chan_two_groups) {
+    const auto keysOf = [](const bmc::Identity &chan) {
+        bmc::group::ChanKeys keys;
+        std::memcpy(keys.key.data(), chan.keys.data() + 32, 32);
+        keys.signing = bmc::group::publicKeys(chan).signing;
+        return keys;
+    };
+    for (const Kind kind : {Kind::Private, Kind::Public}) {
+        fake::HandmadeGroup friends("alice", "Friends", kind, kCreated);
+        admit(friends, {"mallory"});
+        for (const bool ahead : {true, false}) {
+            std::unique_ptr<fake::HandmadeGroup> other;
+            for (int i = 0; !other || (other->address() < friends.address()) != ahead; ++i)
+                other = std::make_unique<fake::HandmadeGroup>(
+                    "mallory", "Other " + std::to_string(i), Kind::Private, kCreated);
+            other->letIn("ben", kDayMade);
+            const bmc::Identity &chan = friends.chan(friends.draft.number);
+            other->draft.chan = keysOf(chan);
+
+            fake::Reader ben(bmc::test::tempDir(), "ben");
+            CHECK(opens(ben, friends, true));
+            CHECK(opens(ben, *other, true));
+            ben.get(friends.state(kCreated + kHour), kCreated + kHour);
+            ben.get(other->state(kCreated + kHour), kCreated + kHour);
+            ben.read(kNow);
+            CHECK_EQ(chansOf(ben, other->address()).at(0).address,
+                     chansOf(ben, friends.address()).at(0).address);
+
+            const int64_t at = kCreated + 2 * kHour;
+            ben.get(friends.say("alice", chat("to the friends"), at), at);
+            ben.get(friends.say("alice", said(Cmd::Add, "dave"), at), at);
+            ben.get(other->send(fake::person("mallory"), chan, chat("to the others"), at), at);
+            ben.read(kNow);
+            CHECK_EQ(holds(ben, friends.address()),
+                     std::string("chat: to the friends; statements: 1; dropped:"));
+            CHECK_EQ(holds(ben, other->address()),
+                     std::string("chat: to the others; statements: 0; dropped:"));
+            CHECK_EQ(ben.members(friends.address()), std::string("alice ben dave mallory"));
+            CHECK_EQ(ben.members(other->address()), std::string("ben mallory"));
+            // mallory has written to the other group alone, so no key of theirs is learnt here.
+            CHECK(keyOf(ben, friends.address(), "mallory").empty());
+        }
+    }
 }
 
 TEST(groups_failed_batch) {

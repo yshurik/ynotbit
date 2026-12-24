@@ -223,10 +223,13 @@ class Groups {
         // Stores a statement, or where to find it when its author may not say it. Whether the
         // statements of the group have changed.
         bool keepStatement(GroupStore &store, Entry &entry, const Heard &heard);
-        // Opens a message with a key of the group and queues what it says. false: not with this
-        // key. `chan` is empty for the coordinator's.
-        bool hear(Entry &entry, const std::string &chan, const IdentityRef &key,
-                  const CachedObject &object, const ObjectHeader &header);
+        // What a key of a group makes of a message: the key does not open it, it is this group's,
+        // whatever becomes of it, or it names another group.
+        enum class Hearing { Shut, Ours, Elsewhere };
+        // Opens a message with a key of the group and queues what it says to this group. `chan` is
+        // empty for the coordinator's key.
+        Hearing hear(Entry &entry, const std::string &chan, const IdentityRef &key,
+                     const CachedObject &object, const ObjectHeader &header);
         // Takes up to `left` of the dropped rows whose sender may say them now, and reads them:
         // those of statements, or those of all else. Whether it took any.
         bool readBack(GroupStore &store, bool statements, int &left);
