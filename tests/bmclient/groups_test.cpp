@@ -138,6 +138,15 @@ void damage(fake::Reader &reader, const std::string &sql) {
     CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
     sqlite3_close(db);
 }
+// The node's store says another time for when it got what it has, as one that was made anew may.
+void receivedAt(fake::Reader &reader, int64_t time) {
+    sqlite3 *db = nullptr;
+    const std::string file = reader.folder + "/" NTB_OBJECT_DB_FILE;
+    CHECK_EQ(sqlite3_open_v2(file.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr), SQLITE_OK);
+    const std::string sql = "UPDATE objects SET received=" + std::to_string(time);
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+}
 // The public encryption key that the mailbox has for somebody of a group, in hex; empty for none.
 std::string keyOf(fake::Reader &reader, const std::string &group, const std::string &name) {
     sqlite3 *db = nullptr;
@@ -1608,6 +1617,12 @@ TEST(groups_any_order) {
                                            "carol", "dave", "erin", "zoe"};
     std::mt19937 random(11);
     const auto below = [&](size_t n) { return size_t(random() % n); };
+    // By hand: std::shuffle draws other numbers in other standard libraries, and a failure on one
+    // platform could not be repeated on another.
+    const auto shuffle = [&](std::vector<size_t> &all) {
+        for (size_t i = all.size(); i > 1; --i)
+            std::swap(all[i - 1], all[below(i)]);
+    };
     int changed = 0; // groups whose list is not that of their last state
     for (int group = 0; group < 10; ++group) {
         fake::HandmadeGroup friends("alice", "Order " + std::to_string(group),
@@ -1683,7 +1698,7 @@ TEST(groups_any_order) {
         bmc::group::Version version;
         // All at once, twice; one by one; and in a few steps with the program closed in between.
         for (int way = 0; way < 4; ++way) {
-            std::shuffle(order.begin(), order.end(), random);
+            shuffle(order);
             fake::Reader alice(bmc::test::tempDir(), "alice");
             CHECK(opens(alice, friends, true));
             for (size_t i = 0; i < order.size(); ++i) {
@@ -2035,4 +2050,89 @@ TEST(groups_read_again_in_one_call) {
     }
     CHECK(droppedIn(ben, friends.address()).empty());
     CHECK_EQ(ben.members(friends.address()), std::string("alice ben"));
+}
+
+// A `time` more than 3 hours after the expiry less 28 days counts in no program at any time, so
+// such a statement is not kept: not among the statements, and not among what was set aside.
+TEST(groups_statement_of_a_time_to_come) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"erin"});
+    const auto first = friends.state(kCreated + kHour);
+    const int64_t earlier = friends.draft.number;
+    friends.putOut("erin");
+    friends.nextChan();
+    const auto second = friends.state(kCreated + 2 * kHour);
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opens(ben, friends, true));
+    ben.get(first, kCreated + kHour);
+    ben.get(second, kCreated + 2 * kHour);
+    ben.read(kNow);
+
+    const int64_t at = kCreated + 3 * kHour;
+    const auto dated = [](bmc::group::Message message, int64_t time) {
+        message.time = time * 1000;
+        return message;
+    };
+    // Each expires 28 days after `at`, so its time may be 3 hours after `at` and no more.
+    ben.get(friends.say("ben", dated(said(Cmd::Add, "dave"), at + 3 * kHour), at), at);
+    ben.get(friends.say("ben", dated(said(Cmd::Add, "frank"), at + 3 * kHour + 1), at), at);
+    // erin was a member once, zoe never was one.
+    ben.get(friends.sayIn(earlier, "erin", dated(said(Cmd::Leave), at + 400 * kDay), at), at);
+    ben.get(friends.sayIn(earlier, "erin", said(Cmd::Leave), at), at);
+    ben.get(friends.say("zoe", dated(said(Cmd::Remove, "ben"), at + 400 * kDay), at), at);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben dave"));
+    std::vector<std::string> kept;
+    for (const auto &seen : statementsOf(ben, friends.address()))
+        kept.push_back(fake::nameOf(seen.statement.author) + " " +
+                       fake::nameOf(seen.statement.address));
+    CHECK(kept == list({"ben dave", "erin erin"}));
+    CHECK(droppedIn(ben, friends.address()).empty());
+}
+
+// A statement that is read again arrived when the node got it first, also when the node's store
+// has another time for it by then.
+TEST(groups_read_again_arrival) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    friends.letIn("ben", kDayMade);
+    friends.nextChan();
+    const auto first = friends.state(kCreated + kHour);
+    friends.draft.list.admins = {fake::person("ben").address};
+    const auto second = friends.state(kCreated + 3 * kHour);
+    const int64_t at = kCreated + 2 * kHour, later = at + kDay;
+    const auto add = friends.say("ben", said(Cmd::Add, "dave"), at);
+    // The earlier of the two times counts: that of the row of what was set aside, or the store's.
+    for (const auto &[then, now] : {std::pair{at, later}, std::pair{later, at}}) {
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        CHECK(opens(ben, friends, true));
+        ben.get(first, kCreated + kHour);
+        ben.read(kNow);
+        ben.get(add, then);
+        ben.read(kNow);
+        CHECK(droppedIn(ben, friends.address()) == list({"ben add"}));
+        receivedAt(ben, now);
+        ben.get(second, kCreated + 3 * kHour);
+        ben.read(kNow);
+        CHECK(droppedIn(ben, friends.address()).empty());
+        CHECK_EQ(statementsOf(ben, friends.address()).at(0).statement.arrived, at);
+    }
+}
+
+// What was sent to the coordinator is read again too: dave's leave, which is read before anybody
+// has let dave in.
+TEST(groups_leave_ahead_public) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    admit(friends, {});
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    CHECK(opens(alice, friends, true));
+    alice.get(friends.state(kCreated + kHour), kCreated + kHour);
+    alice.read(kNow);
+    const int64_t at = kCreated + 2 * kHour;
+    alice.get(friends.tell("dave", said(Cmd::Leave), at + 1), at + 1);
+    alice.read(kNow);
+    CHECK(droppedIn(alice, friends.address()) == list({"dave leave"}));
+    alice.get(friends.say("ben", said(Cmd::Add, "dave"), at), at + 2);
+    alice.read(kNow);
+    CHECK_EQ(alice.members(friends.address()), std::string("alice ben"));
+    CHECK(droppedIn(alice, friends.address()).empty());
 }

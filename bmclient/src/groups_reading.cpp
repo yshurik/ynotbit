@@ -279,8 +279,10 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
 
 bool Groups::Reading::keepStatement(GroupStore &store, Entry &entry, const Heard &heard) {
     const auto statement = group::statementOf(heard.message, heard.sender, heard.arrived);
-    // Of what was sent to the coordinator only a leave counts.
-    if (!statement || (heard.chan.empty() && statement->act != group::Cmd::Leave))
+    // Of what was sent to the coordinator only a leave counts. And a statement whose time does not
+    // fit its object counts in no program at any time: nothing of it is kept.
+    if (!statement || (heard.chan.empty() && statement->act != group::Cmd::Leave) ||
+        !group::timeFits(statement->act, statement->time, heard.expires))
         return false;
     const std::string &address = entry.group.address;
     const bool isNew = !store.known(heard.id);
@@ -316,9 +318,11 @@ void Groups::Reading::readBack(GroupStore &store, Entry &entry, int &left) {
 
 void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
     // What the node has no more is gone.
-    const auto object = cache_.object(dropped.object);
+    auto object = cache_.object(dropped.object);
     if (!object || groups_.skipped_.count(object->hash))
         return;
+    // It arrived when the node got it first: the store may have been made anew since.
+    object->received = std::min(object->received, dropped.arrived);
     const auto header = Wire::header(object->payload);
     if (!header)
         return;
