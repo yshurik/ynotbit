@@ -318,6 +318,47 @@ TEST(group_book_went_out) {
               (std::vector<Fate>{Fate::Counts, Fate::Counts, Fate::Counts}));
         CHECK_EQ(daveWentOut(b), 5000);
     }
+    { // a leave that a later state has taken in is still when they went out
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.state(2, 5000);
+        CHECK_EQ(settle(b.book).fates[0], Fate::Ignored);
+        CHECK_EQ(daveWentOut(b), 2000);
+        // once a state had them again it is not: they went out with the state after that one
+        b.state(3, 6000, {"dave"});
+        b.state(4, 9000);
+        CHECK_EQ(daveWentOut(b), 9000);
+    }
+    { // a leave from before a state that still lists them, which the coordinator had not got
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Leave, "dave", "dave", 500);
+        CHECK_EQ(settle(b.book).fates[0], Fate::Counts);
+        CHECK_EQ(members(settle(b.book).list), "ben owner");
+        CHECK_EQ(daveWentOut(b), 500);
+        // an add after it that the state has done: the list keeps them, so there is no time
+        b.say(Cmd::Add, "ben", "dave", 800);
+        CHECK_EQ(settle(b.book).fates[1], Fate::Done);
+        CHECK_EQ(members(settle(b.book).list), "ben dave owner");
+        CHECK_EQ(daveWentOut(b), -1);
+    }
+    { // a leave and an add within one second: which is the later one decides, as for the list
+        Builder b;
+        b.state(1, 5000, {"dave"});
+        b.say(Cmd::Add, "ben", "dave", 2000);
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.book.statements[0].statement.time += 100; // milliseconds
+        b.book.statements[1].statement.time += 900;
+        CHECK_EQ(members(settle(b.book).list), "ben owner");
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // a stranger's leave and nothing else: never a member
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        CHECK_EQ(daveWentOut(b), -1);
+    }
 }
 
 TEST(group_book_place) {

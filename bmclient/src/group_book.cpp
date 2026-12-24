@@ -90,13 +90,19 @@ Settled settle(const Book &book, const Answers &answers) {
 std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const std::string &who) {
     if (settled.list.members.count(who))
         return {}; // they are in, whatever they were before
-    // Of what was asked about them and is done or counts, the last of each author.
+    // Of what was asked about them and is done or counts, the last of each author. Their own leave
+    // counts here also when it is ignored: once a state is without them, listAfter() hears them no
+    // more, although the leave is when they went out. This includes a leave that judge() has
+    // dropped, which is meant: it is their own word about themselves, and only what becomes of
+    // their own chats and posts hangs on it.
     std::map<std::string_view, size_t> last;
     bool added = false;
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
         const Fate fate = settled.fates[i];
-        if (s.address != who || s.act == Cmd::Unban || (fate != Fate::Done && fate != Fate::Counts))
+        const bool heard = fate == Fate::Done || fate == Fate::Counts ||
+                           (s.act == Cmd::Leave && fate == Fate::Ignored);
+        if (s.address != who || s.act == Cmd::Unban || !heard)
             continue;
         added |= s.act == Cmd::Add;
         const auto [word, fresh] = last.try_emplace(s.author, i);
@@ -116,18 +122,24 @@ std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const
         in = state.first;
         out = firstAfter(book, &state);
     }
+    const Statement *lastAdd = nullptr;
+    for (const auto &[author, i] : last) {
+        const Statement &s = book.statements[i].statement;
+        if (s.act == Cmd::Add && (!lastAdd || later(s, *lastAdd)))
+            lastAdd = &s;
+    }
+    if (lastAdd)
+        in = std::max(in, lastAdd->time / 1000);
     for (const auto &[author, i] : last) {
         const Statement &s = book.statements[i].statement;
         if (s.act == Cmd::Add)
-            in = std::max(in, s.time / 1000);
-    }
-    for (const auto &[author, i] : last) {
-        const Statement &s = book.statements[i].statement;
+            continue;
+        // As for the list, a remove or a ban that counts puts out, and a leave that counts does
+        // when it is later than every add. Anything else has to be later than they were last in.
+        const bool putsOut = settled.fates[i] == Fate::Counts &&
+                             (s.act != Cmd::Leave || !lastAdd || later(s, *lastAdd));
         const int64_t time = s.time / 1000;
-        // A remove or ban that counts puts out whatever came after it; anything else only if it is
-        // later than they were last in.
-        const bool putsOut = s.act != Cmd::Leave && settled.fates[i] == Fate::Counts;
-        if (s.act != Cmd::Add && (putsOut || time > in))
+        if (putsOut || time > in)
             out = std::min(time, out.value_or(time));
     }
     return out;
