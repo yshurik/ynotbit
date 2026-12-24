@@ -47,14 +47,17 @@ struct Settled {
     std::vector<Fate> fates; // one for each statement; Ignored also for what judge() does not take
     bool closed = false;
 };
-// The list with the statements that count. `answers`: only the coordinator's program has them.
+// The list with the statements that count. Of what was sent to the coordinator only a `leave` is
+// one. `answers`: only the coordinator's program has them.
 Settled settle(const Book &book, const Answers &answers = {});
 
 // Since when the group is not in this chan any more. nullopt while it is.
 std::optional<int64_t> leftAt(const Book &book, std::string_view chan);
 // Since when the group is closed. nullopt while it is open.
 std::optional<int64_t> closedAt(const Book &book);
-// When somebody who is not on the list went out. nullopt for who was never a member.
+// When somebody who is not on the list last went out, as far as the book tells. nullopt for who is
+// on it, and for who never went out. Throws Error(Argument) for another number of fates than there
+// are statements.
 std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const std::string &who);
 // For judge(), about a message that is no statement. `book`, `settled`, `chan` have to outlive it.
 Place placeOf(const Book &book, const Settled &settled, std::string_view chan,

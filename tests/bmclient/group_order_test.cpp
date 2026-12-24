@@ -61,6 +61,11 @@ bool oneIn(Random &random, size_t n) {
 const std::string &someone(Random &random) {
     return kPeople[below(random, kPeople.size())];
 }
+// std::shuffle differs between platforms.
+template <class T> void shuffle(Random &random, std::vector<T> &all) {
+    for (size_t i = all.size(); i > 1; --i)
+        std::swap(all[i - 1], all[below(random, i)]);
+}
 
 // A list that says nothing but who owns the group, with a day's limit on letting people in.
 List emptyList(Random &random) {
@@ -390,6 +395,21 @@ Book bookOf(const World &world, unsigned came) {
                 {s, s.time / 1000 + lifeOf(s.act), std::string(kChans[sent.chan])});
         }
     }
+    // The order in which a book has things plays no part, so it gets a mixed one. `once` goes
+    // along with the states.
+    Random random(came);
+    std::vector<size_t> from(book.states.size()), to(book.states.size());
+    std::iota(from.begin(), from.end(), size_t(0));
+    shuffle(random, from);
+    std::vector<SeenState> mixed;
+    for (const size_t i : from) {
+        to[i] = mixed.size();
+        mixed.push_back(std::move(book.states[i]));
+    }
+    book.states = std::move(mixed);
+    for (auto &[name, place] : book.once)
+        place = to[place];
+    shuffle(random, book.statements);
     return book;
 }
 // Who is who by settle() of that, worked out once for each set of things, not once for each order.
@@ -471,8 +491,7 @@ TEST(group_order_bigger_groups) {
         std::vector<size_t> order(world.states.size() + world.sent.size());
         std::iota(order.begin(), order.end(), size_t(0));
         for (int times = 0; times < 3; ++times) {
-            for (size_t i = order.size(); i > 1; --i) // std::shuffle differs between platforms
-                std::swap(order[i - 1], order[below(random, i)]);
+            shuffle(random, order);
             follow(world, lists, books, order, group);
         }
     }

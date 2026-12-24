@@ -5,7 +5,10 @@
 #include <bmc/test.h>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -435,6 +438,7 @@ TEST(group_book_went_out) {
         b.state(1, 1000, {"carol", "dave"});
         b.say(Cmd::Remove, "ben", "dave", 2000);
         b.say(Cmd::Remove, "ben", "dave", 3000);
+        b.state(2, 3500, {"carol", "dave"}); // the state that passes it over still has them
         b.say(Cmd::Remove, "owner", "dave", 4000);
         b.say(Cmd::Add, "carol", "dave", 5000);
         b.book.state.applied = {b.book.statements[1].statement.tag};
@@ -442,6 +446,216 @@ TEST(group_book_went_out) {
               (std::vector<Fate>{Fate::Counts, Fate::Done, Fate::Counts, Fate::Counts}));
         CHECK_EQ(daveWentOut(b), 4000);
     }
+    { // in no state: added, and a later state without them has taken the `add` in
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Add, "ben", "dave", 2000);
+        b.state(2, 5000);
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        CHECK_EQ(settle(b.book).fates[0], Fate::Done);
+        CHECK_EQ(daveWentOut(b), 5000);
+    }
+    { // taken out by a state, let in again, and taken out by a later one
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000);
+        b.say(Cmd::Add, "ben", "dave", 6000);
+        b.state(3, 9000);
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        CHECK_EQ(settle(b.book).fates[0], Fate::Done);
+        CHECK_EQ(daveWentOut(b), 9000);
+    }
+    { // banned and then added by the same admin: the ban stands, whoever else is unbanned
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Ban, "ben", "dave", 2000);
+        b.say(Cmd::Add, "ben", "dave", 3000);
+        b.say(Cmd::Unban, "owner", "erin", 2500);
+        CHECK_EQ(daveWentOut(b), 2000);
+        // an `add` lifts no ban, so removing them afterwards changes nothing
+        b.say(Cmd::Remove, "owner", "dave", 4000);
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // banned and unbanned: the next `add` lets them in again
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Ban, "ben", "dave", 2000);
+        b.say(Cmd::Unban, "ben", "dave", 3000);
+        b.say(Cmd::Add, "ben", "dave", 4000);
+        b.say(Cmd::Remove, "ben", "dave", 5000);
+        CHECK_EQ(daveWentOut(b), 5000);
+    }
+    { // banned, back in a later state and out of the one after it: that state ended the ban
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Ban, "ben", "dave", 2000);
+        b.state(2, 5000);
+        b.state(3, 6000, {"dave"});
+        b.state(4, 9000);
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        CHECK_EQ(settle(b.book).fates[0], Fate::Done);
+        CHECK_EQ(daveWentOut(b), 9000);
+    }
+    { // a state that was said again is there since the first P it came with, not the last
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000).last = 9500;
+        b.state(3, 9000);
+        CHECK_EQ(daveWentOut(b), 5000);
+        // what was said between its two P comes after it
+        b.say(Cmd::Add, "ben", "dave", 6000);
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        CHECK_EQ(daveWentOut(b), 9000);
+    }
+    for (const Cmd act : {Cmd::Remove, Cmd::Leave}) {
+        // It counts still, so the state that has them changes nothing: they have been out since,
+        // and the owner's later `remove` is not when they went out.
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(act, act == Cmd::Leave ? "dave" : "ben", "dave", 2000);
+        b.state(2, 5000, {"dave"});
+        b.say(Cmd::Remove, "owner", "dave", 6000);
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Counts, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // carol's `add` is from before a removal that a state has taken in, so it has no say. By
+      // itself it would let them in, but the time is still that of the removal.
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        b.state(1, 1000, {"carol", "dave"});
+        b.say(Cmd::Add, "carol", "dave", 1500);
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.state(2, 5000, {"carol"});
+        b.book.state.applied = {b.book.statements[1].statement.tag};
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Counts, Fate::Done}));
+        CHECK_EQ(members(settle(b.book).list), "ben carol owner");
+        CHECK_EQ(daveWentOut(b), 2000);
+    }
+    { // what waits for the owner is not heard
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.say(Cmd::Remove, "owner", "dave", 3000);
+        b.book.state.held = {b.book.statements[0].statement.tag};
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Waits, Fate::Counts}));
+        CHECK_EQ(daveWentOut(b), 3000);
+    }
+    { // two states of one second: the newer one comes after the other, however the book has them
+        Builder b;
+        b.state(2, 1000);
+        b.state(1, 1000, {"dave"});
+        b.state(3, 5000);
+        CHECK_EQ(daveWentOut(b), 1000);
+    }
+    { // two statements of one second: the later one by later() is the last word
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Add, "ben", "dave", 2000);
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.book.statements[0].statement.time += 900; // milliseconds
+        b.book.statements[1].statement.time += 100;
+        b.say(Cmd::Remove, "owner", "dave", 6000);
+        CHECK_EQ(daveWentOut(b), 6000);
+    }
+    { // one fate for each statement, or it is the caller's mistake
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        Settled settled = settle(b.book);
+        settled.fates.pop_back();
+        CHECK_THROWS(wentOutAt(b.book, settled, "dave"));
+        settled.fates.resize(2);
+        CHECK_THROWS(wentOutAt(b.book, settled, "dave"));
+    }
+}
+
+// wentOutAt() against a program that has been there all along and has seen everything at its
+// time. dave and erin come and go, without bans. The coordinator makes its states from the same
+// statements, and now and then takes somebody out or puts them back itself.
+TEST(group_book_went_out_histories) {
+    std::mt19937 random(1); // the distributions of the library differ between platforms
+    const auto below = [&random](uint32_t n) { return random() % n; };
+    const std::string people[] = {"dave", "erin"};
+    const std::string bosses[] = {"owner", "ben", "carol"};
+    for (int history = 0; history < 2000; ++history) {
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        std::vector<std::string> first{"carol"};
+        for (const std::string &who : people)
+            if (below(2))
+                first.push_back(who);
+        int64_t now = 1000, rev = 1;
+        b.state(rev, now, first);
+        std::set<std::string> in;
+        std::map<std::string, int64_t> went; // when those who are out went out, the last time
+        const auto look = [&] {
+            const List list = settle(b.book).list;
+            for (const std::string &who : people) {
+                if (list.members.count(who)) {
+                    in.insert(who);
+                    went.erase(who);
+                } else if (in.erase(who)) {
+                    went[who] = now;
+                }
+            }
+        };
+        look();
+        for (uint32_t events = 3 + below(6); events; --events) {
+            now += 100;
+            if (below(10) < 7) {
+                // People act on what they see.
+                const std::string &who = people[below(2)];
+                Cmd act = Cmd::Add;
+                if (in.count(who))
+                    act = below(4) ? Cmd::Remove : Cmd::Leave;
+                b.say(act, act == Cmd::Leave ? who : bosses[below(3)], who, now);
+            } else {
+                const Settled settled = settle(b.book);
+                List draft = settled.list;
+                if (below(3) == 0) { // the coordinator takes somebody out or puts them back
+                    const std::string &who = people[below(2)];
+                    if (!draft.members.erase(who))
+                        draft.members[who] = {0, "owner", {}};
+                }
+                std::vector<Statement> said;
+                for (const SeenStatement &one : b.book.statements)
+                    said.push_back(one.statement);
+                const Next next = nextState(b.book.state, draft, said, settled.fates, now);
+                draft.applied = next.applied;
+                draft.held = next.held;
+                std::vector<std::string> names;
+                for (const auto &[name, member] : draft.members)
+                    names.push_back(name);
+                b.state(++rev, now, names);
+                b.book.state = draft;
+            }
+            look();
+        }
+        const Settled settled = settle(b.book);
+        for (const std::string &who : people) {
+            const auto out = went.find(who);
+            const int64_t wanted = out == went.end() ? -1 : out->second;
+            const int64_t got = when(wentOutAt(b.book, settled, who));
+            if (got != wanted)
+                bmc::test::fail(__FILE__, __LINE__,
+                                "history " + std::to_string(history) + ", " + who + ": " +
+                                    std::to_string(got) + " instead of " + std::to_string(wanted));
+        }
+    }
+}
+
+TEST(group_book_sent_to_coordinator) {
+    // Of what is sent to the coordinator only a `leave` is a statement.
+    Builder b;
+    b.state(1, 1000, {"dave"});
+    b.say(Cmd::Add, "owner", "erin", 2000, "");
+    b.say(Cmd::Remove, "owner", "dave", 2000, "");
+    b.say(Cmd::Ban, "owner", "dave", 2000, "");
+    b.say(Cmd::Unban, "owner", "frank", 2000, "");
+    const Settled settled = settle(b.book);
+    CHECK(settled.fates == std::vector<Fate>(4, Fate::Ignored));
+    CHECK_EQ(members(settled.list), "ben dave owner");
+    CHECK(settled.list.banned->empty());
 }
 
 TEST(group_book_place) {
@@ -451,6 +665,7 @@ TEST(group_book_place) {
     b.state(2, 2000, {}, "b");
     b.state(3, 3000, {}, "b").closed = true;
     b.say(Cmd::Add, "owner", "dave", 2500, "b"); // back in, before any state says so
+    b.say(Cmd::Remove, "owner", "erin", 1500, "a");
     const Settled settled = settle(b.book);
     CHECK_EQ(members(settled.list), "ben dave owner");
 
@@ -461,9 +676,10 @@ TEST(group_book_place) {
     CHECK_EQ(erin.chan, "a");
     CHECK(erin.requests);
     CHECK(erin.boss);
+    // Three different times, so that none passes for another.
     CHECK_EQ(when(erin.left), 2000);
     CHECK_EQ(when(erin.closed), 3000);
-    CHECK_EQ(when(erin.wentOut), 2000);
+    CHECK_EQ(when(erin.wentOut), 1500);
 
     // dave is a member, although two states were without them.
     const Place dave = placeOf(b.book, settled, "b", "dave", false);

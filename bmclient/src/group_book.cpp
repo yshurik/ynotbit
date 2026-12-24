@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bmc/error.h>
 #include <bmc/group_book.h>
+#include <limits>
 
 namespace bmc::group {
 namespace {
@@ -31,18 +32,52 @@ std::optional<int64_t> firstAfter(const Book &book, const SeenState *last) {
             earliest = std::min(state.first, earliest.value_or(state.first));
     return earliest;
 }
-// A statement about somebody that says when they were in or out.
+// A statement about somebody, as it takes part in their history.
 struct Word {
     const Statement *statement;
-    bool counts; // else it is done, or an ignored leave
+    bool counts; // no state has taken it in
 };
-using ByAuthor = std::map<std::string_view, const Word *>;
-// Keeps for the author of the word the later of it and the one kept before.
-void keepLater(ByAuthor &latest, const Word &word) {
-    const auto [kept, fresh] = latest.try_emplace(word.statement->author, &word);
-    if (!fresh && later(*word.statement, *kept->second->statement))
-        kept->second = &word;
-}
+// What stands about one person at one moment of their history (docs/groups.md, "The list").
+struct Standing {
+    bool had;                               // the last state had them
+    bool banned = false;                    // by somebody
+    std::optional<Word> leave;              // their own last one
+    std::map<std::string_view, Word> words; // the last add, remove or ban of each author
+
+    // Takes what was said. The statements have to come in the order of later().
+    void hear(const Word &word) {
+        const Statement &said = *word.statement;
+        if (said.act == Cmd::Leave) {
+            leave = word;
+            return;
+        }
+        if (said.act == Cmd::Ban || said.act == Cmd::Unban)
+            banned = said.act == Cmd::Ban; // an add does not lift it
+        if (said.act != Cmd::Unban)
+            words.insert_or_assign(said.author, word);
+    }
+    // Takes a state. What does not count has been taken in by it, or by a later one, and has no
+    // say any more. A state that had them ends a ban.
+    void see(bool has) {
+        had = has;
+        banned = banned && !has;
+        if (leave && !leave->counts)
+            leave.reset();
+        std::erase_if(words, [](const auto &word) { return !word.second.counts; });
+    }
+    // In: no ban stands, nobody's last word puts them out, they have been let in again if they
+    // have left, and else they were let in or the state had them.
+    bool in() const {
+        const auto adds = [](const auto &word) { return word.second.statement->act == Cmd::Add; };
+        if (banned || !std::all_of(words.begin(), words.end(), adds))
+            return false;
+        if (!leave)
+            return had || !words.empty();
+        return std::any_of(words.begin(), words.end(), [this](const auto &word) {
+            return later(*word.second.statement, *leave->statement);
+        });
+    }
+};
 } // namespace
 
 const SeenState &newestOf(const Book &book) {
@@ -73,6 +108,8 @@ Settled settle(const Book &book, const Answers &answers) {
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const SeenStatement &seen = book.statements[i];
         const Statement &s = seen.statement;
+        if (seen.chan.empty() && s.act != Cmd::Leave)
+            continue; // sent to the coordinator: it is none there
         const auto [since, fresh] = left.try_emplace(seen.chan);
         if (fresh)
             since->second = leftAt(book, seen.chan);
@@ -100,88 +137,74 @@ Settled settle(const Book &book, const Answers &answers) {
 }
 
 std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const std::string &who) {
+    if (settled.fates.size() != book.statements.size())
+        throw Error(Code::Argument, "wentOutAt() wants one fate for each statement");
     if (settled.list.members.count(who))
         return {}; // they are in, whatever they were before
-    // The add, remove, ban and leave about them that are done or count, and every leave of theirs
-    // that is ignored: once a state is without them, listAfter() hears them no more, although the
-    // leave is when they went out. This includes a leave that judge() has dropped, which is meant:
+
+    // What there is of their history, each kind in its order: the states, and the add, remove, ban
+    // and unban about them that are done or count, and every leave of theirs. A leave is heard
+    // whatever became of it: once a state is without them, listAfter() hears them no more, although
+    // the leave is when they went out. This includes one that judge() has dropped, which is meant:
     // it is their own word about themselves, and only what becomes of their own chats and posts
     // hangs on it.
-    std::vector<Word> words;
+    std::vector<const SeenState *> states;
+    for (const SeenState &state : book.states)
+        states.push_back(&state);
+    std::sort(states.begin(), states.end(), [](const SeenState *a, const SeenState *b) {
+        return a->first != b->first ? a->first < b->first : newer(b->version, a->version);
+    });
+    std::vector<Word> said;
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
         const Fate fate = settled.fates[i];
-        const bool heard = fate == Fate::Done || fate == Fate::Counts ||
-                           (s.act == Cmd::Leave && fate == Fate::Ignored);
-        if (s.address == who && s.act != Cmd::Unban && heard)
-            words.push_back({&s, fate == Fate::Counts});
+        if (s.address == who && (fate == Fate::Done || fate == Fate::Counts || s.act == Cmd::Leave))
+            said.push_back({&s, fate == Fate::Counts});
     }
-    // Of each author their last add, and their last word of add, remove and ban.
-    ByAuthor lastAdd, lastWord;
-    for (const Word &word : words) {
-        if (word.statement->act == Cmd::Add)
-            keepLater(lastAdd, word);
-        if (word.statement->act != Cmd::Leave)
-            keepLater(lastWord, word);
-    }
-    const auto had = book.once.find(who);
-    if (had == book.once.end() && lastAdd.empty())
-        return {}; // never a member
+    std::sort(said.begin(), said.end(),
+              [](const Word &a, const Word &b) { return later(*b.statement, *a.statement); });
 
-    const Statement *latestAdd = nullptr;
-    for (const auto &[author, word] : lastAdd)
-        if (!latestAdd || later(*word->statement, *latestAdd))
-            latestAdd = word->statement;
-    // `in`, when they were last in: `first` of the newest state that had them, or the latest add if
-    // that is later. Times of statements are cut off to seconds; 0 is before every time.
-    int64_t in = had == book.once.end() ? 0 : book.states[had->second].first;
-    if (latestAdd)
-        in = std::max(in, latestAdd->time / 1000);
-    // Whether the author of the remove or ban `s` keeps them out, whatever others have added since:
-    // their last word is a remove or a ban that counts, and `s` is after their own last add.
-    const auto keptOutBy = [&](const Statement &s) {
-        const Word &last = *lastWord.at(s.author);
-        const auto add = lastAdd.find(s.author);
-        return last.counts && last.statement->act != Cmd::Add &&
-               (add == lastAdd.end() || later(s, *add->second->statement));
-    };
-
-    // They went out at the earliest of these.
+    // One walk through it, noting the last time they went from in to out. If it ends with them in,
+    // although the list says otherwise, that time stands. A state had them when it is not newer
+    // than the newest that did. For the older ones that is an assumption: a book does not keep
+    // their lists.
+    const auto once = book.once.find(who);
+    const SeenState *newest = once == book.once.end() ? nullptr : &book.states[once->second];
+    Standing them{newest != nullptr}; // before the first state that is known
+    bool was = them.in();
     std::optional<int64_t> out;
-    const auto candidate = [&out](int64_t time) { out = std::min(time, out.value_or(time)); };
-    // a. `first` of every state newer than the newest that had them.
-    if (had != book.once.end())
-        if (const auto first = firstAfter(book, &book.states[had->second]))
-            candidate(*first);
-    for (const Word &word : words) {
-        const Statement &s = *word.statement;
-        if (s.act == Cmd::Add)
-            continue;
-        const int64_t time = s.time / 1000;
-        // b. A remove, ban or leave that is later than they were last in.
-        const bool afterIn = time > in;
-        // c. A remove or ban that counts, by somebody who keeps them out with it.
-        const bool keptOut = word.counts && s.act != Cmd::Leave && keptOutBy(s);
-        // d. A leave that counts and is later than every add. Somebody who left, was let in again
-        // and was then removed went out at the removal, not at the leave.
-        const bool left =
-            word.counts && s.act == Cmd::Leave && (!latestAdd || later(s, *latestAdd));
-        if (afterIn || keptOut || left)
-            candidate(time);
+    const auto note = [&](int64_t time) {
+        const bool in = them.in();
+        if (was && !in)
+            out = time;
+        was = in;
+    };
+    auto next = said.begin();
+    const auto hearUntil = [&](int64_t time) { // times of statements are cut off to seconds
+        for (; next != said.end() && next->statement->time / 1000 <= time; ++next) {
+            them.hear(*next);
+            note(next->statement->time / 1000);
+        }
+    };
+    for (const SeenState *state : states) {
+        hearUntil(state->first); // at the same second what was said comes before the state
+        them.see(newest && !newer(state->version, newest->version));
+        note(state->first);
     }
+    hearUntil(std::numeric_limits<int64_t>::max());
     return out;
 }
 
 Place placeOf(const Book &book, const Settled &settled, std::string_view chan,
               const std::string &sender, bool boss) {
-    return {settled.list,
-            book.state,
-            book.coordinator,
-            chan,
-            book.requests,
-            boss,
-            leftAt(book, chan),
-            closedAt(book),
-            wentOutAt(book, settled, sender)};
+    return {.list = settled.list,
+            .state = book.state,
+            .coordinator = book.coordinator,
+            .chan = chan,
+            .requests = book.requests,
+            .boss = boss,
+            .left = leftAt(book, chan),
+            .closed = closedAt(book),
+            .wentOut = wentOutAt(book, settled, sender)};
 }
 } // namespace bmc::group
