@@ -2031,7 +2031,6 @@ TEST(groups_flood) {
     CHECK_EQ(ben.mailbox->checkpoint(), ben.client->cache().after(0, 10000).back().sequence);
 }
 
-// When more than 4 MB of messages wait, they are taken before settle() is asked.
 // The 20,000 hold also when nothing comes but what a stranger says in the chat.
 TEST(groups_strangers_are_trimmed) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
@@ -2062,6 +2061,7 @@ TEST(groups_strangers_are_trimmed) {
         std::ptrdiff_t(1));
 }
 
+// When more than 4 MB of messages wait, they are taken before settle() is asked.
 TEST(groups_many_messages_at_once) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     admit(friends, {});

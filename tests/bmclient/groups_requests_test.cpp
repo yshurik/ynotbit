@@ -611,7 +611,6 @@ TEST(groups_request_restart) {
     CHECK_EQ(leaked(ben, friends.address(), kAt + kDay), 0);
 }
 
-// A request that the node has before the state that gives the key is found when the state comes.
 // A request that was sent to the coordinator of a private group is set aside while statements wait,
 // as all else is, and read back with the coordinator's keys, also after a restart.
 TEST(groups_request_set_aside) {
@@ -644,6 +643,7 @@ TEST(groups_request_set_aside) {
     }
 }
 
+// A request that the node has before the state that gives the key is found when the state comes.
 TEST(groups_request_before_state) {
     for (const bool atOnce : {false, true})
         for (const Kind kind : {Kind::Public, Kind::Private}) {
