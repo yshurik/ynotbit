@@ -123,6 +123,10 @@ bmc::GroupMessage theOne(fake::Reader &reader, const std::string &group, const s
 std::vector<bmc::GroupFold> foldsOf(fake::Reader &reader, const std::string &group) {
     return bmc::GroupStore(*reader.mailbox).folds(group);
 }
+// The lines about the group, their times in seconds after `base`.
+std::string linesOf(fake::Reader &reader, const std::string &group, int64_t base = kCreated) {
+    return fake::told(bmc::GroupStore(*reader.mailbox).lines(group), base);
+}
 // The lines of what was folded, in their order: "ben chat over 2 day 0", the day counted from the
 // one on which the group was made.
 std::vector<std::string> folded(fake::Reader &reader, const std::string &group) {
@@ -1330,4 +1334,173 @@ TEST(groups_chat_two_groups) {
     bmc::GroupStore(*carol.mailbox).markRead(square.address(), false);
     CHECK_EQ(unread(carol, square.address()), 0);
     CHECK_EQ(unread(carol, club.address()), 1);
+}
+
+TEST(groups_lines) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    const int64_t opened = kCreated + kDay;
+    // Five states from before the group is opened here, each of which lets somebody else in.
+    std::vector<std::pair<bmc::Bytes, int64_t>> states;
+    for (const char *name : {"dave", "erin", "frank", "gina", "hana"}) {
+        friends.letIn(name, kDayMade);
+        const int64_t published = kCreated + int64_t(states.size() + 1) * kHour;
+        states.emplace_back(friends.state(published), published);
+    }
+    const std::string all = "alice ben carol dave erin frank gina hana";
+    // In one step, and one state at a time.
+    fake::Reader once(bmc::test::tempDir(), "ben");
+    for (const auto &[state, published] : states)
+        once.get(state, published);
+    CHECK(opensAt(once, friends, opened));
+    once.readAll(kNow);
+    CHECK_EQ(once.members(friends.address()), all);
+    CHECK_EQ(linesOf(once, friends.address()), std::string());
+
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    CHECK(opensAt(ben, friends, opened));
+    for (const auto &[state, published] : states) {
+        ben.get(state, published);
+        ben.read(kNow);
+    }
+    CHECK_EQ(ben.members(friends.address()), all);
+    CHECK_EQ(linesOf(ben, friends.address()), std::string());
+
+    // ben lets ivan in and puts carol out, and then a state takes both in: two lines.
+    const int64_t at = kCreated + 2 * kDay;
+    const auto admin = fake::person("ben").address;
+    const bmc::Bytes addId = fake::newId(), removeId = fake::newId();
+    auto add = said(Cmd::Add, "ivan");
+    add.id = addId;
+    auto remove = said(Cmd::Remove, "carol");
+    remove.id = removeId;
+    ben.get(friends.say("ben", std::move(add), at), at);
+    ben.read(kNow);
+    ben.get(friends.say("ben", std::move(remove), at + 60), at + 60);
+    ben.read(kNow);
+    const std::string two = "added ivan by ben 0; removed carol by ben 60";
+    CHECK_EQ(linesOf(ben, friends.address(), at), two);
+    friends.draft.list.members[fake::person("ivan").address] = {
+        int(at / kDay), admin, bmc::group::publicKeys(fake::person("ivan")).encryption};
+    friends.putOut("carol");
+    friends.draft.list.applied = {bmc::group::tagOf(admin, addId),
+                                  bmc::group::tagOf(admin, removeId)};
+    friends.nextChan();
+    ben.get(friends.state(at + kHour), at + kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()),
+             std::string("alice ben dave erin frank gina hana ivan"));
+    CHECK_EQ(linesOf(ben, friends.address(), at), two);
+    ben.restart();
+    ben.readAll(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), at), two);
+
+    // What is said in a new chan ahead of its state is found by the pass of that chan, after the
+    // scan has told of the state: both are told, each once, and they stand by their time.
+    friends.nextChan();
+    const auto ahead = friends.say("ben", said(Cmd::Add, "jane"), at + 30);
+    friends.putOut("dave");
+    ben.get({ahead, friends.state(at + 2 * kHour)}, at + 2 * kHour);
+    scanned(ben);
+    const std::string four = "added ivan by ben 0; added jane by ben 30; removed carol by ben 60; "
+                             "removed dave by nobody 7200";
+    CHECK_EQ(linesOf(ben, friends.address(), at), four);
+
+    // What was said before the group was opened here is not told, although the list takes it. What
+    // was said in the second in which it was opened is told.
+    ben.get({friends.say("ben", said(Cmd::Remove, "erin"), opened - 1),
+             friends.say("ben", said(Cmd::Remove, "frank"), opened)},
+            at + 3 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(ben.members(friends.address()), std::string("alice ben gina hana ivan jane"));
+    const std::string more = "removed frank by ben " + std::to_string(opened - at) + "; " + four;
+    CHECK_EQ(linesOf(ben, friends.address(), at), more);
+
+    // What a state alone changes is told at the time of that state.
+    friends.draft.list.limits.chat.hour = 60;
+    ben.get(friends.state(at + 4 * kHour), at + 4 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), at), more + "; limits by alice 14400");
+    ben.restart();
+    ben.readAll(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), at), more + "; limits by alice 14400");
+}
+
+// A line tells what has changed since before the call, also when part of the call was worked in on
+// the way through. A group that had no state before the call gets none.
+TEST(groups_lines_on_the_way) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    fake::HandmadeGroup square("alice", "Square", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    admit(square, {"carol"});
+    const int64_t opened = kCreated + 2 * kHour, at = opened + kHour;
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends, opened);
+    CHECK(opensAt(ben, square, opened));
+    // The first state of Square and a remove, then more than 4 MB of posts, so that the scan works
+    // in what waits before the second state of Square comes.
+    std::vector<bmc::Bytes> objects{square.state(opened + 1),
+                                    friends.say("ben", said(Cmd::Remove, "carol"), at)};
+    for (int i = 0; i < 22; ++i)
+        objects.push_back(
+            friends.say("alice", post(std::to_string(i), std::string(200000, 'x')), at + i));
+    square.letIn("dave", kDayMade);
+    objects.push_back(square.state(opened + 2));
+    ben.get(objects, at + 100);
+    scanned(ben);
+    CHECK_EQ(ben.members(square.address()), std::string("alice ben carol dave"));
+    CHECK_EQ(linesOf(ben, friends.address(), at), std::string("removed carol by ben 0"));
+    CHECK_EQ(linesOf(ben, square.address(), at), std::string());
+    // Once it has a state it tells.
+    square.letIn("erin", kDayMade);
+    ben.get(square.state(at + kHour), at + kHour);
+    ben.read(kNow);
+    CHECK_EQ(linesOf(ben, square.address(), at), std::string("added erin by alice 3600"));
+}
+
+// Who leaves has left, whether their leave is read before the state that is without them or in one
+// call with it, where that state makes the leave count for nothing.
+TEST(groups_lines_of_a_leave) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol", "dave"});
+    const int64_t opened = kCreated + 2 * kHour, at = opened + kHour;
+    for (const bool together : {false, true}) {
+        friends.letIn("dave", kDayMade);
+        friends.draft.list.applied.clear();
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        join(ben, friends, opened);
+        auto leave = said(Cmd::Leave);
+        const bmc::Bytes id = fake::newId();
+        leave.id = id;
+        const auto object = friends.say("dave", std::move(leave), at);
+        friends.putOut("dave");
+        friends.draft.list.applied = {bmc::group::tagOf(fake::person("dave").address, id)};
+        const auto state = friends.state(at + kHour);
+        ben.get(object, at);
+        if (!together)
+            ben.read(kNow);
+        ben.get(state, at + kHour);
+        ben.read(kNow);
+        CHECK_EQ(linesOf(ben, friends.address(), at), std::string("left dave by nobody 0"));
+    }
+}
+
+// A ban that a state alone makes is told, and so is its end. This reads real states: who can open
+// the box of one knows the banned from it.
+TEST(groups_lines_of_a_ban) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    const int64_t opened = kCreated + 2 * kHour, at = opened + kHour;
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends, opened);
+    const auto yan = fake::person("yan").address;
+    friends.draft.list.banned->emplace(yan, fake::person("alice").address);
+    ben.get(friends.state(at), at);
+    ben.read(kNow);
+    const std::string banned = "banned yan by alice 0";
+    CHECK_EQ(linesOf(ben, friends.address(), at), banned);
+    friends.draft.list.banned->erase(yan);
+    ben.get(friends.state(at + kHour), at + kHour);
+    ben.read(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), at), banned + "; unbanned yan by nobody 3600");
 }

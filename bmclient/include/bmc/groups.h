@@ -160,7 +160,14 @@ class Groups {
         std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
         bool working_ = false;          // workIn() runs: what it reads again waits for it
         int stored_ = 0;                // chats and posts that settle() has not told of yet
+        // By group, the list as it was before its first change that no line tells of yet. nullopt
+        // for a group that had no list then: nothing is said about it.
+        std::map<std::string, std::optional<group::Settled>> before_;
 
+        // Notes the list of a group that is about to change, unless it is noted already.
+        void remember(const Entry &entry);
+        // Stores the lines about how these lists have changed (group_lines.h).
+        void tellChanges(GroupStore &store);
         // The whole course of settle(): what waits and what was dropped is stored and judged.
         void workIn();
         // Whether more than the bytes that may wait do.

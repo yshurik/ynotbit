@@ -1,10 +1,11 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
-// the keys of their chans, the chat and the posts with what was folded and hidden, what was dropped
-// for who sent it, and how far the scan still has to go back. Rows only. Which of two states is
-// newer is the one rule of a group that is looked at here.
+// the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
+// who came and who went, what was dropped for who sent it, and how far the scan still has to go
+// back. Rows only. Which of two states is newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
+#include <bmc/group_lines.h>
 #include <bmc/secret.h>
 #include <cstdint>
 #include <map>
@@ -162,5 +163,10 @@ class GroupStore {
                  const std::vector<Bytes> &named);
     std::vector<group::Hiding> hidings(const std::string &group, ByteView id) const; // about one
     void setHiddenBy(const std::string &group, ByteView id, const std::string &who);
+
+    // A line about what happened to the group (group_lines.h).
+    void addLine(const std::string &group, const group::Line &line);
+    // By time, and those of one time as they were added.
+    std::vector<group::Line> lines(const std::string &group) const;
 };
 } // namespace bmc

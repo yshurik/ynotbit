@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
+#include <bmc/group_lines.h>
 #include <bmc/group_rules.h>
 #include <bmc/group_title.h>
 #include <bmc/groups.h>
@@ -251,6 +252,7 @@ void Groups::Reading::takeIn() {
     }
     waiting_.clear();
     for (const auto &address : states) {
+        remember(groups_.entries_.at(address));
         groups_.remake(store, groups_.entries_.at(address));
         changed_.insert(address);
     }
@@ -270,6 +272,7 @@ void Groups::Reading::takeIn() {
             keepStatement(store, groups_.entries_.at(heard.group), heard))
             stated.insert(heard.group);
     for (const auto &address : stated) {
+        remember(groups_.entries_.at(address));
         groups_.resettle(store, groups_.entries_.at(address));
         changed_.insert(address);
     }
@@ -506,6 +509,28 @@ void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
     groups_.resettle(store, entry);
 }
 
+void Groups::Reading::remember(const Entry &entry) {
+    const auto [noted, fresh] = before_.try_emplace(entry.group.address);
+    // A list can have a thousand members, so it is copied only where one is about to change.
+    if (fresh && entry.group.state)
+        noted->second = group::Settled{entry.group.settled.list, {}, entry.group.settled.closed};
+}
+
+void Groups::Reading::tellChanges(GroupStore &store) {
+    for (const auto &[address, was] : before_) {
+        const Entry &entry = groups_.entries_.at(address);
+        // Nothing to say without a list before, and none either where the state cannot be read now.
+        if (!was || !entry.group.state)
+            continue;
+        for (const auto &line : group::linesBetween(*was, entry.group.book, entry.group.settled))
+            // What was before the group was opened here is not told: how the first pass was cut
+            // into slices must not show.
+            if (line.time >= entry.openedAt * 1000)
+                store.addLine(address, line);
+    }
+    before_.clear();
+}
+
 int Groups::Reading::settle() {
     if (groups_.entries_.empty())
         return 0;
@@ -518,6 +543,7 @@ int Groups::Reading::settle() {
         store.trimDropped(address);
     }
     changed_.clear();
+    tellChanges(store);
     for (auto &[address, entry] : groups_.entries_)
         entry.group.catchingUp = stillReading(store, address, entry.pass, entry.letters) ||
                                  (entry.ask && mayBeReadAgain(store, entry));

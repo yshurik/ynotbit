@@ -1,6 +1,6 @@
 // The chat and the posts of a group in its mailbox: the messages that were taken, one row for each
-// that was folded, and what was said about hiding. GroupStore::migrate() (group_store.cpp) makes
-// the tables.
+// that was folded, what was said about hiding, and the lines about who came and who went.
+// GroupStore::migrate() (group_store.cpp) makes the tables.
 #include <bmc/group_store.h>
 #include <bmc/sqlite.h>
 #include <sqlcipher/sqlite3.h>
@@ -184,5 +184,26 @@ void GroupStore::setHiddenBy(const std::string &group, ByteView id, const std::s
     s.blob(2, id);
     s.text(3, group);
     s.row();
+}
+
+void GroupStore::addLine(const std::string &group, const group::Line &line) {
+    Statement s(db_, "INSERT INTO group_lines(group_address,change,person,author,time) "
+                     "VALUES(?,?,?,?,?)");
+    s.text(1, group);
+    s.number(2, int(line.change));
+    s.text(3, line.person);
+    s.text(4, line.by);
+    s.number(5, line.time);
+    s.row();
+}
+
+std::vector<group::Line> GroupStore::lines(const std::string &group) const {
+    std::vector<group::Line> rows;
+    Statement s(db_, "SELECT change,person,author,time FROM group_lines WHERE group_address=? "
+                     "ORDER BY time,id");
+    s.text(1, group);
+    while (s.row())
+        rows.push_back({group::Change(s.number(0)), s.text(1), s.text(2), s.number(3)});
+    return rows;
 }
 } // namespace bmc

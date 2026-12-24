@@ -1,4 +1,4 @@
-// The tables of the mailbox for groups, but for the rows of their chat and posts, which
+// The tables of the mailbox for groups, but for the rows of their chat, posts and lines, which
 // group_store_chat.cpp keeps. No rule of a group is here. Which of two states is newer is asked of
 // group::newer(), so that it is not written a second time in SQL.
 #include <bmc/error.h>
@@ -138,6 +138,12 @@ void GroupStore::migrate(sqlite3 *db) {
           "NOT NULL,hides INTEGER NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL,tag INTEGER "
           "NOT NULL,UNIQUE(message,named,group_address))",
           "CREATE INDEX IF NOT EXISTS group_hides_named ON group_hides(group_address,named)",
+          // The lines about who came and who went (group_lines.h). `change` is a group::Change,
+          // `author` who did it (empty: nobody, or not known), and `time` is in milliseconds.
+          "CREATE TABLE IF NOT EXISTS group_lines(id INTEGER PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,change INTEGER NOT NULL,person "
+          "TEXT NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS group_lines_time ON group_lines(group_address,time)",
           // One row for each object. The first index finds those of one sender and command, the
           // second the oldest.
           "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "

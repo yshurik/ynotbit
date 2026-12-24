@@ -1,0 +1,159 @@
+// The difference between two lists of a group, said in lines. A change that a statement asked for
+// is told with who made the statement and when. For the rest the newer list says who, if it can,
+// and the current state says when.
+#include <algorithm>
+#include <bmc/group_lines.h>
+#include <map>
+#include <set>
+#include <string_view>
+#include <tuple>
+
+namespace bmc::group {
+namespace {
+// A statement that counts or is done, or a leave: no other says anything about anybody.
+struct Word {
+    const Statement *statement;
+    Fate fate;
+};
+using Words = std::vector<Word>;
+
+// The last by later() of those that `wanted` takes; nullptr when it takes none.
+template <class Wanted> const Statement *lastOf(const Words &words, Wanted wanted) {
+    const Statement *last = nullptr;
+    for (const Word &word : words)
+        if (wanted(word) && (!last || later(*word.statement, *last)))
+            last = word.statement;
+    return last;
+}
+bool asksOut(Cmd act) {
+    return act == Cmd::Remove || act == Cmd::Ban || act == Cmd::Leave;
+}
+// Whether the box of the list's state was open, so that the list has all the banned. The list of a
+// closed box has only those whose bans still count, and there the owner, whom no statement touches,
+// has no `by`.
+bool knowsBanned(const List &list) {
+    const auto owner = list.members.find(list.owner);
+    return list.banned && owner != list.members.end() && !owner->second.by.empty();
+}
+bool among(const std::vector<std::string> &admins, const std::string &who) {
+    return std::find(admins.begin(), admins.end(), who) != admins.end();
+}
+} // namespace
+
+std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settled &is) {
+    const List &before = was.list, &after = is.list;
+    // What no statement says is as old as the current state.
+    const int64_t ofState = currentOf(book).first * 1000;
+    // By whom they are about. There can be thousands: they are gone through once. Every leave is
+    // taken, whatever became of it: a state that is without its author makes it count for nothing,
+    // although it is when they went.
+    std::map<std::string_view, Words> about;
+    for (size_t i = 0; i < book.statements.size(); ++i) {
+        const Statement &s = book.statements[i].statement;
+        const Fate fate = is.fates[i];
+        if (fate == Fate::Counts || fate == Fate::Done || s.act == Cmd::Leave)
+            about[s.address].push_back({&s, fate});
+    }
+    const auto wordsOn = [&about](const std::string &person) -> const Words & {
+        static const Words none;
+        const auto found = about.find(person);
+        return found == about.end() ? none : found->second;
+    };
+
+    std::vector<Line> lines;
+    const auto line = [&](Change change, const std::string &person, const std::string &by,
+                          const Statement *from) {
+        lines.push_back({change, person, by, from ? from->time : ofState});
+    };
+    // Who is banned now. Nothing is said about their going out as well.
+    std::set<std::string_view> banned;
+    const bool knew = knowsBanned(before);
+    if (after.banned)
+        for (const auto &[person, by] : *after.banned) {
+            if (before.banned && before.banned->count(person))
+                continue;
+            const Words &words = wordsOn(person);
+            // To a program that did not know the banned every old ban would be news: only one that
+            // still counts is.
+            if (!knew && !lastOf(words, [](const Word &word) {
+                    return word.statement->act == Cmd::Ban && word.fate == Fate::Counts;
+                }))
+                continue;
+            line(Change::Banned, person, by, lastOf(words, [&by](const Word &word) {
+                     return word.statement->act == Cmd::Ban && word.statement->author == by;
+                 }));
+            banned.insert(person);
+        }
+    if (knew && knowsBanned(after))
+        for (const auto &[person, by] : *before.banned) {
+            // For somebody who is a member now the line about that says it.
+            if (after.banned->count(person) || after.members.count(person))
+                continue;
+            const Statement *unban = lastOf(wordsOn(person), [](const Word &word) {
+                return word.statement->act == Cmd::Unban;
+            });
+            line(Change::Unbanned, person, unban ? unban->author : std::string(), unban);
+        }
+    for (const auto &[person, member] : after.members) {
+        if (before.members.count(person))
+            continue;
+        // `by` is empty where the box is closed and the state had them: then only a statement says
+        // who.
+        const Statement *add = lastOf(wordsOn(person), [&member](const Word &word) {
+            return word.statement->act == Cmd::Add &&
+                   (member.by.empty() || word.statement->author == member.by);
+        });
+        line(Change::Added, person, member.by.empty() && add ? add->author : member.by, add);
+    }
+    for (const auto &[person, member] : before.members) {
+        if (after.members.count(person) || banned.count(person))
+            continue;
+        const Words &words = wordsOn(person);
+        const auto lastThat = [&words](Fate fate) {
+            return lastOf(words, [fate](const Word &word) {
+                return asksOut(word.statement->act) && word.fate == fate;
+            });
+        };
+        // Why they went. One that counts is looked for first: one that is done can be from before
+        // they were let in again.
+        const Statement *out = lastThat(Fate::Counts);
+        if (!out)
+            out = lastThat(Fate::Done);
+        if (!out) {
+            // Nothing counts or is done. Their own leave still says why, also one that has come to
+            // count for nothing, but only when the history of the book has them go out with it: an
+            // old one can be from before they were let in again.
+            const Statement *own =
+                lastOf(words, [](const Word &word) { return word.statement->act == Cmd::Leave; });
+            if (own && wentOutAt(book, is, person) == own->time / 1000)
+                out = own;
+        }
+        if (out && out->act == Cmd::Leave)
+            line(Change::Left, person, {}, out);
+        else
+            line(Change::Removed, person, out ? out->author : std::string(), out);
+    }
+    // The rest is the owner's doing.
+    const auto byOwner = [&](Change change, const std::string &person) {
+        line(change, person, after.owner, nullptr);
+    };
+    for (const auto &admin : after.admins)
+        if (!among(before.admins, admin))
+            byOwner(Change::Appointed, admin);
+    for (const auto &admin : before.admins)
+        // Who is no member any more is told as gone and as nothing else.
+        if (!among(after.admins, admin) && after.members.count(admin))
+            byOwner(Change::Dismissed, admin);
+    if (before.limits != after.limits)
+        byOwner(Change::Limits, {});
+    if (before.kind != after.kind)
+        byOwner(after.kind == Kind::Public ? Change::Public : Change::Private, {});
+    if (!was.closed && is.closed)
+        byOwner(Change::Closed, {});
+
+    std::sort(lines.begin(), lines.end(), [](const Line &a, const Line &b) {
+        return std::tie(a.time, a.change, a.person) < std::tie(b.time, b.change, b.person);
+    });
+    return lines;
+}
+} // namespace bmc::group

@@ -7,6 +7,7 @@
 #include <bmc/client.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
+#include <bmc/group_lines.h>
 #include <bmc/group_message.h>
 #include <bmc/group_seal.h>
 #include <bmc/group_state.h>
@@ -64,6 +65,26 @@ inline std::string nameOf(const std::string &address) {
 // The private encryption key of an identity.
 inline bmc::ByteView encryptionKey(const bmc::Identity &identity) {
     return {identity.keys.data() + 32, 32};
+}
+
+// Lines about a group in one string, "added dave by ben 600; limits by alice 700", so that a failed
+// check shows all of them. The times are in seconds after `base`, with the milliseconds if there
+// are any.
+inline std::string told(const std::vector<bmc::group::Line> &lines, int64_t base = 0) {
+    static const char *const changes[] = {"added",    "removed",   "left",      "banned",
+                                          "unbanned", "appointed", "dismissed", "limits",
+                                          "public",   "private",   "closed"};
+    std::string all;
+    for (const auto &line : lines) {
+        all += (all.empty() ? "" : "; ") + std::string(changes[int(line.change)]);
+        if (!line.person.empty())
+            all += " " + nameOf(line.person);
+        all += " by " + (line.by.empty() ? std::string("nobody") : nameOf(line.by));
+        all += " " + std::to_string(line.time / 1000 - base);
+        if (line.time % 1000)
+            all += "." + std::to_string(1000 + line.time % 1000).substr(1);
+    }
+    return all;
 }
 
 // A message of a group as a test says it. HandmadeGroup fills in the group, the time and the id.
