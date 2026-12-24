@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
+#include <bmc/group_store.h>
 #include <bmc/hash.h>
 #include <bmc/mailbox.h>
 #include <bmc/path.h>
@@ -141,6 +142,7 @@ void Mailbox::create(const std::string &path, const std::string &id, const Secre
         std::filesystem::remove(bmc::path(path));
         throw;
     }
+    ++timesOpened_;
 }
 
 void Mailbox::open(const std::string &path, const Secret &key) {
@@ -155,6 +157,7 @@ void Mailbox::open(const std::string &path, const Secret &key) {
         close();
         throw;
     }
+    ++timesOpened_;
 }
 
 Mailbox::~Mailbox() {
@@ -417,12 +420,18 @@ void Mailbox::backup(const std::string &path, const Secret &key) {
 }
 
 void Mailbox::bindCache(const std::string &id) {
-    Statement s(
-        db_,
-        "UPDATE meta SET checkpoint=CASE WHEN cache_id=? THEN checkpoint ELSE 0 END, cache_id=?");
-    s.text(1, id);
-    s.text(2, id);
-    s.row();
+    Transaction t(db_);
+    {
+        Statement s(db_, "UPDATE meta SET checkpoint=CASE WHEN cache_id=? THEN checkpoint ELSE 0 "
+                         "END, cache_id=?");
+        s.text(1, id);
+        s.text(2, id);
+        s.row();
+    }
+    // What a scan has passed without a group, in an older version, is read for the groups. A
+    // store that is new to the mailbox is read from its start, so no pass is left then.
+    GroupStore::openMissedPasses(db_);
+    t.commit();
 }
 
 Mailbox::Batch::Batch(Mailbox &m) : t_(std::make_unique<Transaction>(m.db_)) {}
@@ -534,6 +543,7 @@ void Mailbox::migrate() {
     // not know the table leaves it be.
     sql("CREATE TABLE IF NOT EXISTS starred(hash TEXT PRIMARY KEY REFERENCES messages(hash) ON "
         "DELETE CASCADE,starred_at INTEGER NOT NULL)");
+    GroupStore::migrate(db_);
     t.commit();
 }
 

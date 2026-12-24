@@ -19,6 +19,10 @@ int64_t lifeOf(Cmd cmd);
 // none), but never before its expiry less its life, and never after its arrival, which has the
 // last word: no message counts for a time to come.
 int64_t momentOf(Cmd cmd, int64_t sent, int64_t expires, int64_t arrived);
+// Whether the `time` (milliseconds) of a statement, a hide or an unhide fits the expiry (seconds)
+// of its object, as line 6 of the list asks: at most 3 hours after the expiry less the life of the
+// command. The author signs both, so what fails here fails in every program, at every time.
+bool timeFits(Cmd cmd, int64_t time, int64_t expires);
 
 // One object from a chan, opened. Before it is judged the caller has checked its signature
 // (`sender` is who signed) and that `group` in its message is this group, and has dropped it if a
@@ -43,7 +47,8 @@ struct Place {
     const List &list; // of listAfter()
     // That of the newest state, without the statements: every admin of it is heard about the list.
     const List &state;
-    // Their addresses. `chan` is empty for a `leave` that was sent to the coordinator.
+    // Their addresses. `chan` is empty for what was sent to the coordinator: a `leave`, or a
+    // `request` to get into a private group.
     std::string_view coordinator, chan;
     bool requests = false; // as the newest state says
     bool boss = false;     // this program is the owner's or an admin's

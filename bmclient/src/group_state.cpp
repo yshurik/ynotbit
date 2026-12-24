@@ -496,7 +496,11 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     return written;
 }
 
-bool newer(const State &a, const State &b) {
+Version versionOf(const State &state) {
+    return {state.created, state.rev, state.sha256};
+}
+
+bool newer(const Version &a, const Version &b) {
     if (a.created != b.created)
         return a.created > b.created;
     if (a.rev != b.rev)
@@ -504,12 +508,16 @@ bool newer(const State &a, const State &b) {
     return a.sha256 < b.sha256;
 }
 
+bool newer(const State &a, const State &b) {
+    return newer(versionOf(a), versionOf(b));
+}
+
 bool goneOnWithout(const State &current, const State &mine) {
     const auto &gap = current.restored;
     if (!gap || mine.created != current.created)
         return false;
-    // Newer than the state named there, as newer() has it.
-    const bool later = mine.rev != gap->rev ? mine.rev > gap->rev : mine.sha256 < gap->sha256;
-    return later && !(mine.restored && mine.restored->next == gap->next);
+    // Newer than the state named there.
+    return newer(versionOf(mine), {current.created, gap->rev, gap->sha256}) &&
+           !(mine.restored && mine.restored->next == gap->next);
 }
 } // namespace bmc::group

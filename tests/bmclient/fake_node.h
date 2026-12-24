@@ -15,14 +15,16 @@
 #include <string>
 
 namespace fake {
-// Writes an object the way the node does: through its own store.
-inline void cacheObject(const std::string &root, bmc::ByteView payload) {
+// Writes an object the way the node does: through its own store. `received` is when the node got
+// it, in seconds.
+inline void cacheObject(const std::string &root, bmc::ByteView payload,
+                        int64_t received = 1'700'000'000) {
     std::filesystem::create_directories(bmc::path(root));
     auto *db = ntb_object_db_open(root.c_str());
     CHECK(db);
     const auto hash = bmc::unhex(bmc::Protocol::inventoryHash(payload));
     const bool saved =
-        ntb_object_db_save(db, hash.data(), payload.data(), payload.size(), 1'700'000'000);
+        ntb_object_db_save(db, hash.data(), payload.data(), payload.size(), received);
     ntb_object_db_close(db);
     CHECK(saved);
 }

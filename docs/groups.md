@@ -5,7 +5,8 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has all of this in its core (`bmclient/include/bmc/group_*.h`) but does not send or read any of it yet.
+ynotbit has all of this in its core (`bmclient/include/bmc/group_*.h`) and reads what comes from a group (`bmc/groups.h`). It does
+not send any of it yet, and no window shows it.
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).
@@ -237,7 +238,8 @@ An **invite** is a letter from a person to a person. After its words it has the 
 
 `name` is left out when the group has none.
 
-With a **group-recover** broadcast the coordinator asks the members for a newer state than the one it names, or for any (0 and 0):
+With a **group-recover** broadcast, which has an empty subject like a state, the coordinator asks the members for a newer state
+than the one it names, or for any (0 and 0):
 
     {"app":"ynotbit","type":"group-recover","version":1,"created":1797552000,"rev":17}
 
@@ -404,7 +406,11 @@ When a state is said again, its P moves, and a program may have missed the first
 earliest P counts that the program has seen of any state that fits. Somebody went out at the `time` of the statement that put
 them out, or at the P of a state without them: the earliest of these that the program knows since they were last a member.
 
-The coordinator treats a `leave` that was sent to it as line 6 says.
+The coordinator treats a `leave` that was sent to it as line 6 says. A `request` that was sent to it is taken as line 5 says, but
+when the group is private: who asks to get into a public group does so in its chan.
+
+Whoever was a member once can send one `leave` after another, and in a public group nobody can keep them from it. Only the last
+one matters for the list. So of the `leave`s of one person a program keeps the 100 latest.
 
 *Folded* means: not stored, not announced and not counted as unread. The program shows one line for each person and day (that
 of the moment).

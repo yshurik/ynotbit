@@ -9,6 +9,7 @@
 #include <bmc/hash.h>
 #include <bmc/identity.h>
 #include <bmc/test.h>
+#include <bmc/wire.h>
 #include <cstring>
 #include <secp256k1.h>
 #include <string>
@@ -369,4 +370,16 @@ TEST(group_seal_draws) {
     const auto opened = openBox(sealBox("{}", one, "x"), *key, "x");
     CHECK(opened.has_value());
     CHECK_EQ(*opened, std::string("{}"));
+}
+
+TEST(group_keys_compressed) {
+    const auto alice = groupPerson("alice");
+    const auto identity = bmc::Wire::publicIdentity(alice);
+    CHECK_EQ(identity.encryptionKey.size(), size_t(65));
+    CHECK_EQ(compressed(identity.encryptionKey), publicKeys(alice).encryption);
+    CHECK_EQ(compressed(identity.signingKey), publicKeys(alice).signing);
+    // Anything but the 65 bytes of a point is the caller's mistake.
+    CHECK(refused([&] { compressed({}); }));
+    CHECK(refused([&] { compressed(publicKeys(alice).encryption); }));
+    CHECK(refused([&] { compressed(Bytes(65, 4)); }));
 }

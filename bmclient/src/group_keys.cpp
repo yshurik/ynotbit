@@ -146,6 +146,15 @@ PublicKeys publicKeys(IdentityRef identity) {
     return {publicKey(ByteView(identity.keys, 32)), publicKey(ByteView(identity.keys + 32, 32))};
 }
 
+Bytes compressed(ByteView point) {
+    secp256k1_pubkey parsed;
+    // Only 65 bytes go to the library, which ends the program on a null pointer.
+    if (point.size() != 65 ||
+        !secp256k1_ec_pubkey_parse(context(), &parsed, point.data(), point.size()))
+        throw Error(Code::Argument, "not a public key: 65 bytes, a point of the curve");
+    return compressed(parsed);
+}
+
 bool isPublicKey(ByteView key) {
     secp256k1_pubkey point;
     return parsePoint(point, key);

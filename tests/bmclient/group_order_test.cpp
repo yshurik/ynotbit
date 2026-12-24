@@ -1,8 +1,10 @@
 // All programs with the same states, the same P and the same statements come to the same list, in
 // whatever order these came (docs/groups.md, "The list" and "What a program takes from the
-// chan"). A small program does with judge() and listAfter() what the document asks of one, and is
-// given the states and the statements of random groups in every order.
+// chan"). A small program does with judge() and listAfter() what the document asks of one, step by
+// step, and is given the states and the statements of random groups in many orders. settle() of
+// all that has come has to say the same after each step.
 #include <algorithm>
+#include <bmc/group_book.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_rules.h>
 #include <bmc/test.h>
@@ -23,6 +25,7 @@ namespace {
 constexpr int64_t kHour = 3600, kDay = 86400; // in seconds
 constexpr int64_t kP = 1800000000;            // the time of the first state, at 08:00 of a day
 constexpr int kGroups = 5000;
+constexpr std::string_view kChans[] = {"chan1", "chan2", "chan3", "chan4", "chan5"};
 
 // --- random groups ------------------------------------------------------------------------------
 
@@ -57,6 +60,11 @@ bool oneIn(Random &random, size_t n) {
 }
 const std::string &someone(Random &random) {
     return kPeople[below(random, kPeople.size())];
+}
+// std::shuffle differs between platforms.
+template <class T> void shuffle(Random &random, std::vector<T> &all) {
+    for (size_t i = all.size(); i > 1; --i)
+        std::swap(all[i - 1], all[below(random, i)]);
 }
 
 // A list that says nothing but who owns the group, with a day's limit on letting people in.
@@ -129,13 +137,16 @@ Sent statement(Random &random, const std::vector<Given> &states) {
     s.tag = random();
     return sent;
 }
-World randomWorld(Random &random) {
+// `revs` states and `count` statements. 0: one to three states, two or three statements.
+World randomWorld(Random &random, size_t revs = 0, size_t count = 0) {
     World world;
     world.states.push_back(firstState(random));
-    const size_t revs = oneIn(random, 2) ? 1 : 2 + below(random, 2);
+    if (!revs)
+        revs = oneIn(random, 2) ? 1 : 2 + below(random, 2);
     while (world.states.size() < revs)
         world.states.push_back(nextState(random, world.states.back()));
-    const size_t count = 2 + (revs < 3 ? below(random, 2) : 0);
+    if (!count)
+        count = 2 + (revs < 3 ? below(random, 2) : 0);
     for (size_t i = 0; i < count; ++i)
         world.sent.push_back(statement(random, world.states));
     for (Given &state : world.states) // a part of what was said has been taken in
@@ -267,11 +278,10 @@ class Program {
         admins_ = {now.admins.begin(), now.admins.end()};
     }
     bool takes(size_t i) {
-        static constexpr std::string_view chans[] = {"chan1", "chan2", "chan3"};
         const Sent &sent = world_.sent[i];
         const Statement &s = sent.statement;
         const Given &newest = world_.states[size_t(newest_)];
-        Place place{list(), newest.list, "coordinator", chans[sent.chan]};
+        Place place{list(), newest.list, "coordinator", kChans[sent.chan]};
         if (newest.chan != sent.chan)
             place.left =
                 firstNewerThan([&](const Given &state) { return state.chan == sent.chan; });
@@ -341,6 +351,106 @@ std::string orderText(const World &world, const std::vector<size_t> &order) {
                    : " statement" + std::to_string(thing - world.states.size());
     return out;
 }
+
+// --- a book -------------------------------------------------------------------------------------
+
+// What a program has of the world after the things in `came`, a bit for each. What it cannot open
+// yet is not in it, and two states of one rev are one that came with two P.
+Book bookOf(const World &world, unsigned came) {
+    Book book;
+    book.coordinator = "coordinator";
+    const size_t states = world.states.size();
+    for (size_t i = 0; i < states; ++i) {
+        if (!(came >> i & 1))
+            continue;
+        const Given &given = world.states[i];
+        auto seen = std::find_if(book.states.begin(), book.states.end(), [&](const SeenState &one) {
+            return one.version.rev == given.rev;
+        });
+        if (seen == book.states.end()) {
+            book.states.push_back({{1, given.rev, {}},
+                                   int64_t(given.chan) + 1,
+                                   std::string(kChans[given.chan]),
+                                   true,
+                                   given.closed,
+                                   given.published,
+                                   given.published});
+            seen = book.states.end() - 1;
+        }
+        seen->first = std::min(seen->first, given.published);
+        seen->last = std::max(seen->last, given.published);
+        // The states stand in the order of their revs, so the last one here is the newest.
+        book.state = given.list;
+        for (const auto &[name, member] : given.list.members)
+            book.once[name] = size_t(seen - book.states.begin());
+    }
+    for (size_t i = 0; i < world.sent.size(); ++i) {
+        const Sent &sent = world.sent[i];
+        const bool open =
+            std::any_of(book.states.begin(), book.states.end(),
+                        [&](const SeenState &one) { return one.chan == kChans[sent.chan]; });
+        if ((came >> (states + i) & 1) && open) {
+            const Statement &s = sent.statement;
+            book.statements.push_back(
+                {s, s.time / 1000 + lifeOf(s.act), std::string(kChans[sent.chan])});
+        }
+    }
+    // The order in which a book has things plays no part, so it gets a mixed one. `once` goes
+    // along with the states.
+    Random random(came);
+    std::vector<size_t> from(book.states.size()), to(book.states.size());
+    std::iota(from.begin(), from.end(), size_t(0));
+    shuffle(random, from);
+    std::vector<SeenState> mixed;
+    for (const size_t i : from) {
+        to[i] = mixed.size();
+        mixed.push_back(std::move(book.states[i]));
+    }
+    book.states = std::move(mixed);
+    for (auto &[name, place] : book.once)
+        place = to[place];
+    shuffle(random, book.statements);
+    return book;
+}
+// Who is who by settle() of that, worked out once for each set of things, not once for each order.
+class Books {
+  public:
+    explicit Books(const World &world) : world_(world) {}
+    const std::string &people(unsigned came) {
+        const auto [made, fresh] = made_.try_emplace(came);
+        if (fresh)
+            made->second = peopleText(settle(bookOf(world_, came)).list);
+        return made->second;
+    }
+
+  private:
+    const World &world_;
+    std::map<unsigned, std::string> made_;
+};
+
+// Gives a new program the things in this order. After each, as soon as there is a state, settle()
+// of all that has come has to say what the program says. Its list at the end.
+std::string follow(const World &world, Lists &lists, Books &books, const std::vector<size_t> &order,
+                   int group) {
+    const unsigned stateBits = (1u << world.states.size()) - 1;
+    Program program(world, lists);
+    unsigned came = 0;
+    for (size_t i = 0; i < order.size(); ++i) {
+        program.get(order[i]);
+        came |= 1u << order[i];
+        if (!(came & stateBits))
+            continue; // there is no list before the first state
+        const std::string stepped = peopleText(program.list());
+        if (stepped != books.people(came))
+            bmc::test::fail(
+                __FILE__, __LINE__,
+                "group " + std::to_string(group) + ": settle() differs" + worldText(world) +
+                    "\n  after" +
+                    orderText(world, {order.begin(), order.begin() + std::ptrdiff_t(i) + 1}) +
+                    "\n  program: " + stepped + "\n  settle: " + books.people(came));
+    }
+    return peopleText(program.list());
+}
 } // namespace
 
 TEST(group_order_one_list) {
@@ -348,14 +458,12 @@ TEST(group_order_one_list) {
     for (int group = 0; group < kGroups; ++group) {
         const World world = randomWorld(random);
         Lists lists(world);
+        Books books(world);
         std::vector<size_t> order(world.states.size() + world.sent.size()), first;
         std::iota(order.begin(), order.end(), size_t(0));
         std::string wanted;
         do {
-            Program program(world, lists);
-            for (const size_t thing : order)
-                program.get(thing);
-            const std::string got = peopleText(program.list());
+            const std::string got = follow(world, lists, books, order, group);
             if (first.empty()) {
                 first = order;
                 wanted = got;
@@ -367,5 +475,24 @@ TEST(group_order_one_list) {
                                     got);
             }
         } while (std::next_permutation(order.begin(), order.end()));
+    }
+}
+
+TEST(group_order_bigger_groups) {
+    Random random(2);
+    for (int group = 0; group < 1500; ++group) {
+        // Drawn one after the other: the order in which arguments are worked out differs between
+        // compilers.
+        const size_t states = 1 + below(random, 4);
+        const size_t statements = 2 + below(random, 9);
+        const World world = randomWorld(random, states, statements);
+        Lists lists(world);
+        Books books(world);
+        std::vector<size_t> order(world.states.size() + world.sent.size());
+        std::iota(order.begin(), order.end(), size_t(0));
+        for (int times = 0; times < 3; ++times) {
+            shuffle(random, order);
+            follow(world, lists, books, order, group);
+        }
     }
 }

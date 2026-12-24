@@ -28,6 +28,10 @@ std::string join(const std::vector<std::string> &parts, char separator) {
     }
     return out;
 }
+// The object in a row of "SELECT seq,hash,payload,received".
+CachedObject objectFrom(const Statement &row) {
+    return {row.number(0), hex(row.blob(1)), row.blob(2), row.number(3)};
+}
 } // namespace
 
 Cache::Cache(std::string root) : root_(std::move(root)) {
@@ -72,15 +76,36 @@ std::vector<CachedObject> Cache::after(int64_t sequence, int limit) {
     if (!ready())
         return list;
     try {
-        Statement s(db_, "SELECT seq,hash,payload FROM objects WHERE seq>? ORDER BY seq LIMIT ?");
+        Statement s(db_, "SELECT seq,hash,payload,received FROM objects WHERE seq>? "
+                         "ORDER BY seq LIMIT ?");
         s.number(1, sequence);
         s.number(2, limit);
         while (s.row())
-            list.push_back({s.number(0), hex(s.blob(1)), s.blob(2)});
+            list.push_back(objectFrom(s));
     } catch (const std::exception &) {
         unreadable();
     }
     return list;
+}
+
+std::optional<CachedObject> Cache::object(const std::string &hash) {
+    Bytes key;
+    try {
+        key = unhex(hash);
+    } catch (const Error &) {
+        return {}; // what is no hexadecimal text names no object
+    }
+    if (!ready())
+        return {};
+    try {
+        Statement s(db_, "SELECT seq,hash,payload,received FROM objects WHERE hash=?");
+        s.blob(1, key);
+        if (s.row())
+            return objectFrom(s);
+    } catch (const std::exception &) {
+        unreadable();
+    }
+    return {};
 }
 
 bool Cache::hasAfter(int64_t sequence) {

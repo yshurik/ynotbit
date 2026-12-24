@@ -843,8 +843,10 @@ def judge(group, cmd, sender, sent, expires, arrived, size, taken):
     if cmd == "asks":
         return "take" if private and sender in (owner, group["coordinator"]) else "drop"
     if cmd == "request":
-        good = not private and group["boss"] and group["requests"] and sender not in members \
-            and sender not in (group["banned"] or {}) and expires <= arrived + WEEK + GRACE
+        # Into the chan of a public group, or to the coordinator of a private one.
+        good = private == group["toCoordinator"] and group["boss"] and group["requests"] \
+            and sender not in members and sender not in (group["banned"] or {}) \
+            and expires <= arrived + WEEK + GRACE
         return "take" if good else "drop"
     if cmd in ("add", "remove", "ban", "unban", "hide", "unhide", "leave"):
         if cmd == "leave":
@@ -1382,7 +1384,8 @@ def rule_vectors():
                      "app takes from a chan: a message is [command, sender, its time in ms, expiry "
                      "in s, arrival in s, bytes, result]. `admins` are those on the list there, "
                      "`stateAdmins` those of the newest state, `former` says when somebody went "
-                     "out, and `published` is when a closed group was closed.",
+                     "out, and `published` is when a closed group was closed. With "
+                     "`toCoordinator` the messages came to the coordinator and not into the chan.",
             "people": names, "cases": cases + random_cases(teller, 110),
             "chans": chan_cases(names)}
 
@@ -1731,7 +1734,7 @@ def chan_cases(names):
                  "members": {"alice": 100, "ben": today, "carol": today - 6, "dave": today - 7},
                  "banned": {}, "former": {}, "limits": small, "closed": False, "requests": True,
                  "boss": True, "published": NOW - DAY, "left": None, "coordinator": "coordinator",
-                 "chan": "chan", **changes}
+                 "chan": "chan", "toCoordinator": False, **changes}
         group.setdefault("stateAdmins", group["admins"])
         rows, taken = [], {}
         for cmd, sender, sent, expires, arrived, size in messages:
@@ -1742,7 +1745,8 @@ def chan_cases(names):
                 for key in ((cmd, "hour", placed // HOUR), (cmd, "day", placed // DAY)):
                     counts[key] = counts.get(key, 0) + 1
             rows.append([cmd, sender, sent, expires, arrived, size, result])
-        shown = {k: v for k, v in group.items() if k not in ("chan", "coordinator")}
+        shown = {k: v for k, v in group.items() if k not in ("chan", "coordinator")
+                 and (k != "toCoordinator" or v)}
         return {"about": about, **shown, "messages": rows}
 
     def m(cmd, sender, sent=NOW, expires=None, arrived=None, size=5):
@@ -1854,6 +1858,20 @@ def chan_cases(names):
              boss=False, banned=None),
         case("requests are off", [m("request", "erin")], kind="public", requests=False),
         case("requests to a private group go to the coordinator", [m("request", "erin")]),
+        case("the coordinator of a private group takes requests", [
+            m("request", "erin"), m("request", "dave"), m("request", "gina"),
+            m("request", "erin", expires=NOW + WEEK + GRACE),
+            m("request", "erin", expires=NOW + WEEK + GRACE + 1)],
+             banned={"gina": "ben"}, toCoordinator=True),
+        case("the coordinator of a public group takes none", [m("request", "erin")], kind="public",
+             toCoordinator=True),
+        case("the coordinator takes none when requests are off", [m("request", "erin")],
+             requests=False, toCoordinator=True),
+        case("a closed group takes none by its coordinator either", [
+            m("request", "erin", NOW - 2 * DAY, arrived=NOW)], closed=True, toCoordinator=True),
+        *(case(f"who leaves a {kind} group tells the coordinator", [
+            m("leave", x) for x in ("dave", "frank", "erin")], kind=kind,
+            former={"frank": NOW - DAY}, toCoordinator=True) for kind in ("private", "public")),
         case("what goes from one person to another has no place in a chan", [
             m(cmd, "alice") for cmd in ("accept", "key", "owner", "state", "order")]),
     ]
@@ -1919,6 +1937,23 @@ def chan_cases(names):
             size = dice.pick((0, 1, 15, 16, 17, 20, 21))
             messages.append(m(cmd, sender, sent, expires, arrived, size))
         cases.append(case(f"everybody says everything, {i + 1}", messages, **group))
+    dice = Dice(b"chans, to the coordinator")
+    for i in range(20):
+        members = {"alice": today - 40, **{x: today for x in others if dice.chance(40)}}
+        outside, published = [x for x in others if x not in members], NOW - dice.below(2 * DAY)
+        messages = []
+        for _ in range(12):
+            cmd, arrived = dice.pick(("leave", "request")), NOW - dice.pick((0, 1, HOUR, DAY))
+            sent = dice.pick((arrived, arrived, published)) + dice.pick((0, 0, -1, 1, -HOUR))
+            expires = dice.pick((sent, arrived)) + life_of(cmd) + dice.pick(
+                (0, 0, -DAY, GRACE, GRACE + 1, -GRACE, -GRACE - 1))
+            messages.append(m(cmd, dice.pick(("alice", *others)), sent, expires, arrived))
+        cases.append(case(
+            f"sent to the coordinator, {i + 1}", messages, kind=dice.pick(("private", "public")),
+            members=members, admins=[x for x in members if x != "alice" and dice.chance(35)],
+            former={x: NOW - DAY for x in outside if dice.chance(50)},
+            banned={x: "alice" for x in outside if dice.chance(30)}, published=published,
+            closed=dice.chance(20), requests=dice.chance(80), toCoordinator=True))
     return cases
 
 

@@ -2,6 +2,7 @@
 // offered to the relay and the receipts read back, and the incoming scan. The rules, the state
 // names and the receipts are src/delivery.cpp's, character for character.
 #pragma once
+#include <bmc/groups.h>
 #include <bmc/pow.h>
 #include <cstdint>
 #include <optional>
@@ -35,7 +36,7 @@ class Delivery {
     void plan(Mailbox &, const Vault &, int64_t time);
     void processJobs(Mailbox &, bool online, int64_t time);
     int catchUpBroadcasts(Cache &, Mailbox &, const Vault &, const std::string &publisher,
-                          int64_t time);
+                          int64_t time, Groups::Reading *reading);
 
   public:
     explicit Delivery(std::string root) : root_(std::move(root)) {}
@@ -55,8 +56,9 @@ class Delivery {
     void cancel(Mailbox &, const std::string &id);
     void retry(Mailbox &, const std::string &id);
     // Up to limit objects; with a budget, stops once that many milliseconds have gone (after at
-    // least one object).
-    int scan(Cache &, Mailbox &, const Vault &, int64_t now, int limit = 8, int budgetMs = 0);
+    // least one object). With `groups`, what is theirs is read by them and by nothing else.
+    int scan(Cache &, Mailbox &, const Vault &, int64_t now, int limit = 8, int budgetMs = 0,
+             Groups *groups = nullptr);
     // Reads the kept broadcasts and public keys again (cheap: no message is tried against the
     // identities), e.g. for a recipient's key already here.
     static void rereadKept(Mailbox &);

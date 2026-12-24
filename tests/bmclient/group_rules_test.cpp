@@ -309,6 +309,42 @@ TEST(group_rules_tag) {
     CHECK_EQ(tagOf(ben, id), bmc::getBE(bmc::ByteView(digest).first(8)));
 }
 
+TEST(group_rules_hidden_by) {
+    const auto hide = [](const char *who, int64_t time, Tag tag) {
+        return Hiding{true, who, time, tag};
+    };
+    const auto unhide = [](const char *who, int64_t time, Tag tag) {
+        return Hiding{false, who, time, tag};
+    };
+    // Who has folded a message of dave, or of the owner, in whatever order it was said.
+    const auto by = [](std::vector<Hiding> said, const char *author = "dave") {
+        const auto found = hiddenBy(said, author, "alice");
+        std::reverse(said.begin(), said.end());
+        CHECK_EQ(hiddenBy(said, author, "alice"), found);
+        return found;
+    };
+    CHECK_EQ(by({}), "");
+    CHECK_EQ(by({hide("ben", 10, 1)}), "ben");
+    CHECK_EQ(by({unhide("ben", 10, 1)}), "");
+    // Of two the later one counts.
+    CHECK_EQ(by({hide("ben", 10, 9), unhide("carol", 11, 1)}), "");
+    CHECK_EQ(by({unhide("ben", 10, 9), hide("carol", 11, 1)}), "carol");
+    // At one time the higher tag. A tag is a number without a sign.
+    CHECK_EQ(by({hide("ben", 10, 2), unhide("carol", 10, 1)}), "ben");
+    CHECK_EQ(by({hide("ben", 10, 1), unhide("carol", 10, 2)}), "");
+    CHECK_EQ(by({hide("ben", 10, Tag(1) << 63), unhide("carol", 10, 1)}), "ben");
+    CHECK_EQ(by({hide("ben", 10, 2), hide("carol", 10, 3)}), "carol");
+    // At one time and with one tag the unhide wins.
+    CHECK_EQ(by({hide("ben", 10, 5), unhide("ben", 10, 5)}), "");
+    // A hide of an admin does nothing to what the owner wrote, and takes nothing back.
+    CHECK_EQ(by({hide("ben", 10, 1)}, "alice"), "");
+    CHECK_EQ(by({hide("alice", 10, 1), hide("ben", 11, 1)}, "alice"), "alice");
+    // The owner's own does, and an unhide of an admin counts for it.
+    CHECK_EQ(by({hide("alice", 10, 1)}, "alice"), "alice");
+    CHECK_EQ(by({hide("alice", 10, 1), unhide("ben", 11, 1)}, "alice"), "");
+    CHECK_EQ(by({hide("alice", 10, 1)}), "alice");
+}
+
 TEST(group_rules_statement) {
     const auto ben = addressNamed("ben"), dave = addressNamed("dave");
     constexpr int64_t kArrived = 1806240310;

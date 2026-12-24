@@ -22,6 +22,8 @@ struct PublicKeys {
 };
 Bytes publicKey(ByteView secret); // of 32 bytes; throws if they are no private key
 PublicKeys publicKeys(IdentityRef identity);
+// The 33 bytes of a public key that Wire gives with 65; throws for what is no public key.
+Bytes compressed(ByteView point);
 // Whether 33 bytes are a public key: a point of the curve.
 bool isPublicKey(ByteView key);
 // The version 4 address of two public keys. A member finds the address of a private chan so.

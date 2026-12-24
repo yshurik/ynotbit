@@ -1,0 +1,246 @@
+// The groups of a mailbox, read (docs/groups.md). What is in memory follows from what the mailbox
+// has and is made again from it, so nothing is lost with it.
+#pragma once
+#include <bmc/bytes.h>
+#include <bmc/cache.h>
+#include <bmc/group_book.h>
+#include <bmc/group_chan.h>
+#include <bmc/group_message.h>
+#include <bmc/group_state.h>
+#include <bmc/group_store.h>
+#include <bmc/identity.h>
+#include <bmc/reading_note.h>
+#include <bmc/secret.h>
+#include <bmc/wire.h>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace bmc {
+class Mailbox;
+class Vault;
+
+// Somebody who asks to get in. Their words stay in the node's store.
+struct GroupRequest {
+    std::string person;
+    int64_t until = 0;  // seconds: then it runs out
+    std::string object; // the hash of the object it came in
+};
+
+class Groups {
+  public:
+    struct Group {
+        std::string address; // of its coordinator
+        std::string me;      // the identity that takes part; empty: only reads
+        std::string title;   // the first that was stored here, and the only one shown
+        std::shared_ptr<const group::State> state; // the newest listed one; null until one has come
+        bool receives = false;                     // the newest state is listed
+        bool catchingUp = false; // something that the scan has passed is still looked through
+        group::Book book;        // these two are empty while `state` is null
+        group::Settled settled;
+    };
+
+    explicit Groups(std::string root);
+    // Starts to read a group; what the node has kept is looked through too. false: it is open
+    // already. Throws Error(Argument) for what is no address.
+    bool open(Mailbox &mailbox, const std::string &address, const std::string &me, int64_t now);
+    // Valid until the next call of anything here. nullptr: no such group is open.
+    const Group *find(Mailbox &mailbox, const Vault &vault, const std::string &address);
+    // Drops all keys and lists from memory: for a mailbox that was closed and a vault that is
+    // locked.
+    void forget();
+    // Whether something that the scan has passed is still looked through for any group.
+    bool catchingUp() const;
+    // What stands behind a line of folded messages, read again from the node's store and stored
+    // nowhere. What the node has no more is left out. Nothing for a group that is not open.
+    std::vector<GroupMessage> unfold(Cache &cache, Mailbox &mailbox, const Vault &vault,
+                                     const std::string &group, const GroupFold &fold);
+    // Those who wait to be let in, the ones whose requests run out first in front. Nobody where
+    // this program is neither the owner's nor an admin's, in a closed group, and for a group that
+    // is not open.
+    std::vector<GroupRequest> waiting(Mailbox &mailbox, const Vault &vault,
+                                      const std::string &group, int64_t now);
+    // What somebody who waits has written. Empty when the node has their object no more, and for
+    // what is neither their own request nor what is passed on about them.
+    std::string words(Cache &cache, Mailbox &mailbox, const Vault &vault, const std::string &group,
+                      const GroupRequest &request);
+    // They wait no more, until they ask again.
+    void refuse(Mailbox &mailbox, const std::string &group, const std::string &person);
+    void refuseAll(Mailbox &mailbox, const std::string &group);
+    // The number of the current chan of a private group when its key has got out: somebody with no
+    // right to it wrote into it a day ago or longer. Who is on the list, was a member under this
+    // number, or is named by an `add` that came from this chan has that right. 0: nobody did, and
+    // for a public and a closed group.
+    int64_t leaked(Mailbox &mailbox, const Vault &vault, const std::string &group, int64_t now);
+
+  private:
+    // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
+    // half, the key that decrypts, is known.
+    struct ChanKey {
+        Secret keys{64};
+        GroupPass pass;              // as in its row (group_store.h)
+        std::optional<int64_t> left; // group::leftAt() of it
+    };
+    // A group as it is kept in memory.
+    struct Entry {
+        Group group;
+        Bytes tag;               // of its coordinator's broadcasts
+        GroupPass pass, letters; // as in its row (group_store.h)
+        std::map<std::string, ChanKey> chans; // by address
+        std::set<std::string> added;          // whom an add that is kept here lets in
+        std::optional<Identity> coordinator;  // its keys, in the owner's program
+        bool sought = false;                  // whether they have been worked out
+        bool ask = false; // whether what was dropped is to be looked through again
+        int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
+    };
+    // A state that was read and is not stored yet.
+    struct Waiting {
+        std::string address;   // of the group
+        int64_t published = 0; // P of docs/groups.md
+        group::State state;
+        Bytes object;
+    };
+    // A message of a group that was opened and is not stored yet.
+    struct Heard {
+        std::string group; // the address of its coordinator
+        std::string chan;  // it came from this one; empty: it was sent to the coordinator
+        std::string sender;
+        group::Message message;
+        Bytes id;           // DecodedEnvelope::id
+        std::string object; // its hash
+        int64_t expires = 0, arrived = 0;
+        int64_t sequence = 0; // of the object in the node's store
+        size_t bytes = 0;     // of the object
+    };
+
+    std::string root_;
+    std::map<std::string, Entry> entries_; // by address
+    std::set<std::string> skipped_;        // objects that ended the program once
+    std::unique_ptr<ReadingNote> note_;    // of the mailbox opened as `noted_`
+    uint64_t noted_ = 0;
+    uint64_t loaded_ = 0; // timesOpened() of the mailbox that memory follows; 0: of none
+    // The read_to that the rows of the groups were given last (group_store.h).
+    std::optional<int64_t> readTo_;
+
+    // Whether something that the scan has passed is still looked through for a group, or what was
+    // dropped is to be read again. All of it from memory: an idle step reads no rows.
+    static bool stillReading(const Entry &entry);
+    // Makes what is in memory, if it is not that of this mailbox already.
+    void load(Mailbox &mailbox);
+    // The group anew from its rows.
+    void remake(const GroupStore &store, Entry &entry);
+    // Its statements from their rows, and the list that follows with them. Nothing without a state.
+    static void resettle(const GroupStore &store, Entry &entry);
+    // Whether this sender may say this, by the list as it is (docs/groups.md, "What a program
+    // takes from the chan").
+    static bool may(const Entry &entry, const std::string &sender, group::Cmd cmd);
+    // Whether something was dropped here that its sender may say now.
+    static bool mayBeReadAgain(const GroupStore &store, const Entry &entry);
+    // Whether this program is the owner's or an admin's, by the list as it is.
+    static bool isBoss(const Group &shown);
+    // Whether the person of this row waits at `now`: not refused, not run out, not on the list, not
+    // known to be banned, and not let in since they asked.
+    static bool stillWaits(const Group &shown, const GroupStore::RequestRow &row, int64_t now);
+    // The keys of the group's coordinator, in the owner's program; else nullptr.
+    static const Identity *coordinatorKeys(Entry &entry, const Vault &vault);
+    // The note of the mailbox that is open. When a new one is made, what the last run was reading
+    // is skipped from then on.
+    ReadingNote &note(Mailbox &mailbox, int64_t now);
+    // The group whose coordinator sent the broadcast, as far as its tag tells.
+    Entry *ofBroadcast(ByteView object);
+    // A chat or a post as it is stored, but for its row, `unread` and `hiddenBy`.
+    static GroupMessage messageOf(const Heard &heard);
+
+  public:
+    // One call of Delivery::scan(). Made ahead of its batch, because what is written here on the
+    // way in has to stay when the batch does not.
+    class Reading {
+      public:
+        Reading(Groups &groups, Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now);
+        ~Reading(); // after an exception the batch rolls back, so forget()
+        Reading(const Reading &) = delete;
+        Reading &operator=(const Reading &) = delete;
+        // Whether the object was one of a group, and so nobody else's.
+        bool broadcast(const CachedObject &object, const ObjectHeader &header);
+        // The same for a message that no identity could open.
+        bool message(const CachedObject &object, const ObjectHeader &header);
+        // Works in what was given since the last time, and reads again a slice of what was dropped
+        // and may be said now. How many chats and posts were stored since this was asked last.
+        int settle();
+        // A slice of what the scan had passed before a group or a key came. It settles at the end.
+        int catchUp(int budgetMs = 50);
+
+      private:
+        Groups &groups_;
+        Cache &cache_;
+        Mailbox &mailbox_;
+        const Vault &vault_;
+        const int64_t now_;
+        const int exceptions_; // std::uncaught_exceptions() when it was made
+        std::vector<Waiting> waiting_; // states
+        std::vector<Heard> heard_;     // messages
+        size_t waitingBytes_ = 0;      // of the objects of both
+        int64_t reached_ = 0; // the highest sequence that was given to broadcast() or message()
+        // Who has sent something that a group's keys open, with their public encryption key: by
+        // the group and the sender.
+        std::map<std::pair<std::string, std::string>, Bytes> wrote_;
+        std::set<std::string> changed_; // groups whose statements, list or dropped rows changed
+        std::set<std::string> dated_;   // groups that got a state
+        std::set<std::string> hides_;   // groups that stored a hide or an unhide
+        bool working_ = false;          // workIn() runs: what it reads again waits for it
+        int stored_ = 0;                // chats and posts that settle() has not told of yet
+        // By group, the list as it was before its first change that no line tells of yet. nullopt
+        // for a group that had no list then: nothing is said about it.
+        std::map<std::string, std::optional<group::Settled>> before_;
+
+        // Notes the list of a group that is about to change, unless it is noted already.
+        void remember(const Entry &entry);
+        // Stores the lines about how these lists have changed (group_lines.h).
+        void tellChanges(GroupStore &store);
+        // The whole course of settle(): what waits and what was dropped is stored and judged.
+        void workIn();
+        // Whether more than the bytes that may wait do.
+        bool full() const;
+        // Stores what waits of states and statements; chats, posts and hides go on waiting.
+        void takeIn();
+        // Judges the chats, posts and hides that wait, in the order of their objects.
+        void judgeMessages(GroupStore &store);
+        void keepMessage(GroupStore &store, const Entry &entry, const Heard &heard,
+                         group::Verdict verdict);
+        // Keeps somebody who asks to get in, while there is room for one more. `counted` holds how
+        // many wait in each group that has been counted this time.
+        void keepRequest(GroupStore &store, const Entry &entry, const Heard &heard,
+                         std::map<std::string, size_t> &counted);
+        // `named` takes the group and the id of each message that it names.
+        void keepHide(GroupStore &store, const Heard &heard,
+                      std::set<std::pair<std::string, Bytes>> &named);
+        // Whether statements of the group wait in dropped() that may be said now.
+        static bool statementsWait(const GroupStore &store, const Entry &entry);
+        // Stores a state with what it brings. Whether anything of the group has changed.
+        bool keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed);
+        // Stores a statement, or where to find it when its author may not say it. Whether the
+        // statements of the group have changed.
+        bool keepStatement(GroupStore &store, Entry &entry, const Heard &heard);
+        // What a key of a group makes of a message: the key does not open it, it is this group's,
+        // whatever becomes of it, or it names another group.
+        enum class Hearing { Shut, Ours, Elsewhere };
+        // Opens a message with a key of the group and queues what it says to this group. `chan` is
+        // empty for the coordinator's key.
+        Hearing hear(Entry &entry, const std::string &chan, const IdentityRef &key,
+                     const CachedObject &object, const ObjectHeader &header);
+        // Takes up to `left` of the dropped rows whose sender may say them now, and reads them:
+        // those of statements, or those of all else. Whether it took any.
+        bool readBack(GroupStore &store, bool statements, int &left);
+        // Reads what was dropped as the scan has read it.
+        void again(Entry &entry, const GroupStore::Dropped &dropped);
+        // Removes the statements that the state has left behind long ago.
+        void forgetOld(GroupStore &store, Entry &entry);
+    };
+};
+} // namespace bmc

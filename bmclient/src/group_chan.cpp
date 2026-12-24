@@ -39,6 +39,9 @@ int64_t momentOf(Cmd cmd, int64_t sent, int64_t expires, int64_t arrived) {
     // is applied last: it also holds for an object that lives longer than its life.
     return std::min(std::max(sent / 1000, expires - lifeOf(cmd)), arrived);
 }
+bool timeFits(Cmd cmd, int64_t time, int64_t expires) {
+    return time / 1000 <= expires - lifeOf(cmd) + kClockSkew;
+}
 Arrival arrivalOf(const Message &message, std::string_view sender, int64_t expires,
                   int64_t arrived) {
     // A message has only what its command has, so none but a post has a subject.
@@ -69,16 +72,18 @@ Verdict judge(const Arrival &arrival, const Place &place,
     // 4. A request that is passed on to the members.
     if (cmd == Cmd::Asks)
         return takeIf(list.kind == Kind::Private && (isOwner || sender == place.coordinator));
-    // 5. A request to get in. The programs of the owner and the admins take it. An admin whose key
-    // the coordinator lacks cannot open the box, does not know who is banned, and takes it.
+    // 5. A request to get in: into the chan of a public group, or to the coordinator of a private
+    // one. The programs of the owner and the admins take it. An admin whose key the coordinator
+    // lacks cannot open the box, does not know who is banned, and takes it.
     if (cmd == Cmd::Request) {
         const bool banned = list.banned && list.banned->count(sender);
-        return takeIf(list.kind == Kind::Public && place.boss && place.requests && !isMember &&
-                      !banned && arrival.expires <= arrival.arrived + lifeOf(cmd) + kClockSkew);
+        const Kind asked = place.chan.empty() ? Kind::Private : Kind::Public;
+        return takeIf(list.kind == asked && place.boss && place.requests && !isMember && !banned &&
+                      arrival.expires <= arrival.arrived + lifeOf(cmd) + kClockSkew);
     }
     // 6. A statement, a hide or an unhide.
     if (statementOrHide(cmd)) {
-        if (arrival.sent / 1000 > arrival.expires - lifeOf(cmd) + kClockSkew)
+        if (!timeFits(cmd, arrival.sent, arrival.expires))
             return Verdict::Drop;
         // Also from a former member, and also when the group is public now: a `leave` from the
         // private chan can arrive after that.

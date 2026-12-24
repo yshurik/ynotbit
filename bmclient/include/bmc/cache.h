@@ -4,6 +4,7 @@
 #pragma once
 #include <bmc/bytes.h>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ struct CachedObject {
     int64_t sequence = 0;
     std::string hash; // lowercase hex, as Protocol::inventoryHash() spells it
     Bytes payload;
+    int64_t received = 0; // seconds: when the node got it
 };
 
 // Reads the node's object store (objects.sqlite). Only the node writes it.
@@ -30,6 +32,8 @@ class Cache {
     Cache(const Cache &) = delete;
     Cache &operator=(const Cache &) = delete;
     std::vector<CachedObject> after(int64_t sequence, int limit = 32);
+    // One object, by its hash. nullopt when the node has it no more, or for what is no hash.
+    std::optional<CachedObject> object(const std::string &hash);
     bool hasAfter(int64_t sequence);
     int64_t firstSequence(); // 0 when nothing is stored
     std::string id();        // empty until the node has created its store

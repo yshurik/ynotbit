@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -51,9 +52,12 @@ template <class T> std::string show(const T &value) {
 // A fresh directory under the system temp path, one per call.
 inline std::string tempDir() {
     static int counter = 0;
+    // Two programs that start at the same moment must not get the same folder.
+    static const auto drawn = std::random_device{}();
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     auto dir = std::filesystem::temp_directory_path() /
-               ("bmc-test-" + std::to_string(stamp) + "-" + std::to_string(++counter));
+               ("bmc-test-" + std::to_string(stamp) + "-" + std::to_string(drawn) + "-" +
+                std::to_string(++counter));
     std::filesystem::create_directories(dir);
     return dir.string();
 }

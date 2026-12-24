@@ -118,6 +118,8 @@ TEST(group_chan_verdicts) {
         for (const auto &name : row.at("stateAdmins").items())
             state.admins.push_back(addressNamed(name.toString()));
         Place place{list, state, coordinator, chan};
+        if (row.at("toCoordinator").toBool())
+            place.chan = {};
         if (row.at("closed").toBool()) // the vectors' `published` is that of the first such state
             place.closed = row.at("published").toInteger();
         place.requests = row.at("requests").toBool();
@@ -188,6 +190,25 @@ TEST(group_chan_arrival) {
     const Arrival asking = arrivalOf(request, "BM-stranger", expires, arrived);
     CHECK_EQ(asking.sent, 0);
     CHECK_EQ(asking.bytes, size_t(0));
+}
+
+// A request to get in goes into the chan of a public group or to the coordinator of a private one.
+// The vectors have the first only.
+TEST(group_chan_request_to_coordinator) {
+    Group group;
+    const auto verdict = [&](bool toCoordinator) {
+        Place place = group.place();
+        if (toCoordinator)
+            place.chan = {};
+        place.boss = place.requests = true;
+        return judge(sentAt(Cmd::Request, "BM-stranger", kNow), place,
+                     [](int64_t) { return Taken{}; });
+    };
+    CHECK_EQ(verdict(true), Verdict::Take);
+    CHECK_EQ(verdict(false), Verdict::Drop);
+    group.list.kind = Kind::Public;
+    CHECK_EQ(verdict(true), Verdict::Drop);
+    CHECK_EQ(verdict(false), Verdict::Take);
 }
 
 // The vectors see the verdicts, not when `taken` is asked.

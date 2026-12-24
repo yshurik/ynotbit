@@ -18,6 +18,7 @@
 struct sqlite3;
 namespace bmc {
 class Transaction;
+class GroupStore;
 
 // A letter brought in from another client's mailbox: with the date it was received then, whether it
 // was read, the folder it is in, and the network object it came from (if that is known).
@@ -51,8 +52,11 @@ std::string letterFingerprint(std::string_view sender, std::string_view recipien
                               std::string_view subject, std::string_view body);
 
 class Mailbox {
+    friend class GroupStore; // uses the connection for the tables of groups
     sqlite3 *db_ = nullptr;
     uint64_t messageRevision_ = 0;
+    // How many calls of create() and open() have succeeded. Never reset.
+    uint64_t timesOpened_ = 0;
     // Incoming letters and chats that were new to the mailbox, counted from the last open. Only
     // arrivals are counted, and only once each: a catch-up or retention pass that meets a letter
     // again does not raise them.
@@ -91,6 +95,11 @@ class Mailbox {
     void close();
     bool isOpen() const {
         return db_ != nullptr;
+    }
+    // How often a file has been opened with this object, so that whoever keeps something of a
+    // mailbox in memory sees that it is another one now.
+    uint64_t timesOpened() const {
+        return timesOpened_;
     }
     std::string keyId() const;
     void bindCache(const std::string &cacheId);
