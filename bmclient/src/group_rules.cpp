@@ -25,14 +25,6 @@ Addresses adminsOf(const List &list) {
 int64_t inSeconds(int64_t milliseconds) {
     return milliseconds / 1000;
 }
-// The later of two statements: by the time, and at the same time by the tag. With both the same,
-// the command decides, in the order add, remove, ban, unban, leave, which is the order of Cmd, then
-// the address of the person, and then that of the author. So of two that are no copies
-// (mergeCopies) one is always the later.
-bool later(const Statement &a, const Statement &b) {
-    return std::tie(a.time, a.tag, a.act, a.address, a.author) >
-           std::tie(b.time, b.tag, b.act, b.address, b.author);
-}
 bool letsInOrPutsOut(Cmd act) {
     return act == Cmd::Add || act == Cmd::Remove || act == Cmd::Ban;
 }
@@ -402,6 +394,15 @@ bool lacks(const List &to, const List &from) {
 
 Tag tagOf(std::string_view author, ByteView id) {
     return getBE(ByteView(hash(Digest::Sha256, concat({view(author), id}))).first(8));
+}
+
+// The later of two statements: by the time, and at the same time by the tag. With both the same,
+// the command decides, in the order add, remove, ban, unban, leave, which is the order of Cmd, then
+// the address of the person, and then that of the author. So of two that are no copies
+// (mergeCopies) one is always the later.
+bool later(const Statement &a, const Statement &b) {
+    return std::tie(a.time, a.tag, a.act, a.address, a.author) >
+           std::tie(b.time, b.tag, b.act, b.address, b.author);
 }
 
 std::optional<Statement> statementOf(const Message &message, std::string_view author,

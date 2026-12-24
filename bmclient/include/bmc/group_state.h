@@ -93,7 +93,15 @@ std::optional<State> readState(std::string_view body, std::string_view coordinat
 // and for what readState() would refuse.
 std::string writeState(const State &state, IdentityRef coordinator, const Seal &seal);
 
-// Which of two states of a group counts (docs/groups.md, "Which state is newer").
+// Which state of its coordinator it is.
+struct Version {
+    int64_t created = 0, rev = 0;
+    Bytes sha256; // of the body
+    bool operator==(const Version &) const = default;
+};
+Version versionOf(const State &state);
+// Which of two counts (docs/groups.md, "Which state is newer"). newer(State, State) goes by it.
+bool newer(const Version &a, const Version &b);
 bool newer(const State &a, const State &b);
 // Whether the group has gone on without `mine`.
 bool goneOnWithout(const State &current, const State &mine);

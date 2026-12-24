@@ -30,6 +30,8 @@ Tag tagOf(std::string_view author, ByteView id);
 // nullopt for a message that is no statement about the list.
 std::optional<Statement> statementOf(const Message &message, std::string_view author,
                                      int64_t arrived);
+// Whether `a` is the later of two statements (docs/groups.md, "The list"). Copies are neither.
+bool later(const Statement &a, const Statement &b);
 
 enum class Fate { Ignored, Done, Refused, Waits, Counts };
 // The owner's answers to what waits. Only the coordinator's program has them.
