@@ -3,6 +3,7 @@
 #include <bmc/clock.h>
 #include <bmc/delivery.h>
 #include <bmc/error.h>
+#include <bmc/groups.h>
 #include <bmc/hash.h>
 #include <bmc/json.h>
 #include <bmc/mailbox.h>
@@ -452,7 +453,8 @@ void Delivery::rereadKept(Mailbox &m) {
 // identity: this pass reads object headers, decodes those two types alone,
 // and never moves the checkpoint.
 int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
-                                const std::string &publisher, int64_t time) {
+                                const std::string &publisher, int64_t time,
+                                Groups::Reading *reading) {
     const auto to = toNumber(m.setting(kCatchUpTo));
     auto from = toNumber(m.setting(kCatchUpFrom));
     if (to <= 0 || from >= to)
@@ -484,6 +486,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
             }
             if (!h || h->type != 3)
                 continue;
+            if (reading && reading->broadcast(o, *h))
+                continue; // a state is no post, however late the subscription comes
             bool chanBroadcast = false;
             if (auto decoded = decodeBroadcast(data, watch_, publisher, nullptr, &chanBroadcast)) {
                 const auto &d = *decoded;
@@ -507,8 +511,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
     return count;
 }
 
-int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int limit,
-                   int budgetMs) {
+int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int limit, int budgetMs,
+                   Groups *groups) {
     if (!v.unlocked() || !m.isOpen())
         return 0;
     std::vector<std::string> identities, subscriptions;
@@ -545,6 +549,10 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
         m.setSetting(kCatchUpTo, {});
         m.setSetting(kCatchUpFrom, {});
     }
+    // Made ahead of the batch: what the groups write on the way in stays when it rolls back.
+    std::optional<Groups::Reading> reading;
+    if (groups)
+        reading.emplace(*groups, cache, m, v, time);
     // One commit per call: the letters stored and the checkpoint reached
     // land together, and a failure re-inspects the batch (harmlessly).
     Mailbox::Batch batch(m);
@@ -595,8 +603,14 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                     break;
                 }
             }
-        if (h->type == 3)
+        if (h->type == 3) {
+            // The groups are asked first: what is theirs is nobody else's.
+            if (reading && reading->broadcast(o, *h)) {
+                passed = o.sequence;
+                continue;
+            }
             decoded = decodeBroadcast(data, watch_, publisher, &v, &chanBroadcast);
+        }
         if (decoded) {
             auto &d = *decoded;
             auto ackToken = Wire::acknowledgmentToken(d.acknowledgment);
@@ -637,7 +651,12 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
     }
     if (passed)
         m.advance(passed);
-    count += catchUpBroadcasts(cache, m, v, publisher, time);
+    count += catchUpBroadcasts(cache, m, v, publisher, time, reading ? &*reading : nullptr);
+    // After the checkpoint has moved, so that a new chan is looked through up to here.
+    if (reading) {
+        count += reading->settle();
+        count += reading->catchUp();
+    }
     batch.commit();
     return count;
 }

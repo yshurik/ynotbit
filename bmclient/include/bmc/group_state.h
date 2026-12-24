@@ -19,6 +19,9 @@ namespace bmc::group {
 enum class Kind { Private, Public };
 using Tag = uint64_t; // the first 8 bytes of SHA-256(author || id), big-endian
 
+// A state lives exactly this long, so its expiry says when it was made: P of docs/groups.md.
+constexpr int64_t kStateLife = 28 * 86400;
+
 // How many a state has room for: members, the banned and the tags in `applied`.
 constexpr size_t kMaxPrivateMembers = 200, kMaxPublicMembers = 1000;
 constexpr size_t kMaxBanned = 500, kMaxApplied = 2000;

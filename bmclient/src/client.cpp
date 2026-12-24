@@ -9,18 +9,25 @@
 namespace bmc {
 Client::Client(std::shared_ptr<Vault> vault, std::shared_ptr<Mailbox> mailbox, std::string root)
     : vault_(std::move(vault)), mailbox_(std::move(mailbox)), cache_(std::make_shared<Cache>(root)),
-      delivery_(std::make_shared<Delivery>(std::move(root))) {}
+      delivery_(std::make_shared<Delivery>(root)),
+      groups_(std::make_shared<Groups>(std::move(root))) {}
 
 void Client::bindMailboxToCache() {
     boundCacheId_ = cache_->id();
     mailbox_->bindCache(boundCacheId_);
+    // It has ended the passes in the rows of the groups, so what is in memory is loaded again.
+    groups_->forget();
 }
 
 StepReport Client::step(int64_t now, bool online) {
     StepReport report;
-    if (!mailbox_->isOpen())
+    if (!mailbox_->isOpen()) {
+        groups_->forget(); // what a closed mailbox had goes, keys included
         return report;
+    }
     report.open = true;
+    if (!vault_->unlocked())
+        groups_->forget(); // no key stays in memory while the vault is locked
     // A new id means the node created or emptied its store: read it from the start.
     if (cache_->id() != boundCacheId_)
         bindMailboxToCache();
@@ -28,10 +35,10 @@ StepReport Client::step(int64_t now, bool online) {
         prunedUnread_ = true;
     // A time budget, not a count: catching up (a new identity, first sync) goes as fast as the
     // window can spare, ~150 ms per tick.
-    delivery_->scan(*cache_, *mailbox_, *vault_, now, 512, 150);
+    delivery_->scan(*cache_, *mailbox_, *vault_, now, 512, 150, groups_.get());
     delivery_->tick(*mailbox_, *vault_, online, now);
     report.checkpoint = mailbox_->checkpoint();
-    report.upToDate = !cache_->hasAfter(report.checkpoint);
+    report.upToDate = !cache_->hasAfter(report.checkpoint) && !groups_->catchingUp();
     report.working = delivery_->working();
     report.pruned = prunedUnread_;
     return report;

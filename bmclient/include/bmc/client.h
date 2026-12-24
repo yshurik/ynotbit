@@ -4,6 +4,7 @@
 #pragma once
 #include <bmc/cache.h>
 #include <bmc/delivery.h>
+#include <bmc/groups.h>
 #include <bmc/mailbox.h>
 #include <bmc/records.h>
 #include <bmc/vault.h>
@@ -16,7 +17,7 @@ namespace bmc {
 // What one step did, for the caller's status line.
 struct StepReport {
     bool open = false;     // the mailbox is open
-    bool upToDate = false; // no cached object is after the checkpoint
+    bool upToDate = false; // no cached object is after the checkpoint, no group is catching up
     bool working = false;  // proof of work is being prepared
     bool pruned = false;   // retention removed objects this mailbox never read
     int64_t checkpoint = 0;
@@ -27,6 +28,7 @@ class Client {
     std::shared_ptr<Mailbox> mailbox_;
     std::shared_ptr<Cache> cache_;
     std::shared_ptr<Delivery> delivery_;
+    std::shared_ptr<Groups> groups_;
     std::string boundCacheId_;
     bool prunedUnread_ = false;
 
@@ -43,6 +45,9 @@ class Client {
     }
     Delivery &delivery() const {
         return *delivery_;
+    }
+    Groups &groups() const {
+        return *groups_;
     }
     const std::shared_ptr<Vault> &vaultPtr() const {
         return vault_;

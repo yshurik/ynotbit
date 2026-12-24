@@ -1,0 +1,207 @@
+// The people of the tests of groups, a group whose coordinator's program is the test itself, and a
+// program that reads it. The objects are made as the network would bring them, without proof of
+// work, which the scan does not check.
+#pragma once
+#include "fake_node.h"
+#include <algorithm>
+#include <bmc/client.h>
+#include <bmc/group_keys.h>
+#include <bmc/group_seal.h>
+#include <bmc/group_state.h>
+#include <bmc/groups.h>
+#include <bmc/identity.h>
+#include <bmc/mailbox.h>
+#include <bmc/test.h>
+#include <bmc/vault.h>
+#include <bmc/wire.h>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace fake {
+constexpr int64_t kHour = 3600, kDay = 86400;
+
+// Everybody that person() has made, by name.
+inline std::map<std::string, bmc::Identity> &people() {
+    static std::map<std::string, bmc::Identity> made;
+    return made;
+}
+
+// Somebody with an address and keys of their own, always the same for a name. Any fixed way to make
+// keys would do. This one is there: the search for the chan of a public group.
+inline bmc::Identity person(const std::string &name) {
+    auto it = people().find(name);
+    if (it == people().end()) {
+        auto made = bmc::group::publicChan("person " + name, 1, 1);
+        made.label = name;
+        made.chan = false;
+        it = people().emplace(name, std::move(made)).first;
+    }
+    bmc::Identity copy;
+    copy.label = it->second.label;
+    copy.address = it->second.address;
+    std::memcpy(copy.keys.data(), it->second.keys.data(), copy.keys.size());
+    return copy;
+}
+// The name of an address that person() made; the address itself for any other.
+inline std::string nameOf(const std::string &address) {
+    for (const auto &[name, identity] : people())
+        if (identity.address == address)
+            return name;
+    return address;
+}
+// The private encryption key of an identity.
+inline bmc::ByteView encryptionKey(const bmc::Identity &identity) {
+    return {identity.keys.data() + 32, 32};
+}
+
+// A group whose coordinator's program is the test itself: it makes the objects that the network
+// would bring, without proof of work.
+struct HandmadeGroup {
+    bmc::Identity owner, coordinator;
+    bmc::group::State draft; // what the next state says; its list has the owner alone at first
+
+    HandmadeGroup(const std::string &ownerName, const std::string &title, bmc::group::Kind kind,
+                  int64_t created)
+        : owner(person(ownerName)), coordinator(bmc::group::coordinatorOf(owner, title)) {
+        draft.created = created;
+        draft.number = 1;
+        draft.title = title;
+        draft.owner = bmc::group::signOwner(owner, coordinator.address, created);
+        draft.list.kind = kind;
+        draft.list.owner = owner.address;
+        draft.list.members[owner.address] = {int(created / kDay), owner.address,
+                                             bmc::group::publicKeys(owner).encryption};
+        draft.list.banned.emplace();
+        makeChan();
+    }
+    std::string address() const { // of the coordinator
+        return coordinator.address;
+    }
+    void letIn(const std::string &name, int64_t day) { // into the draft, by the owner
+        const auto who = person(name);
+        draft.list.members[who.address] = {int(day), owner.address,
+                                           bmc::group::publicKeys(who).encryption};
+    }
+    void putOut(const std::string &name) { // of the draft
+        const auto who = person(name).address;
+        draft.list.members.erase(who);
+        std::erase(draft.list.admins, who);
+    }
+    // The draft gets a new number. The key of a private chan comes from the members at this moment
+    // and stays while others come in.
+    void nextChan() {
+        ++draft.number;
+        makeChan();
+    }
+    bmc::Bytes state(int64_t published) { // the draft as the next `rev`
+        ++draft.rev;
+        body_ = bmc::group::writeState(draft, coordinator, bmc::group::Seal::draw());
+        return again(published);
+    }
+    bmc::Bytes again(int64_t published) const { // the last one, byte for byte
+        return bmc::Wire::encodeBroadcast(coordinator, "", body_,
+                                          published + bmc::group::kStateLife);
+    }
+    // The address of the chan that the draft of a private group names.
+    std::string chanAddress() const {
+        const auto &chan = draft.chan.value();
+        return bmc::group::addressOf(
+            {chan.signing, bmc::group::publicKey({chan.key.data(), chan.key.size()})});
+    }
+
+  private:
+    std::string body_;
+    void makeChan() {
+        if (draft.list.kind != bmc::group::Kind::Private)
+            return;
+        std::vector<std::string> members;
+        for (const auto &[address, member] : draft.list.members)
+            members.push_back(address);
+        const auto made =
+            bmc::group::privateChan(coordinator, draft.created, draft.number, members);
+        bmc::group::ChanKeys keys;
+        std::memcpy(keys.key.data(), made.keys.data() + 32, 32);
+        keys.signing = bmc::group::publicKeys(made).signing;
+        draft.chan = std::move(keys);
+    }
+};
+
+// The vault of a person is made once for all tests, with one mailbox key: a vault costs 150 ms.
+struct Home {
+    std::shared_ptr<bmc::Vault> vault = std::make_shared<bmc::Vault>();
+    std::string path, password, mailboxKey;
+};
+inline Home &homeOf(const std::string &name) {
+    static std::map<std::string, Home> homes;
+    Home &home = homes[name];
+    if (home.path.empty()) {
+        home.path = bmc::test::tempDir() + "/" + name + ".bmvault";
+        home.password = "groups-" + name;
+        home.vault->create(home.path, home.password);
+        home.vault->addIdentity(person(name));
+        home.mailboxKey = home.vault->addMailboxKey();
+    }
+    return home;
+}
+
+// A program with one identity, its vault, its mailbox and the store of its node.
+struct Reader {
+    std::string folder;                // of its mailbox and of its node's store
+    std::shared_ptr<bmc::Vault> vault; // shared by every Reader of the person
+    std::string vaultPath, password, mailPath, mailboxKey;
+    std::string me; // the address of its identity
+    std::shared_ptr<bmc::Mailbox> mailbox = std::make_shared<bmc::Mailbox>();
+    std::unique_ptr<bmc::Client> client;
+
+    Reader(const std::string &folder, const std::string &name)
+        : folder(folder), mailPath(folder + "/m.bmmail"), me(person(name).address) {
+        const Home &home = homeOf(name);
+        vault = home.vault;
+        vaultPath = home.path;
+        password = home.password;
+        mailboxKey = home.mailboxKey;
+        mailbox->create(mailPath, mailboxKey, vault->mailboxKey(mailboxKey));
+        start();
+    }
+    void get(const bmc::Bytes &object, int64_t received) { // into the store of its node
+        cacheObject(folder, object, received);
+    }
+    void read(int64_t now, int times = 3) { // bmc::Client::step()
+        for (int i = 0; i < times; ++i)
+            client->step(now, false);
+    }
+    void restart() { // closes the mailbox, and all of it anew
+        client.reset();
+        mailbox->close();
+        mailbox = std::make_shared<bmc::Mailbox>();
+        mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
+        start();
+    }
+    const bmc::Groups::Group *group(const std::string &address) {
+        return client->groups().find(*mailbox, *vault, address);
+    }
+    std::string members(const std::string &address) { // of the settled list, "alice ben carol"
+        const auto *found = group(address);
+        CHECK(found);
+        std::vector<std::string> names;
+        for (const auto &[member, row] : found->settled.list.members)
+            names.push_back(nameOf(member));
+        std::sort(names.begin(), names.end());
+        std::string all;
+        for (const auto &name : names)
+            all += (all.empty() ? "" : " ") + name;
+        return all;
+    }
+
+  private:
+    void start() {
+        client = std::make_unique<bmc::Client>(vault, mailbox, folder);
+        client->bindMailboxToCache();
+    }
+};
+} // namespace fake
