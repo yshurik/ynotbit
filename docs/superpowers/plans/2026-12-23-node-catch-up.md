@@ -297,14 +297,15 @@ static inline void ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int 
 
 ## What the final review changed
 
-The review of the whole branch ran real nodes and found what the tests of this plan do not show. Each point is a commit of its own; the first three faults are older than the branch.
+The review of the whole branch ran real nodes and found what the tests of this plan do not show. Each point is a commit of its own; the first four faults are older than the branch.
 
 - **The node could crash when others download from it.** `ntb_main_context_add_idle` showed a new source to the main loop before it was filled in, so that a loaded object could be handed out twice. In the same place the store kept writing into what it had handed over.
+- **The node could hang for good when others download from it.** The main loop took the bytes that wake it out of their pipe one at a time, slower than the threads can put them in. With a full pipe the store's thread waited for the loop, and the loop for a lock which that thread held. It takes them all at once now.
 - **A connection that fails at once was not noticed** and took one of the 16 places for new ones for 20 seconds.
 - **A rejected object that is forgotten stayed in the table of hashes.**
 - **PyBitmessage drops requests for longer than the 10 seconds the node waited:** 5.2 seconds for each step of log20 of the nodes it knows, 15.6 seconds for most. The node waits 16 seconds now. The first request was lost before, the peer was given 45 seconds, and a minute without progress was over before anything had come: so it is two minutes.
 - **A list can come in pieces** and counts with its last one.
-- **A peer that repeats a hash that another peer is asked for** no longer makes the node look through a long queue each time.
+- **A peer could keep the node busy with small lists,** because each one made it look through that peer's whole queue. Only the pump that runs four times a second does that now, and the main loop wakes for it; it slept for up to a second before. A download of 3,000 small objects from two peers on loopback takes 0.8 seconds instead of 2.1.
 
 ## What the controller does
 
