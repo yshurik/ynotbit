@@ -115,7 +115,7 @@ Place placeOf(const Book &book, const Settled &settled, std::string_view chan,
               const std::string &sender, bool boss);
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `group_order_test.cpp` the class `Program` stays as it is: it does step by step what the document says, and is now the witness for `settle()`. `group_order_one_list` also makes a `Book` of what has come after every step and compares `peopleText(program.list())` with `peopleText(settle(book).list)`; a book is made and settled once for each set of things that came (a bit for each thing), not once for each order. The chans are the texts `chan1` to `chan5`, and `expires` of a statement is `time / 1000 + lifeOf(act)`, as `Program::takes` has it. Two states of one `rev` in a world are one `SeenState` with a `first` and a `last`.
 
@@ -159,9 +159,9 @@ TEST(group_book_place)        // every field of placeOf; wentOut unset for a mem
 | in no state; `add` at 2000 and `remove` at 3000, both by ben, both count | 3000 |
 | in no state; ben: `remove` at 2000, `add` at 3000; then `leave` at 4000 | 4000 |
 
-- [ ] **Step 2: Run the tests of `group_book` and `group_order`** and see them fail: there is no `group_book.h`.
+- [x] **Step 2: Run the tests of `group_book` and `group_order`** and see them fail: there is no `group_book.h`.
 
-- [ ] **Step 3: Write `group_book.cpp`**
+- [x] **Step 3: Write `group_book.cpp`**
 
 A state whose box stayed closed is not known to have any chan, so for `leftAt` it is one without this chan, whatever its number.
 
@@ -169,9 +169,9 @@ A state whose box stayed closed is not known to have any chan, so for `leftAt` i
 
 `wentOutAt` is one walk through what is known of the person, in the order of time: the states by their `first`, and the `add`, `remove`, `ban` and `unban` about them that are `Done` or `Counts`, and every `leave` of theirs, whatever became of it. The last time it goes from in to out is the answer. (The rule that stood here went by the last word of each author. Even when mended it was wrong in 5 to 11 of 100 random histories. The walk is not wrong in any with a coordinator that keeps to the rules, and in 3 to 4 of 100 when statements reach it late.)
 
-- [ ] **Step 4: Run the tests of `group_`**, then all. Expected: 0 failed. `group_order` takes less than 5 seconds in a Release build.
+- [x] **Step 4: Run the tests of `group_`**, then all. Expected: 0 failed. `group_order` takes less than 5 seconds in a Release build.
 
-- [ ] **Step 5: Commit** as `feat(core): the list of a group from all that a program has of it`
+- [x] **Step 5: Commit** as `feat(core): the list of a group from all that a program has of it`
 
 ### Task 2: What the reader needs from the wire, the node's store and the mailbox
 
@@ -225,7 +225,7 @@ class ReadingNote {
 inline void cacheObject(const std::string &root, bmc::ByteView payload, int64_t received = 1'700'000'000);
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(wire_message_id)      // the id of a message is 32 bytes; the same object with another nonce (its
@@ -241,15 +241,15 @@ TEST(reading_note)         // begin(a): another ReadingNote for the file finds a
                            // with 64 that are no hash: "". A folder in its place: nothing throws
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 `ReadingNote` keeps its file open and writes the 64 characters at its start, with a flush of the C library and no sync to the disk: a program that crashes leaves what it has written, and a crash of the whole computer is not what this is for. `end()` writes 64 blanks.
 
-- [ ] **Step 4: Run all of `bmclient_tests`.** Expected: 0 failed.
+- [x] **Step 4: Run all of `bmclient_tests`.** Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the id of a message, an object by its hash, and a note of what is being read`
+- [x] **Step 5: Commit** as `feat(core): the id of a message, an object by its hash, and a note of what is being read`
 
 ### Task 3: The rows of a group
 
@@ -321,7 +321,7 @@ class GroupStore {
 };
 ```
 
-- [ ] **Step 1: Write the failing tests** in `group_store_test.cpp`, against a mailbox of their own
+- [x] **Step 1: Write the failing tests** in `group_store_test.cpp`, against a mailbox of their own
 
 ```cpp
 TEST(group_store_groups)       // add() twice: true, false, and the first row stays; title, `me`, `added`
@@ -345,15 +345,15 @@ TEST(group_store_older_mailbox)// a mailbox file without these tables (dropped b
                                // them
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the store**
+- [x] **Step 3: Write the store**
 
 The tables are `group_list`, `group_states`, `group_people` (the group, the person, the newest state that had them, their public encryption key if known) and `group_chans`. Every other table refers to `group_list` with `ON DELETE CASCADE`. `Mailbox::migrate` calls `GroupStore::migrate` in its transaction. An older version of the app leaves tables alone that it does not know, so `user_version` stays 2. `Mailbox::bindCache` ends every pass when the store of the node is another one: the whole scan starts over then, with all keys. `GroupStore` is a friend of `Mailbox` and uses its connection.
 
-- [ ] **Step 4: Run the tests of `group_store`**, then all. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `group_store`**, then all. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the mailbox has room for groups and their states`
+- [x] **Step 5: Commit** as `feat(core): the mailbox has room for groups and their states`
 
 ### Task 4: The states of a group
 
@@ -447,7 +447,7 @@ struct Reader {
 
 A vault costs 150 ms, a mailbox 80 ms: the vault of a person is made once for all tests, and each `Reader` has a mailbox and a store of its own.
 
-- [ ] **Step 1: Write the failing tests** in `groups_test.cpp`
+- [x] **Step 1: Write the failing tests** in `groups_test.cpp`
 
 ```cpp
 TEST(groups_follow_public)     // two states are in the store and scanned; then open(): after read()
@@ -484,9 +484,9 @@ TEST(groups_no_group_no_change)// a mailbox without a group: scan() writes no ro
                                // did not write before, and there is no file for the note
 ```
 
-- [ ] **Step 2: Run the tests of `groups_`** and see them fail.
+- [x] **Step 2: Run the tests of `groups_`** and see them fail.
 
-- [ ] **Step 3: Write `Groups`**
+- [x] **Step 3: Write `Groups`**
 
 - Loading: for each group the rows, and the newest listed state, which is read again from its object with the content key of its row. No identity is needed for that. It is loaded again when `timesOpened()` says that another file is open.
 - `broadcast`: finds the group by the tag (`Wire::tagOfAddress`), opens the object, and reads it as a state, with the key of `me` when there is one. A body that is no state of the group and no `group-recover` is not its business (`false`). Around the reading of the body stands `ReadingNote`, in the file `reading-<key id of the mailbox>` in the root. What it had left at the start becomes the setting `group-skip:<hash>` before the batch begins, and such an object is not read again.
@@ -494,9 +494,9 @@ TEST(groups_no_group_no_change)// a mailbox without a group: scan() writes no ro
 - `catchUp`: one pass at a time, in steps of 256 objects, until the time is up; for now only those of the coordinators' broadcasts. It settles at its end.
 - P is the expiry less 28 days: `constexpr int64_t kStateLife` in `group_state.h`. (`lifeOf(Cmd::State)` is something else: the 4 days of the command that sends a state back.)
 
-- [ ] **Step 4: Run the tests of `groups_`**, then all of `bmclient_tests`. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `groups_`**, then all of `bmclient_tests`. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): a program finds the states of its groups and keeps the keys of their chans`
+- [x] **Step 5: Commit** as `feat(core): a program finds the states of its groups and keeps the keys of their chans`
 
 ### Task 5: Statements
 
@@ -540,7 +540,7 @@ What the owner, the admins and those who leave say in the chan changes the list 
 - Produces, in `Groups::Reading`: `bool message(const CachedObject &object, const ObjectHeader &header)`, which `Delivery::scan` asks for a message (type 2, no acknowledgment) that no identity could open. `catchUp` does the passes of the chans too.
 - Produces, in `HandmadeGroup`: `bmc::Bytes say(const std::string &who, bmc::group::Message message, int64_t time)` into the chan of the draft, `sayIn(number, ...)` into an earlier one, `tell(...)` to the coordinator, all with the life of the command and, for a statement without an `id`, a new one; and `bmc::Bytes copy(const bmc::Bytes &object)`, the same message as another object (another nonce).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(groups_add_at_once)       // ben, an admin, adds dave: he is on the list with ben's name and the
@@ -580,9 +580,9 @@ TEST(groups_letters_as_before) // a letter and a chat to the user, a message to 
                                // acknowledgment: each where it belongs, and one acknowledgment job
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 - **The keys** that are tried on a message: the chan of the newest listed state; those of earlier ones for an object that expires at most 28 days and 7 days after `leftAt`; a chan with a pass during its pass; and the coordinator's when `me` is the owner. A message is opened with `Wire::decodeMessage`, which needs the address and the encryption key alone.
 - **The owner** is known by the title: `coordinatorOf(me, title)` gives the group's address. It is worked out once for each loading and never stored. When the first title comes and shows it, `Row::letters` becomes a pass from 0 up to where a new chan's pass goes.
@@ -595,9 +595,9 @@ TEST(groups_letters_as_before) // a letter and a chat to the user, a message to 
 - The public encryption key of whoever an `add` lets in, and of every member who writes, goes to `setKey`.
 - When more than 4 MB of messages wait in memory, `message` settles by itself.
 
-- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): what admins say in the chan changes the list at once`
+- [x] **Step 5: Commit** as `feat(core): what admins say in the chan changes the list at once`
 
 ### Task 6: Chat, posts and what is folded
 
@@ -634,7 +634,7 @@ struct GroupFold {
 - Produces, in `GroupStore`: `addMessage(group, GroupMessage)`, `addFold(group, id, object, chan, author, day, post, former)`, `group::Taken taken(group, author, post, moment)`, `std::vector<GroupMessage> messages(group, bool post)` by time and row, `std::vector<GroupFold> folds(group)`, `std::vector<std::pair<std::string, std::string>> foldedObjects(group, const GroupFold &)` (the hash of the object and its chan), `int unread(group, bool post)` without what is hidden, `void markRead(group, bool post)`, and for hiding `addHide(group, id of the message that says it, author, time, tag, hide or unhide, the ids it names)`.
 - Produces, in `Groups`: `std::vector<GroupMessage> unfold(Cache &, Mailbox &, const Vault &, const std::string &group, const GroupFold &)`: what stands behind such a line, read again from the node's store and stored nowhere.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(groups_chat_and_post)     // both taken, in messages(false) and messages(true) with their text and
@@ -670,9 +670,9 @@ TEST(groups_unfold)            // the texts behind a fold, in the order of time;
                                // was emptied: none. Nothing is stored by it
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 - After the statements of `settle` have come to rest, the other messages are judged in the order of their objects: `known` first, then `judge` with `placeOf`, `boss` being the owner or an admin on the list. `Take` stores, `Former` and `Over` fold. `Drop` goes to `drop` when the sender may not say it, and is the end of it when they may: another line of the rules is against it then.
 - `time` is `sent` where `momentOf` is `sent / 1000`, otherwise `momentOf * 1000`.
@@ -680,9 +680,9 @@ TEST(groups_unfold)            // the texts behind a fold, in the order of time;
 - **Hiding:** every `hide` and `unhide` that `judge` takes is kept with the messages it names. What counts for a message is the last of them (time, then tag, then `unhide`), without an admin's `hide` when the author of the message is the owner. `hiddenBy` is written when a message comes and when a `hide` or an `unhide` does.
 - Tables: `group_messages` (folded ones with an empty text and their reason, so that `known` finds them), `group_hides`. `known` looks at the ids of statements, messages and hides.
 
-- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the chat and the posts of a group, and what is folded`
+- [x] **Step 5: Commit** as `feat(core): the chat and the posts of a group, and what is folded`
 
 ### Task 7: The lines about the group itself
 
@@ -713,7 +713,7 @@ std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settl
 
 - Produces, in `GroupStore`: `addLine(group, const group::Line &)`, `std::vector<group::Line> lines(group)` by time and row.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 | What happened | Lines |
 |---|---|
@@ -738,15 +738,15 @@ TEST(groups_lines)         // through a Reader: opening a group whose five state
                            // lines, also after a restart
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 Whom a change comes from: for Added the list says it (`Member::by`), and where that is empty the last `add` about the person that is `Done` or `Counts`. For Removed, Banned and Unbanned the last such statement about the person that asks for it, or for Banned the list. Who has left and was removed by nobody is `Left`. The time is that of this statement, or `first` of the current state. In `settle` of `Groups` the lines are made from the list before the call and the one after it, and only if there was one before. A line about a time before the group was opened here (`Row::added`) is not kept: how the first pass was cut into slices must not show.
 
-- [ ] **Step 4: Run the tests of `group_lines` and `groups_`**, then all. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `group_lines` and `groups_`**, then all. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): the lines about who came into a group and who went`
+- [x] **Step 5: Commit** as `feat(core): the lines about who came into a group and who went`
 
 ### Task 8: Requests to get in, and a key that has leaked
 
@@ -776,7 +776,7 @@ struct GroupRequest {
     int64_t Groups::leaked(Mailbox &, const Vault &, const std::string &group, int64_t now);
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```cpp
 TEST(groups_request_public)    // zoe asks in the chan: it waits at the owner's and ben's (an admin), not
@@ -798,26 +798,26 @@ TEST(groups_leaked)            // a private group: zoe writes into the chan: 0 a
                                // under this number, after the next number, and in a public group
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
+- [x] **Step 2: Run them** and see them fail.
 
-- [ ] **Step 3: Write the code**
+- [x] **Step 3: Write the code**
 
 One table `group_requests` with one row for each group and person: the hash of the object, `until`, and the answer (none or refused). `until` is the expiry of a `request`, and for an `asks` what it says. `leaked` goes by the rows of `dropped()` with the current chan: a member under its number is who was one in a state with it or has an `add` about them. A `request` in the chan may be said by anybody where this program is the owner's or an admin's; elsewhere it goes to `drop`, and comes back when this program becomes an admin's. `judge` decides about a `request` in the chan and about an `asks`. For a `request` that was sent to the coordinator of a private group the rules are those of line 5 there with the owner's list. A newer one is one with a later `until`. Who is on the list or known to be banned does not wait, so nothing has to be done when they are let in. Refused rows go when their time is over.
 
-- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [x] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
 
-- [ ] **Step 5: Commit** as `feat(core): who asks to get into a group, and whether its key has leaked`
+- [x] **Step 5: Commit** as `feat(core): who asks to get into a group, and whether its key has leaked`
 
 ### Task 9: The whole
 
 Done by whoever runs the plan, not by a worker.
 
-- [ ] **Step 1:** A simulation outside the repository: random groups of up to 12 people over 60 days with states, statements, chats, posts, hides and requests, read by programs that are on at different times, get things in other orders and are restarted. All end with the same list, and with the same messages and folds where the document says so.
-- [ ] **Step 2:** Change one rule at a time in the new code and see a test fail for each.
-- [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`; random and damaged bytes as the body of a state and of a message in the store.
-- [ ] **Step 4:** How long a scan of the store takes with 0, 10 and 50 groups.
-- [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
-- [ ] **Step 6:** `docs/groups.md` ("does not send or read any of it yet") and `bmclient/README.md` say what is there now.
+- [x] **Step 1:** A simulation outside the repository: random groups of up to 12 people over 60 days with states, statements, chats, posts, hides and requests, read by programs that are on at different times, get things in other orders and are restarted. All end with the same list, and with the same messages and folds where the document says so.
+- [x] **Step 2:** Change one rule at a time in the new code and see a test fail for each.
+- [x] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`; random and damaged bytes as the body of a state and of a message in the store.
+- [x] **Step 4:** How long a scan of the store takes with 0, 10 and 50 groups.
+- [x] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
+- [x] **Step 6:** `docs/groups.md` ("does not send or read any of it yet") and `bmclient/README.md` say what is there now.
 
 ## What came out otherwise
 
@@ -828,11 +828,23 @@ Where this and a task above differ, this and the comments in the code count.
 3. **Lines** (Task 7): who went out and by whose doing is what the statement of the second says that `wentOutAt` gives. If there is none, a state did it and the line names nobody. The last line about somebody always says what the list says. For that a line gets the time of the one before it when it would be earlier, and then it names nobody.
 4. **Requests** (Task 8): `judge` also takes a `request` that was sent to the coordinator of a private group. A request ends as well when the person has gone out since they asked. An `asks` is stored in every member's program, but only the owner's and the admins' show who waits. `leaked` goes by what was dropped with the current chan, a day after it came. Whoever an `add` from that chan is about is no outsider.
 5. **Known and left so:** two programs can differ in what they fold of somebody who came and went between two readings; a removal by a state that comes before the statement it has taken in is told without a name; a new admin reads old requests back by address, so of more than 200 others may wait there; the owner's program does not notice an outsider who writes nothing but a `request`.
+6. **What the review of the whole changed.**
+   - A message goes to the group that it names. A private state can name the chan of another group, so a message that opens with the key of a chan but names another group goes on to that one.
+   - `group_chans` says whether a chan is that of a public state: two computers of the owner can make a private and a public state with the same number.
+   - Each group knows how far the node's store was read with it. Version 0.9.0 and older move the checkpoint of a mailbox on without knowing about groups; what they have passed is read when the mailbox is bound to its store again.
+   - Of one person's `leave`s a program keeps the 100 latest (`docs/groups.md`): a former member of a public group can send them without end.
+   - A leaked key is told by the chan and not by its number, which begins at 1 again in a group that was made anew.
+   - No row of a `hide` goes for its age. The node keeps objects for months, so a message can come long after the `hide` that names it. Of the rows whose message is not here a group keeps the 20,000 newest.
+   - `Group::catchingUp` is worked out from what is in memory, so an idle step costs the same with 50 groups as with none.
 
 ## For the plans after this one
 
 What goes out, and the coordinator:
 
+- `me` is fixed at `Groups::open()`, so somebody who only follows a group cannot become a member of it yet, and a group can be neither closed here nor removed. `Groups` has no list of its groups; `GroupStore::groups()` has it.
+- `Groups::resettle()` works the list out without the owner's answers (`group::Answers`), which the program of the owner needs.
+- `GroupStore::setKey()` keeps the keys of the members, and nobody reads them yet. The coordinator needs them for the boxes of a state.
+- Every scan of a mailbox has to be given its groups, as `Client::step` does. What a scan without them has passed is read again only when the mailbox is bound to its store.
 - Whoever writes an `add` looks first whether the person is banned.
 - The `until` of an `asks` is the expiry of the request that it passes on. A `request` is sent with its full 7 days.
 - Nothing is sent and no state is made while a pass of the group is not at its end (`Group::catchingUp`), and the chan is looked at once more before a job is handed to the node.
