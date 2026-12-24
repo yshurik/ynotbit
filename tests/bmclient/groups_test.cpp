@@ -859,6 +859,9 @@ TEST(groups_one_number_two_kinds) {
             chans.push_back(chan.address);
         std::sort(chans.begin(), chans.end());
         CHECK(chans == allChans);
+        // The chan that follows from the numbers is marked, so it is worked out only once.
+        for (const auto &chan : chansOf(ben, closed.address()))
+            CHECK_EQ(chan.open, chan.address == open.chan(2).address);
 
         ben.restart();
         ben.get(later, kCreated + 7 * kHour);

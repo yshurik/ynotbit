@@ -794,7 +794,7 @@ TEST(group_store_missed_passes) {
         GroupStore store(box.mailbox);
         // Open passes that begin before and after what has been read, and passes with nothing left.
         CHECK(store.add({"BM-a", "BM-me", "A", 1, {20, 30}, {60, 70}}));
-        CHECK(store.add({"BM-b", "BM-me", "B", 2, {30, 30}, {}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {30, 30}, {20, 30}}));
         store.addChan("BM-a", chan("BM-before", 1, {20, 30}));
         store.addChan("BM-a", chan("BM-after", 2, {60, 70}));
         store.addChan("BM-b", chan("BM-done", 3, {30, 30}));
@@ -820,14 +820,14 @@ TEST(group_store_missed_passes) {
     };
     // The same store, read as far as the mailbox says: nothing changes.
     const std::string before = passes();
-    CHECK_EQ(before, std::string("BM-a 20-30 60-70; BM-b 30-30 0-0; BM-after 60-70; BM-before "
+    CHECK_EQ(before, std::string("BM-a 20-30 60-70; BM-b 30-30 20-30; BM-after 60-70; BM-before "
                                  "20-30; BM-done 30-30; "));
     box.mailbox.bindCache("cache-1");
     CHECK_EQ(passes(), before);
     // The same store, read further by a scan without groups: what is left of a pass stays in it.
     box.mailbox.advance(80);
     box.mailbox.bindCache("cache-1");
-    CHECK_EQ(passes(), std::string("BM-a 20-80 50-80; BM-b 50-80 50-80; BM-after 50-80; "
+    CHECK_EQ(passes(), std::string("BM-a 20-80 50-80; BM-b 50-80 20-80; BM-after 50-80; "
                                    "BM-before 20-80; BM-done 50-80; "));
     CHECK_EQ(read(), std::string("BM-a cache-1 80 BM-b cache-1 80 "));
     // The checkpoint has gone back, as for another identity: nothing to read, read_to follows.
