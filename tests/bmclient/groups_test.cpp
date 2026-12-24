@@ -32,6 +32,7 @@ using bmc::group::Cmd;
 using bmc::group::Kind;
 using fake::admit;
 using fake::chat;
+using fake::damage;
 using fake::droppedIn;
 using fake::kCreated;
 using fake::kDay;
@@ -114,16 +115,6 @@ std::string addressOfVersion(int version) {
     char text[NTB_ADDRESS_MAX_LENGTH + 1];
     ntb_address_encode(&address, text);
     return text;
-}
-// Changes the file of a mailbox behind its back.
-void damage(fake::Reader &reader, const std::string &sql) {
-    sqlite3 *db = nullptr;
-    CHECK_EQ(sqlite3_open_v2(reader.mailPath.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
-             SQLITE_OK);
-    const auto &key = reader.vault->mailboxKey(reader.mailboxKey);
-    CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
-    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
-    sqlite3_close(db);
 }
 // The node's store says another time for when it got what it has, as one that was made anew may.
 void receivedAt(fake::Reader &reader, int64_t time) {

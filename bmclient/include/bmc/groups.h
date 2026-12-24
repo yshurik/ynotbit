@@ -1,5 +1,5 @@
-// The groups of a mailbox, read (docs/groups.md). What is in memory follows from what the mailbox
-// has and is made again from it, so nothing is lost with it.
+// The groups of a mailbox, read and written to (docs/groups.md). What is in memory follows from
+// what the mailbox has and is made again from it, so nothing is lost with it.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/cache.h>
@@ -10,6 +10,7 @@
 #include <bmc/group_store.h>
 #include <bmc/identity.h>
 #include <bmc/reading_note.h>
+#include <bmc/records.h>
 #include <bmc/secret.h>
 #include <bmc/wire.h>
 #include <cstddef>
@@ -79,6 +80,23 @@ class Groups {
     // for a public and a closed group.
     int64_t leaked(Mailbox &mailbox, const Vault &vault, const std::string &group, int64_t now);
 
+    // Takes what the user says to a group and gives its row. It goes out when it can. The message
+    // has its command and what belongs to it; the group, the id and the time are filled in here.
+    // Throws Error(State) for what cannot be said in the group as it is now, and Error(Argument)
+    // for what no program would take.
+    int64_t send(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                 group::Message message, int64_t nowMs);
+    // What is to go out, by row, with the bodies. What has come back is in the chat and not here.
+    std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
+    // One turn of what goes out. `caughtUp`: with the network, and the node's store is read to
+    // the end.
+    void tick(Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp);
+    // For Delivery, about a job of the kind "group". mayGo() is the last look before the node
+    // gets its object, and handedOver() says that it is about to. That is committed at once, so
+    // it must not be called inside a batch.
+    bool mayGo(Mailbox &mailbox, const NetworkJob &job);
+    void handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now);
+
   private:
     // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
     // half, the key that decrypts, is known.
@@ -86,6 +104,14 @@ class Groups {
         Secret keys{64};
         GroupPass pass;              // as in its row (group_store.h)
         std::optional<int64_t> left; // group::leftAt() of it
+    };
+    // What tick() keeps of a group to know when to look at it again. One that is new in memory
+    // has not been looked at, so forget() leaves every group to be looked at.
+    struct Turn {
+        bool marked = true;          // something has changed since the last look
+        bool caughtUp = false;       // at the last look
+        int64_t looked = 0;          // when that was, in seconds
+        std::optional<int64_t> next; // the earliest time that it noted: then it looks again
     };
     // A group as it is kept in memory.
     struct Entry {
@@ -98,6 +124,7 @@ class Groups {
         bool sought = false;                  // whether they have been worked out
         bool ask = false; // whether what was dropped is to be looked through again
         int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
+        Turn turn;
     };
     // A state that was read and is not stored yet.
     struct Waiting {
@@ -127,6 +154,14 @@ class Groups {
     uint64_t loaded_ = 0; // timesOpened() of the mailbox that memory follows; 0: of none
     // The read_to that the rows of the groups were given last (group_store.h).
     std::optional<int64_t> readTo_;
+    bool caughtUp_ = false; // what the last tick() was told
+    // The last `sent` given to a chat or a post in this run of the program, in milliseconds. It
+    // stays when memory is dropped: locking and unlocking the vault is one run.
+    int64_t lastSent_ = 0;
+
+    class Sending; // one tick of what goes out (src/groups_sending.h)
+    // The identity of the vault with this address, or nullptr.
+    static const Identity *identityOf(const Vault &vault, const std::string &address);
 
     // Whether something that the scan has passed is still looked through for a group, or what was
     // dropped is to be read again. All of it from memory: an idle step reads no rows.

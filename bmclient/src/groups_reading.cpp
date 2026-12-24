@@ -50,17 +50,9 @@ bool waitsForList(group::Cmd cmd) {
     return cmd == group::Cmd::Chat || cmd == group::Cmd::Post || cmd == group::Cmd::Hide ||
            cmd == group::Cmd::Unhide || cmd == group::Cmd::Asks || cmd == group::Cmd::Request;
 }
-// The identity of the vault with this address, or nullptr.
-const Identity *identityOf(const Vault &vault, const std::string &address) {
-    for (const auto &identity : vault.identities())
-        if (identity.address == address)
-            return &identity;
-    return nullptr;
-}
-// The private encryption key of the identity with this address. Nothing when the vault has none, as
-// when a group is only read.
-ByteView encryptionKeyOf(const Vault &vault, const std::string &address) {
-    const Identity *identity = identityOf(vault, address);
+// The private encryption key of an identity. Nothing for none, as when the vault has none and a
+// group is only read.
+ByteView encryptionKeyOf(const Identity *identity) {
     if (!identity)
         return {};
     return {identity->keys.data() + 32, 32};
@@ -134,7 +126,7 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
     auto state = group::readState(read->message.body, coordinator,
-                                  {encryptionKeyOf(vault_, entry->group.me), {}});
+                                  {encryptionKeyOf(identityOf(vault_, entry->group.me)), {}});
     const bool recover = !state && group::readRecover(read->message.body);
     note.end();
     if (!state)
@@ -201,6 +193,9 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     // kept.
     if (isDated(message->cmd) && !group::timeFits(message->cmd, message->time, header.expires))
         return Hearing::Ours;
+    // What the program sent itself has come back: its row in the outbox may be done with.
+    if (sender == entry.group.me)
+        entry.turn.marked = true;
     heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
                       object.hash, header.expires, object.received, object.sequence,
                       object.payload.size()});

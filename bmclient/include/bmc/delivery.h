@@ -34,7 +34,7 @@ class Delivery {
     std::set<std::string> serviceAddresses_;
     BroadcastWatch watch_;
     void plan(Mailbox &, const Vault &, int64_t time);
-    void processJobs(Mailbox &, bool online, int64_t time);
+    void processJobs(Mailbox &, bool online, int64_t time, Groups *groups);
     int catchUpBroadcasts(Cache &, Mailbox &, const Vault &, const std::string &publisher,
                           int64_t time, Groups::Reading *reading);
 
@@ -66,7 +66,11 @@ class Delivery {
     // address is no address or one of the vault's own, a chan's included: a chan's posts come to
     // its members without any subscription. Whether it was made pending.
     static bool watchPerson(Mailbox &, const Vault &, const std::string &address);
-    void tick(Mailbox &, const Vault &, bool online, int64_t now);
+    // Without `groups` no job of the kind "group" is handed to the node: only they know its row.
+    void tick(Mailbox &, const Vault &, bool online, int64_t now, Groups *groups = nullptr);
+    // Removes what a job has left in publish/ and receipts/, also that of a job of a group that
+    // goes with its row (groups_sending.cpp).
+    static void removeSpooled(const std::string &root, const std::string &job);
     bool working() const {
         return !mining_.empty();
     }

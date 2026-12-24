@@ -120,11 +120,19 @@ void Groups::forget() {
     skipped_.clear();
     loaded_ = 0;
     readTo_.reset();
+    caughtUp_ = false; // until the next tick says so again
 }
 
 bool Groups::catchingUp() const {
     return std::any_of(entries_.begin(), entries_.end(),
                        [](const auto &entry) { return entry.second.group.catchingUp; });
+}
+
+const Identity *Groups::identityOf(const Vault &vault, const std::string &address) {
+    for (const auto &identity : vault.identities())
+        if (identity.address == address)
+            return &identity;
+    return nullptr;
 }
 
 bool Groups::stillReading(const Entry &entry) {
@@ -207,6 +215,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
         key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;
     }
     shown.catchingUp = stillReading(entry);
+    entry.turn.marked = true; // what waits to go out is looked at again
 }
 
 void Groups::resettle(const GroupStore &store, Entry &entry) {
@@ -221,7 +230,8 @@ void Groups::resettle(const GroupStore &store, Entry &entry) {
     for (const auto &seen : shown.book.statements)
         if (seen.statement.act == group::Cmd::Add)
             entry.added.insert(seen.statement.address);
-    entry.ask = true; // who may say what can be another now
+    entry.ask = true;         // who may say what can be another now
+    entry.turn.marked = true; // and who may send what
 }
 
 bool Groups::may(const Entry &entry, const std::string &sender, group::Cmd cmd) {

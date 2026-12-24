@@ -20,7 +20,7 @@ void Client::bindMailboxToCache() {
     groups_->forget();
 }
 
-StepReport Client::step(int64_t now, bool online) {
+StepReport Client::step(int64_t now, bool online, bool caughtUp) {
     StepReport report;
     if (!mailbox_->isOpen()) {
         groups_->forget(); // what a closed mailbox had goes, keys included
@@ -37,7 +37,11 @@ StepReport Client::step(int64_t now, bool online) {
     // A time budget, not a count: catching up (a new identity, first sync) goes as fast as the
     // window can spare, ~150 ms per tick.
     delivery_->scan(*cache_, *mailbox_, *vault_, now, 512, 150, groups_.get());
-    delivery_->tick(*mailbox_, *vault_, online, now);
+    // Nothing of a group goes out before the program has caught up: with the network, which the
+    // caller says, and with what its node has.
+    groups_->tick(*cache_, *mailbox_, *vault_, now,
+                  caughtUp && online && !cache_->hasAfter(mailbox_->checkpoint()));
+    delivery_->tick(*mailbox_, *vault_, online, now, groups_.get());
     report.checkpoint = mailbox_->checkpoint();
     report.upToDate = !cache_->hasAfter(report.checkpoint) && !groups_->catchingUp();
     report.working = delivery_->working();

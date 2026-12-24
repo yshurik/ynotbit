@@ -180,25 +180,25 @@ const std::string kSubscriptionsSetting = "scan:subscriptions"; // the set last 
 const std::string kCatchUpFrom = "scan:catchup-from", kCatchUpTo = "scan:catchup-to";
 } // namespace
 
+void Delivery::removeSpooled(const std::string &root, const std::string &job) {
+    std::error_code ignored;
+    std::filesystem::remove(path(root + "/publish/" + job + ".object"), ignored);
+    std::filesystem::remove(path(root + "/receipts/" + job + ".json"), ignored);
+}
+
 void Delivery::cancel(Mailbox &m, const std::string &id) {
     stop();
-    std::error_code ignored;
     for (const auto &j : m.jobs())
-        if (j.owner == id) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
-        }
+        if (j.owner == id)
+            removeSpooled(root_, j.id);
     m.cancel(id);
 }
 
 void Delivery::retry(Mailbox &m, const std::string &id) {
     stop();
-    std::error_code ignored;
     for (const auto &j : m.jobs())
-        if (j.owner == id) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
-        }
+        if (j.owner == id)
+            removeSpooled(root_, j.id);
     m.retry(id, now() + 4 * 86400);
     m.advance(0);
 }
@@ -285,7 +285,7 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
     }
 }
 
-void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
+void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups) {
     std::error_code ignored;
     std::optional<NetworkJob> next; // the queued job with the least work, once the loop is through
     double nextCost = 0;
@@ -307,8 +307,7 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
     }
     for (auto j : m.jobs()) {
         if (j.expires <= time) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
+            removeSpooled(root_, j.id);
             m.removeJob(j.id);
             if (j.id == mining_)
                 stop();
@@ -357,8 +356,7 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
                 m.setDelivery(j.owner, "failed",
                               "Relay rejected the object; retry to regenerate it");
             m.removeJob(j.id);
-            std::filesystem::remove(path(receipt), ignored);
-            std::filesystem::remove(path(spool), ignored);
+            removeSpooled(root_, j.id);
             continue;
         }
         if (state == "offered") {
@@ -374,12 +372,18 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
             if (j.kind == "pubkey")
                 m.setSetting("pubkey:" + j.address, std::to_string(j.expires));
             m.removeJob(j.id);
-            std::filesystem::remove(path(receipt), ignored);
-            std::filesystem::remove(path(spool), ignored);
+            removeSpooled(root_, j.id);
             continue;
         }
         // Recreate an absent job after a relay crash, but never expose ack templates.
         if (!std::filesystem::exists(path(spool), ignored)) {
+            // What goes to a group is handed over only while its row may go, and the row says that
+            // it is out before the node can see the object.
+            if (j.kind == "group") {
+                if (!groups || !groups->mayGo(m, j))
+                    continue;
+                groups->handedOver(m, j, time);
+            }
             std::filesystem::create_directories(path(root_ + "/publish"), ignored);
             try {
                 writeFileAtomic(path(spool), j.payload);
@@ -413,13 +417,13 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
     }
 }
 
-void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time) {
+void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time, Groups *groups) {
     if (!m.isOpen() || !v.unlocked()) {
         stop();
         return;
     }
     plan(m, v, time);
-    processJobs(m, online, time);
+    processJobs(m, online, time, groups);
     m.endChatDeliveries(time);
 }
 

@@ -58,9 +58,11 @@ class Client {
     // The mailbox records the cache it is bound to; a new id (the node recreated its store) binds
     // it again, so the scan starts over.
     void bindMailboxToCache();
-    // One turn: bind, note pruned objects, scan with a time budget (512 objects, 150 ms), tick the
-    // delivery engine. online false: nothing is offered to the relay.
-    StepReport step(int64_t now, bool online);
+    // One turn: bind, note pruned objects, scan with a time budget (512 objects, 150 ms), give the
+    // groups their turn, tick the delivery engine. online false: nothing is offered to the relay.
+    // caughtUp true: the program has caught up with the network. Without it, and while the node's
+    // store has something that the scan has not read, nothing of a group goes out.
+    StepReport step(int64_t now, bool online, bool caughtUp = false);
     // The chat and letter services, with the rules Session had. Each throws bmc::Error with the
     // English text the catalogue lists; the caller translates. sendChat returns the new id.
     std::string sendChat(const std::string &from, const std::string &peer, const std::string &body,

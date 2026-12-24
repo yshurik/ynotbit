@@ -22,6 +22,7 @@
 #include <bmc/wire.h>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -408,6 +409,91 @@ inline void makeAnew(const std::string &folder) {
     ntb_object_db *store = ntb_object_db_open(folder.c_str());
     CHECK(store);
     ntb_object_db_close(store);
+}
+// Changes the file of a mailbox behind its back.
+inline void damage(Reader &reader, const std::string &sql) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(sqlite3_open_v2(reader.mailPath.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
+             SQLITE_OK);
+    const auto &key = reader.vault->mailboxKey(reader.mailboxKey);
+    CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+}
+// The relay of the nodes: every object that one of these has in its folder `publish` goes into the
+// stores of all of them, with `now` as its arrival, and the receipt says that it was offered. How
+// many there were.
+inline int pass(std::initializer_list<Reader *> all, int64_t now) {
+    int count = 0;
+    for (Reader *from : all) {
+        const auto spool = bmc::path(from->folder + "/publish");
+        if (!std::filesystem::is_directory(spool))
+            continue;
+        std::vector<std::filesystem::path> files;
+        for (const auto &entry : std::filesystem::directory_iterator(spool))
+            if (entry.path().extension() == ".object")
+                files.push_back(entry.path());
+        for (const auto &file : files) {
+            const auto object = bmc::test::readFile(file.string());
+            CHECK(bmc::ProofOfWork::valid(object, now));
+            for (Reader *to : all)
+                to->get(object, now);
+            std::filesystem::create_directories(bmc::path(from->folder + "/receipts"));
+            // As the node does: the receipt is there before the file goes.
+            const auto text = std::string("{\"state\":\"offered\",\"hash\":\"") +
+                              bmc::Protocol::inventoryHash(object) + "\"}";
+            bmc::test::writeFile(from->folder + "/receipts/" + file.stem().string() + ".json",
+                                 bmc::view(text));
+            std::filesystem::remove(file);
+            ++count;
+        }
+    }
+    return count;
+}
+// What a reader has in hand: how far it has read, its jobs and the rows of its outboxes.
+inline std::string standing(Reader &reader) {
+    std::string all = std::to_string(reader.mailbox->checkpoint());
+    for (const auto &job : reader.mailbox->jobs())
+        all += " " + job.id + " " + job.state;
+    bmc::GroupStore store(*reader.mailbox);
+    for (const auto &group : store.groups())
+        for (const auto &row : store.outs(group.address))
+            all += " " + std::to_string(row.row) + " " + std::to_string(int(row.state)) + " " +
+                   row.job;
+    return all;
+}
+// Turns all of them, each caught up, with the relay between them, until nothing moves any more.
+inline void goOn(std::initializer_list<Reader *> all, int64_t now) {
+    for (int round = 0; round < 1000; ++round) {
+        bool moved = false;
+        for (Reader *reader : all) {
+            const auto before = standing(*reader);
+            const auto report = reader->client->step(now, true, true);
+            moved = moved || !report.upToDate || report.working || standing(*reader) != before;
+        }
+        if (!pass(all, now) && !moved)
+            return;
+    }
+    CHECK(!"the programs do not come to rest");
+}
+// The rows of the outbox of a group in one string, "chat waits network; post works; remove failed
+// gone; state out".
+inline std::string outbox(Reader &reader, const std::string &group) {
+    static const char *const commands[] = {
+        "chat",   "post", "add",     "remove", "ban", "unban", "leave", "hide",
+        "unhide", "asks", "request", "accept", "key", "owner", "state", "order"};
+    static const char *const states[] = {"waits", "works", "out", "done", "failed"};
+    static const char *const reasons[] = {"",       "network", "room",   "later", "key",
+                                          "public", "gone",    "closed", "long",  "old",
+                                          "lost",   "crowd",   "exists"};
+    std::string all;
+    for (const auto &row : bmc::GroupStore(*reader.mailbox).outs(group)) {
+        all += (all.empty() ? "" : "; ") + std::string(row.cmd ? commands[int(*row.cmd)] : "state");
+        all += std::string(" ") + states[int(row.state)];
+        if (row.why != bmc::GroupOut::Why::None)
+            all += std::string(" ") + reasons[int(row.why)];
+    }
+    return all;
 }
 // The vault that a test locks is shared with the others, so it is opened again however it ends.
 struct Reopen {
