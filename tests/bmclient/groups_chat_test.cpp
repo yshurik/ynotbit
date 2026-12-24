@@ -4,6 +4,9 @@
 #include "group_world.h"
 #include <algorithm>
 #include <bmc/group_rules.h>
+#include <map>
+#include <random>
+#include <set>
 #include <tuple>
 
 using bmc::group::Cmd;
@@ -126,6 +129,33 @@ std::vector<bmc::GroupFold> foldsOf(fake::Reader &reader, const std::string &gro
 // The lines about the group, their times in seconds after `base`.
 std::string linesOf(fake::Reader &reader, const std::string &group, int64_t base = kCreated) {
     return fake::told(bmc::GroupStore(*reader.mailbox).lines(group), base);
+}
+// The last line about each person that does not say what the list says about them, one for each
+// such person; nothing when all of them do.
+std::string misfits(fake::Reader &reader, const std::string &group) {
+    using bmc::group::Change;
+    std::map<std::string, bmc::group::Line> last;
+    for (const auto &line : bmc::GroupStore(*reader.mailbox).lines(group))
+        if (!line.person.empty())
+            last[line.person] = line;
+    const auto &list = openGroup(reader, group).settled.list;
+    std::string all;
+    for (const auto &[person, line] : last) {
+        const bool member = list.members.count(person);
+        const bool admin = std::count(list.admins.begin(), list.admins.end(), person);
+        const bool banned = list.banned && list.banned->count(person);
+        bool fits = !member && !banned; // removed, left, unbanned
+        if (line.change == Change::Added)
+            fits = member;
+        else if (line.change == Change::Appointed || line.change == Change::Dismissed)
+            fits = member && admin == (line.change == Change::Appointed);
+        else if (line.change == Change::Banned)
+            fits = banned && !member;
+        if (!fits)
+            all += fake::told({line}, kCreated) + (member ? ", a member" : "") +
+                   (admin ? ", an admin" : "") + (banned ? ", banned" : "") + "\n";
+    }
+    return all;
 }
 // The lines of what was folded, in their order: "ben chat over 2 day 0", the day counted from the
 // one on which the group was made.
@@ -1503,4 +1533,196 @@ TEST(groups_lines_of_a_ban) {
     ben.get(friends.state(at + kHour), at + kHour);
     ben.read(kNow);
     CHECK_EQ(linesOf(ben, friends.address(), at), banned + "; unbanned yan by nobody 3600");
+}
+
+// Whoever lets somebody in again before the next state is named for it, although the state still
+// has them by who let them in first.
+TEST(groups_lines_let_in_again) {
+    const int64_t published = kCreated + kHour, at = published + 2 * kHour;
+    for (const int64_t opened : {published - kHour, published + kHour})
+        for (const bool left : {false, true}) { // carol removes dave, or dave leaves
+            fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+            admit(friends, {"carol", "dave"});
+            friends.draft.list.admins = {fake::person("ben").address,
+                                         fake::person("carol").address};
+            fake::Reader ben(bmc::test::tempDir(), "ben");
+            CHECK(opensAt(ben, friends, opened));
+            ben.get(friends.state(published), published);
+            ben.read(kNow);
+            ben.get(left ? friends.say("dave", said(Cmd::Leave), at)
+                         : friends.say("carol", said(Cmd::Remove, "dave"), at),
+                    at);
+            ben.read(kNow);
+            ben.get(friends.say("carol", said(Cmd::Add, "dave"), at + 30), at + 30);
+            ben.read(kNow);
+            CHECK_EQ(ben.members(friends.address()), std::string("alice ben carol dave"));
+            CHECK_EQ(linesOf(ben, friends.address(), at),
+                     std::string(left ? "left dave by nobody 0" : "removed dave by carol 0") +
+                         "; added dave by carol 30");
+        }
+}
+
+// An admin who is let in again while the state still has them as one is appointed once they are in,
+// and both lines name who did it.
+TEST(groups_lines_appointed_again) {
+    const int64_t at = kCreated + 3 * kHour;
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    friends.draft.list.admins = {fake::person("ben").address, fake::person("carol").address};
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends, kCreated);
+    ben.get(friends.say("alice", said(Cmd::Remove, "carol"), at), at);
+    ben.read(kNow);
+    ben.get(friends.say("alice", said(Cmd::Add, "carol"), at + 30), at + 30);
+    ben.read(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), at),
+             std::string("removed carol by alice 0; added carol by alice 30; "
+                         "appointed carol by alice 30"));
+}
+
+// A line about the group itself is not kept from before the group was opened here, however much has
+// been told already.
+TEST(groups_lines_of_the_group_itself) {
+    const int64_t published = kCreated + kHour, opened = published + 2 * kHour;
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {});
+    fake::Reader ben(bmc::test::tempDir(), "ben");
+    join(ben, friends, opened);
+    friends.draft.list.limits.chat.hour = 60;
+    ben.get(friends.state(opened + kHour), opened + kHour);
+    ben.read(kNow);
+    friends.draft.list.limits.chat.hour = 30;
+    // The next state says an hour before the opening.
+    ben.get(friends.state(published + kHour), opened + 2 * kHour);
+    ben.read(kNow);
+    CHECK_EQ(linesOf(ben, friends.address(), opened), std::string("limits by alice 3600"));
+}
+
+// The owner removes an admin, and what the admin did that no state has taken in falls away. No
+// statement says so: the line about it stands after what it undoes, and names nobody.
+TEST(groups_lines_of_what_is_undone) {
+    const int64_t published = kCreated + kHour, at = published + 2 * kHour;
+    struct Case {
+        Cmd act;
+        const char *about, *lines;
+    };
+    const Case cases[] = {
+        {Cmd::Remove, "dave", "removed dave by carol 0; added dave by nobody 0"},
+        {Cmd::Add, "zoe", "added zoe by carol 0; removed zoe by nobody 0"},
+        {Cmd::Ban, "yan", "banned yan by carol 0; unbanned yan by nobody 0"},
+    };
+    // Opened before the state, and after it: its time is then before the group was opened.
+    for (const int64_t opened : {published - kHour, published + kHour})
+        for (const auto &c : cases) {
+            fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+            admit(friends, {"carol", "dave"});
+            friends.draft.list.admins = {fake::person("ben").address,
+                                         fake::person("carol").address};
+            fake::Reader ben(bmc::test::tempDir(), "ben");
+            CHECK(opensAt(ben, friends, opened));
+            ben.get(friends.state(published), published);
+            ben.read(kNow);
+            ben.get(friends.say("carol", said(c.act, c.about), at), at);
+            ben.read(kNow);
+            ben.get(friends.say("alice", said(Cmd::Remove, "carol"), at + 60), at + 60);
+            ben.read(kNow);
+            CHECK_EQ(linesOf(ben, friends.address(), at),
+                     std::string(c.lines) + "; removed carol by alice 60");
+        }
+}
+
+// Who cannot open the box of the state that closes a group knows all the same when it was closed.
+TEST(groups_lines_of_a_closing) {
+    const int64_t published = kCreated + kHour;
+    for (const int64_t opened : {published - kHour, published + kHour}) {
+        fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+        admit(friends, {"carol", "dave"});
+        fake::Reader dave(bmc::test::tempDir(), "dave");
+        CHECK(opensAt(dave, friends, opened));
+        dave.get(friends.state(published), published);
+        dave.read(kNow);
+        friends.putOut("dave");
+        friends.nextChan();
+        dave.get(friends.state(published + 2 * kHour), published + 2 * kHour);
+        dave.read(kNow);
+        friends.draft.closed = true;
+        dave.get(friends.state(published + 3 * kHour), published + 3 * kHour);
+        dave.read(kNow);
+        CHECK_EQ(linesOf(dave, friends.address(), published), std::string("closed by alice 10800"));
+    }
+}
+
+// After every call the last line about somebody says what the list says about them, whatever is
+// said and in whatever portions it is read. The test is the coordinator: it makes a new state now
+// and then from all that was said.
+TEST(groups_lines_fit_the_list) {
+    const std::vector<std::string> admins{"carol", "dave", "erin"};
+    const std::vector<std::string> people{"carol", "dave", "erin", "frank", "gina", "yan"};
+    // The owner more often than the others: what the owner does undoes what admins did.
+    const std::vector<std::string> authors{"alice", "alice", "alice", "carol",
+                                           "dave",  "erin",  "frank", "zoe"};
+    std::mt19937 random(7); // as in groups_any_order: the same numbers on every platform
+    const auto below = [&](size_t n) { return size_t(random() % n); };
+    std::set<bmc::group::Change> told;
+    for (int group = 0; group < 4; ++group) {
+        fake::HandmadeGroup friends("alice", "Fit " + std::to_string(group), Kind::Private,
+                                    kCreated);
+        for (const char *name : {"ben", "carol", "dave", "erin", "frank"})
+            friends.letIn(name, kDayMade);
+        for (const auto &name : admins)
+            friends.draft.list.admins.push_back(fake::person(name).address);
+        friends.nextChan();
+        // ben only reads: a member throughout, so the box of every state is open to ben. Opened
+        // before the first state, or after it.
+        fake::Reader ben(bmc::test::tempDir(), "ben");
+        join(ben, friends, group % 2 ? kCreated + 2 * kHour : kCreated);
+        std::vector<bmc::group::Statement> known; // what the coordinator has
+        int64_t at = kCreated + 3 * kHour;
+        for (int i = 0; i < 50; ++i, at += 60) {
+            if (below(7) == 0) {
+                const auto outcome = bmc::group::listAfter(friends.draft.list, at, known);
+                auto next = outcome.list;
+                for (const auto &name : admins) {
+                    const auto address = fake::person(name).address;
+                    if (next.members.count(address) && !below(3) &&
+                        !std::count(next.admins.begin(), next.admins.end(), address))
+                        next.admins.push_back(address);
+                }
+                if (!next.admins.empty() && !below(5))
+                    next.admins.erase(next.admins.begin() + long(below(next.admins.size())));
+                const auto listed =
+                    bmc::group::nextState(friends.draft.list, next, known, outcome.fates, at);
+                next.applied = listed.applied;
+                next.held = listed.held;
+                friends.draft.list = std::move(next);
+                ben.get(friends.state(at), at);
+            } else {
+                auto author = authors[below(authors.size())];
+                const auto about = people[below(people.size())];
+                const size_t kind = below(10);
+                auto message = kind < 3   ? said(Cmd::Add, about)
+                               : kind < 5 ? said(Cmd::Remove, about)
+                               : kind < 7 ? said(Cmd::Ban, about)
+                               : kind < 9 ? said(Cmd::Unban, about)
+                                          : said(Cmd::Leave);
+                if (message.cmd == Cmd::Leave)
+                    author = about;
+                message.time = at * 1000;
+                message.id = fake::newId();
+                known.push_back(
+                    *bmc::group::statementOf(message, fake::person(author).address, at));
+                ben.get(friends.say(author, std::move(message), at), at);
+            }
+            if (below(2)) { // read now, or with what comes next
+                ben.read(kNow, 1);
+                CHECK_EQ(misfits(ben, friends.address()), std::string());
+            }
+        }
+        ben.readAll(kNow);
+        CHECK_EQ(misfits(ben, friends.address()), std::string());
+        for (const auto &line : bmc::GroupStore(*ben.mailbox).lines(friends.address()))
+            told.insert(line.change);
+    }
+    // Added, removed, left, banned, unbanned, appointed and dismissed all take part.
+    CHECK(told.size() >= 7);
 }

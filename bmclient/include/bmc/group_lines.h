@@ -8,6 +8,8 @@
 #include <vector>
 
 namespace bmc::group {
+// The values are stored, so a new one goes to the end. They are also the order of the lines of one
+// moment.
 enum class Change {
     Added,
     Removed,

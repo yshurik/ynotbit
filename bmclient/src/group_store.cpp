@@ -144,6 +144,7 @@ void GroupStore::migrate(sqlite3 *db) {
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,change INTEGER NOT NULL,person "
           "TEXT NOT NULL,author TEXT NOT NULL,time INTEGER NOT NULL)",
           "CREATE INDEX IF NOT EXISTS group_lines_time ON group_lines(group_address,time)",
+          "CREATE INDEX IF NOT EXISTS group_lines_person ON group_lines(group_address,person,time)",
           // One row for each object. The first index finds those of one sender and command, the
           // second the oldest.
           "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "

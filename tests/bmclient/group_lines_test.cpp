@@ -88,6 +88,15 @@ TEST(group_lines_cases) {
         g.say(Cmd::Add, "ben", "dave", 2100);
         CHECK_EQ(g.since(was), std::string("added dave by ben 2100"));
     }
+    { // of the adds of two, that of the one whom the list names says it
+        Made g({"carol"});
+        g.appoint("carol");
+        g.publish(1500);
+        const Settled was = g.settled();
+        g.say(Cmd::Add, "carol", "dave", 2000);
+        g.say(Cmd::Add, "ben", "dave", 2100);
+        CHECK_EQ(g.since(was), std::string("added dave by carol 2000"));
+    }
     { // only an add dates a joining: what else ben said about dave later does not
         Made g;
         const Settled was = g.settled();
@@ -103,11 +112,11 @@ TEST(group_lines_cases) {
         g.letIn("dave", "carol");
         g.publish(5000).last = 9000; // said again: the first time counts
         CHECK_EQ(g.since(was), std::string("added dave by carol 5000"));
-        // Only ben's add is known: it is not what let dave in.
+        // Only ben's add is known: with none of carol's it is the one that is told.
         const Tag tag = g.say(Cmd::Add, "ben", "dave", 4000);
         g.book.state.applied = {tag};
         g.publish(5500);
-        CHECK_EQ(g.since(was), std::string("added dave by carol 5500"));
+        CHECK_EQ(g.since(was), std::string("added dave by ben 4000"));
     }
     { // the same for somebody who cannot open the box
         Made g({"carol"});
@@ -216,6 +225,26 @@ TEST(group_lines_cases) {
         g.publish(6000);
         CHECK_EQ(g.since(open), std::string("private by owner 6000"));
     }
+    { // an admin who is put out and let in again, while the state still has them as one, is
+      // appointed when they are let in and not before
+        Made g({"dave"});
+        g.appoint("dave");
+        g.publish(1500);
+        g.say(Cmd::Remove, "owner", "dave", 2000);
+        const Settled was = g.settled();
+        g.say(Cmd::Add, "owner", "dave", 2100);
+        CHECK_EQ(g.since(was),
+                 std::string("added dave by owner 2100; appointed dave by owner 2100"));
+    }
+    { // closed is told at the closing, also to who cannot open the box of that state
+        Made g;
+        const Settled was = g.settled();
+        g.publish(3000);
+        SeenState &closing = g.publish(5000);
+        closing.closed = true;
+        closing.listed = false;
+        CHECK_EQ(g.since(was), std::string("closed by owner 5000"));
+    }
     { // closed; a group that is open again makes no line
         Made g;
         const Settled was = g.settled();
@@ -245,6 +274,31 @@ TEST(group_lines_none) {
     g.book.state.history = true;
     g.publish(3000);
     CHECK_EQ(g.since(was), std::string());
+}
+
+// Who lets somebody in again does so with an add of theirs, although the list still has them by
+// whoever let them in first.
+TEST(group_lines_again) {
+    for (const bool left : {false, true}) { // carol removes dave, or dave leaves
+        Made g({"carol", "dave"});
+        g.appoint("carol");
+        g.publish(1500);
+        g.say(left ? Cmd::Leave : Cmd::Remove, left ? "dave" : "carol", "dave", 2000);
+        const Settled was = g.settled();
+        g.say(Cmd::Add, "carol", "dave", 2100);
+        CHECK_EQ(g.since(was), std::string("added dave by carol 2100"));
+    }
+    { // also with an add that a state has taken in
+        Made g({"carol"});
+        g.appoint("carol");
+        g.publish(1500);
+        const Settled was = g.settled();
+        const Tag tag = g.say(Cmd::Add, "carol", "dave", 1600);
+        g.letIn("dave"); // by the owner, as this state says
+        g.book.state.applied = {tag};
+        g.publish(2000);
+        CHECK_EQ(g.since(was), std::string("added dave by carol 1600"));
+    }
 }
 
 // Whose doing it was that somebody went out.
@@ -467,14 +521,14 @@ TEST(group_lines_taken_back) {
         CHECK_EQ(g.since(was), std::string("banned zoe by ben 1700"));
     }
     { // to a program that did not know the banned, a ban that counts is news although an unban has
-      // come since: it is told, and dated by neither
+      // come since, and it is told by that ban
         Made g;
         g.closeBox();
         g.publish(1500);
         const Settled was = g.settled();
         g.say(Cmd::Ban, "ben", "zoe", 2000);
         g.say(Cmd::Unban, "owner", "zoe", 2100);
-        CHECK_EQ(g.since(was), std::string("banned zoe by ben 1500"));
+        CHECK_EQ(g.since(was), std::string("banned zoe by ben 2000"));
     }
     { // an unban, taken back by a ban
         Made g;
@@ -528,6 +582,28 @@ TEST(group_lines_banned) {
         g.publish(2000);
         g.say(Cmd::Ban, "ben", "xavi", 2100);
         CHECK_EQ(g.since(was), std::string("removed dave by ben 1900; banned xavi by ben 2100"));
+    }
+    { // a ban that counts says it, whatever unbans follow: it holds
+        Made g({"carol"});
+        g.appoint("carol");
+        g.publish(1500);
+        const Settled was = g.settled();
+        g.say(Cmd::Ban, "carol", "zoe", 2000);
+        g.say(Cmd::Unban, "ben", "zoe", 2100);
+        CHECK_EQ(g.since(was), std::string("banned zoe by carol 2000"));
+    }
+    { // the ban of another that counts does not date that of the one whom the list names
+        Made g({"carol"});
+        g.appoint("carol");
+        const Tag banned = g.say(Cmd::Ban, "ben", "zoe", 1500);
+        const Tag lifted = g.say(Cmd::Unban, "owner", "zoe", 1600);
+        g.book.state.applied = {banned, lifted};
+        g.publish(2000);
+        const Settled was = g.settled();
+        g.book.state.banned->emplace("zoe", "ben");
+        g.publish(3000);
+        g.say(Cmd::Ban, "carol", "zoe", 3500);
+        CHECK_EQ(g.since(was), std::string("banned zoe by ben 3000"));
     }
     { // a list of a closed box holds the bans that it has heard of: the box that opens tells no
       // more of them
@@ -599,7 +675,7 @@ TEST(group_lines_banned) {
         g.book.state.banned->clear();
         g.letIn("zoe", "owner");
         g.publish(3000);
-        CHECK_EQ(g.since(was), std::string("added zoe by owner 3000"));
+        CHECK_EQ(g.since(was), std::string("added zoe by ben 2100"));
     }
 }
 

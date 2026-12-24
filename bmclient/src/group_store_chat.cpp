@@ -197,6 +197,17 @@ void GroupStore::addLine(const std::string &group, const group::Line &line) {
     s.row();
 }
 
+std::optional<int64_t> GroupStore::lastLineTime(const std::string &group,
+                                                const std::string &person) const {
+    Statement s(db_, "SELECT time FROM group_lines WHERE group_address=? AND person=? "
+                     "ORDER BY time DESC LIMIT 1");
+    s.text(1, group);
+    s.text(2, person);
+    if (!s.row())
+        return {};
+    return s.number(0);
+}
+
 std::vector<group::Line> GroupStore::lines(const std::string &group) const {
     std::vector<group::Line> rows;
     Statement s(db_, "SELECT change,person,author,time FROM group_lines WHERE group_address=? "

@@ -1,6 +1,7 @@
 // The difference between two lists of a group, said in lines. A change that a statement asked for
 // is told with who made the statement and when. For the rest the newer list says who, if it can,
-// and the current state says when; of who has gone, the book says when (wentOutAt).
+// and the current state says when. The book says when somebody went (wentOutAt) and when the group
+// closed (closedAt).
 #include <algorithm>
 #include <bmc/group_lines.h>
 #include <map>
@@ -94,7 +95,14 @@ std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settl
             const auto theirs = [&by](const Word &word) {
                 return word.statement->act == Cmd::Ban && word.statement->author == by;
             };
-            line(Change::Banned, person, by, lastStanding(words, theirs, saying(Cmd::Unban)));
+            // A ban of theirs that counts says it, whatever unbans follow: it holds. One that a
+            // state has taken in does not outlast them.
+            const Statement *ban = lastStanding(words, theirs, saying(Cmd::Unban));
+            if (!ban)
+                ban = lastOf(words, [&theirs](const Word &word) {
+                    return theirs(word) && word.fate == Fate::Counts;
+                });
+            line(Change::Banned, person, by, ban);
             banned.insert(person);
         }
     if (knew && knowsBanned(after))
@@ -109,14 +117,17 @@ std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settl
     for (const auto &[person, member] : after.members) {
         if (before.members.count(person))
             continue;
-        // `by` is empty where the box is closed and the state had them: then only a statement says
-        // who.
+        // Who let them in did so with an add that still stands. The list need not name them: it
+        // keeps what the state says of somebody, however often they have gone and come back since,
+        // and it names nobody where the box is closed and the state had them.
+        const Words &words = wordsOn(person);
         const auto theirs = [&member](const Word &word) {
-            return word.statement->act == Cmd::Add &&
-                   (member.by.empty() || word.statement->author == member.by);
+            return word.statement->act == Cmd::Add && word.statement->author == member.by;
         };
-        const Statement *add = lastStanding(wordsOn(person), theirs, asksOut);
-        line(Change::Added, person, member.by.empty() && add ? add->author : member.by, add);
+        const Statement *add = lastStanding(words, theirs, asksOut);
+        if (!add)
+            add = lastStanding(words, saying(Cmd::Add), asksOut);
+        line(Change::Added, person, add ? add->author : member.by, add);
     }
     for (const auto &[person, member] : before.members) {
         if (after.members.count(person) || banned.count(person))
@@ -139,8 +150,15 @@ std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settl
         line(change, person, after.owner, nullptr);
     };
     for (const auto &admin : after.admins)
-        if (!among(before.admins, admin))
-            byOwner(Change::Appointed, admin);
+        if (!among(before.admins, admin)) {
+            // Who is let in only now is appointed no earlier.
+            const auto added =
+                std::find_if(lines.begin(), lines.end(), [&admin](const Line &other) {
+                    return other.change == Change::Added && other.person == admin;
+                });
+            lines.push_back({Change::Appointed, admin, after.owner,
+                             added == lines.end() ? ofState : added->time});
+        }
     for (const auto &admin : before.admins)
         // Who is no member any more is told as gone and as nothing else.
         if (!among(after.admins, admin) && after.members.count(admin))
@@ -149,8 +167,12 @@ std::vector<Line> linesBetween(const Settled &was, const Book &book, const Settl
         byOwner(Change::Limits, {});
     if (before.kind != after.kind)
         byOwner(after.kind == Kind::Public ? Change::Public : Change::Private, {});
+    // Also who cannot open the box of the state that closed the group knows when that was.
     if (!was.closed && is.closed)
-        byOwner(Change::Closed, {});
+        lines.push_back({Change::Closed,
+                         {},
+                         after.owner,
+                         closedAt(book).value_or(currentOf(book).first) * 1000});
 
     std::sort(lines.begin(), lines.end(), [](const Line &a, const Line &b) {
         return std::tie(a.time, a.change, a.person) < std::tie(b.time, b.change, b.person);

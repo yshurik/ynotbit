@@ -9,6 +9,7 @@
 #include <bmc/secret.h>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -168,5 +169,7 @@ class GroupStore {
     void addLine(const std::string &group, const group::Line &line);
     // By time, and those of one time as they were added.
     std::vector<group::Line> lines(const std::string &group) const;
+    // The time of the last line about somebody; nullopt while none is about them.
+    std::optional<int64_t> lastLineTime(const std::string &group, const std::string &person) const;
 };
 } // namespace bmc
