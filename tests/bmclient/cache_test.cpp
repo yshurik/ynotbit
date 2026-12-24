@@ -1,5 +1,6 @@
 // The node's object store, read in std: what the scan sees, what it passes over, and what a store
 // the node has not made (or has made differently) reads as.
+#include "fake_node.h"
 #include <bmc/cache.h>
 #include <bmc/hash.h>
 #include <bmc/mailbox.h>
@@ -109,6 +110,7 @@ TEST(a_store_that_is_not_a_store_reads_as_empty) {
     CHECK_THROWS(cache.after(0));
     CHECK_THROWS(cache.firstSequence());
     CHECK_THROWS(cache.id());
+    CHECK_THROWS(cache.object(std::string(64, '0')));
 }
 
 TEST(the_old_index_is_removed) {
@@ -135,4 +137,39 @@ TEST(an_oversized_object_is_passed_over) {
     CHECK_EQ(bmc::scanMailbox(cache, mailbox, vault), 0);
     // Larger than the protocol allows: not a letter, so only the checkpoint moved.
     CHECK_EQ(mailbox.checkpoint(), int64_t(1));
+}
+
+TEST(cache_object_by_hash) {
+    const auto root = bmc::test::tempDir();
+    const auto first = bmc::bytesOf("the first object");
+    const auto second = bmc::bytesOf("the second object");
+    fake::cacheObject(root, first, 1'700'000'100);
+    fake::cacheObject(root, second, 1'700'000'200);
+
+    bmc::Cache cache(root);
+    const auto hash = bmc::Protocol::inventoryHash(second);
+    const auto found = cache.object(hash);
+    CHECK(found.has_value());
+    CHECK_EQ(found->sequence, int64_t(2));
+    CHECK_EQ(found->hash, hash);
+    CHECK_EQ(found->payload, second);
+    CHECK_EQ(found->received, int64_t(1'700'000'200));
+    CHECK(!cache.object(bmc::Protocol::inventoryHash(bmc::bytesOf("never stored"))));
+    CHECK(!cache.object(""));
+    CHECK(!cache.object("zz"));
+
+    bmc::Cache missing(bmc::test::tempDir());
+    CHECK(!missing.object(hash));
+}
+
+TEST(cache_received) {
+    const auto root = bmc::test::tempDir();
+    fake::cacheObject(root, bmc::bytesOf("the first object"), 1'800'000'000);
+    fake::cacheObject(root, bmc::bytesOf("the second object"));
+
+    bmc::Cache cache(root);
+    const auto all = cache.after(0);
+    CHECK_EQ(all.size(), size_t(2));
+    CHECK_EQ(all[0].received, int64_t(1'800'000'000));
+    CHECK_EQ(all[1].received, int64_t(1'700'000'000));
 }

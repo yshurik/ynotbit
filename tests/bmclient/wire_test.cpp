@@ -255,3 +255,33 @@ TEST(wire_text_is_read_the_way_qstring_read_it) {
     CHECK_EQ(Wire::decodeMessage(bom, recipient)->message.body, "\xef\xbb\xbf"
                                                                 "kept");
 }
+
+TEST(wire_message_id) {
+    const auto sender = fixed(1, 2, 3), recipient = fixed(3, 4, 4);
+    const auto to = Wire::publicIdentity(recipient);
+    const auto object = Wire::encodeMessage(sender, to, "Hello", "Body", 1700000000);
+    const auto decoded = Wire::decodeMessage(object, recipient);
+    CHECK(decoded.has_value());
+    CHECK_EQ(decoded->id.size(), size_t(32));
+    // The first 8 bytes are the nonce of the proof of work. With another one it is another object
+    // and the same message.
+    auto renonced = object;
+    renonced[7] ^= 1;
+    const auto copy = Wire::decodeMessage(renonced, recipient);
+    CHECK(copy.has_value());
+    CHECK(copy->message.hash != decoded->message.hash);
+    CHECK_EQ(copy->id, decoded->id);
+    // Sent again, it is encrypted and signed anew, and it is still the same message.
+    const auto again = Wire::encodeMessage(sender, to, "Hello", "Body", 1700000000);
+    CHECK(again != object);
+    CHECK_EQ(Wire::decodeMessage(again, recipient)->id, decoded->id);
+    // Another text, or another expiry in the header, and the sender signed something else.
+    const auto reworded = Wire::encodeMessage(sender, to, "Hello", "Body.", 1700000000);
+    CHECK(Wire::decodeMessage(reworded, recipient)->id != decoded->id);
+    const auto later = Wire::encodeMessage(sender, to, "Hello", "Body", 1700000001);
+    CHECK(Wire::decodeMessage(later, recipient)->id != decoded->id);
+    const auto cast = Wire::encodeBroadcast(sender, "Hello", "Body", 1700000000);
+    const auto post = Wire::decodeBroadcast(cast, sender.address);
+    CHECK(post.has_value());
+    CHECK(post->id.empty());
+}

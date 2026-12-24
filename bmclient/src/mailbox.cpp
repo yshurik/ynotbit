@@ -141,6 +141,7 @@ void Mailbox::create(const std::string &path, const std::string &id, const Secre
         std::filesystem::remove(bmc::path(path));
         throw;
     }
+    ++timesOpened_;
 }
 
 void Mailbox::open(const std::string &path, const Secret &key) {
@@ -155,6 +156,7 @@ void Mailbox::open(const std::string &path, const Secret &key) {
         close();
         throw;
     }
+    ++timesOpened_;
 }
 
 Mailbox::~Mailbox() {

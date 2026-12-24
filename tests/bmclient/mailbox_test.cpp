@@ -895,3 +895,23 @@ TEST(a_scan_batch_commits_what_it_stored_or_leaves_it_out) {
     CHECK_EQ(m.checkpoint(), int64_t(5));
     m.close();
 }
+
+TEST(mailbox_times_opened) {
+    const auto path = aNewMailbox("times.bmmail");
+    auto key = key32();
+    Mailbox m;
+    CHECK_EQ(m.timesOpened(), uint64_t(0));
+    m.create(path, "key-1", key);
+    CHECK_EQ(m.timesOpened(), uint64_t(1));
+    m.close();
+    m.open(path, key);
+    CHECK_EQ(m.timesOpened(), uint64_t(2));
+    m.close();
+    // What fails does not count: a wrong key, a file that is there already, and a format this
+    // build does not know, which is only found once the file is open.
+    CHECK_THROWS(m.open(path, key32(0x02)));
+    CHECK_THROWS(m.create(path, "key-2", key));
+    editMailbox(path, key, "PRAGMA user_version=3");
+    CHECK_THROWS(m.open(path, key));
+    CHECK_EQ(m.timesOpened(), uint64_t(2));
+}

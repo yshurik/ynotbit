@@ -478,6 +478,7 @@ std::optional<DecodedEnvelope> Wire::decodeMessage(ByteView object, IdentityRef 
         Wiped signedData{
             concat({object.subspan(8, size_t(h.headerSize) - 8), ByteView(plain.b).first(r.pos)})};
         verify(e.sender.signingKey, signedData.b, r);
+        e.id = hash(Digest::Sha256, signedData.b);
         fill(e, object, recipient.address, recipient.chan ? "Channels" : "Inbox");
         return e;
     } catch (const std::exception &) {

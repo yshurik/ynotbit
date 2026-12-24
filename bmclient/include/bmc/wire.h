@@ -26,6 +26,9 @@ struct DecodedEnvelope {
     PublicIdentity sender;
     Bytes acknowledgment;
     bool broadcast = false;
+    // Of a message: the SHA-256 of the bytes its sender signed. The same message sent again in
+    // another object, with another nonce, has the same. Empty for a broadcast.
+    Bytes id;
 };
 
 class Wire {
