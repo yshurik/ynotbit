@@ -79,25 +79,6 @@ bool allows(const List &list, const Addresses &admins, const Statement &s) {
     }
     return true;
 }
-// "A list shows what a statement asks for". Where the box is closed nobody is known to be banned.
-bool shows(const List &list, const Statement &s) {
-    const bool member = list.members.count(s.address) > 0;
-    const bool banned = list.banned && list.banned->count(s.address) > 0;
-    switch (s.act) {
-    case Cmd::Add:
-        return member;
-    case Cmd::Remove:
-    case Cmd::Leave:
-        return !member;
-    case Cmd::Ban:
-        return !member && (banned || !list.banned);
-    case Cmd::Unban:
-        return !banned;
-    default:
-        return false; // no statement
-    }
-}
-
 // The lines of "What becomes of a statement". Of line 6 this is the part about `held`: the limits
 // need all of an admin's statements at once (holdOverLimits).
 void decide(std::vector<Said> &said, const List &state, const Addresses &admins, int64_t published,
@@ -445,6 +426,25 @@ std::optional<Statement> statementOf(const Message &message, std::string_view au
     statement.time = message.time;
     statement.arrived = arrived;
     return statement;
+}
+
+// "A list shows what a statement asks for". Where the box is closed nobody is known to be banned.
+bool shows(const List &list, const Statement &s) {
+    const bool member = list.members.count(s.address) > 0;
+    const bool banned = list.banned && list.banned->count(s.address) > 0;
+    switch (s.act) {
+    case Cmd::Add:
+        return member;
+    case Cmd::Remove:
+    case Cmd::Leave:
+        return !member;
+    case Cmd::Ban:
+        return !member && (banned || !list.banned);
+    case Cmd::Unban:
+        return !banned;
+    default:
+        return false; // no statement
+    }
 }
 
 Outcome listAfter(const List &state, int64_t published, const std::vector<Statement> &statements,

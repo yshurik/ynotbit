@@ -16,12 +16,10 @@ extern "C" {
 
 namespace bmc::group {
 namespace {
-// What a writer keeps to (docs/groups.md, "The state"), with the room that group_state.h gives. A
-// reader takes what is there.
-constexpr size_t kMaxAdmins = 10;
-// `held` has no total here. The 100 for each admin are the rules' to keep (group_rules.h), and tags
-// of an older state may stay in front of those for 28 days. The size of the body bounds it.
-constexpr size_t kMaxAbout = 500; // code points
+// What a writer keeps to (docs/groups.md, "The state") is the room that group_state.h gives and
+// this size. A reader takes what is there. `held` has no total: the 100 for each admin are the
+// rules' to keep (group_rules.h), and tags of an older state may stay in front of those for 28
+// days. The size of the body bounds it.
 constexpr size_t kMaxBody = 190000;
 
 // The records of the lists, in bytes. An address in them is its version and then the 20 bytes of

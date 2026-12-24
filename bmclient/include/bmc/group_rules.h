@@ -32,6 +32,8 @@ std::optional<Statement> statementOf(const Message &message, std::string_view au
                                      int64_t arrived);
 // Whether `a` is the later of two statements (docs/groups.md, "The list"). Copies are neither.
 bool later(const Statement &a, const Statement &b);
+// Whether a list has what a statement asks for (docs/groups.md, "The list").
+bool shows(const List &list, const Statement &statement);
 
 // A `hide` or an `unhide` about one message.
 struct Hiding {

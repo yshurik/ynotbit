@@ -24,6 +24,8 @@ Bytes publicKey(ByteView secret); // of 32 bytes; throws if they are no private 
 PublicKeys publicKeys(IdentityRef identity);
 // The 33 bytes of a public key that Wire gives with 65; throws for what is no public key.
 Bytes compressed(ByteView point);
+// The 65 bytes that Wire wants of a public key of 33. Throws Error(Argument) for what is none.
+Bytes uncompressed(ByteView key);
 // Whether 33 bytes are a public key: a point of the curve.
 bool isPublicKey(ByteView key);
 // The version 4 address of two public keys. A member finds the address of a private chan so.

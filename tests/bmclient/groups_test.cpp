@@ -793,8 +793,11 @@ TEST(groups_one_chan_two_groups) {
                      std::string("chat: to the others; statements: 0; dropped:"));
             CHECK_EQ(ben.members(friends.address()), std::string("alice ben dave mallory"));
             CHECK_EQ(ben.members(other->address()), std::string("ben mallory"));
-            // mallory has written to the other group alone, so no key of theirs is learnt here.
-            CHECK(keyOf(ben, friends.address(), "mallory").empty());
+            // mallory has written to the other group alone, so no key of theirs is learnt here. The
+            // state of a private group brings the keys of its members: only a public one can tell.
+            const auto mallory = bmc::group::publicKeys(fake::person("mallory")).encryption;
+            CHECK_EQ(keyOf(ben, friends.address(), "mallory"),
+                     kind == Kind::Private ? bmc::hex(mallory) : std::string());
         }
     }
 }
@@ -2246,7 +2249,8 @@ TEST(groups_idle_step) {
     damage(alice, "DROP TABLE group_states; DROP TABLE group_people; DROP TABLE group_chans;"
                   "DROP TABLE group_statements; DROP TABLE group_messages;"
                   "DROP TABLE group_hides; DROP TABLE group_lines; DROP TABLE group_requests;"
-                  "DROP TABLE group_dropped; DROP TABLE group_list");
+                  "DROP TABLE group_dropped; DROP TABLE group_outbox; DROP TABLE group_tags;"
+                  "DROP TABLE group_list");
     for (int i = 0; i < 3; ++i)
         CHECK(alice.client->step(kNow, false).upToDate);
     CHECK(!openGroup(alice, friends.address()).catchingUp);
@@ -2568,4 +2572,29 @@ TEST(groups_leave_ahead_public) {
     alice.read(kNow);
     CHECK_EQ(alice.members(friends.address()), std::string("alice ben"));
     CHECK(droppedIn(alice, friends.address()).empty());
+}
+
+// A key is kept of a member who writes, and of nobody else. Only a public group shows that: the
+// state of a private one brings the keys of all.
+TEST(groups_key_of_a_writer) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Public, kCreated);
+    friends.letIn("carol", kDayMade);
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    fake::join(alice, friends);
+    CHECK(keyOf(alice, friends.address(), "carol").empty());
+    const int64_t at = kCreated + 2 * kHour;
+    alice.get({friends.say("carol", chat("hi"), at), friends.say("zoe", chat("hi"), at)}, at);
+    alice.read(kNow);
+    CHECK_EQ(keyOf(alice, friends.address(), "carol"),
+             bmc::hex(bmc::group::publicKeys(fake::person("carol")).encryption));
+    CHECK(keyOf(alice, friends.address(), "zoe").empty());
+}
+
+// What a state says of its members is kept: the day each joined, who let them in and their key.
+TEST(groups_people_of_a_state) {
+    fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+    admit(friends, {"carol"});
+    fake::Reader carol(bmc::test::tempDir(), "carol");
+    fake::join(carol, friends);
+    CHECK(bmc::GroupStore(*carol.mailbox).people(friends.address()) == friends.draft.list.members);
 }

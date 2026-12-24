@@ -1,8 +1,8 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
 // the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
-// who came and who went, who asks to get in, what was dropped for who sent it, and how far the scan
-// still has to go back. Rows only. Which of two states is newer is the one rule of a group that is
-// looked at here.
+// who came and who went, who asks to get in, what was dropped for who sent it, how far the scan
+// still has to go back, and what this program has still to send. Rows only. Which of two states is
+// newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -49,6 +49,54 @@ struct GroupFold {
     bool former = false; // written while they were a member; else over a limit
     int count = 0;
 };
+// Something that this program has to send to a group: what its user says, or a state that it has
+// made as the coordinator.
+struct GroupOut {
+    enum class State {
+        Waits, // for what `why` says, or for its turn
+        Works, // its object is made and has a job
+        Out,   // its object was handed to the node
+        Done,  // a state has it, so nothing is to be sent
+        Failed // it is not sent, for what `why` says, unless the user sends it again
+    };
+    enum class Why {
+        None,
+        // It waits:
+        Network, // the program has not caught up with the network
+        Room,    // the writer has reached a limit: until `next`
+        Later,   // the node did not take it, or it could not be made: until `next`
+        Key,     // the public key of `person` is asked for on the network
+        // It has failed:
+        Public, // it was written while the group was private
+        Gone,   // its writer may not say it any more
+        Closed, // the group is closed
+        Long,   // longer than the group allows now
+        Old,    // a statement that found no way out for 28 days
+        Lost,   // the node had it, and it never came back
+        Crowd,  // an order: the group has more members than a private one holds
+        Exists  // a new group: there is one with this title
+    };
+    int64_t row = 0;
+    std::string group;
+    std::optional<group::Cmd> cmd; // nullopt: a state
+    // Of the group when it was written; nullopt: it had no state yet.
+    std::optional<group::Kind> kind;
+    std::string person; // whom an add, a remove, a ban or an unban is about
+    std::string body;   // what writeMessage() gives, or the body of the state
+    int64_t time = 0;   // milliseconds: when it was written; of an order the P of the state with it
+    State state = State::Waits;
+    Why why = Why::None;
+    int64_t next = 0; // seconds: nothing is made of it before
+    // The object that is worked on or has gone out:
+    std::string chan;    // where it goes; empty: to the coordinator, and a state to everybody
+    Bytes message;       // DecodedEnvelope::id; of a state the SHA-256 of its body
+    Bytes base;          // of a state: the SHA-256 of the body of the newest state when it was made
+    int64_t expires = 0; // seconds
+    std::string job;     // the id of its job; empty: none
+    // When an object of it was last handed to the node (0: never), and where that went:
+    int64_t out = 0;
+    std::string outTo;
+};
 
 // What the mailbox keeps of groups: rows, and no rules.
 class GroupStore {
@@ -92,12 +140,16 @@ class GroupStore {
     // `first` and the later `last` with its object. One whose box opens only now gets what the box
     // tells: all of it when its list was not known, else its key, if it still has its object. Only
     // the newest state and the newest listed one keep their objects. Whether anything has changed.
+    // `members` are those of its list, and none while its box stays closed to a private group.
     bool addState(const std::string &group, const StateRow &row,
-                  const std::vector<std::string> &members, ByteView object);
+                  const std::map<std::string, group::Member> &members, ByteView object);
     std::vector<StateRow> states(const std::string &group) const; // by id
     Bytes stateObject(int64_t id) const;                          // empty for an older one
     // Everybody whom a state had as a member, with the id of the newest of these states.
     std::map<std::string, int64_t> once(const std::string &group) const;
+    // Everybody with a row, as they stood in the newest state that had them, and with the key that
+    // is known of them. Who was in no state yet has only the key.
+    std::map<std::string, group::Member> people(const std::string &group) const;
 
     // Whether a message with this id was taken or folded before.
     bool known(ByteView message) const;
@@ -206,5 +258,21 @@ class GroupStore {
     std::vector<group::Line> lines(const std::string &group) const;
     // The time of the last line about somebody; nullopt while none is about them.
     std::optional<int64_t> lastLineTime(const std::string &group, const std::string &person) const;
+
+    // The outbox. A row's number is not given to another one, also when the row is gone: its job
+    // knows it by that number.
+    int64_t addOut(const GroupOut &out); // gives its row
+    // By row. `body` is empty in those of a chat, a post and a state: these can be long.
+    std::vector<GroupOut> outs(const std::string &group) const;
+    std::optional<GroupOut> outAt(int64_t row) const; // with its body
+    // Everything but its row, its group and its command. The body stays when `body` is empty.
+    void setOut(const GroupOut &out);
+    void removeOut(int64_t row);
+    bool hasJob(const std::string &id) const; // whether network_jobs has it
+    // Since when each tag has stood in `applied` or `held` of the group's states. noteTags() adds
+    // the ones that are new with `when`, and forgets those that are not among `tags`.
+    void noteTags(const std::string &group, const std::vector<group::Tag> &tags, int64_t when);
+    std::set<group::Tag> tagsSince(const std::string &group,
+                                   int64_t before) const; // noted then or earlier
 };
 } // namespace bmc

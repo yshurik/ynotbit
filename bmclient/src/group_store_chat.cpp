@@ -172,6 +172,16 @@ void GroupStore::addHide(const std::string &group, ByteView message, const group
 }
 
 void GroupStore::trimHides(const std::string &group, int most) {
+    // The statement below looks up the message of every row in group_messages and sorts those of
+    // the messages that are not here. With no more than `most` rows in all it removes none, and the
+    // rows are counted from an index alone.
+    {
+        Statement s(db_, "SELECT count(*) FROM group_hides WHERE group_address=?");
+        s.text(1, group);
+        s.row();
+        if (s.number(0) <= most)
+            return;
+    }
     // All after the `most` newest; a LIMIT of -1 is none.
     Statement s(db_, "DELETE FROM group_hides WHERE id IN (SELECT h.id FROM group_hides h WHERE "
                      "h.group_address=?1 AND NOT EXISTS (SELECT 1 FROM group_messages m WHERE "

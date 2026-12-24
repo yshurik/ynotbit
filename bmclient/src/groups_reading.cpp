@@ -417,14 +417,10 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
     row.seen.closed = state.closed;
     row.seen.first = row.seen.last = waiting.published;
     row.requests = state.requests;
-    std::vector<std::string> members;
-    if (row.seen.listed)
-        for (const auto &[address, member] : state.list.members)
-            members.push_back(address);
     std::optional<GroupStore::Chan> chan;
     row.seen.chan = chanOf(store, shown.address, state, chan);
     row.content = std::move(state.contentKey);
-    bool changed = store.addState(shown.address, row, members, waiting.object);
+    bool changed = store.addState(shown.address, row, state.list.members, waiting.object);
     if (chan) {
         chan->pass = {0, passed}; // everything before here was passed without the key
         store.addChan(shown.address, *chan);

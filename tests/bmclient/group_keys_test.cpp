@@ -383,3 +383,33 @@ TEST(group_keys_compressed) {
     CHECK(refused([&] { compressed(publicKeys(alice).encryption); }));
     CHECK(refused([&] { compressed(Bytes(65, 4)); }));
 }
+
+TEST(group_keys_uncompressed) {
+    for (int i = 1; i <= 100; ++i) {
+        const auto key = publicKey(Bytes(32, uint8_t(i)));
+        const auto full = uncompressed(key);
+        CHECK_EQ(full, inFull(key)); // the 65 bytes of the same point
+        CHECK_EQ(compressed(full), key);
+    }
+    // It is what Wire has of a person.
+    const auto alice = groupPerson("alice");
+    CHECK_EQ(uncompressed(publicKeys(alice).encryption),
+             bmc::Wire::publicIdentity(alice).encryptionKey);
+    // Only 33 bytes that are a point of the curve are a key here.
+    const auto key = publicKey(Bytes(32, 1));
+    CHECK(refused([] { uncompressed({}); }));
+    CHECK(refused([] { uncompressed(Bytes(32, 2)); }));
+    CHECK(refused([&] { uncompressed(inFull(key)); }));
+    // No point: an x above the field's prime, an x without a y, and a first byte that says neither
+    // even nor odd.
+    Bytes high(33, 0xff);
+    high[0] = 2;
+    CHECK(refused([&] { uncompressed(high); }));
+    Bytes rootless(33, 0);
+    rootless[0] = 2;
+    rootless[32] = 5;
+    CHECK(refused([&] { uncompressed(rootless); }));
+    auto marked = key;
+    marked[0] = 4;
+    CHECK(refused([&] { uncompressed(marked); }));
+}

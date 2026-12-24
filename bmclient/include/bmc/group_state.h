@@ -22,9 +22,12 @@ using Tag = uint64_t; // the first 8 bytes of SHA-256(author || id), big-endian
 // A state lives exactly this long, so its expiry says when it was made: P of docs/groups.md.
 constexpr int64_t kStateLife = 28 * 86400;
 
-// How many a state has room for: members, the banned and the tags in `applied`.
+// How many a state has room for: members, the banned, the tags in `applied`, the admins and the
+// text about the group.
 constexpr size_t kMaxPrivateMembers = 200, kMaxPublicMembers = 1000;
 constexpr size_t kMaxBanned = 500, kMaxApplied = 2000;
+constexpr size_t kMaxAdmins = 10;
+constexpr size_t kMaxAbout = 500; // code points
 
 // What each person and admin may do in a day. The values here are those of a new group.
 struct Limits {
