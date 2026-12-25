@@ -1,6 +1,7 @@
 """Whether the node says that it has caught up with the network; loopback only."""
 import asyncio
 import hashlib
+import re
 import sqlite3
 import struct
 import time
@@ -8,6 +9,9 @@ import unittest
 
 from node_harness import NodeCase, inv_payload
 from peer_probe import frame  # node_harness puts it on the path
+
+WRONG = r'The clock of this computer is (\d+) seconds (ahead of|behind) the others'
+RIGHT = r'The clock of this computer is right again'
 
 
 def sha(data):
@@ -245,6 +249,103 @@ class CatchUp(NodeCase):
         for port in ports[1:]:
             await self.lose(port)
         await self.until(started_again, 5)
+
+
+class Clock(NodeCase):
+    """Whether the node says that it has caught up while its clock is far from the peers'. What
+    a group signs has a time, and a state made by a clock far ahead stops the group."""
+
+    def logged(self, log, pattern):
+        """What the node's log says that matches the pattern, one entry a line."""
+        return re.findall(pattern, log.read_text(errors='replace')) if log.exists() else []
+
+    def assert_said_wrong_once(self, log, way):
+        (seconds, said), = self.logged(log, WRONG)
+        self.assertEqual(said, way)
+        self.assertAlmostEqual(int(seconds), 7200, delta=5)
+
+    async def test_two_hours_ahead_of_the_others_is_not_caught_up(self):
+        log = self.root / 'node.log'
+        ports = await self.listeners(3, inv=[], ahead=-7200)
+        await self.start(ports, extra=['-l', str(log)])
+        await self.until(lambda: self.status().get('lists') == 3, 10)
+        self.assertEqual(self.status()['established_outgoing'], 3)
+        self.assertAlmostEqual(self.status()['clock_off'], 7200, delta=5)
+        # The number stays what it was, however old the connections get.
+        await self.never(lambda: self.status().get('caught_up')
+                         or abs(self.status().get('clock_off', 7200) - 7200) > 5, 7)
+        self.assert_said_wrong_once(log, 'ahead of')
+
+        # With nobody connected nobody says anything, so the clock is not found right either.
+        for port in ports:
+            await self.lose(port)
+        await self.until(lambda: self.status().get('lists') == 0
+                         and self.status().get('clock_off') == 0, 10)
+        await self.never(lambda: self.logged(log, RIGHT), 1)
+        for port in ports:
+            await self.serve_on(port, inv=[])
+        await self.until(lambda: self.status().get('caught_up') is True, 30)
+        self.assertLessEqual(abs(self.status()['clock_off']), 5)
+        await self.until(lambda: self.logged(log, RIGHT), 5)
+        self.assertEqual(len(self.logged(log, RIGHT)), 1)
+        self.assert_said_wrong_once(log, 'ahead of')
+
+    async def test_two_hours_behind_the_others_is_not_caught_up(self):
+        log = self.root / 'node.log'
+        await self.start(await self.listeners(3, inv=[], ahead=7200), extra=['-l', str(log)])
+        await self.until(lambda: self.status().get('lists') == 3, 10)
+        self.assertAlmostEqual(self.status()['clock_off'], -7200, delta=5)
+        self.assertIs(self.status()['caught_up'], False)
+        await self.until(lambda: self.logged(log, WRONG), 5)
+        self.assert_said_wrong_once(log, 'behind')
+
+    # One peer that is wrong, or lies, changes nothing.
+    async def test_one_clock_of_three_changes_nothing(self):
+        ports = await self.listeners(2, inv=[])
+        ports += await self.listeners(1, inv=[], ahead=-7200)
+        await self.start(ports)
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        self.assertEqual(self.status()['lists'], 3)
+        self.assertLessEqual(abs(self.status()['clock_off']), 5)
+
+    # Only peers that have told what they have say anything about the clock. What was counted
+    # stays while it is wrong: the node has caught up again as soon as it is right.
+    async def test_only_peers_that_have_told_say_how_late_it_is(self):
+        told = await self.listeners(3, inv=[])
+        silent = await self.listeners(4, ahead=-7200)  # say nothing of their own accord
+        await self.start([*told, *silent])
+        await self.until(lambda: self.status().get('peers') == 7
+                         and self.status().get('caught_up') is True, 10)
+        await self.never(lambda: self.status().get('caught_up') is False, 2)
+        self.assertLessEqual(abs(self.status()['clock_off']), 5)
+        for writer in self.writers:
+            if writer.get_extra_info('sockname')[1] in silent:
+                writer.write(frame('inv', inv_payload([])))
+        await self.until(lambda: self.status().get('lists') == 7, 10)
+        self.assertIs(self.status()['caught_up'], False)
+        self.assertAlmostEqual(self.status()['clock_off'], 7200, delta=5)
+        for port in silent:
+            await self.lose(port)
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        self.assertEqual(self.status()['lists'], 7)  # counted before, not again
+
+    # Anybody can connect to the node: what their clocks say counts for nothing.
+    async def test_the_clocks_of_incoming_peers_change_nothing(self):
+        listen = await self.dead_port()
+        ports = await self.listeners(3)  # say nothing of their own accord
+        await self.start(ports, listen=listen)
+        await self.until(lambda: self.status().get('listen_port') == listen
+                         and self.status().get('peers') == 3, 10)
+        for _ in range(4):
+            self.assertTrue(await self.inbound(listen, inv=[], ahead=-7200))
+        await self.until(lambda: self.status().get('established_incoming') == 4, 10)
+        await self.never(lambda: self.status().get('clock_off'), 2)
+        self.assertEqual(self.status()['clock_off'], 0)  # nobody has told
+        for writer in self.writers:
+            if writer.get_extra_info('sockname')[1] in ports:
+                writer.write(frame('inv', inv_payload([])))
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        self.assertLessEqual(abs(self.status()['clock_off']), 5)
 
 
 if __name__ == '__main__':

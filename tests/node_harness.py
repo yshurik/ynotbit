@@ -16,6 +16,13 @@ BINARY = sys.argv.pop(1)
 BACKEND = os.environ.get('YNOTBIT_TEST_NODE_FLAG', '--node')
 
 
+def peer_version(port, ahead=0):
+    """The version of a fake peer whose clock is "ahead" seconds ahead of this computer's."""
+    payload = version('127.0.0.1', port)
+    # The time comes after the protocol version (4 bytes) and the services (8).
+    return payload[:12] + struct.pack('>q', int(time.time()) + ahead) + payload[20:]
+
+
 def inv_payload(hashes):
     """The payload of an inv: how many, fewer than 65536, and the hashes."""
     count = len(hashes)
@@ -50,10 +57,11 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         self.log.close()
         self.tmp.cleanup()
 
-    def handler(self, mode='healthy', inv=None, objects=None):
+    def handler(self, mode='healthy', inv=None, objects=None, ahead=0):
         """A fake peer. With "inv" it says what it has right after the handshake (an empty
         list is an inv with nothing in it), with "objects" it hands out what is asked for.
-        What is asked of it goes into self.asked."""
+        What is asked of it goes into self.asked. Its clock is "ahead" seconds ahead of
+        this computer's."""
         async def serve(reader, writer):
             self.accepted += 1
             ordinal = self.accepted
@@ -69,7 +77,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
                     writer.write(frame('error', b'\xfd'))
                 elif mode == 'healthy' or (mode == 'starve' and (ordinal == 1 or ordinal > 8)):
                     port = writer.get_extra_info('sockname')[1]
-                    writer.write(frame('version', version('127.0.0.1', port)) + frame('verack'))
+                    writer.write(frame('version', peer_version(port, ahead)) + frame('verack'))
                 await writer.drain()
                 while True:
                     command, payload = await receive(reader)
@@ -93,17 +101,19 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
             self.tasks.append(asyncio.create_task(serve(r, w)))
         return handle
 
-    async def listeners(self, count, mode='healthy', inv=None, objects=None):
+    async def listeners(self, count, mode='healthy', inv=None, objects=None, ahead=0):
         result = []
         for _ in range(count):
-            s = await asyncio.start_server(self.handler(mode, inv, objects), '127.0.0.1', 0)
+            s = await asyncio.start_server(self.handler(mode, inv, objects, ahead),
+                                           '127.0.0.1', 0)
             self.servers.append(s)
             result.append(s.sockets[0].getsockname()[1])
         return result
 
-    async def serve_on(self, port, mode='healthy', inv=None, objects=None):
+    async def serve_on(self, port, mode='healthy', inv=None, objects=None, ahead=0):
         """A listener on a port chosen earlier: a peer that is back."""
-        s = await asyncio.start_server(self.handler(mode, inv, objects), '127.0.0.1', port)
+        s = await asyncio.start_server(self.handler(mode, inv, objects, ahead),
+                                       '127.0.0.1', port)
         self.servers.append(s)
         return s
 
@@ -156,7 +166,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
         return await asyncio.create_subprocess_exec(*command, stdout=self.log, stderr=self.log,
                                                     env=env)
 
-    async def inbound(self, port, inv=None):
+    async def inbound(self, port, inv=None, ahead=0):
         """A peer that dials the node and completes the handshake; False if it is not let in."""
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', port), 3)
@@ -164,7 +174,7 @@ class NodeCase(unittest.IsolatedAsyncioTestCase):
             return False
         self.writers.append(writer)
         try:
-            writer.write(frame('version', version('127.0.0.1', 1)))
+            writer.write(frame('version', peer_version(1, ahead)))
             await writer.drain()
             got = set()
             while not {'version', 'verack'} <= got:

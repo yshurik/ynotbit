@@ -62,6 +62,7 @@ std::optional<NodeStatus> NodeStatus::parse(std::string_view text) {
     status.listenPort = counter(*document, "listen_port");
     status.lists = counter(*document, "lists");
     status.caughtUp = document->at("caught_up").toBool();
+    status.clockOff = document->at("clock_off").toInteger();
     return status;
 }
 

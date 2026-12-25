@@ -16,10 +16,10 @@ import time
 
 # What both bridges write to status.json (src/relay_bridge.cpp for the app, bmclient/src/relay_bridge.cpp for
 # bmnode), all from the engine's own counts. peer_connectivity_test.py reads six of them and
-# node_catch_up_test.py the two about catching up, on bmnode only.
-STATUS_KEYS=["attempts","caught_up","eligible_addresses","established_incoming","established_outgoing",
-             "known_addresses","listen_port","lists","object_bytes","objects","peers","pending",
-             "pending_outgoing","rejections","setup_timeouts","time"]
+# node_catch_up_test.py the three about catching up, on bmnode only.
+STATUS_KEYS=["attempts","caught_up","clock_off","eligible_addresses","established_incoming",
+             "established_outgoing","known_addresses","listen_port","lists","object_bytes",
+             "objects","peers","pending","pending_outgoing","rejections","setup_timeouts","time"]
 
 
 def sha(data):

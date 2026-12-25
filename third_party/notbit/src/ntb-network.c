@@ -245,6 +245,9 @@ struct ntb_network_peer {
          * been counted among the peers that told what they have
          * (ntb-catch-up.h) */
         bool sent_inv, counted;
+        /* What its clock would show when the monotonic one is at 0, from the
+         * time in its version (ntb_peer_clock) */
+        int64_t clock;
 };
 
 struct ntb_network_listen_socket {
@@ -287,6 +290,11 @@ struct ntb_network {
         struct ntb_catch_up catch_up;
         /* The hashes it waits for, those of them that have not come yet */
         struct ntb_buffer awaited;
+        /* How far this computer's clock was ahead of those of the counted peers
+         * at the last ntb_network_every_second, and whether the log last said
+         * that it is wrong */
+        int64_t clock_off;
+        bool clock_wrong;
         /* How a sleep is noticed (ntb_network_every_second): the wall clock at
          * the last call, 0 before the first, and the gap that is one. Until
          * grace_end_wall a failed connection is not held against its address */
@@ -648,6 +656,7 @@ add_peer(struct ntb_network *nw,
         peer->by_name = false;
         peer->sent_inv = false;
         peer->counted = false;
+        peer->clock = 0;
 
         command_signal = ntb_connection_get_event_signal(conn);
         ntb_signal_add(command_signal, &peer->event_listener);
@@ -813,7 +822,9 @@ ntb_network_get_peer_stats(struct ntb_network *nw,
         stats->setup_timeouts = nw->setup_timeouts;
         stats->rejections = nw->rejections;
         stats->lists = nw->catch_up.lists;
-        stats->caught_up = nw->catch_up.done;
+        stats->clock_off = nw->clock_off;
+        stats->caught_up = nw->catch_up.done &&
+                           !ntb_clock_wrong(nw->clock_off);
 }
 
 static void
@@ -1202,6 +1213,7 @@ handle_version(struct ntb_network *nw,
         peer->received_version = true;
         peer->services = event->services;
         peer->connected_us = ntb_main_context_get_monotonic_clock(NULL);
+        peer->clock = ntb_peer_clock(event->timestamp, peer->connected_us);
         ntb_connection_send_verack(peer->connection);
 
         switch (peer->state) {
@@ -2610,14 +2622,38 @@ notice_sleep(struct ntb_network *nw, int64_t wall_now)
         nw->last_second_wall = wall_now;
 }
 
+/* One line in the log when this computer's clock turns out to be wrong, and one
+ * when it is right again. While nobody has told there is nothing to say: having
+ * no connection does not make it right. */
+static void
+note_clock(struct ntb_network *nw, unsigned told)
+{
+        bool wrong = ntb_clock_wrong(nw->clock_off);
+
+        if (told == 0 || wrong == nw->clock_wrong)
+                return;
+        nw->clock_wrong = wrong;
+
+        if (wrong)
+                ntb_log("The clock of this computer is %" PRIi64 " seconds %s "
+                        "the others: not caught up",
+                        nw->clock_off < 0 ? -nw->clock_off : nw->clock_off,
+                        nw->clock_off < 0 ? "behind" : "ahead of");
+        else
+                ntb_log("The clock of this computer is right again");
+}
+
 /* Desktop bridge: once a second, before any count is taken for the status.
  * Notices a sleep, counts the outgoing peers that have told what they have since
- * the last call and looks whether the node has caught up (ntb-catch-up.h). */
+ * the last call, and looks how far this computer's clock is from theirs and
+ * whether the node has caught up (ntb-catch-up.h). */
 void
 ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
 {
         uint64_t now = ntb_main_context_get_monotonic_clock(NULL);
         struct ntb_network_peer *peer;
+        int64_t clocks[NTB_NETWORK_LIMIT_OUTGOING_PEERS];
+        unsigned told = 0;
         bool connected = false;
 
         notice_sleep(nw, wall_now);
@@ -2632,7 +2668,12 @@ ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
                         peer->counted = true;
                         ntb_catch_up_list(&nw->catch_up, now);
                 }
+                if (peer->counted && told < NTB_N_ELEMENTS(clocks))
+                        clocks[told++] = peer->clock;
         }
+
+        nw->clock_off = ntb_clock_off(clocks, told, now, wall_now);
+        note_clock(nw, told);
 
         if (!connected) {
                 ntb_catch_up_reset(&nw->catch_up);

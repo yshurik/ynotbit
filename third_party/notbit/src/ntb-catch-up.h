@@ -2,6 +2,7 @@
 #define NTB_CATCH_UP_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Whether the node has caught up with the network: whether what was there to be
@@ -18,7 +19,8 @@
  * itself, and it cannot put the end off. Only outgoing peers count, with their
  * lists and with what they named: anybody can connect to the node.
  *
- * Shared pure policy; timestamps are monotonic microseconds. */
+ * Shared pure policy; timestamps are monotonic microseconds, and what a clock
+ * shows is in seconds since 1970. */
 
 /* This many lists are enough; a peer that is dialled again counts again. */
 #define NTB_CATCH_UP_LISTS 3
@@ -90,5 +92,72 @@ ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int left)
         }
         if (left <= 0 || now - c->lowest_us >= NTB_CATCH_UP_STALL_US)
                 c->done = true;
+}
+
+/* What a group signs has a time, and a state made by a clock far ahead is taken
+ * by nobody and stops the group until that time has come. Only the others can
+ * tell which of two clocks is wrong, so the node does not say that it has caught
+ * up while its own is far from theirs. Theirs are the times in the versions of
+ * the outgoing peers that have told what they have, as for the rest. What was
+ * counted stays for when the clock is right again. */
+
+/* Further apart than this, either way, and this clock is wrong. */
+#define NTB_CLOCK_WRONG_SECONDS 3600
+/* A peer can send any number as its time. From 0 to this no sum or difference
+ * with it can overflow. */
+#define NTB_PEER_TIME_MAX (INT64_C(1) << 40)
+
+/* What the clock of a peer would show when the monotonic clock is at 0, from the
+ * time in its version. Kept like that, what this computer's clock does later
+ * shows at once. */
+static inline int64_t
+ntb_peer_clock(int64_t timestamp, uint64_t now_us)
+{
+        if (timestamp < 0)
+                timestamp = 0;
+        else if (timestamp > NTB_PEER_TIME_MAX)
+                timestamp = NTB_PEER_TIME_MAX;
+        return timestamp - (int64_t) (now_us / 1000000);
+}
+
+static inline int
+ntb_compare_clocks(const void *a, const void *b)
+{
+        const int64_t x = *(const int64_t *) a, y = *(const int64_t *) b;
+
+        return (x > y) - (x < y);
+}
+
+/* How far this computer's clock is ahead of those of n peers, in seconds
+ * (negative: behind), 0 of none. May change their order.
+ *
+ * It is the one in the middle. Of an even number it is, of the two in the
+ * middle, the one nearer to 0, and 0 when they lie on both sides of it. So one
+ * peer that is wrong, or lies, cannot make a right clock look wrong while
+ * another one says that it is right. */
+static inline int64_t
+ntb_clock_off(int64_t *clocks, unsigned n, uint64_t now_us, int64_t wall_now)
+{
+        const int64_t here = wall_now - (int64_t) (now_us / 1000000);
+        int64_t least, most;
+
+        if (n == 0)
+                return 0;
+        qsort(clocks, n, sizeof *clocks, ntb_compare_clocks);
+        /* The two in the middle, which of an odd number are one and the same.
+         * This clock is least ahead of the later of the two. */
+        least = here - clocks[n / 2];
+        most = here - clocks[(n - 1) / 2];
+        if (least > 0)
+                return least;
+        return most < 0 ? most : 0;
+}
+
+/* Whether that is more than an hour, either way. */
+static inline bool
+ntb_clock_wrong(int64_t off)
+{
+        return off > NTB_CLOCK_WRONG_SECONDS ||
+               off < -NTB_CLOCK_WRONG_SECONDS;
 }
 #endif
