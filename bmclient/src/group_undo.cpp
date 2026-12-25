@@ -55,7 +55,9 @@ bool earlier(const Word &a, const Word &b) {
 }
 // "What is left": the statements that are not taken back and that a settle() of the whole book
 // finds done, or ignores although they are the person's own leave or were said by an admin then.
-Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos) {
+// What the owner has refused had no say, whatever has become of it since.
+Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos,
+             const std::set<Tag> &refused) {
     const List &state = book.state;
     const auto mayAsk = [&state](const std::string &name) {
         return name == state.owner ||
@@ -66,7 +68,7 @@ Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &un
         const Statement &s = book.statements[i].statement;
         const bool stands = whole[i] == Fate::Done || (whole[i] == Fate::Ignored &&
                                                        (s.act == Cmd::Leave || !mayAsk(s.author)));
-        if (stands && !takes(undos, s))
+        if (stands && !takes(undos, s) && !refused.count(s.tag))
             words[s.address].push_back({&s, s.arrived});
     }
     for (auto &[person, said] : words) {
@@ -139,13 +141,19 @@ void banAgain(List &list, const Undoing &it, std::set<std::string> about, int64_
 
     std::map<std::string, std::string> again; // who is banned, and by whom
     for (const auto &person : about) {
+        const auto ban = list.banned->find(person);
+        // Whether the ban in force is the owner's. At first it is that of the list, whose statement
+        // may be forgotten.
+        bool owners = ban != list.banned->end() && ban->second == list.owner;
         const Statement *first = nullptr; // the earliest ban since the last unban
-        bool owners = false, said = false;
+        bool said = false;
         if (const auto words = it.left.find(person); words != it.left.end())
             for (const Word &word : words->second) {
                 const Statement &s = *word.statement;
                 if (s.act != Cmd::Ban && s.act != Cmd::Unban)
                     continue;
+                if (s.act == Cmd::Unban && s.author != list.owner && owners)
+                    continue; // an admin's `unban` has no say after a ban by the owner
                 said = true;
                 if (s.act == Cmd::Unban) {
                     first = nullptr;
@@ -155,7 +163,6 @@ void banAgain(List &list, const Undoing &it, std::set<std::string> about, int64_
                     owners |= s.author == list.owner;
                 }
             }
-        const auto ban = list.banned->find(person);
         if (first)
             again[person] = owners ? list.owner : first->author;
         else if (ban != list.banned->end() && (said || undone(ban->second, person)))
@@ -275,7 +282,7 @@ Settled settleUndone(const Book &book, const std::vector<Given> &orders, const K
     }
     if (it.all.empty())
         return whole;
-    it.left = leftOf(book, whole.fates, it.all);
+    it.left = leftOf(book, whole.fates, it.all, answers.refuse);
 
     // The settle() of what is not taken back, from the list as the undos have made it.
     Book rest = book;
@@ -284,8 +291,10 @@ Settled settleUndone(const Book &book, const std::vector<Given> &orders, const K
     rest.statements.clear();
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
-        // Nothing that a state has taken in counts a second time.
-        if (whole.fates[i] == Fate::Done || whole.fates[i] == Fate::Ignored)
+        // Nothing that a state has taken in counts a second time: what is done, and a leave that is
+        // ignored, which would count for one who comes back.
+        if (whole.fates[i] == Fate::Done ||
+            (whole.fates[i] == Fate::Ignored && s.act == Cmd::Leave))
             rest.state.applied.push_back(s.tag);
         if (!takes(it.all, s))
             rest.statements.push_back(book.statements[i]);

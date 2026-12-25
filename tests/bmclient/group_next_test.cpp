@@ -1363,6 +1363,118 @@ TEST(group_next_undo_left) {
     CHECK(!fay.plan(kSince + kHour).list.members.count("fay"));
 }
 
+// The words of an admin whom the owner puts out are ignored, and they stay so in the settle() of
+// the rest: an undo that takes nothing of theirs back changes nothing about them.
+TEST(group_next_undo_putting_out) {
+    World w = story();
+    w.say(Cmd::Add, "alice", "gina", kSince + 10);
+    w.say(Cmd::Remove, "carl", "gina", kSince + 20);
+    w.say(Cmd::Remove, "alice", "carl", kSince + 30);
+    const std::string all = "alice ben carol dave frank gina";
+    CHECK_EQ(names(w.plan(kSince + kHour).list.members), all);
+    CHECK_EQ(names(undone(w).list.members), all); // ben has said nothing
+    w.orders.push_back({{(kP - 100) * 1000, Tag(1000)}, undoing("ben", kP - kDay), true});
+    CHECK_EQ(names(w.plan(kSince + kHour).list.members), all); // also with an undo that is done
+}
+
+// An `unban` of an admin has no say after a ban by the owner.
+TEST(group_next_undo_owners_ban) {
+    // The list has alice's ban of mal, whose statement may be forgotten. dan, an admin of before,
+    // has said `unban`, ben says it too, and ben is undone.
+    for (const bool known : {false, true}) {
+        World w = story();
+        w.current.list.banned = std::map<std::string, std::string>{{"mal", "alice"}};
+        w.restart();
+        if (known)
+            w.say(Cmd::Ban, "alice", "mal", kP - 100);
+        w.say(Cmd::Unban, "dan", "mal", kP + 100);
+        w.say(Cmd::Unban, "ben", "mal", kSince + 10);
+        CHECK_EQ(bans(undone(std::move(w)).list), "mal:alice");
+    }
+
+    // The list still names carl, as alice's ban came after the state: dan's `unban` ends neither.
+    World late = story();
+    late.current.list.banned = std::map<std::string, std::string>{{"oz", "carl"}};
+    late.restart();
+    late.say(Cmd::Ban, "carl", "oz", kP - 3000);
+    late.say(Cmd::Ban, "alice", "oz", kP - 2000, kP + 50);
+    late.say(Cmd::Unban, "dan", "oz", kP - 1000);
+    late.say(Cmd::Unban, "ben", "oz", kSince + 10);
+    CHECK_EQ(bans(undone(std::move(late)).list), "oz:alice");
+
+    // A forgotten ban of alice's stays hers when an admin has banned them since.
+    World again = story();
+    again.current.list.banned = std::map<std::string, std::string>{{"mal", "alice"}};
+    again.restart();
+    again.say(Cmd::Ban, "carl", "mal", kP - 100);
+    again.say(Cmd::Unban, "ben", "mal", kSince + 10);
+    CHECK_EQ(bans(undone(std::move(again)).list), "mal:alice");
+
+    // Without a ban of alice's the `unban` of an admin lifts it, and hers lifts her own.
+    World theirs = story();
+    theirs.current.list.banned = std::map<std::string, std::string>{{"pat", "carl"}};
+    theirs.restart();
+    theirs.say(Cmd::Unban, "dan", "pat", kP + 100);
+    theirs.say(Cmd::Unban, "ben", "pat", kSince + 10);
+    CHECK_EQ(bans(undone(std::move(theirs)).list), "");
+    World hers = story();
+    hers.current.list.banned = std::map<std::string, std::string>{{"mal", "carl"}};
+    hers.restart();
+    hers.current.list.applied = {hers.say(Cmd::Ban, "alice", "mal", kP - 3000),
+                                 hers.say(Cmd::Unban, "alice", "mal", kP - 2000)};
+    hers.update();
+    hers.say(Cmd::Ban, "ben", "mal", kSince + 10);
+    CHECK_EQ(bans(undone(std::move(hers)).list), "");
+}
+
+// What the owner has refused is not left, whatever its fate is now.
+TEST(group_next_undo_refused) {
+    // carl's removal of gina is refused. Also once carl is dismissed it keeps nobody out.
+    const auto gina = [](bool dismissed) {
+        World w = story();
+        w.say(Cmd::Add, "alice", "gina", kSince + 5);
+        w.say(Cmd::Remove, "ben", "gina", kSince + 7);
+        Order no;
+        no.refuse = {w.say(Cmd::Remove, "carl", "gina", kSince + 10)};
+        w.give(no);
+        w.advance(w.plan(kSince + kHour), kSince + kHour);
+        if (dismissed) {
+            w.give(appointing({"ben"}));
+            w.advance(w.plan(kSince + 2 * kHour), kSince + 2 * kHour);
+        }
+        w.give(undoing("ben", kSince));
+        return w.plan(kSince + 3 * kHour).list.members.count("gina") != 0;
+    };
+    CHECK(gina(false));
+    CHECK(gina(true));
+
+    // The state that refused it has it in `applied`, so it is done now, and carl is an admin still.
+    World w = story();
+    w.say(Cmd::Add, "ben", "gina", kSince + 5);
+    w.say(Cmd::Add, "alice", "gina", kSince + 8);
+    Order no;
+    no.refuse = {w.say(Cmd::Remove, "carl", "gina", kSince + 10)};
+    w.give(no);
+    w.advance(w.plan(kSince + kHour), kSince + kHour);
+    w.give(undoing("ben", kSince));
+    const Planned planned = w.plan(kSince + 2 * kHour);
+    CHECK(planned.list.members.count("gina"));
+    CHECK_EQ(person(planned.list.members.at("gina")),
+             std::to_string(kToday + 1) + " by alice, key of gina");
+
+    // Nor does a ban that the owner has refused ban anybody.
+    World kim = story();
+    Order refused;
+    refused.refuse = {kim.say(Cmd::Ban, "carl", "kim", kP + 100)};
+    kim.give(refused);
+    kim.advance(kim.plan(kP + kHour), kP + kHour);
+    kim.give(appointing({"ben"}));
+    kim.advance(kim.plan(kP + 2 * kHour), kP + 2 * kHour);
+    kim.say(Cmd::Unban, "ben", "kim", kSince + 10);
+    kim.give(undoing("ben", kSince));
+    CHECK_EQ(bans(kim.plan(kSince + kHour).list), "");
+}
+
 TEST(group_next_undo_stranger) {
     // mallory left 40 days before and the leave is forgotten. ben bans them, and the undo lifts
     // the ban: they stay out.
