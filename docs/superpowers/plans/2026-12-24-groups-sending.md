@@ -62,21 +62,22 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC), and every look asks again. What the writer has out and has not come back yet, and what is in work ahead of it, counts with what `GroupStore::taken` says.
 8. Its object is made. A chat or a post gets this moment as its `sent`, and not the one when it was written: so the others see it where they look, and it has its whole life ahead. The expiry is `sent` in seconds and the life of the command; that of a `hide` or an `unhide` is now and 28 days.
 
-**A statement:** the first line that fits. *Handed over* means: `out` is set, or the statement has come back from the chan.
+**A statement:** the first line that fits. *Handed over* means: `out` or `earlier` is set, or the statement has come back from the chan. `earlier` says that an object before the last one was handed over too, and a refusal of the last one does not change that.
 
 1. It has failed: nothing.
 2. Not caught up: it waits for `Network` as above, but a `leave` to the coordinator goes on.
 3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if it was never handed over, it has failed: `Old`. Else the row goes.
-4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count. But one that was never handed over ends here. Nobody else knows of it, and it must not come to life when the owner changes the list later. So it goes, but one that is refused has failed: `Gone`.
+4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count. But one that was never handed over ends here. Nobody else knows of it, and it must not come to life when the owner changes the list later. So it goes, but one that is refused has failed: `Gone`. This line does not hold for one that is `Done` while an earlier statement about the same person counts or waits: without the later one the earlier would have its way, here and with everybody else. So the next lines count.
 5. The group is closed (`Closed`), the newest state is not listed, its fate is `Ignored` or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if it was never handed over, it has failed. Else its job goes and it stays out: others have it.
-6. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
-7. Lines 5, 6 and 8 from above. Its id and its time stay whatever happens, and the expiry is now and 28 days. So it is one statement, however often it goes out.
+6. Caught up, and its time lies 3 hours ahead or more: it was written with a wrong clock, and nobody has taken it. It gets a new id and the time of now, as if it were written then, and what has come back of it goes.
+7. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
+8. Lines 5, 6 and 8 from above. Its id and its time stay whatever happens, and the expiry is now and 28 days. So it is one statement, however often it goes out.
 
 **An order** goes nowhere: Task 6 says how the owner's program carries it out, and also what becomes of a **state**.
 
 **The job** has the kind `group`, no owner, and the number of the row as its `address`. While the row works, the job is the row's: one goes with the other. `Delivery` asks `mayGo()` each time before it writes the file for the node, calls `handedOver()`, which commits that the row is out, and only then writes it. From then on the job is `Delivery`'s and ends with its receipt, whether the row is there or not. If the program stops between the two writes, the file is not there and the job is still `ready`, so `mayGo()` is asked again. A look that finds a row out whose job is still `ready`, with neither its file nor a receipt, takes it for one that works: the node never had this object, and `out` is 0 again. `mayGo()` is true while the group is caught up and the object goes where the row would go now; for a `leave` to the coordinator always.
 
-**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message), those in the outbox too. Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. A chat or a post whose id would be that of a known message or of another row gets the next millisecond: the same words twice are two messages. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement. In the same way a `next` more than a day ahead has come, and an `out` more than 3 hours ahead is long ago.
+**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message), those in the outbox too. Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. A chat or a post whose id would be that of a known message or of another row gets the next millisecond: the same words twice are two messages. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement. In the same way a `next` more than a day ahead has come, and an `out` more than 3 hours ahead is long ago. A `hide` or an `unhide` whose time lies 3 hours ahead or more gets a new id and the time of now before its object is made, as line 6 says of a statement.
 
 ---
 
@@ -365,7 +366,15 @@ TEST(groups_say_no_need)     // alice puts dave out in a state before ben's remo
                              // and nothing is sent; alice lets dave in again: he is in at ben's too. The same
                              // for a remove of dave, whom alice has made an admin: Gone
 TEST(groups_say_cancel)      // ben takes his remove back while it waits and while it works: dave is in, and a
-                             // second line says so; after it went out: false, also when it is worked on again
+                             // second line says so; after it went out: false, also when it is worked on again,
+                             // and when the node has refused the second object or never had it
+TEST(groups_say_contrary)    // ben adds erin and then removes her, neither has gone out, and the state is said
+                             // again: both go out and erin is in nowhere. The same for a remove and an add of
+                             // dave, for ben's remove after an add of another admin that no state has, and for
+                             // erin who leaves after such an add. While nobody makes a state both go out again
+                             // after 14 days
+TEST(groups_say_far_ahead)   // ben's clock is 11 hours ahead when he removes dave and hides a message, and it is
+                             // right when the network is there: both count everywhere at once
 TEST(groups_say_two_at_once) // add and remove of erin in one millisecond: everybody has the remove as the
                              // later one, whatever the tags are
 TEST(groups_say_fast_clock)  // carol's clock is 5 minutes ahead; she removes dave and a state takes it in; ben
@@ -381,8 +390,8 @@ TEST(groups_say_was_private) // ben's remove, written while the group was privat
                              // days into the former private chan, then Public; what went out there before the
                              // switch does not go again
 TEST(groups_say_stopped)     // as groups_send_stopped, for a remove: one statement, one line
-TEST(groups_say_many)        // 300 statements: a tick makes ten objects and the next ones the rest, and in the
-                             // end each has gone out once
+TEST(groups_say_many)        // 60 statements: a tick makes ten objects and the next ones the rest, and in the end
+                             // each has gone out once
 ```
 
 - [ ] **Step 2: Run them** and see them fail.
