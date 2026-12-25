@@ -17,22 +17,37 @@ using bmc::GroupStore;
 using bmc::group::Cmd;
 using bmc::group::Kind;
 using fake::admit;
+using fake::arrived;
+using fake::cancel;
 using fake::chat;
 using fake::damage;
+using fake::deliver;
 using fake::EasyWork;
 using fake::goOn;
+using fake::groupJobs;
 using fake::HeldWork;
+using fake::jobOf;
 using fake::kCreated;
 using fake::kDay;
 using fake::kDayMade;
 using fake::kHour;
 using fake::kNow;
+using fake::makeReady;
+using fake::opened;
 using fake::opens;
 using fake::opensAt;
 using fake::outbox;
 using fake::pass;
+using fake::readAndLook;
 using fake::Reopen;
+using fake::rowAt;
+using fake::rowsOf;
 using fake::said;
+using fake::say;
+using fake::setRow;
+using fake::spooled;
+using fake::tick;
+using fake::Without;
 
 namespace {
 bmc::group::Message post(const std::string &subject, const std::string &body) {
@@ -66,11 +81,6 @@ struct Circle {
     }
 };
 
-int64_t say(fake::Reader &reader, const fake::HandmadeGroup &group, bmc::group::Message message,
-            int64_t nowMs) {
-    return reader.client->groups().send(*reader.mailbox, *reader.vault, group.address(),
-                                        std::move(message), nowMs);
-}
 // What send() refuses with; the code 0 when it takes the message.
 Code refusal(fake::Reader &reader, const std::string &group, bmc::group::Message message) {
     try {
@@ -80,54 +90,6 @@ Code refusal(fake::Reader &reader, const std::string &group, bmc::group::Message
         return e.code();
     }
     return Code(0);
-}
-// The groups' turn alone, told that the program has caught up.
-void tick(fake::Reader &reader, int64_t now) {
-    reader.client->groups().tick(reader.client->cache(), *reader.mailbox, *reader.vault, now, true);
-}
-// The delivery's turn alone, with the groups or without them.
-void deliver(fake::Reader &reader, int64_t now, bool online = true, bool withGroups = true) {
-    reader.client->delivery().tick(*reader.mailbox, *reader.vault, online, now,
-                                   withGroups ? &reader.client->groups() : nullptr);
-}
-// The scan and the groups' turn, as a step begins.
-void readAndLook(fake::Reader &reader, int64_t now) {
-    reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault, now, 512,
-                                   150, &reader.client->groups());
-    tick(reader, now);
-}
-// The jobs of the rows of an outbox.
-std::vector<bmc::NetworkJob> groupJobs(fake::Reader &reader) {
-    std::vector<bmc::NetworkJob> found;
-    for (auto &job : reader.mailbox->jobs())
-        if (job.kind == "group")
-            found.push_back(std::move(job));
-    return found;
-}
-// The objects that wait for the node to take them.
-std::vector<bmc::Bytes> spooled(fake::Reader &reader) {
-    std::vector<bmc::Bytes> found;
-    const auto folder = bmc::path(reader.folder + "/publish");
-    if (std::filesystem::is_directory(folder))
-        for (const auto &entry : std::filesystem::directory_iterator(folder))
-            found.push_back(bmc::test::readFile(entry.path().string()));
-    return found;
-}
-// The messages that have come to a reader's node, chats and posts among them.
-std::vector<bmc::Bytes> arrived(fake::Reader &reader) {
-    std::vector<bmc::Bytes> found;
-    for (auto &object : reader.client->cache().after(0, 2000))
-        if (bmc::Wire::header(object.payload)->type == 2)
-            found.push_back(std::move(object.payload));
-    return found;
-}
-// The message in an object that this chan opens.
-bmc::group::Message opened(const bmc::Identity &chan, const bmc::Bytes &object) {
-    const auto read = bmc::Wire::decodeMessage(object, chan);
-    CHECK(read);
-    auto message = bmc::group::readMessage(read->message.body);
-    CHECK(message);
-    return std::move(*message);
 }
 // The chat of a group that a reader has, by time: "one two".
 std::string chatOf(fake::Reader &reader, const std::string &group) {
@@ -170,33 +132,6 @@ std::string chatBy(fake::Reader &reader, const std::string &group, const std::st
             all += (all.empty() ? "" : " ") + message.body;
     return all;
 }
-std::vector<GroupOut> rowsOf(fake::Reader &reader, const std::string &group) {
-    return GroupStore(*reader.mailbox).outs(group);
-}
-// A row of an outbox, with its body.
-GroupOut rowAt(fake::Reader &reader, int64_t row) {
-    const auto found = GroupStore(*reader.mailbox).outAt(row);
-    CHECK(found);
-    return *found;
-}
-void setRow(fake::Reader &reader, const GroupOut &row) {
-    GroupStore(*reader.mailbox).setOut(row);
-}
-bmc::NetworkJob jobOf(fake::Reader &reader, int64_t row) {
-    for (auto &job : groupJobs(reader))
-        if (job.address == std::to_string(row))
-            return job;
-    CHECK(!"the row has a job");
-    return {};
-}
-// What waits is made and mined, and none of it is handed over: this delivery has no groups.
-void makeReady(fake::Reader &reader, int64_t now) {
-    tick(reader, now);
-    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
-        deliver(reader, now, true, false);
-    for (const auto &job : groupJobs(reader))
-        CHECK_EQ(job.state, std::string("ready"));
-}
 // The `sent` of the object of a row, into the chan that the group has now.
 int64_t sentOf(Circle &c, int64_t row) {
     return opened(c.group.chan(c.group.draft.number), jobOf(c.ben, row).payload).time;
@@ -206,24 +141,9 @@ void limit(Circle &c, int64_t at, bmc::group::Limits::Part chats) {
     c.group.draft.list.limits.chat = chats;
     c.publish(at);
 }
-bool cancel(fake::Reader &reader, int64_t row) {
-    return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
-}
 int64_t again(fake::Reader &reader, int64_t row, int64_t nowMs) {
     return reader.client->groups().again(*reader.mailbox, *reader.vault, row, nowMs);
 }
-// The identity of a reader is taken out of its vault, which other tests share, and put back
-// however the test ends.
-struct Without {
-    fake::Reader &reader;
-    const std::string name;
-    Without(fake::Reader &reader, const std::string &name) : reader(reader), name(name) {
-        reader.vault->deleteIdentity(reader.me);
-    }
-    ~Without() {
-        reader.vault->addIdentity(fake::person(name));
-    }
-};
 } // namespace
 
 TEST(groups_send_chat) {
@@ -489,7 +409,7 @@ TEST(groups_send_stopped) {
             // As a delivery does, up to the line before it writes the file.
             if (const auto jobs = groupJobs(c.ben);
                 !jobs.empty() && jobs[0].state == "ready" &&
-                c.ben.client->groups().mayGo(*c.ben.mailbox, jobs[0]))
+                c.ben.client->groups().mayGo(*c.ben.mailbox, jobs[0], now))
                 c.ben.client->groups().handedOver(*c.ben.mailbox, jobs[0], now);
             stop(); // 4: the row says that it is out, and there is no file
             readAndLook(c.ben, now);
@@ -677,7 +597,7 @@ TEST(groups_send_may_go) {
         return job;
     };
     const auto mayGo = [&](GroupOut::State state, const std::string &chan) {
-        return c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(rowWith(state, chan)));
+        return c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(rowWith(state, chan)), kNow);
     };
     using State = GroupOut::State;
     const std::string chan = c.group.chanAddress();
@@ -694,11 +614,11 @@ TEST(groups_send_may_go) {
     c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
     CHECK(!mayGo(State::Works, chan));
     tick(c.ben, kNow);
-    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(1000000))); // no such row
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(1000000), kNow)); // no such row
     // A job that is not the row's is no reason to do anything.
     const int64_t row = rowWith(State::Works, chan);
     const auto other = jobFor(row, "another");
-    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, other));
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, other, kNow));
     c.ben.client->groups().handedOver(*c.ben.mailbox, other, kNow);
     CHECK(rowAt(c.ben, row).state == State::Works);
     c.ben.client->groups().rejected(*c.ben.mailbox, other, kNow);
@@ -706,17 +626,13 @@ TEST(groups_send_may_go) {
     c.ben.client->groups().rejected(*c.ben.mailbox, jobFor(row), kNow);
     CHECK(rowAt(c.ben, row).state == State::Waits && rowAt(c.ben, row).why == GroupOut::Why::Later);
     CHECK_EQ(rowAt(c.ben, row).next, kNow + kHour);
-    // Told that it has not caught up, it answers before it reads a row: none can be read here.
+    // Nor is a chat handed over while the program has not caught up. A leave to the coordinator
+    // is (groups_say_leave), so the row is read in any case.
     c.ben.client->groups().tick(c.ben.client->cache(), *c.ben.mailbox, *c.ben.vault, kNow, false);
+    CHECK(!mayGo(State::Works, chan));
+    // A closed mailbox has no row to read.
     c.ben.mailbox->close();
-    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row)));
-    // The same for a mailbox that was opened anew, which has not been told: no row can be read.
-    c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
-    tick(c.ben, kNow);
-    c.ben.mailbox->close();
-    c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
-    damage(c.ben, "ALTER TABLE group_outbox RENAME TO gone");
-    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row)));
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row), kNow));
 }
 
 // The computer was off, or its clock was wrong: what was made then is made anew.
@@ -932,6 +848,23 @@ TEST(groups_send_cannot_be_made) {
     tick(d.ben, kNow + kHour);
     CHECK_EQ(outbox(d.ben, there), std::string("chat waits later; chat works"));
     CHECK_EQ(jobOf(d.ben, behind).id, job.id);
+}
+
+// An error of the mailbox while an object is made comes out of the tick, and not into the row:
+// only what cannot be made concerns the row alone.
+TEST(groups_send_known_fails) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    say(c.ben, c.group, chat("hi"), kNow * 1000);
+    // known() looks into the hides too, and nothing else does before an object is made.
+    damage(c.ben, "ALTER TABLE group_hides RENAME TO gone");
+    CHECK_THROWS(tick(c.ben, kNow));
+    damage(c.ben, "ALTER TABLE gone RENAME TO group_hides");
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits"));
+    CHECK(groupJobs(c.ben).empty());
+    tick(c.ben, kNow);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat works"));
 }
 
 // A write that the mailbox refuses rolls back all that the tick has written, and memory with it.
@@ -1747,6 +1680,8 @@ TEST(groups_send_never_had) {
         out.job = c.ben.mailbox->addJob(std::move(job));
         out.out = kNow;
         out.outTo = c.group.chanAddress();
+        out.chan = c.group.chanAddress(); // where it goes, so it need not be made anew
+        out.expires = kNow + 28 * kDay;
         setRow(c.ben, out);
         std::filesystem::create_directories(bmc::path(c.ben.folder + "/publish"));
         std::filesystem::create_directories(bmc::path(c.ben.folder + "/receipts"));
@@ -1810,11 +1745,15 @@ TEST(groups_send_cancel) {
     CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
     goOn({&c.ben, &c.dave}, kNow);
     CHECK_EQ(chatOf(c.dave, address), std::string("too late"));
-    // What has failed goes. What is not there stays not there, and a statement or a state stay.
+    // What has failed goes. What is not there stays not there, and a statement that the node has
+    // had once, or a state, stay.
     const int64_t failed = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, "{}");
     CHECK(cancel(c.ben, failed));
     CHECK(!cancel(c.ben, failed));
     const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Waits, "{}");
+    auto handed = rowAt(c.ben, statement);
+    handed.out = kNow;
+    setRow(c.ben, handed);
     const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "{}");
     CHECK(!cancel(c.ben, statement));
     CHECK(!cancel(c.ben, state));

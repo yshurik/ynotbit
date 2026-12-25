@@ -1,0 +1,366 @@
+// Statements: what an owner and an admin say about the list of a group, and a member who leaves,
+// and how they and the hides are said (groups.h). A statement counts here at once, goes out again
+// every 14 days and in every new chan until a state has taken it in, and keeps its id and its
+// time, so that it stays one statement.
+#include "groups_sending.h"
+#include <algorithm>
+#include <bmc/error.h>
+#include <bmc/group_chan.h>
+#include <bmc/mailbox.h>
+#include <bmc/random.h>
+#include <bmc/vault.h>
+#include <utility>
+
+namespace bmc {
+namespace {
+constexpr int64_t kDay = 86400; // in seconds
+// A statement that was handed over less than this ago does not go out again.
+constexpr int64_t kAgain = 14 * kDay;
+// How long after the group has left its private chan a statement of that time still goes there.
+constexpr int64_t kNotice = 7 * kDay;
+
+// The fate of the statement of `me` with this tag, as the book has it. nullopt when the book has
+// none.
+std::optional<group::Fate> fateOf(const group::Book &book, const group::Settled &settled,
+                                  const std::string &me, group::Tag tag) {
+    for (size_t i = 0; i < book.statements.size() && i < settled.fates.size(); ++i)
+        if (book.statements[i].statement.author == me && book.statements[i].statement.tag == tag)
+            return settled.fates[i];
+    return {};
+}
+// Whether the two name one message.
+bool share(const std::vector<Bytes> &a, const std::vector<Bytes> &b) {
+    return std::any_of(a.begin(), a.end(), [&b](const Bytes &id) {
+        return std::find(b.begin(), b.end(), id) != b.end();
+    });
+}
+// Whom a statement is about: a leave is about who says it.
+const std::string &about(const group::Message &said, const std::string &author) {
+    return said.cmd == group::Cmd::Leave ? author : said.address;
+}
+} // namespace
+
+std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const GroupOut &row,
+                                                    std::optional<int64_t> now) {
+    const Group &shown = entry.group;
+    if (!shown.state)
+        return {};
+    // The kind as the state has it: no statement changes it, and the book may not be settled yet.
+    const bool isPublic = shown.book.state.kind == group::Kind::Public;
+    if (isPublic && row.cmd == group::Cmd::Leave)
+        return std::string(); // to the coordinator
+    if (!isPublic || row.kind == group::Kind::Public)
+        return group::currentOf(shown.book).chan;
+    // It was written while the group was private, and nothing of that time goes into a public
+    // chan. A statement still goes where the members of that time are, for a while.
+    if (!isStatement(row))
+        return {};
+    std::string chan = formerChan(entry);
+    if (chan.empty())
+        return {};
+    if (now) {
+        const auto left = group::leftAt(shown.book, chan);
+        if (!left || *now - *left > kNotice)
+            return {};
+    }
+    return chan;
+}
+
+std::string Groups::Sending::formerChan(const Entry &entry) {
+    const group::SeenState *last = nullptr;
+    for (const group::SeenState &state : entry.group.book.states) {
+        // The chan of a public group tells which states were public. All others were private.
+        const auto key = entry.chans.find(state.chan);
+        if (key != entry.chans.end() && key->second.open)
+            continue;
+        if (!last || group::newer(state.version, last->version))
+            last = &state;
+    }
+    return last ? last->chan : std::string();
+}
+
+bool Groups::Sending::toCoordinator(const GroupOut &row, const std::optional<std::string> &to) {
+    return row.cmd == group::Cmd::Leave && to && to->empty();
+}
+
+group::SeenStatement Groups::Sending::saidAt(const Entry &entry, const GroupOut &row,
+                                             group::Statement statement) {
+    group::SeenStatement seen;
+    statement.arrived = row.time / 1000;
+    seen.statement = std::move(statement);
+    seen.expires = row.time / 1000 + group::lifeOf(*row.cmd);
+    seen.chan = whereTo(entry, row, std::nullopt).value_or("");
+    return seen;
+}
+
+void Groups::Sending::addSaid(const GroupStore &store, Entry &entry) {
+    const std::string &me = entry.group.me;
+    for (const GroupOut &row : store.outs(entry.group.address)) {
+        if (!isStatement(row) || row.state == GroupOut::State::Failed)
+            continue;
+        const auto said = group::readMessage(row.body);
+        if (!said)
+            continue; // as only a damaged mailbox has it
+        auto statement = group::statementOf(*said, me, row.time / 1000);
+        // What has come back stands in the book already.
+        if (!statement || entry.back.count(statement->tag))
+            continue;
+        entry.group.book.statements.push_back(saidAt(entry, row, std::move(*statement)));
+    }
+}
+
+bool Groups::Sending::others(const Entry &entry, const GroupOut &row,
+                             const std::optional<group::Message> &said) {
+    return row.out || (said && entry.back.count(group::tagOf(entry.group.me, said->id)));
+}
+
+int64_t Groups::Sending::timeOf(const GroupStore &store, const Entry &entry,
+                                const group::Message &message, int64_t nowMs, int64_t lastSent) {
+    // This moment, but later than what this run of the program has given and than all that is
+    // known about the same: the clock of another computer that is some minutes ahead must not
+    // make an add after a remove do nothing. What lies far ahead is from a wrong clock, which
+    // nobody takes, and does not count.
+    int64_t time = nowMs;
+    const auto after = [&time, far = nowMs + kAhead * 1000](int64_t known) {
+        if (known >= time && known < far)
+            time = known + 1;
+    };
+    after(lastSent);
+    const bool folding = message.cmd == group::Cmd::Hide || message.cmd == group::Cmd::Unhide;
+    const std::string &me = entry.group.me;
+    if (folding) {
+        for (const Bytes &id : message.messages)
+            for (const group::Hiding &said : store.hidings(entry.group.address, id))
+                after(said.time);
+    } else {
+        for (const auto &seen : entry.group.book.statements)
+            if (seen.statement.address == about(message, me))
+                after(seen.statement.time);
+    }
+    // Those of the outbox too, also the failed ones: they are known here.
+    for (const GroupOut &row : store.outs(entry.group.address)) {
+        if (folding ? !isFolding(row) : !isStatement(row))
+            continue;
+        const auto said = group::readMessage(row.body);
+        if (said && (folding ? share(said->messages, message.messages)
+                             : about(*said, me) == about(message, me)))
+            after(said->time);
+    }
+    return time;
+}
+
+bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row) {
+    using State = GroupOut::State;
+    using Why = GroupOut::Why;
+    using group::Fate;
+    if (row.state == State::Failed)
+        return false;
+    const Group &shown = entry.group;
+    const auto to = whereTo(entry, row, now_);
+    // A leave to the coordinator goes also while the program has not caught up.
+    if (!caughtUp(entry) && !toCoordinator(row, to)) {
+        if (row.state == State::Waits)
+            waitForNetwork(store, entry, row);
+        return false;
+    }
+    const auto said = group::readMessage(row.body);
+    const bool handed = others(entry, row, said);
+    // From longer than its life before the newest state, no list goes by it any more.
+    const int64_t time = (said ? said->time : row.time) / 1000;
+    if (shown.state && time < group::newestOf(shown.book).last - group::lifeOf(*row.cmd)) {
+        if (handed)
+            remove(store, row);
+        else
+            fail(store, row, Why::Old);
+        return true;
+    }
+    const group::Tag tag = said ? group::tagOf(shown.me, said->id) : group::Tag();
+    const auto fate = said ? fateOf(shown.book, shown.settled, shown.me, tag) : std::nullopt;
+    // A state has it: done, refused, held back, or a leave of who is not on it any more.
+    const auto &held = shown.book.state.held;
+    const bool had = fate == Fate::Done || fate == Fate::Refused ||
+                     (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
+                     (row.cmd == group::Cmd::Leave && fate == Fate::Ignored);
+    if (had) {
+        if (handed) {
+            done(store, row);
+            return false;
+        }
+        // Nobody else knows of it, and it must not come to life when the owner changes the list
+        // later.
+        if (fate == Fate::Refused)
+            fail(store, row, Why::Gone);
+        else
+            remove(store, row);
+        return true;
+    }
+    std::optional<Why> why;
+    if (shown.settled.closed)
+        why = Why::Closed;
+    else if (!shown.receives || !holdsIdentity(entry))
+        why = Why::Gone;
+    else if (!to)
+        why = Why::Public;
+    else if (fate == Fate::Ignored)
+        why = Why::Gone;
+    if (why) {
+        if (!handed) {
+            fail(store, row, *why);
+            return true;
+        }
+        stayOut(store, row); // others have it
+        return false;
+    }
+    if (row.out && row.out - now_ <= kAhead && now_ - row.out < kAgain && row.outTo == *to) {
+        stayOut(store, row);
+        wake(entry, row.out + kAgain);
+        return false;
+    }
+    // A chan that the group has left takes it only for a while: a look is due when that ends.
+    if (const auto left = group::leftAt(shown.book, *to); left && *left + kNotice >= now_)
+        wake(entry, *left + kNotice + 1);
+    // It goes out, with its id and its time, in a new object. The one before is Delivery's.
+    if (row.state == State::Out || row.state == State::Done) {
+        row.state = State::Waits;
+        row.why = Why::None;
+        row.next = 0;
+        row.job.clear();
+        store.setOut(row);
+    }
+    return false;
+}
+
+std::optional<PublicIdentity> Groups::Sending::coordinatorOf(const GroupStore &store,
+                                                             const Entry &entry) {
+    const auto rows = store.states(entry.group.address);
+    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
+    for (const auto &row : rows) {
+        if (!newest || group::newer(row.seen.version, newest->seen.version))
+            newest = &row;
+        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
+            listed = &row;
+    }
+    // The newest state keeps its broadcast, and so does the newest listed one.
+    for (const GroupStore::StateRow *row : {newest, listed}) {
+        if (!row)
+            continue;
+        const auto read = Wire::decodeBroadcast(store.stateObject(row->id), entry.group.address);
+        // The network's least work, and no acknowledgment.
+        if (read)
+            return PublicIdentity{entry.group.address,
+                                  read->sender.signingKey,
+                                  read->sender.encryptionKey,
+                                  1000,
+                                  1000,
+                                  0,
+                                  false};
+    }
+    return {};
+}
+
+void Groups::Sending::stayOut(GroupStore &store, GroupOut &row) {
+    using State = GroupOut::State;
+    if (row.state == State::Out && row.why == GroupOut::Why::None)
+        return; // a job that it has is Delivery's
+    if (row.state == State::Works)
+        endJob(mailbox_, groups_.root_, row);
+    row.state = State::Out;
+    row.why = GroupOut::Why::None;
+    row.next = 0;
+    store.setOut(row);
+}
+
+void Groups::Sending::done(GroupStore &store, GroupOut &row) {
+    if (row.state == GroupOut::State::Done)
+        return;
+    endJob(mailbox_, groups_.root_, row);
+    row.state = GroupOut::State::Done;
+    row.why = GroupOut::Why::None;
+    row.next = 0;
+    store.setOut(row);
+}
+
+void Groups::Sending::remove(GroupStore &store, GroupOut &row) {
+    endJob(mailbox_, groups_.root_, row);
+    store.removeOut(row.row);
+    row.state = GroupOut::State::Done; // it is gone, and takes no part in what follows
+}
+
+int64_t Groups::say(Mailbox &mailbox, Entry &entry, group::Message message, int64_t nowMs) {
+    const Group &shown = entry.group;
+    GroupStore store(mailbox);
+    if (message.cmd == group::Cmd::Hide || message.cmd == group::Cmd::Unhide) {
+        if (!isBoss(shown))
+            throw Error(Code::State, "only the owner and the admins hide messages for everybody");
+        const std::string &owner = shown.settled.list.owner;
+        if (message.cmd == group::Cmd::Hide && shown.me != owner)
+            for (const Bytes &id : message.messages)
+                if (store.authorOf(shown.address, id) == owner)
+                    throw Error(Code::State, "only the owner hides what the owner wrote");
+    }
+    // The id is of this message alone. It keeps it and its time however often it goes out.
+    message.id.assign(8, 0);
+    randomBytes(message.id.data(), message.id.size());
+    message.time = Sending::timeOf(store, entry, message, nowMs, lastSent_);
+    GroupOut out;
+    out.group = shown.address;
+    out.cmd = message.cmd;
+    out.kind = shown.settled.list.kind;
+    if (message.cmd >= group::Cmd::Add && message.cmd <= group::Cmd::Unban)
+        out.person = message.address;
+    out.body = group::writeMessage(message); // throws for what no program takes
+    out.time = nowMs;
+    const auto statement = group::statementOf(message, shown.me, nowMs / 1000);
+    if (statement) {
+        if (group::shows(shown.settled.list, *statement))
+            throw Error(Code::State, "the list of the group says this already");
+        // What would become of it, in the book as it would be.
+        group::Book book = shown.book;
+        book.statements.push_back(Sending::saidAt(entry, out, *statement));
+        const group::Settled would = group::settle(book);
+        if (would.fates.back() != group::Fate::Waits && !group::shows(would.list, *statement))
+            throw Error(Code::State, "the list of the group does not let this be done");
+    }
+    const group::Settled was{shown.settled.list, {}, shown.settled.closed};
+    int64_t row = 0;
+    try {
+        Mailbox::Batch batch(mailbox);
+        row = store.addOut(out);
+        if (statement) {
+            resettle(store, entry);
+            tellLines(store, entry, was);
+        }
+        batch.commit();
+    } catch (...) {
+        forget(); // the batch has rolled back, and memory may be ahead of the mailbox
+        throw;
+    }
+    lastSent_ = message.time;
+    mark(out.group);
+    return row;
+}
+
+bool Groups::unsay(Mailbox &mailbox, const Vault &vault, GroupOut &row) {
+    if (!find(mailbox, vault, row.group))
+        return false;
+    Entry &entry = entries_.at(row.group);
+    // What others have goes on counting for them, so it cannot be taken back.
+    if (Sending::others(entry, row, group::readMessage(row.body)))
+        return false;
+    const group::Settled was{entry.group.settled.list, {}, entry.group.settled.closed};
+    try {
+        GroupStore store(mailbox);
+        Mailbox::Batch batch(mailbox);
+        Sending::endJob(mailbox, root_, row);
+        store.removeOut(row.row);
+        resettle(store, entry);
+        tellLines(store, entry, was);
+        batch.commit();
+    } catch (...) {
+        forget();
+        throw;
+    }
+    mark(row.group);
+    return true;
+}
+} // namespace bmc

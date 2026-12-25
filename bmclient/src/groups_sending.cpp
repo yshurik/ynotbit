@@ -1,7 +1,8 @@
 // What goes out to the groups of a mailbox (groups.h): what the user says is taken into the outbox,
-// made into an object once the program has caught up with the network and there is room for it in
-// the limits, and handed to the node through a job of the kind "group". The row goes when the
-// message has come back.
+// made into an object once the program has caught up with the network and, for a chat and a post,
+// there is room for it in the limits, and handed to the node through a job of the kind "group". The
+// row of a chat, a post or a hide goes when the message has come back. What is more about
+// statements is in groups_saying.cpp.
 #include "groups_sending.h"
 #include <algorithm>
 #include <bmc/delivery.h>
@@ -20,8 +21,6 @@
 namespace bmc {
 namespace {
 constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
-// A clock can be wrong by this much and still be taken.
-constexpr int64_t kAhead = 3 * kHour;
 // How many objects one tick makes at most, over all groups. A count and no time, so that every
 // computer does the same.
 constexpr int kMaking = 10;
@@ -30,22 +29,10 @@ constexpr int kMaking = 10;
 int64_t rowOf(const NetworkJob &job) {
     return std::strtoll(job.address.c_str(), nullptr, 10);
 }
-bool isMessage(const GroupOut &row) {
-    return row.cmd == group::Cmd::Chat || row.cmd == group::Cmd::Post;
-}
 // When the object of a row was made, in seconds: it follows from how long it lives.
 int64_t madeAt(const GroupOut &row) {
     return row.expires - group::lifeOf(*row.cmd);
 }
-// The row's job goes, if it has one, with what the node would still send of it.
-void endJob(Mailbox &mailbox, const std::string &root, GroupOut &row) {
-    if (row.job.empty())
-        return;
-    Delivery::removeSpooled(root, row.job);
-    mailbox.removeJob(row.job);
-    row.job.clear();
-}
-
 // Rows of the writer that count against the limits of the group, by command and by the hour and the
 // day of their moment.
 struct Tally {
@@ -91,38 +78,59 @@ struct Made {
     Bytes object, id; // the id as DecodedEnvelope::id has it
     int64_t expires = 0;
 };
-// The object of a chat or a post with `sent`, from the sender into the chan. nullopt for a body
-// that no program would take; throws for keys that are none, as only a damaged mailbox has them.
-std::optional<Made> objectOf(const std::string &body, int64_t sent, const Identity &sender,
-                             const GroupStore::Chan &chan, const IdentityRef &opens) {
-    auto message = group::readMessage(body);
-    if (!message)
-        return {};
-    message->time = sent;
-    // A chan takes what is written into it without acknowledgments, with the network's least work.
-    const PublicIdentity to{
-        chan.address,
-        group::uncompressed(chan.signing),
-        group::uncompressed(group::publicKey({chan.key.data(), chan.key.size()})),
-        1000,
-        1000,
-        0,
-        true};
+// The object of what a message says, from the sender to `to`. With `opens` it is read back for its
+// id. Throws for keys that are none, as only a damaged mailbox has them.
+std::optional<Made> objectOf(const group::Message &message, int64_t expires, const Identity &sender,
+                             const PublicIdentity &to, const IdentityRef *opens) {
     Made made;
-    made.expires = sent / 1000 + group::lifeOf(message->cmd);
-    made.object = Wire::encodeMessage(sender, to, "", group::writeMessage(*message), made.expires);
-    auto read = Wire::decodeMessage(made.object, opens);
-    if (!read)
-        return {};
-    made.id = std::move(read->id);
+    made.expires = expires;
+    made.object = Wire::encodeMessage(sender, to, "", group::writeMessage(message), expires);
+    if (opens) {
+        auto read = Wire::decodeMessage(made.object, *opens);
+        if (!read)
+            return {};
+        made.id = std::move(read->id);
+    }
     return made;
+}
+// Whom an object for a chan is for. A chan takes what is written into it without acknowledgments,
+// with the network's least work.
+PublicIdentity recipientOf(const GroupStore::Chan &chan) {
+    return {chan.address,
+            group::uncompressed(chan.signing),
+            group::uncompressed(group::publicKey({chan.key.data(), chan.key.size()})),
+            1000,
+            1000,
+            0,
+            true};
 }
 } // namespace
 
+bool Groups::Sending::isMessage(const GroupOut &row) {
+    return row.cmd == group::Cmd::Chat || row.cmd == group::Cmd::Post;
+}
+
+bool Groups::Sending::isStatement(const GroupOut &row) {
+    return row.cmd && *row.cmd >= group::Cmd::Add && *row.cmd <= group::Cmd::Leave;
+}
+
+bool Groups::Sending::isFolding(const GroupOut &row) {
+    return row.cmd == group::Cmd::Hide || row.cmd == group::Cmd::Unhide;
+}
+
+void Groups::Sending::endJob(Mailbox &mailbox, const std::string &root, GroupOut &row) {
+    if (row.job.empty())
+        return;
+    Delivery::removeSpooled(root, row.job);
+    mailbox.removeJob(row.job);
+    row.job.clear();
+}
+
 int64_t Groups::send(Mailbox &mailbox, const Vault &vault, const std::string &group,
                      group::Message message, int64_t nowMs) {
-    if (message.cmd != group::Cmd::Chat && message.cmd != group::Cmd::Post)
-        throw Error(Code::Argument, "only a chat and a post are sent to a group this way");
+    // Chats, posts, statements and hides stand first in the order of Cmd.
+    if (message.cmd > group::Cmd::Unhide)
+        throw Error(Code::Argument, "this is not said to a group this way");
     const Group *shown = find(mailbox, vault, group);
     if (!shown || !shown->state)
         throw Error(Code::State, "the group is not open here, or has no state yet");
@@ -132,6 +140,8 @@ int64_t Groups::send(Mailbox &mailbox, const Vault &vault, const std::string &gr
         !identityOf(vault, shown->me))
         throw Error(Code::State, "only a member of the group can write to it");
     message.group = group;
+    if (message.cmd != group::Cmd::Chat && message.cmd != group::Cmd::Post)
+        return say(mailbox, entries_.at(group), std::move(message), nowMs);
     message.time = nowMs;
     const std::string body = group::writeMessage(message); // throws for what no program takes
     const group::Limits &limits = shown->settled.list.limits;
@@ -168,15 +178,19 @@ std::vector<GroupOut> Groups::outgoing(Mailbox &mailbox, const std::string &grou
     return found;
 }
 
-bool Groups::cancel(Mailbox &mailbox, const Vault &, int64_t row) {
+bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
     GroupStore store(mailbox);
     auto found = store.outAt(row);
-    if (!found || !isMessage(*found) ||
+    if (!found)
+        return false;
+    if (Sending::isStatement(*found))
+        return unsay(mailbox, vault, *found);
+    if ((!Sending::isMessage(*found) && !Sending::isFolding(*found)) ||
         (found->state != GroupOut::State::Waits && found->state != GroupOut::State::Works &&
          found->state != GroupOut::State::Failed))
         return false;
     Mailbox::Batch batch(mailbox);
-    endJob(mailbox, root_, *found);
+    Sending::endJob(mailbox, root_, *found);
     store.removeOut(row);
     batch.commit();
     mark(found->group); // what it has counted is free again
@@ -186,7 +200,7 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &, int64_t row) {
 int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs) {
     GroupStore store(mailbox);
     const auto failed = store.outAt(row);
-    if (!failed || !isMessage(*failed) || failed->state != GroupOut::State::Failed)
+    if (!failed || !Sending::isMessage(*failed) || failed->state != GroupOut::State::Failed)
         return 0;
     const Group *shown = find(mailbox, vault, failed->group);
     if (!shown)
@@ -223,10 +237,10 @@ void Groups::tick(Cache &, Mailbox &mailbox, const Vault &vault, int64_t now, bo
     }
 }
 
-bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job) {
-    load(mailbox);  // ahead of the next line: it forgets what memory had of another mailbox
-    if (!caughtUp_) // nothing goes then, and no row has to be read to say it
+bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
+    if (!mailbox.isOpen())
         return false;
+    load(mailbox); // ahead of the next line: it forgets what memory had of another mailbox
     const auto row = GroupStore(mailbox).outAt(rowOf(job));
     if (!row || row->job != job.id ||
         (row->state != GroupOut::State::Works && row->state != GroupOut::State::Out))
@@ -234,8 +248,12 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job) {
     const auto found = entries_.find(row->group);
     if (found == entries_.end())
         return false;
-    const Group &shown = found->second.group;
-    return !shown.catchingUp && Sending::chanFor(shown, *row) == row->chan;
+    const Entry &entry = found->second;
+    const auto to = Sending::whereTo(entry, *row, now);
+    if (!to || *to != row->chan)
+        return false;
+    // A leave to the coordinator goes also while the program has not caught up.
+    return Sending::toCoordinator(*row, to) || (caughtUp_ && !entry.group.catchingUp);
 }
 
 void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
@@ -271,14 +289,6 @@ void Groups::rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
 void Groups::mark(const std::string &group) {
     if (const auto found = entries_.find(group); found != entries_.end())
         found->second.turn.marked = true;
-}
-
-std::optional<std::string> Groups::Sending::chanFor(const Group &shown, const GroupOut &row) {
-    // Nothing of the private time goes into a public chan.
-    if (!shown.state ||
-        (shown.settled.list.kind == group::Kind::Public && row.kind != group::Kind::Public))
-        return {};
-    return group::currentOf(shown.book).chan;
 }
 
 void Groups::Sending::run() {
@@ -319,36 +329,65 @@ bool Groups::Sending::pending(int64_t next) const {
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
     entry.turn = {false, caughtUp(entry), holdsIdentity(entry), now_, std::nullopt};
     auto rows = store.outs(entry.group.address);
-    // First what each row is by itself, so that only what is left then is counted: what has come
-    // back is gone, and what cannot go at all has failed.
+    // What has come back is gone, and what the node never had works again.
+    for (GroupOut &row : rows) {
+        cameBack(store, row);
+        recover(store, row);
+    }
+    // The statements by themselves first: what becomes of them says who is on the list.
+    bool changed = false;
     for (GroupOut &row : rows)
-        settle(store, entry, row);
-    if (caughtUp(entry))
-        queue(store, entry, rows);
+        if (isStatement(row))
+            changed = statement(store, entry, row) || changed;
+    // A look that has changed nothing settles nothing anew: that would mark the group, and the
+    // looks would never end.
+    if (changed) {
+        const group::Settled was{entry.group.settled.list, {}, entry.group.settled.closed};
+        resettle(store, entry);
+        tellLines(store, entry, was);
+    }
+    // Then the chats, the posts and the hides by themselves, with the list as it is now, so that
+    // only what is left then is counted.
+    for (GroupOut &row : rows)
+        if (isMessage(row) || isFolding(row))
+            settle(store, entry, row);
+    queue(store, entry, rows);
+}
+
+void Groups::Sending::cameBack(GroupStore &store, GroupOut &row) {
+    using State = GroupOut::State;
+    // It is in the chat, or its hide is kept, or a lost one has come after all.
+    if ((isMessage(row) || isFolding(row)) &&
+        (row.state == State::Out ||
+         (row.state == State::Failed && row.why == GroupOut::Why::Lost)) &&
+        store.known(row.message)) {
+        store.removeOut(row.row);
+        row.state = State::Done; // it is gone, and takes no part in what follows
+    }
+}
+
+void Groups::Sending::recover(GroupStore &store, GroupOut &row) {
+    // Stopped between handedOver() and the writing of the file: the node never had the object.
+    if (row.state != GroupOut::State::Out || store.jobState(row.job) != "ready" ||
+        Delivery::inSpool(groups_.root_, row.job))
+        return;
+    row.state = GroupOut::State::Works;
+    row.out = 0;
+    row.outTo.clear();
+    store.setOut(row);
+}
+
+void Groups::Sending::waitForNetwork(GroupStore &store, Entry &entry, GroupOut &row) {
+    // Unless there is a time that it waits for.
+    if (pending(row.next))
+        wake(entry, row.next);
+    else
+        hold(store, row, GroupOut::Why::Network, 0);
 }
 
 void Groups::Sending::settle(GroupStore &store, Entry &entry, GroupOut &row) {
     using State = GroupOut::State;
     using Why = GroupOut::Why;
-    // It is back, in the chat, or a lost one has come after all.
-    if (isMessage(row) &&
-        (row.state == State::Out || (row.state == State::Failed && row.why == Why::Lost)) &&
-        store.known(row.message)) {
-        store.removeOut(row.row);
-        row.state = State::Done; // it is gone, and takes no part in what follows
-        return;
-    }
-    // Stopped between handedOver() and the writing of the file: the node never had the object.
-    if (row.state == State::Out && store.jobState(row.job) == "ready" &&
-        !Delivery::inSpool(groups_.root_, row.job)) {
-        row.state = State::Works;
-        row.out = 0;
-        row.outTo.clear();
-        store.setOut(row);
-    }
-    // Only a chat and a post go out so far.
-    if (!isMessage(row))
-        return;
     if (row.state == State::Out) {
         // It is lost an hour after it went out. A time far ahead is from a wrong clock, and long
         // ago.
@@ -357,11 +396,7 @@ void Groups::Sending::settle(GroupStore &store, Entry &entry, GroupOut &row) {
         else if (caughtUp(entry))
             fail(store, row, Why::Lost);
     } else if (row.state == State::Waits && !caughtUp(entry)) {
-        // It waits for the network, unless there is a time that it waits for.
-        if (pending(row.next))
-            wake(entry, row.next);
-        else
-            hold(store, row, Why::Network, 0);
+        waitForNetwork(store, entry, row);
     } else if ((row.state == State::Waits || row.state == State::Works) && caughtUp(entry)) {
         if (const auto why = barred(entry, row))
             fail(store, row, *why);
@@ -375,9 +410,11 @@ std::optional<GroupOut::Why> Groups::Sending::barred(const Entry &entry,
     const Group &shown = entry.group;
     if (shown.settled.closed)
         return GroupOut::Why::Closed;
-    if (!shown.receives || !shown.settled.list.members.count(shown.me) || !holdsIdentity(entry))
+    // A hide and an unhide are the owner's and the admins', what else is said any member's.
+    const bool may = isFolding(row) ? isBoss(shown) : shown.settled.list.members.count(shown.me);
+    if (!shown.receives || !may || !holdsIdentity(entry))
         return GroupOut::Why::Gone;
-    if (!chanFor(shown, row))
+    if (!whereTo(entry, row, now_))
         return GroupOut::Why::Public;
     return {};
 }
@@ -387,7 +424,7 @@ bool Groups::Sending::stays(const GroupStore &store, const Entry &entry,
     // It goes where the row goes now and is less than a day old. One from a clock far ahead is made
     // anew too.
     const int64_t made = madeAt(row);
-    return store.hasJob(row.job) && row.chan == chanFor(entry.group, row) && now_ - made < kDay &&
+    return store.hasJob(row.job) && row.chan == whereTo(entry, row, now_) && now_ - made < kDay &&
            made - now_ < kAhead;
 }
 
@@ -411,9 +448,19 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
     std::optional<group::Place> place;
     // By their numbers, so that what was said first goes first.
     for (GroupOut &row : rows) {
-        if (!isMessage(row) ||
+        if (!row.cmd ||
             (row.state != State::Waits && row.state != State::Works && row.state != State::Out))
             continue;
+        // Only a leave to the coordinator goes while the program has not caught up.
+        if (!caughtUp(entry) && !toCoordinator(row, whereTo(entry, row, now_)))
+            continue;
+        if (isStatement(row) || isFolding(row)) {
+            if (row.state != State::Out)
+                queueSaid(store, entry, row, rows);
+            continue;
+        }
+        if (!isMessage(row))
+            continue; // an order
         const bool post = row.cmd == group::Cmd::Post;
         int64_t &last = latest[post];
         bool &behind = blocked[post];
@@ -475,6 +522,19 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
     }
 }
 
+void Groups::Sending::queueSaid(GroupStore &store, Entry &entry, GroupOut &row,
+                                const std::vector<GroupOut> &rows) {
+    if (row.state == GroupOut::State::Works) {
+        if (stays(store, entry, row)) {
+            wake(entry, madeAt(row) + kDay); // it is a day old then
+            return;
+        }
+        unmake(store, row);
+    }
+    if (!putOff(entry, row))
+        make(store, entry, row, row.body, 0, rows);
+}
+
 bool Groups::Sending::putOff(Entry &entry, const GroupOut &row) const {
     // It was not taken or not made: nothing is tried before the time for it.
     if (row.why != GroupOut::Why::Later || !pending(row.next))
@@ -492,38 +552,67 @@ bool Groups::Sending::make(GroupStore &store, Entry &entry, GroupOut &row, const
         return false;
     }
     ++made_;
-    const std::string &chan = group::currentOf(entry.group.book).chan;
-    const auto chans = store.chans(entry.group.address);
-    const auto kept = std::find_if(chans.begin(), chans.end(),
-                                   [&chan](const auto &one) { return one.address == chan; });
-    const auto key = entry.chans.find(chan);
-    int64_t sent = stamp(ahead);
-    std::optional<Made> made;
+    const bool message = isMessage(row);
+    // A chat and a post get this moment as their `sent`. What else is said keeps its time.
+    int64_t sent = message ? stamp(ahead) : 0;
+    const auto to = whereTo(entry, row, now_);
+    auto said = group::readMessage(body);
+    const Identity *sender = identityOf(vault_, entry.group.me);
+    // Whom the object is for, and what opens it: the chan, or the coordinator, whose key that
+    // opens is not here.
+    std::vector<GroupStore::Chan> chans;
+    const GroupStore::Chan *chan = nullptr;
+    const ChanKey *key = nullptr;
+    std::optional<PublicIdentity> coordinator;
+    if (to && to->empty()) {
+        coordinator = coordinatorOf(store, entry);
+    } else if (to) {
+        chans = store.chans(entry.group.address);
+        const auto kept = std::find_if(chans.begin(), chans.end(),
+                                       [&to](const auto &one) { return one.address == *to; });
+        if (const auto found = entry.chans.find(*to);
+            kept != chans.end() && found != entry.chans.end()) {
+            chan = &*kept;
+            key = &found->second;
+        }
+    }
+    const auto attempt = [&]() -> std::optional<Made> {
+        if (!said || !sender)
+            return {};
+        if (message)
+            said->time = sent;
+        const int64_t expires = (message ? sent / 1000 : now_) + group::lifeOf(*row.cmd);
+        try {
+            if (coordinator)
+                return objectOf(*said, expires, *sender, *coordinator, nullptr);
+            if (chan) {
+                const IdentityRef opens{chan->address, true, key->keys.data()};
+                return objectOf(*said, expires, *sender, recipientOf(*chan), &opens);
+            }
+        } catch (const std::exception &) {
+            // What cannot be made concerns its row alone.
+        }
+        return {};
+    };
     const auto taken = [&](const Bytes &id) {
         return store.known(id) || std::any_of(rows.begin(), rows.end(), [&](const GroupOut &other) {
                    return other.row != row.row && other.message == id;
                });
     };
-    try {
-        if (kept != chans.end() && key != entry.chans.end()) {
-            const auto next = [&] {
-                return objectOf(body, sent, *identityOf(vault_, entry.group.me), *kept,
-                                {chan, true, key->second.keys.data()});
-            };
-            // The same words at the same moment are one message to everybody. Where the id is
-            // that of another one, the next millisecond makes them two.
-            for (made = next(); made && taken(made->id); made = next())
-                ++sent;
-        }
-    } catch (const std::exception &) {
-        // What cannot be made concerns its row alone.
+    std::optional<Made> made = attempt();
+    // The same words at the same moment are one message to everybody. Where the id of a chat or a
+    // post is that of another one, the next millisecond makes them two.
+    while (message && made && taken(made->id)) {
+        ++sent;
+        made = attempt();
     }
     if (!made) {
         hold(store, row, GroupOut::Why::Later, now_ + kHour);
         wake(entry, row.next);
         return false;
     }
-    groups_.lastSent_ = sent;
+    if (message)
+        groups_.lastSent_ = sent;
     NetworkJob job;
     job.kind = "group";
     job.address = std::to_string(row.row);
@@ -533,11 +622,11 @@ bool Groups::Sending::make(GroupStore &store, Entry &entry, GroupOut &row, const
     row.state = GroupOut::State::Works;
     row.why = GroupOut::Why::None;
     row.next = 0;
-    row.chan = chan;
+    row.chan = *to;
     row.message = std::move(made->id);
     row.expires = made->expires;
     store.setOut(row);
-    wake(entry, sent / 1000 + kDay); // it is a day old then
+    wake(entry, madeAt(row) + kDay); // it is a day old then
     return true;
 }
 

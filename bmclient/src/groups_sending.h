@@ -1,5 +1,7 @@
-// One tick of what goes out (Groups::tick()), for the core only: which groups are looked at, and
-// what a look does with the rows of their outboxes.
+// What goes out to the groups of a mailbox, for the core only: one tick of it (Groups::tick()),
+// which looks at the rows of the outboxes, and what a statement is beside a chat, a post and a
+// hide. The tick is in groups_sending.cpp with chats and posts, the statements are in
+// groups_saying.cpp with what send() and cancel() do with them.
 #pragma once
 #include <bmc/groups.h>
 #include <cstdint>
@@ -10,12 +12,43 @@
 namespace bmc {
 class Groups::Sending {
   public:
+    static constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
+    // A clock can be wrong by this much and still be taken.
+    static constexpr int64_t kAhead = 3 * kHour;
+
     Sending(Groups &groups, Mailbox &mailbox, const Vault &vault, int64_t now)
         : groups_(groups), mailbox_(mailbox), vault_(vault), now_(now) {}
     // Looks at the groups that are due, in one commit. Of one that is not due nothing is read.
     void run();
-    // Where a message of this row goes, as the group is now; nullopt where it goes nowhere.
-    static std::optional<std::string> chanFor(const Group &shown, const GroupOut &row);
+
+    static bool isMessage(const GroupOut &row);   // a chat or a post
+    static bool isStatement(const GroupOut &row); // add, remove, ban, unban or leave
+    static bool isFolding(const GroupOut &row);   // a hide or an unhide
+    // The row's job goes, if it has one, with what the node would still send of it.
+    static void endJob(Mailbox &mailbox, const std::string &root, GroupOut &row);
+    // Where what a row says goes, as the group is now: the address of a chan, empty for the
+    // coordinator, nullopt for nowhere. A statement that was written while the group was private
+    // goes into the chan that it had then, until 7 days after it left that chan. Without `now`,
+    // as the book wants it, those days play no part.
+    static std::optional<std::string> whereTo(const Entry &entry, const GroupOut &row,
+                                              std::optional<int64_t> now);
+    // Whether a row is a leave that goes to the coordinator, with `to` of whereTo().
+    static bool toCoordinator(const GroupOut &row, const std::optional<std::string> &to);
+    // A statement of the outbox as the book has it: it arrived when it was written, its chan is
+    // where it goes, and its object ends with the life of its command after that.
+    static group::SeenStatement saidAt(const Entry &entry, const GroupOut &row,
+                                       group::Statement statement);
+    // The statements of the outbox into the book, behind those of the mailbox, for
+    // Groups::resettle(): what is said here counts here at once.
+    static void addSaid(const GroupStore &store, Entry &entry);
+    // Whether others have what a statement's row says: an object of it was handed to the node, or
+    // it has come back from the chan. `said` is what the row's body says.
+    static bool others(const Entry &entry, const GroupOut &row,
+                       const std::optional<group::Message> &said);
+    // The `time` of a statement, a hide or an unhide that is said at `nowMs`: later than
+    // `lastSent` and than all that is known about the same person or message.
+    static int64_t timeOf(const GroupStore &store, const Entry &entry,
+                          const group::Message &message, int64_t nowMs, int64_t lastSent);
 
   private:
     Groups &groups_;
@@ -29,22 +62,44 @@ class Groups::Sending {
     bool due(const Entry &entry) const;
     bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
-    // What becomes of a row by itself, whatever the rows before it do.
+    // The row of a chat, a post or a hide goes when its message has come back.
+    void cameBack(GroupStore &store, GroupOut &row);
+    // A row whose object was handed over and never written works again.
+    void recover(GroupStore &store, GroupOut &row);
+    // What becomes of a chat, a post, a hide or an unhide by itself, whatever those before it do.
     void settle(GroupStore &store, Entry &entry, GroupOut &row);
-    // The chats and posts that are left, in their order: each keeps its object or gets one, while
-    // the writer's limits have room for it. One that has to wait holds back those behind it.
+    // The same for a statement. true: it has failed or its row is gone, so the list is another
+    // one now. What is to be sent is left waiting or working.
+    bool statement(GroupStore &store, Entry &entry, GroupOut &row);
+    // What waits for the network says so, unless it waits for a time.
+    void waitForNetwork(GroupStore &store, Entry &entry, GroupOut &row);
+    // Those that are left, in their order: each keeps its object or gets one. A chat or a post
+    // only while the writer's limits have room for it, and one that has to wait holds back those
+    // behind it.
     void queue(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows);
-    // Why what a row says cannot go into the group as it is now.
+    // A statement, a hide or an unhide in the queue: it has no limits and no order.
+    void queueSaid(GroupStore &store, Entry &entry, GroupOut &row,
+                   const std::vector<GroupOut> &rows);
+    // Why what a chat, a post, a hide or an unhide says cannot go into the group as it is now.
     std::optional<GroupOut::Why> barred(const Entry &entry, const GroupOut &row) const;
     // Whether the object that a row has still does.
     bool stays(const GroupStore &store, const Entry &entry, const GroupOut &row) const;
     // Whether the row waits for its next try; the next look is due then.
     bool putOff(Entry &entry, const GroupOut &row) const;
-    // Makes the object of a row that waits, with a `sent` after `ahead` (seconds) and an id that
-    // neither a known message has nor another of `rows`. false: the row waits on.
+    // Makes the object of a row that waits. A chat or a post gets a `sent` after `ahead`
+    // (seconds) and an id that neither a known message has nor another of `rows`; what else is
+    // said goes as it is written. false: the row waits on.
     bool make(GroupStore &store, Entry &entry, GroupOut &row, const std::string &body,
               int64_t ahead, const std::vector<GroupOut> &rows);
-    void unmake(GroupStore &store, GroupOut &row); // its object goes, and it waits again
+    // The keys by which the coordinator reads what is sent to it: those that signed its newest
+    // broadcast that can be read. nullopt: none can.
+    static std::optional<PublicIdentity> coordinatorOf(const GroupStore &store, const Entry &entry);
+    // The chan that the group had while it was private last; empty when its box stayed closed.
+    static std::string formerChan(const Entry &entry);
+    void unmake(GroupStore &store, GroupOut &row);  // its object goes, and it waits again
+    void stayOut(GroupStore &store, GroupOut &row); // nothing is in work for it: others have it
+    void done(GroupStore &store, GroupOut &row);    // a state has it
+    void remove(GroupStore &store, GroupOut &row);  // the row goes, and is Done in memory
     void hold(GroupStore &store, GroupOut &row, GroupOut::Why why, int64_t next);
     void fail(GroupStore &store, GroupOut &row, GroupOut::Why why);
     static void wake(Entry &entry, int64_t when); // the next look is due then at the latest

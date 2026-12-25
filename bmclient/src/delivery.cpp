@@ -390,7 +390,7 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups
             // What goes to a group is handed over only while its row may go, and the row says that
             // it is out before the node can see the object.
             if (j.kind == "group") {
-                if (!groups || !groups->mayGo(m, j))
+                if (!groups || !groups->mayGo(m, j, time))
                     continue;
                 groups->handedOver(m, j, time);
             }

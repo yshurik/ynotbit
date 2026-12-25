@@ -1,11 +1,13 @@
-// The people of the tests of groups, a group whose coordinator's program is the test itself, and a
-// program that reads it. The objects are made as the network would bring them, without proof of
-// work, which the scan does not check.
+// The people of the tests of groups, a group whose coordinator's program is the test itself, a
+// program that reads it, and how it writes to the group. The objects of the coordinator and of the
+// others are made as the network would bring them, without proof of work, which the scan does not
+// check.
 #pragma once
 #include "fake_node.h"
 #include "pow_guards.h"
 #include <algorithm>
 #include <bmc/client.h>
+#include <bmc/delivery.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_lines.h>
@@ -485,4 +487,103 @@ struct Reopen {
             reader.vault->unlock(reader.vaultPath, reader.password);
     }
 };
+// The identity of a reader is taken out of its vault, which other tests share, and put back
+// however the test ends.
+struct Without {
+    Reader &reader;
+    const std::string name;
+    Without(Reader &reader, const std::string &name) : reader(reader), name(name) {
+        reader.vault->deleteIdentity(reader.me);
+    }
+    ~Without() {
+        reader.vault->addIdentity(person(name));
+    }
+};
+
+// What goes out to a group, as the tests of it do it and look at it.
+
+// The reader says it to the group, at `nowMs`; the row.
+inline int64_t say(Reader &reader, const HandmadeGroup &group, bmc::group::Message message,
+                   int64_t nowMs) {
+    return reader.client->groups().send(*reader.mailbox, *reader.vault, group.address(),
+                                        std::move(message), nowMs);
+}
+inline bool cancel(Reader &reader, int64_t row) {
+    return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
+}
+// The groups' turn alone, told that the program has caught up.
+inline void tick(Reader &reader, int64_t now) {
+    reader.client->groups().tick(reader.client->cache(), *reader.mailbox, *reader.vault, now, true);
+}
+// The delivery's turn alone, with the groups or without them.
+inline void deliver(Reader &reader, int64_t now, bool online = true, bool withGroups = true) {
+    reader.client->delivery().tick(*reader.mailbox, *reader.vault, online, now,
+                                   withGroups ? &reader.client->groups() : nullptr);
+}
+// The scan and the groups' turn, as a step begins.
+inline void readAndLook(Reader &reader, int64_t now) {
+    reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault, now, 512,
+                                   150, &reader.client->groups());
+    tick(reader, now);
+}
+// The jobs of the rows of an outbox.
+inline std::vector<bmc::NetworkJob> groupJobs(Reader &reader) {
+    std::vector<bmc::NetworkJob> found;
+    for (auto &job : reader.mailbox->jobs())
+        if (job.kind == "group")
+            found.push_back(std::move(job));
+    return found;
+}
+// The objects that wait for the node to take them.
+inline std::vector<bmc::Bytes> spooled(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    const auto folder = bmc::path(reader.folder + "/publish");
+    if (std::filesystem::is_directory(folder))
+        for (const auto &entry : std::filesystem::directory_iterator(folder))
+            found.push_back(bmc::test::readFile(entry.path().string()));
+    return found;
+}
+// The messages that have come to a reader's node, chats and posts among them.
+inline std::vector<bmc::Bytes> arrived(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : reader.client->cache().after(0, 2000))
+        if (bmc::Wire::header(object.payload)->type == 2)
+            found.push_back(std::move(object.payload));
+    return found;
+}
+// The message in an object that this identity opens: a chan's, or the coordinator's.
+inline bmc::group::Message opened(const bmc::Identity &with, const bmc::Bytes &object) {
+    const auto read = bmc::Wire::decodeMessage(object, with);
+    CHECK(read);
+    auto message = bmc::group::readMessage(read->message.body);
+    CHECK(message);
+    return std::move(*message);
+}
+inline std::vector<bmc::GroupOut> rowsOf(Reader &reader, const std::string &group) {
+    return bmc::GroupStore(*reader.mailbox).outs(group);
+}
+// A row of an outbox, with its body.
+inline bmc::GroupOut rowAt(Reader &reader, int64_t row) {
+    const auto found = bmc::GroupStore(*reader.mailbox).outAt(row);
+    CHECK(found);
+    return *found;
+}
+inline void setRow(Reader &reader, const bmc::GroupOut &row) {
+    bmc::GroupStore(*reader.mailbox).setOut(row);
+}
+inline bmc::NetworkJob jobOf(Reader &reader, int64_t row) {
+    for (auto &job : groupJobs(reader))
+        if (job.address == std::to_string(row))
+            return job;
+    CHECK(!"the row has a job");
+    return {};
+}
+// What waits is made and mined, and none of it is handed over: this delivery has no groups.
+inline void makeReady(Reader &reader, int64_t now) {
+    tick(reader, now);
+    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
+        deliver(reader, now, true, false);
+    for (const auto &job : groupJobs(reader))
+        CHECK_EQ(job.state, std::string("ready"));
+}
 } // namespace fake

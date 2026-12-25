@@ -101,7 +101,7 @@ class Groups {
     // gets its object, and handedOver() says that it is about to. That is committed at once, so
     // it must not be called inside a batch. Both do nothing, and rejected() too, for a job that
     // is not the one in its row.
-    bool mayGo(Mailbox &mailbox, const NetworkJob &job);
+    bool mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now);
     void handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now);
     // For Delivery: the node has refused the object. It is made anew after an hour.
     void rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now);
@@ -113,6 +113,7 @@ class Groups {
         Secret keys{64};
         GroupPass pass;              // as in its row (group_store.h)
         std::optional<int64_t> left; // group::leftAt() of it
+        bool open = false;           // the chan of a public group
     };
     // What tick() keeps of a group to know when to look at it again. One that is new in memory
     // has not been looked at, so forget() leaves every group to be looked at.
@@ -130,6 +131,7 @@ class Groups {
         GroupPass pass, letters; // as in its row (group_store.h)
         std::map<std::string, ChanKey> chans; // by address
         std::set<std::string> added;          // whom an add that is kept here lets in
+        std::set<group::Tag> back;            // of the statements of `me` that have come back
         std::optional<Identity> coordinator;  // its keys, in the owner's program
         bool sought = false;                  // whether they have been worked out
         bool ask = false; // whether what was dropped is to be looked through again
@@ -165,11 +167,19 @@ class Groups {
     // The read_to that the rows of the groups were given last (group_store.h).
     std::optional<int64_t> readTo_;
     bool caughtUp_ = false; // what the last tick() was told
-    // The last `sent` given to a chat or a post in this run of the program, in milliseconds. It
-    // stays when memory is dropped: locking and unlocking the vault is one run.
+    // The last `sent` given to a chat or a post, and the last `time` given to a statement or a
+    // hide, in this run of the program, in milliseconds. It stays when memory is dropped: locking
+    // and unlocking the vault is one run.
     int64_t lastSent_ = 0;
 
     class Sending; // one tick of what goes out (src/groups_sending.h)
+    // The part of send() for a statement, a hide or an unhide.
+    int64_t say(Mailbox &mailbox, Entry &entry, group::Message message, int64_t nowMs);
+    // The part of cancel() for a statement.
+    bool unsay(Mailbox &mailbox, const Vault &vault, GroupOut &row);
+    // Stores the lines about how the list of a group has changed since it was `was`
+    // (group_lines.h).
+    static void tellLines(GroupStore &store, const Entry &entry, const group::Settled &was);
     // The identity of the vault with this address, or nullptr.
     static const Identity *identityOf(const Vault &vault, const std::string &address);
     // The next tick looks at this group, if it is in memory.

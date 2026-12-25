@@ -1,5 +1,6 @@
 // What a program reads of its groups. The rows of the mailbox (group_store.h) are what counts.
 // Memory is made from them, so it can be dropped and made again at any time.
+#include "groups_sending.h"
 #include <algorithm>
 #include <bmc/error.h>
 #include <bmc/group_chan.h>
@@ -174,6 +175,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     shown.book = {};
     shown.settled = {};
     entry.added.clear();
+    entry.back.clear();
     const auto rows = store.states(shown.address);
     const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
     for (const auto &row : rows) {
@@ -201,7 +203,6 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
         for (const auto &[person, id] : store.once(shown.address))
             if (const auto place = places.find(id); place != places.end())
                 shown.book.once[person] = place->second;
-        resettle(store, entry);
     }
     // The keys of its chans, and since when the group has left each.
     for (const auto &chan : store.chans(shown.address)) {
@@ -213,7 +214,9 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
             std::memcpy(key.keys.data() + 32, chan.key.data(), 32);
         key.pass = chan.pass;
         key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;
+        key.open = chan.open;
     }
+    resettle(store, entry); // behind the chans: what is said here goes into one of them
     shown.catchingUp = stillReading(entry);
     entry.turn.marked = true; // what waits to go out is looked at again
 }
@@ -225,6 +228,11 @@ void Groups::resettle(const GroupStore &store, Entry &entry) {
     if (!shown.state)
         return;
     shown.book.statements = store.statements(shown.address);
+    entry.back.clear();
+    for (const auto &seen : shown.book.statements)
+        if (seen.statement.author == shown.me)
+            entry.back.insert(seen.statement.tag);
+    Sending::addSaid(store, entry); // what is said here counts here at once
     shown.settled = group::settle(shown.book);
     entry.added.clear();
     for (const auto &seen : shown.book.statements)

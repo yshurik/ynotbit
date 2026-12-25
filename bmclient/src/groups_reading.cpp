@@ -522,31 +522,34 @@ void Groups::Reading::remember(const Entry &entry) {
 }
 
 void Groups::Reading::tellChanges(GroupStore &store) {
-    for (const auto &[address, was] : before_) {
-        const Entry &entry = groups_.entries_.at(address);
-        // Nothing to say without a list before, and none either where the state cannot be read now.
-        if (!was || !entry.group.state)
-            continue;
-        for (auto line : group::linesBetween(*was, entry.group.book, entry.group.settled)) {
-            const auto last =
-                line.person.empty() ? std::nullopt : store.lastLineTime(address, line.person);
-            if (!last) {
-                // Of the group, and of somebody of whom nothing is told yet, what was before the
-                // group was opened here is not told: how the first pass was cut into slices must
-                // not show.
-                if (line.time < entry.openedAt * 1000)
-                    continue;
-            } else if (line.time < *last) {
-                // The last line about somebody says what the list says about them, so a change is
-                // told after what was told of them before. What is older than that has not brought
-                // it about.
-                line.time = *last;
-                line.by.clear();
-            }
-            store.addLine(address, line);
-        }
-    }
+    for (const auto &[address, was] : before_)
+        if (was) // nothing to say without a list before
+            tellLines(store, groups_.entries_.at(address), *was);
     before_.clear();
+}
+
+void Groups::tellLines(GroupStore &store, const Entry &entry, const group::Settled &was) {
+    // Nothing to say either where the state cannot be read now.
+    if (!entry.group.state)
+        return;
+    const std::string &address = entry.group.address;
+    for (auto line : group::linesBetween(was, entry.group.book, entry.group.settled)) {
+        const auto last =
+            line.person.empty() ? std::nullopt : store.lastLineTime(address, line.person);
+        if (!last) {
+            // Of the group, and of somebody of whom nothing is told yet, what was before the group
+            // was opened here is not told: how the first pass was cut into slices must not show.
+            if (line.time < entry.openedAt * 1000)
+                continue;
+        } else if (line.time < *last) {
+            // The last line about somebody says what the list says about them, so a change is told
+            // after what was told of them before. What is older than that has not brought it
+            // about.
+            line.time = *last;
+            line.by.clear();
+        }
+        store.addLine(address, line);
+    }
 }
 
 int Groups::Reading::settle() {
