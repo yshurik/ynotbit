@@ -424,30 +424,12 @@ inline void damage(Reader &reader, const std::string &sql) {
 // stores of all of them, with `now` as its arrival, and the receipt says that it was offered. How
 // many there were.
 inline int pass(std::initializer_list<Reader *> all, int64_t now) {
+    std::vector<std::string> stores;
+    for (const Reader *reader : all)
+        stores.push_back(reader->folder);
     int count = 0;
-    for (Reader *from : all) {
-        const auto spool = bmc::path(from->folder + "/publish");
-        if (!std::filesystem::is_directory(spool))
-            continue;
-        std::vector<std::filesystem::path> files;
-        for (const auto &entry : std::filesystem::directory_iterator(spool))
-            if (entry.path().extension() == ".object")
-                files.push_back(entry.path());
-        for (const auto &file : files) {
-            const auto object = bmc::test::readFile(file.string());
-            CHECK(bmc::ProofOfWork::valid(object, now));
-            for (Reader *to : all)
-                to->get(object, now);
-            std::filesystem::create_directories(bmc::path(from->folder + "/receipts"));
-            // As the node does: the receipt is there before the file goes.
-            const auto text = std::string("{\"state\":\"offered\",\"hash\":\"") +
-                              bmc::Protocol::inventoryHash(object) + "\"}";
-            bmc::test::writeFile(from->folder + "/receipts/" + file.stem().string() + ".json",
-                                 bmc::view(text));
-            std::filesystem::remove(file);
-            ++count;
-        }
-    }
+    for (const auto &from : stores)
+        count += relay(from, stores, now, now);
     return count;
 }
 // What a reader has in hand: how far it has read, its jobs and the rows of its outboxes.
