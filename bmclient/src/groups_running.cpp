@@ -362,8 +362,9 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
             }
         } else if (newest && newest->seen.closed) {
             why = Why::Closed;
-        } else if (valid && newest && newest->seen.last - said->time / 1000 > kOrderOld) {
-            why = Why::Old;
+        } else if (valid && newest && newest->seen.last - now_ < kAhead &&
+                   newest->seen.last - said->time / 1000 > kOrderOld) {
+            why = Why::Old; // not by a P far ahead: there one of two clocks is wrong
         } else if (!valid) {
             why = Why::Gone;
         }
@@ -517,10 +518,14 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     row.job = mailbox_.addJob(std::move(job));
     store.setOut(row);
     wake(entry, now_ + kDay); // it is a day old then
-    // An order that waits makes a state due, so it is in this one.
+    // An order that waits makes a state due, so it is in this one. Its row is written also where it
+    // works already, as its time is new: put() does not look at that.
     for (GroupOut *order : waiting) {
+        order->state = State::Works;
+        order->why = Why::None;
+        order->next = 0;
         order->time = row.time; // its tag stands in `applied` for the 28 days after that
-        put(store, *order, State::Works, Why::None, 0);
+        store.setOut(*order);
     }
 }
 } // namespace bmc

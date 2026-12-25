@@ -913,6 +913,7 @@ TEST(groups_run_rejected) {
     CHECK_EQ(outbox(r.alice, address), std::string("order waits later; state waits later"));
     tick(r.alice, kNow + 60 + kHour);
     CHECK_EQ(outbox(r.alice, address), std::string("order works; state works"));
+    CHECK_EQ(rowAt(r.alice, orderRow(r.alice, address)).next, int64_t(0)); // it waits for nothing
     // Handed to the node and never seen again.
     handOut(r.alice, kNow + 60 + kHour);
     CHECK_EQ(outbox(r.alice, address), std::string("order out; state out"));
@@ -1770,26 +1771,109 @@ TEST(groups_run_unlisted) {
     CHECK(r.alice.mailbox->jobs().empty());
 }
 
-// The time of an order is the P of the state that carried it out, and so the two days count from
-// that state, not from when the order was given.
+// The time of an order is the P of the state that was made with it last, also where the order works
+// already when that state is made: after another order, after a state of the other computer, when
+// the job is gone, and after a day of sleep.
 TEST(groups_run_order_time) {
+    const EasyWork easy;
+    Run r;
+    r.start();
+    const std::string address = r.address();
+    const int64_t row = give(r.alice, r.group, about("x"), kNow);
+    const auto time = [&] { return rowAt(r.alice, row).time; };
+    readAndLook(r.alice, kNow);
+    CHECK_EQ(time(), kNow * 1000);
+    give(r.alice, r.group, named("+two"), kNow + 10);
+    readAndLook(r.alice, kNow + 10);
+    CHECK_EQ(time(), (kNow + 10) * 1000);
+    r.group.draft.about = "theirs";
+    r.alice.get(r.group.state(kNow + 20), kNow + 20);
+    readAndLook(r.alice, kNow + 20);
+    CHECK_EQ(time(), (kNow + 20) * 1000);
+    r.alice.mailbox->removeJob(groupJobs(r.alice).at(0).id);
+    r.alice.restart();
+    tick(r.alice, kNow + 30);
+    CHECK_EQ(time(), (kNow + 30) * 1000);
+    tick(r.alice, kNow + 30 + kDay);
+    CHECK_EQ(time(), (kNow + 30 + kDay) * 1000);
+    CHECK_EQ(outbox(r.alice, address), std::string("order works; order works; state works"));
+}
+
+// The two days that let a done order wait again count from the state that carried it out. From
+// when it was given, an order of three days ago would be lost to a state of the other computer that
+// was made at the same time as ours, and the outbox would say that it is done.
+TEST(groups_run_order_lost) {
     const EasyWork easy;
     Run r;
     r.group.draft.list.admins.clear();
     r.start();
     const std::string address = r.address();
-    const int64_t row = give(r.alice, r.group, admins({"ben"}), kNow);
-    r.alice.client->step(kNow, false);
+    give(r.alice, r.group, admins({"ben"}), kNow);
+    readAndLook(r.alice, kNow); // a state is worked on, and then the computer sleeps
     const int64_t made = kNow + 3 * kDay;
     r.go(made);
-    CHECK_EQ(rowAt(r.alice, row).time, made * 1000);
-    // A state of the other computer at the same moment has won: the order comes on top of it.
+    CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
     r.group.draft.rev = newestState(r.alice, address).rev;
     const auto won = r.group.state(made + 30);
     for (Reader *one : {&r.alice, &r.ben, &r.dave})
         one->get(won, made + 30);
     r.go(made + 60);
     CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
+    CHECK_EQ(adminsOf(r.ben, address), std::string("ben"));
+    CHECK_EQ(outbox(r.alice, address), std::string("order done"));
+}
+
+// An undo reaches to the time of the state that carried it out: a removal that the admin has made
+// before that state, and that arrives only after it, is undone too.
+TEST(groups_run_order_undo_late) {
+    const EasyWork easy;
+    Run r;
+    r.group.draft.list.history = true;
+    r.group.letIn("erin", kDayMade);
+    r.group.nextChan();
+    r.start();
+    const std::string address = r.address();
+    say(r.ben, r.group, said(Cmd::Remove, "dave"), kNow * 1000);
+    r.go(kNow);
+    r.go(kNow + 60);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben erin"));
+    give(r.alice, r.group, undoing("ben", kNow - 10), kNow + 100);
+    readAndLook(r.alice, kNow + 100); // a state is worked on, and then the computer sleeps
+    const int64_t made = kNow + 3 * kDay;
+    r.go(made);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave erin"));
+    // Ben had removed erin a day after the order, offline, and it goes out only now.
+    const auto late = r.group.say("ben", said(Cmd::Remove, "erin"), kNow + kDay);
+    for (Reader *one : {&r.alice, &r.ben, &r.dave})
+        one->get(late, made + 100);
+    r.go(made + 200);
+    r.go(made + 2 * kDay);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave erin"));
+    CHECK_EQ(r.dave.members(address), std::string("alice ben dave erin"));
+}
+
+// While the newest P lies three hours ahead or more, one of two clocks is wrong, and no order is
+// old by it: it waits like everything else.
+TEST(groups_run_order_old_ahead) {
+    const EasyWork easy;
+    Run r;
+    r.start();
+    r.alice.get(r.group.state(kNow + 40 * kDay), kNow);
+    readAndLook(r.alice, kNow);
+    give(r.alice, r.group, about("x"), kNow);
+    readAndLook(r.alice, kNow);
+    CHECK_EQ(outbox(r.alice, r.address()), std::string("order waits network"));
+    // The same three hours ahead, and a second less, with an order of 29 days ago.
+    Run s;
+    s.start();
+    give(s.alice, s.group, about("x"), kNow);
+    s.alice.client->step(kNow, false);
+    const int64_t later = kNow + 29 * kDay;
+    s.alice.get(s.group.state(later + 3 * kHour), later);
+    readAndLook(s.alice, later);
+    CHECK_EQ(outbox(s.alice, s.address()), std::string("order waits network"));
+    tick(s.alice, later + 1);
+    CHECK_EQ(outbox(s.alice, s.address()), std::string("order failed old"));
 }
 
 // Stopped after every single step of an order's way: every order is carried out once.
