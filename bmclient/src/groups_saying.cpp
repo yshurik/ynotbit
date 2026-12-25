@@ -111,13 +111,15 @@ bool Groups::Sending::others(const Entry &entry, const GroupOut &row,
 }
 
 int64_t Groups::Sending::timeOf(const GroupStore &store, const Entry &entry,
-                                const group::Message &message, int64_t nowMs, int64_t lastSent) {
+                                const group::Message &message, int64_t nowMs, int64_t lastSent,
+                                std::optional<int64_t> number) {
     // This moment, but later than what this run of the program has given and than all that is
     // known about the same: the clock of another computer that is some minutes ahead must not
     // make an add after a remove do nothing. What lies far ahead is from a wrong clock, which
     // nobody takes, and does not count.
     int64_t time = nowMs;
-    const auto after = [&time, far = nowMs + kAhead * 1000](int64_t known) {
+    const int64_t far = nowMs + kAhead * 1000;
+    const auto after = [&time, far](int64_t known) {
         if (known >= time && known < far)
             time = known + 1;
     };
@@ -133,16 +135,27 @@ int64_t Groups::Sending::timeOf(const GroupStore &store, const Entry &entry,
             if (seen.statement.address == about(message, me))
                 after(seen.statement.time);
     }
-    // Those of the outbox too, also the failed ones: they are known here.
+    // Those of the outbox too, also the failed ones: they are known here. Of the rows behind
+    // `number`, the earliest time that one has for the same, and how many of them have the time of
+    // a wrong clock and are said anew later.
+    int64_t first = far, wrong = 0;
     for (const GroupOut &row : store.outs(entry.group.address)) {
         if (folding ? !isFolding(row) : !isStatement(row))
             continue;
         const auto said = group::readMessage(row.body);
-        if (said && (folding ? share(said->messages, message.messages)
-                             : about(*said, me) == about(message, me)))
-            after(said->time);
+        if (!said || !(folding ? share(said->messages, message.messages)
+                               : about(*said, me) == about(message, me)))
+            continue;
+        after(said->time);
+        if (!number || row.row <= *number)
+            continue;
+        if (said->time < far)
+            first = std::min(first, said->time);
+        else
+            ++wrong;
     }
-    return time;
+    // What was said last stays the last word. Room is left for those of a wrong clock in between.
+    return first < far ? std::min(time, first - 1 - wrong) : time;
 }
 
 Groups::Sending::Standing Groups::Sending::standingOf(const Entry &entry) {
@@ -259,22 +272,32 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
 }
 
 bool Groups::Sending::sayAnew(GroupStore &store, Entry &entry, GroupOut &row) {
-    // Not before: a computer that starts with its clock in 1970 must not rewrite anything.
-    if (!caughtUp(entry))
+    // Not before, and not by a clock that is hours behind the newest state: a computer that
+    // starts with its clock in 1970 must not rewrite anything.
+    if (!caughtUp(entry) || !entry.group.state ||
+        group::newestOf(entry.group.book).last - now_ >= kAhead)
         return false;
     auto said = group::readMessage(row.body);
-    if (!said || said->time - now_ * 1000 < kAhead * 1000)
+    const int64_t far = (now_ + kAhead) * 1000;
+    if (!said || said->time < far)
         return false;
-    if (isStatement(row))
+    if (isStatement(row)) {
         store.removeStatement(entry.group.address, entry.group.me,
                               group::tagOf(entry.group.me, said->id));
+        // Its line was told with the time of the wrong clock, and every later one about the same
+        // person would be told there too.
+        store.moveLines(entry.group.address, about(*said, entry.group.me), far, now_ * 1000);
+    }
     // The job of one that has gone out is Delivery's.
     if (row.state == GroupOut::State::Works)
         endJob(mailbox_, groups_.root_, row);
     row.job.clear();
     giveId(*said);
-    said->time = timeOf(store, entry, *said, now_ * 1000, groups_.lastSent_);
-    groups_.lastSent_ = said->time;
+    said->time = timeOf(store, entry, *said, now_ * 1000, groups_.lastSent_, row.row);
+    // It can be older than what this run has given since: the last time given does not go back
+    // for it. One of a wrong clock does not stay.
+    if (said->time > groups_.lastSent_ || groups_.lastSent_ >= far)
+        groups_.lastSent_ = said->time;
     row.body = group::writeMessage(*said);
     row.time = now_ * 1000;
     row.state = GroupOut::State::Waits;

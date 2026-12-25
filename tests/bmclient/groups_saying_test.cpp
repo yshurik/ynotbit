@@ -754,6 +754,8 @@ TEST(groups_say_far_ahead) {
         c.goOn(kNow);
         CHECK((saidBy(c.ben, row).id == id) == (ahead < 3 * kHour));
         CHECK_EQ(c.carol.members(c.address()), std::string("alice ben carol"));
+        CHECK_EQ(linesAt(c.ben, c.address()),
+                 std::string("removed dave by ben ") + (ahead < 3 * kHour ? "10799" : "0"));
     }
     // They keep their order, and each is later than the one before, whomever it is about.
     {
@@ -814,19 +816,159 @@ TEST(groups_say_far_ahead) {
         CHECK_EQ(c.carol.members(address), std::string("alice ben carol"));
         CHECK(c.ben.mailbox->jobs().empty());
     }
-    // Not before the program has caught up: a clock that says 1970 for a minute rewrites nothing,
-    // not even a leave to the coordinator, which does not wait for the network.
+    // Not before the program has caught up, not even a leave to the coordinator, which does not
+    // wait for the network: only then the clock is taken to be right.
     {
         Club c(Kind::Public);
         fake::Reader dave(bmc::test::tempDir(), "dave");
         CHECK(opensAt(dave, c.group, kNow));
         dave.get(c.group.again(kCreated + kHour), kCreated + kHour);
         dave.read(kNow);
-        const int64_t row = say(dave, c.group, said(Cmd::Leave), kNow * 1000);
+        const int64_t row = say(dave, c.group, said(Cmd::Leave), fast * 1000);
         const Bytes id = saidBy(dave, row).id;
-        dave.client->groups().tick(dave.client->cache(), *dave.mailbox, *dave.vault, 60, false);
+        dave.client->groups().tick(dave.client->cache(), *dave.mailbox, *dave.vault, kNow, false);
         CHECK(saidBy(dave, row).id == id);
-        CHECK_EQ(saidBy(dave, row).time, kNow * 1000);
+        CHECK_EQ(saidBy(dave, row).time, fast * 1000);
+    }
+    // Nor by a clock that says 1970, when the program has caught up.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        const Bytes noise = idOfChat(c.ben, address, "noise");
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        const int64_t hide = say(c.ben, c.group, naming(Cmd::Hide, {noise}), kNow * 1000);
+        const auto before = saidBy(c.ben, row), folded = saidBy(c.ben, hide);
+        tick(c.ben, 60);
+        CHECK(saidBy(c.ben, row).id == before.id);
+        CHECK_EQ(saidBy(c.ben, row).time, before.time);
+        CHECK(saidBy(c.ben, hide).id == folded.id);
+    }
+    // A clock is wrong for this when it is 3 hours behind the newest state, here of kCreated +
+    // kHour, and not yet with a second less.
+    for (const int64_t behind : {3 * kHour - 1, 3 * kHour}) {
+        Club c;
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        const Bytes id = saidBy(c.ben, row).id;
+        tick(c.ben, kCreated + kHour - behind);
+        CHECK((saidBy(c.ben, row).id == id) == (behind >= 3 * kHour));
+    }
+    // What he said about a message with the right clock stays the last word, for a hide and for
+    // an unhide: the one from the wrong clock is said anew before it.
+    for (const bool hidden : {true, false}) {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        const Bytes noise = idOfChat(c.ben, address, "noise");
+        say(c.ben, c.group, naming(hidden ? Cmd::Unhide : Cmd::Hide, {noise}), fast * 1000);
+        say(c.ben, c.group, naming(hidden ? Cmd::Hide : Cmd::Unhide, {noise}), kNow * 1000);
+        c.goOn(kNow);
+        CHECK_EQ(foldedBy(c.ben, address), std::string(hidden ? "noise ben" : "noise -"));
+        CHECK_EQ(foldedBy(c.carol, address), std::string(hidden ? "noise ben" : "noise -"));
+    }
+    // Two from the wrong clock keep their order before it.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        const Bytes noise = idOfChat(c.ben, address, "noise");
+        const int64_t first = say(c.ben, c.group, naming(Cmd::Hide, {noise}), fast * 1000);
+        const int64_t second = say(c.ben, c.group, naming(Cmd::Unhide, {noise}), fast * 1000);
+        const int64_t last = say(c.ben, c.group, naming(Cmd::Hide, {noise}), kNow * 1000);
+        tick(c.ben, kNow);
+        CHECK(saidBy(c.ben, first).time < saidBy(c.ben, second).time);
+        CHECK(saidBy(c.ben, second).time < saidBy(c.ben, last).time);
+    }
+    // Only what is about the same holds it back: of another message or person, it is later.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        c.heard("dave", chat("more"), kNow + 1);
+        const int64_t hide = say(
+            c.ben, c.group, naming(Cmd::Hide, {idOfChat(c.ben, address, "noise")}), fast * 1000);
+        const int64_t remove = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        const int64_t other =
+            say(c.ben, c.group, naming(Cmd::Hide, {idOfChat(c.ben, address, "more")}), kNow * 1000);
+        const int64_t add = say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        tick(c.ben, kNow);
+        CHECK(saidBy(c.ben, hide).time > saidBy(c.ben, other).time);
+        CHECK(saidBy(c.ben, remove).time > saidBy(c.ben, add).time);
+    }
+    // The same for statements. An add that waits for the owner is taken after a remove from the
+    // wrong clock, and stays the later of the two.
+    for (const bool newer : {false, true}) {
+        Club c;
+        const std::string address = c.address();
+        c.group.draft.list.limits.add = 0; // what an admin adds waits for the owner
+        c.publish(kNow + 60, kNow + 60);
+        const int64_t remove = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        const int64_t add = say(c.ben, c.group, said(Cmd::Add, "dave"), (kNow + 100) * 1000);
+        // A newer state has dave, as the add asks. The add goes out all the same: without it the
+        // remove would have its way.
+        if (newer)
+            c.publish(kNow + 200, kNow + 200);
+        c.goOn(kNow + 300);
+        CHECK_EQ(c.ben.members(address),
+                 std::string(newer ? "alice ben carol dave" : "alice ben carol"));
+        CHECK_EQ(c.carol.members(address),
+                 std::string(newer ? "alice ben carol dave" : "alice ben carol"));
+        CHECK(saidBy(c.ben, remove).time < saidBy(c.ben, add).time);
+        // That dave is in again is told behind the line about the remove.
+        CHECK_EQ(linesAt(c.ben, address),
+                 std::string("limits by alice 60; removed dave by ben 300") +
+                     (newer ? "; added dave by nobody 300" : ""));
+    }
+    // The line of a statement stands at now when it is said anew, and a later one about the same
+    // person has its own time and name. What was told of the past stays, and so does what is
+    // about somebody else.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
+        say(c.ben, c.group, said(Cmd::Add, "dave"), (kNow + 20) * 1000);
+        CHECK(cancel(c.ben, say(c.ben, c.group, said(Cmd::Add, "erin"), fast * 1000)));
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        const std::string past = "removed dave by ben 10; added dave by ben 20; ";
+        const std::string erin = "added erin by ben 39600; removed erin by nobody 39600";
+        CHECK_EQ(linesAt(c.ben, address), past + erin + "; removed dave by ben 39600.001");
+        c.goOn(kNow + 30);
+        CHECK_EQ(linesAt(c.ben, address), past + "removed dave by ben 30; " + erin);
+        say(c.ben, c.group, said(Cmd::Add, "dave"), (kNow + 60) * 1000);
+        CHECK_EQ(linesAt(c.ben, address),
+                 past + "removed dave by ben 30; added dave by ben 60; " + erin);
+    }
+    // What a clock that is a little ahead has told stays where it is, and the line of the wrong
+    // clock stays behind it: the last line says what the list says.
+    {
+        Club c;
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), (kNow + 2 * kHour) * 1000);
+        say(c.ben, c.group, said(Cmd::Add, "dave"), fast * 1000);
+        c.goOn(kNow);
+        CHECK_EQ(c.ben.members(c.address()), std::string("alice ben carol dave"));
+        CHECK_EQ(linesAt(c.ben, c.address()),
+                 std::string("removed dave by ben 7200; added dave by ben 7200"));
+    }
+    // The last time that this run has given does not go back for one that is said anew: what is
+    // said next is later than the add, not only than the remove that now lies before the add.
+    {
+        Club c;
+        c.group.draft.list.limits.add = 0;
+        c.publish(kNow + 60, kNow + 60);
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        const int64_t add = say(c.ben, c.group, said(Cmd::Add, "dave"), (kNow + 100) * 1000);
+        tick(c.ben, kNow + 100);
+        const int64_t next = say(c.ben, c.group, said(Cmd::Add, "erin"), (kNow + 100) * 1000);
+        CHECK_EQ(saidBy(c.ben, next).time, saidBy(c.ben, add).time + 1);
+    }
+    // But one from the wrong clock does not stay: what is said next is later than what was said
+    // anew.
+    {
+        Club c;
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        tick(c.ben, kNow);
+        const int64_t next = say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        CHECK_EQ(saidBy(c.ben, next).time, saidBy(c.ben, row).time + 1);
     }
 }
 

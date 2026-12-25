@@ -50,15 +50,18 @@ class Groups::Sending {
     static bool others(const Entry &entry, const GroupOut &row,
                        const std::optional<group::Message> &said);
     // The `time` of a statement, a hide or an unhide that is said at `nowMs`: later than
-    // `lastSent` and than all that is known about the same person or message.
+    // `lastSent` and than all that is known about the same person or message. `number` is the row
+    // of the outbox whose word is said anew: it stays before what the rows behind that one say
+    // about the same, where their clock was right.
     static int64_t timeOf(const GroupStore &store, const Entry &entry,
-                          const group::Message &message, int64_t nowMs, int64_t lastSent);
+                          const group::Message &message, int64_t nowMs, int64_t lastSent,
+                          std::optional<int64_t> number = {});
 
   private:
     // What statement() asks of the book, from one pass over it as a look begins: the statements
     // of `me` by their tags, each with what has become of it, and for each person the earliest
-    // statement that counts or waits. They point into the book, which stays as it is until the
-    // look has gone over all the rows.
+    // statement that counts or waits. They point into the book. One that is said anew changes it,
+    // and all this is taken anew.
     struct Standing {
         std::map<group::Tag, std::pair<group::Fate, const group::Statement *>> own;
         std::map<std::string, const group::Statement *> earliest;
@@ -86,9 +89,11 @@ class Groups::Sending {
     // the list is another one now. What is to be sent is left waiting or working.
     bool statement(GroupStore &store, Entry &entry, GroupOut &row, const Standing &standing);
     // A statement, a hide or an unhide whose time lies kAhead ahead or more was said by a wrong
-    // clock, and nobody takes it. While caught up it is said anew: with a new id and the time of
-    // now, as a row that waits and has never been handed over. What has come back of a statement
-    // goes from the mailbox. Whether it was said anew.
+    // clock, and nobody takes it. While caught up, and unless the clock is kAhead or more behind
+    // the newest state, it is said anew: with a new id and a time of timeOf(), as a row that
+    // waits and has never been handed over. What has come back of a statement goes from the
+    // mailbox, and the lines about its person that lie so far ahead stand at now. Whether it was
+    // said anew.
     bool sayAnew(GroupStore &store, Entry &entry, GroupOut &row);
     // What waits for the network says so, unless it waits for a time.
     void waitForNetwork(GroupStore &store, Entry &entry, GroupOut &row);

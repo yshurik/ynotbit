@@ -265,6 +265,9 @@ class GroupStore {
     std::vector<group::Line> lines(const std::string &group) const;
     // The time of the last line about somebody; nullopt while none is about them.
     std::optional<int64_t> lastLineTime(const std::string &group, const std::string &person) const;
+    // The lines about somebody from `from` on were told by a wrong clock. They stand at `to`
+    // now, in their order, or where the last line before them is later than that, at its time.
+    void moveLines(const std::string &group, const std::string &person, int64_t from, int64_t to);
 
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.

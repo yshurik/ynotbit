@@ -234,6 +234,19 @@ std::optional<int64_t> GroupStore::lastLineTime(const std::string &group,
     return s.number(0);
 }
 
+void GroupStore::moveLines(const std::string &group, const std::string &person, int64_t from,
+                           int64_t to) {
+    // ?4 is `from`: those before it stay, and the moved ones are not to come before them.
+    Statement s(db_, "UPDATE group_lines SET time=MAX(?1,IFNULL((SELECT MAX(time) FROM group_lines "
+                     "WHERE group_address=?2 AND person=?3 AND time<?4),0)) "
+                     "WHERE group_address=?2 AND person=?3 AND time>=?4");
+    s.number(1, to);
+    s.text(2, group);
+    s.text(3, person);
+    s.number(4, from);
+    s.row();
+}
+
 std::vector<group::Line> GroupStore::lines(const std::string &group) const {
     std::vector<group::Line> rows;
     Statement s(db_, "SELECT change,person,author,time FROM group_lines WHERE group_address=? "

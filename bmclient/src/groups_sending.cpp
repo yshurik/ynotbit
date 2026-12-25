@@ -336,15 +336,23 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
         recover(store, row);
     }
     // The statements by themselves first: what becomes of them says who is on the list.
-    const Standing standing = standingOf(entry);
+    const group::Settled was{entry.group.settled.list, {}, entry.group.settled.closed};
+    Standing standing = standingOf(entry);
     bool changed = false;
-    for (GroupOut &row : rows)
-        if (isStatement(row))
-            changed = statement(store, entry, row, standing) || changed;
+    for (GroupOut &row : rows) {
+        if (!isStatement(row))
+            continue;
+        const std::string body = row.body;
+        changed = statement(store, entry, row, standing) || changed;
+        // One that is said anew stands elsewhere among the words, and the next rows go by that.
+        if (row.body != body) {
+            resettle(store, entry);
+            standing = standingOf(entry);
+        }
+    }
     // A look that has changed nothing settles nothing anew: that would mark the group, and the
     // looks would never end.
     if (changed) {
-        const group::Settled was{entry.group.settled.list, {}, entry.group.settled.closed};
         resettle(store, entry);
         tellLines(store, entry, was);
     }
