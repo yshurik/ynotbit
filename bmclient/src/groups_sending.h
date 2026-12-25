@@ -2,7 +2,6 @@
 // what a look does with the rows of their outboxes.
 #pragma once
 #include <bmc/groups.h>
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -23,8 +22,7 @@ class Groups::Sending {
     Mailbox &mailbox_;
     const Vault &vault_;
     const int64_t now_;
-    // Objects are made until this moment. Unset until the first: one is made in any case.
-    std::optional<std::chrono::steady_clock::time_point> until_;
+    int made_ = 0; // the objects that this tick has made, or tried to
 
     bool caughtUp(const Entry &entry) const;
     bool holdsIdentity(const Entry &entry) const; // whether the vault has its `me`
@@ -34,7 +32,7 @@ class Groups::Sending {
     // What becomes of a row by itself, whatever the rows before it do.
     void settle(GroupStore &store, Entry &entry, GroupOut &row);
     // The chats and posts that are left, in their order: each keeps its object or gets one, while
-    // the writer's limits have room for it.
+    // the writer's limits have room for it. One that has to wait holds back those behind it.
     void queue(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows);
     // Why what a row says cannot go into the group as it is now.
     std::optional<GroupOut::Why> barred(const Entry &entry, const GroupOut &row) const;
@@ -42,10 +40,10 @@ class Groups::Sending {
     bool stays(const GroupStore &store, const Entry &entry, const GroupOut &row) const;
     // Whether the row waits for its next try; the next look is due then.
     bool putOff(Entry &entry, const GroupOut &row) const;
-    // Makes the object of a row that waits, with a `sent` after `ahead` (seconds). false: the row
-    // waits on.
+    // Makes the object of a row that waits, with a `sent` after `ahead` (seconds) and an id that
+    // neither a known message has nor another of `rows`. false: the row waits on.
     bool make(GroupStore &store, Entry &entry, GroupOut &row, const std::string &body,
-              int64_t ahead);
+              int64_t ahead, const std::vector<GroupOut> &rows);
     void unmake(GroupStore &store, GroupOut &row); // its object goes, and it waits again
     void hold(GroupStore &store, GroupOut &row, GroupOut::Why why, int64_t next);
     void fail(GroupStore &store, GroupOut &row, GroupOut::Why why);

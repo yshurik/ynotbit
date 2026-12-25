@@ -22,8 +22,9 @@ namespace {
 constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
 // A clock can be wrong by this much and still be taken.
 constexpr int64_t kAhead = 3 * kHour;
-// How long one tick makes objects.
-constexpr std::chrono::milliseconds kMaking{50};
+// How many objects one tick makes at most, over all groups. A count and no time, so that every
+// computer does the same.
+constexpr int kMaking = 10;
 
 // What a job of the kind "group" says of its row; 0, which no row has, for anything else.
 int64_t rowOf(const NetworkJob &job) {
@@ -223,9 +224,9 @@ void Groups::tick(Cache &, Mailbox &mailbox, const Vault &vault, int64_t now, bo
 }
 
 bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job) {
+    load(mailbox);  // ahead of the next line: it forgets what memory had of another mailbox
     if (!caughtUp_) // nothing goes then, and no row has to be read to say it
         return false;
-    load(mailbox);
     const auto row = GroupStore(mailbox).outAt(rowOf(job));
     if (!row || row->job != job.id ||
         (row->state != GroupOut::State::Works && row->state != GroupOut::State::Out))
@@ -234,8 +235,7 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job) {
     if (found == entries_.end())
         return false;
     const Group &shown = found->second.group;
-    // load() forgets that the program has caught up when the mailbox is another one.
-    return caughtUp_ && !shown.catchingUp && Sending::chanFor(shown, *row) == row->chan;
+    return !shown.catchingUp && Sending::chanFor(shown, *row) == row->chan;
 }
 
 void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
@@ -404,13 +404,19 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
         if (isMessage(row) && row.state == State::Out)
             counted.add(*row.cmd, moment(row));
     int64_t latest[2] = {}; // the latest `sent` ahead, of chats and of posts, in seconds
+    // Whether one ahead, of chats and of posts, has no room or is left for the next tick. Those
+    // behind it keep no object, so that none goes before it. Nor do they get one: they find no
+    // room either, or this tick has made its ten.
+    bool blocked[2] = {};
     std::optional<group::Place> place;
     // By their numbers, so that what was said first goes first.
     for (GroupOut &row : rows) {
         if (!isMessage(row) ||
             (row.state != State::Waits && row.state != State::Works && row.state != State::Out))
             continue;
-        int64_t &last = latest[row.cmd == group::Cmd::Post];
+        const bool post = row.cmd == group::Cmd::Post;
+        int64_t &last = latest[post];
+        bool &behind = blocked[post];
         // What was made by a clock far ahead says nothing about the order.
         const auto follow = [&] {
             if (madeAt(row) < now_ + kAhead)
@@ -440,7 +446,7 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
         };
         if (row.state == State::Works) {
             // It keeps its object only in its order, and only while the others would take it.
-            if (madeAt(row) >= last && !full(madeAt(row))) {
+            if (!behind && madeAt(row) >= last && !full(madeAt(row))) {
                 counted.add(*row.cmd, moment(row));
                 follow();
                 wake(entry, madeAt(row) + kDay); // it is a day old then
@@ -456,12 +462,15 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
             } else {
                 hold(store, row, Why::Room, *until);
                 wake(entry, *until);
+                behind = true;
             }
             continue;
         }
-        if (make(store, entry, row, body, last)) {
+        if (make(store, entry, row, body, last, rows)) {
             counted.add(*row.cmd, moment(row));
             follow();
+        } else if (row.why == Why::None) {
+            behind = true; // left for the next tick
         }
     }
 }
@@ -475,26 +484,37 @@ bool Groups::Sending::putOff(Entry &entry, const GroupOut &row) const {
 }
 
 bool Groups::Sending::make(GroupStore &store, Entry &entry, GroupOut &row, const std::string &body,
-                           int64_t ahead) {
-    if (until_ && std::chrono::steady_clock::now() >= *until_) {
-        // The time of this tick is up: it waits for its turn, and the next tick looks again.
+                           int64_t ahead, const std::vector<GroupOut> &rows) {
+    if (made_ == kMaking) {
+        // This tick has made its share: the row waits for its turn, and the next one looks again.
         hold(store, row, GroupOut::Why::None, 0);
         entry.turn.marked = true;
         return false;
     }
-    if (!until_)
-        until_ = std::chrono::steady_clock::now() + kMaking;
+    ++made_;
     const std::string &chan = group::currentOf(entry.group.book).chan;
     const auto chans = store.chans(entry.group.address);
     const auto kept = std::find_if(chans.begin(), chans.end(),
                                    [&chan](const auto &one) { return one.address == chan; });
     const auto key = entry.chans.find(chan);
-    const int64_t sent = stamp(ahead);
+    int64_t sent = stamp(ahead);
     std::optional<Made> made;
+    const auto taken = [&](const Bytes &id) {
+        return store.known(id) || std::any_of(rows.begin(), rows.end(), [&](const GroupOut &other) {
+                   return other.row != row.row && other.message == id;
+               });
+    };
     try {
-        if (kept != chans.end() && key != entry.chans.end())
-            made = objectOf(body, sent, *identityOf(vault_, entry.group.me), *kept,
-                            {chan, true, key->second.keys.data()});
+        if (kept != chans.end() && key != entry.chans.end()) {
+            const auto next = [&] {
+                return objectOf(body, sent, *identityOf(vault_, entry.group.me), *kept,
+                                {chan, true, key->second.keys.data()});
+            };
+            // The same words at the same moment are one message to everybody. Where the id is
+            // that of another one, the next millisecond makes them two.
+            for (made = next(); made && taken(made->id); made = next())
+                ++sent;
+        }
     } catch (const std::exception &) {
         // What cannot be made concerns its row alone.
     }

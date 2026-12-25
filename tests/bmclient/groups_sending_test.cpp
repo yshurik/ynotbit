@@ -192,7 +192,7 @@ bmc::NetworkJob jobOf(fake::Reader &reader, int64_t row) {
 // What waits is made and mined, and none of it is handed over: this delivery has no groups.
 void makeReady(fake::Reader &reader, int64_t now) {
     tick(reader, now);
-    for (int i = 0; i < 10; ++i)
+    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
         deliver(reader, now, true, false);
     for (const auto &job : groupJobs(reader))
         CHECK_EQ(job.state, std::string("ready"));
@@ -710,6 +710,13 @@ TEST(groups_send_may_go) {
     c.ben.client->groups().tick(c.ben.client->cache(), *c.ben.mailbox, *c.ben.vault, kNow, false);
     c.ben.mailbox->close();
     CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row)));
+    // The same for a mailbox that was opened anew, which has not been told: no row can be read.
+    c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
+    tick(c.ben, kNow);
+    c.ben.mailbox->close();
+    c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
+    damage(c.ben, "ALTER TABLE group_outbox RENAME TO gone");
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row)));
 }
 
 // The computer was off, or its clock was wrong: what was made then is made anew.
@@ -913,6 +920,18 @@ TEST(groups_send_cannot_be_made) {
     goOn({&c.ben, &c.dave}, kNow + kHour);
     CHECK_EQ(chatOf(c.dave, address), std::string("good more mended"));
     CHECK_EQ(outbox(c.ben, address), std::string(""));
+
+    // Nor does it hold back what stands behind it: that keeps its object while the broken one is
+    // tried again.
+    Circle d;
+    const std::string there = d.address();
+    addRow(d.ben, there, Cmd::Chat, GroupOut::State::Waits, "{}");
+    const int64_t behind = say(d.ben, d.group, chat("behind"), kNow * 1000);
+    makeReady(d.ben, kNow);
+    const auto job = jobOf(d.ben, behind);
+    tick(d.ben, kNow + kHour);
+    CHECK_EQ(outbox(d.ben, there), std::string("chat waits later; chat works"));
+    CHECK_EQ(jobOf(d.ben, behind).id, job.id);
 }
 
 // A write that the mailbox refuses rolls back all that the tick has written, and memory with it.
@@ -939,29 +958,23 @@ TEST(groups_send_mailbox_fails) {
     CHECK_EQ(groupJobs(c.ben).size(), size_t(2));
 }
 
-// A tick makes objects for a short time only; the rest comes with the next ones, in order.
+// A tick makes ten objects at most, over all groups, and the next ones make the rest. So each
+// computer does the same, however fast it is.
 TEST(groups_send_many) {
     const EasyWork easy;
     Circle c;
     const std::string address = c.address();
-    c.group.draft.list.limits.chat = {1200, 10000, 1000, 4096}; // room for all of them
-    c.publish(kCreated + 2 * kHour);
-    constexpr size_t kMany = 1000; // more than any computer makes in one turn
-    {
-        bmc::Mailbox::Batch batch(*c.ben.mailbox);
-        for (size_t i = 0; i < kMany; ++i)
-            say(c.ben, c.group, chat("number " + std::to_string(i)), kNow * 1000);
-        batch.commit();
-    }
+    constexpr size_t kMany = 25;
+    for (size_t i = 0; i < kMany; ++i)
+        say(c.ben, c.group, chat("number " + std::to_string(i)), kNow * 1000);
     c.ben.client->step(kNow, true); // every one waits for the network
-    tick(c.ben, kNow);
-    CHECK(!groupJobs(c.ben).empty());
-    CHECK(groupJobs(c.ben).size() < kMany);
-    // What is not made yet waits for its turn, not for the network.
-    for (const auto &row : GroupStore(*c.ben.mailbox).outs(address))
-        CHECK(row.why == GroupOut::Why::None);
-    for (size_t i = 0; i < kMany && groupJobs(c.ben).size() < kMany; ++i)
+    for (const size_t made : {size_t(10), size_t(20), kMany, kMany}) {
         tick(c.ben, kNow);
+        CHECK_EQ(groupJobs(c.ben).size(), made);
+        // What is not made yet waits for its turn, not for the network.
+        for (const auto &row : GroupStore(*c.ben.mailbox).outs(address))
+            CHECK(row.why == GroupOut::Why::None);
+    }
     std::map<int64_t, int64_t> sent; // by row
     for (const auto &job : groupJobs(c.ben))
         sent[std::stoll(job.address)] =
@@ -972,6 +985,20 @@ TEST(groups_send_many) {
         CHECK(time > last);
         last = time;
     }
+
+    // The ten are of the tick and not of a group: six in each of two.
+    Circle d;
+    fake::HandmadeGroup other{"carol", "Others", Kind::Private, kCreated};
+    admit(other, {});
+    fake::join(d.ben, other);
+    for (int i = 0; i < 6; ++i) {
+        say(d.ben, d.group, chat("here " + std::to_string(i)), kNow * 1000);
+        say(d.ben, other, chat("there " + std::to_string(i)), kNow * 1000);
+    }
+    tick(d.ben, kNow);
+    CHECK_EQ(groupJobs(d.ben).size(), size_t(10));
+    tick(d.ben, kNow);
+    CHECK_EQ(groupJobs(d.ben).size(), size_t(12));
 }
 
 // What could be said when it was written and cannot when its turn comes fails with the reason,
@@ -1351,6 +1378,90 @@ TEST(groups_send_order) {
     tick(d.ben, kNow + 100);
     CHECK_EQ(sentOf(d, first), (kNow + 100) * 1000);
     CHECK_EQ(sentOf(d, second), (kNow + 100) * 1000 + 1);
+
+    // The first is made anew and finds no room today, while the second could keep its object of
+    // yesterday: it does not, and both go in their order the next day.
+    Circle e;
+    const std::string room = e.address();
+    limit(e, kCreated + 2 * kHour, {100, 2, 100, 4096}); // 2 a day
+    const int64_t today = now + kHour;
+    say(e.ben, e.group, chat("first"), (today - 25 * kHour) * 1000);
+    makeReady(e.ben, today - 25 * kHour);
+    say(e.ben, e.group, chat("second"), (today - 15 * kHour) * 1000);
+    const int64_t other = say(e.ben, e.group, post("Too", "of then"), (today - 15 * kHour) * 1000);
+    makeReady(e.ben, today - 15 * kHour);
+    const auto made = jobOf(e.ben, other);
+    // Today is full with what ben has written on another computer.
+    fake::Reader laptop(bmc::test::tempDir(), "ben");
+    CHECK(opensAt(laptop, e.group, kNow));
+    laptop.get(e.group.again(kCreated + 2 * kHour), kCreated + 2 * kHour);
+    laptop.read(kNow);
+    say(laptop, e.group, chat("there1"), (today - 60) * 1000);
+    say(laptop, e.group, chat("there2"), (today - 60) * 1000);
+    goOn({&laptop, &e.dave}, today - 60);
+    for (const auto &object : arrived(e.dave))
+        e.ben.get(object, today - 60);
+    readAndLook(e.ben, today);
+    CHECK_EQ(outbox(e.ben, room), std::string("chat waits room; chat waits room; post works"));
+    CHECK_EQ(jobOf(e.ben, other).id, made.id); // chats hold no post back
+    goOn({&e.ben, &e.dave}, today);
+    goOn({&e.ben, &e.dave}, kNow + 3 * kDay);
+    CHECK_EQ(chatBy(e.dave, room, e.ben.me), std::string("there1 there2 first second"));
+
+    // The first is made anew, but the tick has made its ten before it: ten posts of the day before
+    // are ahead of it. The second does not keep its object, as it would go first.
+    Circle f;
+    const std::string place = f.address();
+    f.group.draft.list.limits.post = {100, 100, 100, 261000};
+    f.publish(kCreated + 2 * kHour);
+    for (int i = 0; i < 10; ++i)
+        say(f.ben, f.group, post("News", std::to_string(i)), (now - 25 * kHour) * 1000);
+    makeReady(f.ben, now - 25 * kHour);
+    say(f.ben, f.group, chat("first"), (now - 25 * kHour) * 1000);
+    makeReady(f.ben, now - 25 * kHour);
+    say(f.ben, f.group, chat("second"), (now - 15 * kHour) * 1000);
+    makeReady(f.ben, now - 15 * kHour);
+    tick(f.ben, now);
+    std::string posts10;
+    for (int i = 0; i < 10; ++i)
+        posts10 += "post works; ";
+    CHECK_EQ(outbox(f.ben, place), posts10 + "chat waits; chat waits");
+    goOn({&f.ben, &f.dave}, now);
+    CHECK_EQ(chatOf(f.dave, place), std::string("first second"));
+}
+
+// The same words said twice are two messages, also when the program has been started again in
+// between and its clock is behind.
+TEST(groups_send_same_words) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    const int64_t then = kNow + kHour;
+    say(c.ben, c.group, chat("first"), then * 1000);
+    c.ben.client->step(then, true, true);
+    c.ben.client->step(then, true, true); // out, and not back
+    // What is made now takes its time from the one that is out: twice the same.
+    c.ben.restart();
+    const int64_t one = say(c.ben, c.group, chat("ok"), (then - 20) * 1000);
+    tick(c.ben, then - 20);
+    c.ben.restart();
+    const int64_t two = say(c.ben, c.group, chat("ok"), (then - 10) * 1000);
+    tick(c.ben, then - 10);
+    CHECK(rowAt(c.ben, one).message != rowAt(c.ben, two).message);
+    goOn({&c.ben, &c.dave}, then);
+    CHECK_EQ(chatOf(c.dave, address), std::string("first ok ok"));
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+
+    // The first has come back already, and the clock is set back to its very second.
+    Circle d;
+    const std::string there = d.address();
+    say(d.ben, d.group, chat("ok"), then * 1000);
+    goOn({&d.ben, &d.dave}, then);
+    d.ben.restart();
+    say(d.ben, d.group, chat("ok"), then * 1000);
+    goOn({&d.ben, &d.dave}, then);
+    CHECK_EQ(chatOf(d.dave, there), std::string("ok ok"));
+    CHECK_EQ(outbox(d.ben, there), std::string(""));
 }
 
 // A clock that was far ahead holds nothing back, and one that steps back a little changes no
