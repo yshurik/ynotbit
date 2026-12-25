@@ -162,6 +162,8 @@ class Groups::Sending {
     // The keys by which the coordinator reads what is sent to it: those that signed its newest
     // broadcast that can be read. nullopt: none can.
     static std::optional<PublicIdentity> coordinatorOf(const GroupStore &store, const Entry &entry);
+    // The newest state of a private time of the group; nullptr when there was none.
+    static const group::SeenState *formerState(const Entry &entry);
     // The chan that the group had while it was private last; empty when its box stayed closed.
     static std::string formerChan(const Entry &entry);
     void unmake(GroupStore &store, GroupOut &row);  // its object goes, and it waits again

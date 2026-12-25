@@ -989,3 +989,85 @@ TEST(groups_kind_key_banned_by_state) {
     CHECK(newestState(s.alice, address).list.banned->count(person("carol").address));
     CHECK(keyRows(s.alice, address).empty());
 }
+// What ben says against her, and her own leave, written before either has heard of the switch and
+// not handed over when they do: only alice's program knows that she waits, so it has to hear this,
+// and she stays out when her key comes.
+TEST(groups_kind_key_unsent) {
+    const EasyWork easy;
+    for (const bool leaves : {false, true})
+        for (const bool working : {false, true})
+            for (const bool back : {false, true}) {
+                Square s;
+                s.start();
+                const std::string address = s.address();
+                Reader &writer = leaves ? s.carol : s.ben;
+                say(writer, s.group, leaves ? said(Cmd::Leave) : said(Cmd::Remove, "carol"),
+                    kNow * 1000);
+                if (working)
+                    readAndLook(writer, kNow);
+                CHECK_EQ(outbox(writer, address), std::string(leaves ? "leave " : "remove ") +
+                                                      (working ? "works" : "waits"));
+                give(s.alice, s.group, kindOf(Kind::Private), kNow + 10);
+                goOn({&s.alice, &s.dave, &s.erin}, kNow + 10);
+                if (back) {
+                    give(s.alice, s.group, kindOf(Kind::Public), kNow + 20);
+                    goOn({&s.alice, &s.dave, &s.erin}, kNow + 20);
+                }
+                // The program comes back, reads the states, and sends what it has written.
+                writer.get(broadcasts(s.alice), kNow + 30);
+                goOn({&s.alice, &writer, &s.dave, &s.erin}, kNow + 30);
+                CHECK(keyRows(s.alice, address).empty());
+                s.alice.get(pubkeyOf("carol", kNow + 40), kNow + 40);
+                goOn({&s.alice, &writer, &s.dave, &s.erin}, kNow + 40);
+                CHECK(addRows(s.alice, address).empty());
+                CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
+                CHECK(rowsOf(writer, address).at(0).out != 0);
+                // ben's program reads his word in the list; carol's cannot open a private state.
+                CHECK_EQ(
+                    outbox(writer, address),
+                    std::string(!leaves ? "remove done" : (back ? "leave done" : "leave out")));
+            }
+}
+// The list here shows what it says already, so the look that follows finds it done. The node has
+// not taken the object yet, and has to get it all the same.
+TEST(groups_kind_key_unsent_stays) {
+    const EasyWork easy;
+    for (const bool leaves : {false, true}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        Reader &writer = leaves ? s.carol : s.ben;
+        say(writer, s.group, leaves ? said(Cmd::Leave) : said(Cmd::Remove, "carol"), kNow * 1000);
+        give(s.alice, s.group, kindOf(Kind::Private), kNow + 10);
+        goOn({&s.alice, &s.dave, &s.erin}, kNow + 10);
+        give(s.alice, s.group, kindOf(Kind::Public), kNow + 20);
+        goOn({&s.alice, &s.dave, &s.erin}, kNow + 20);
+        writer.get(broadcasts(s.alice), kNow + 30);
+        readAndLook(writer, kNow + 30);
+        handOut(writer, kNow + 30);
+        CHECK_EQ(spooled(writer).size(), size_t(1));
+        tick(writer, kNow + 31);
+        CHECK_EQ(outbox(writer, address), std::string(leaves ? "leave done" : "remove done"));
+        CHECK_EQ(spooled(writer).size(), size_t(1));
+    }
+}
+// Otherwise what the list shows already is not said, as before: where there was no switch, and
+// what was written in the private time.
+TEST(groups_kind_key_unsent_not) {
+    const EasyWork easy;
+    for (const bool switched : {false, true}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        if (switched)
+            s.switchTo(Kind::Private, kNow);
+        say(s.ben, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
+        say(s.alice, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
+        goOn({&s.alice, &s.erin}, kNow + 10);
+        goOn({&s.alice, &s.erin}, kNow + 10 + kDay);
+        CHECK(!newestState(s.alice, address).list.members.count(person("dave").address));
+        s.ben.get(broadcasts(s.alice), kNow + 20 + kDay);
+        goOn({&s.alice, &s.ben, &s.erin}, kNow + 20 + kDay);
+        CHECK_EQ(outbox(s.ben, address), std::string(""));
+    }
+}

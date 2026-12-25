@@ -4,6 +4,7 @@
 // time, so that it stays one statement. Only one that was said by a clock far ahead is said anew.
 #include "groups_sending.h"
 #include <algorithm>
+#include <bmc/delivery.h>
 #include <bmc/error.h>
 #include <bmc/group_chan.h>
 #include <bmc/mailbox.h>
@@ -63,6 +64,11 @@ std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const Gr
 }
 
 std::string Groups::Sending::formerChan(const Entry &entry) {
+    const group::SeenState *last = formerState(entry);
+    return last ? last->chan : std::string();
+}
+
+const group::SeenState *Groups::Sending::formerState(const Entry &entry) {
     const group::SeenState *last = nullptr;
     for (const group::SeenState &state : entry.group.book.states) {
         // The chan of a public group tells which states were public. All others were private.
@@ -72,7 +78,7 @@ std::string Groups::Sending::formerChan(const Entry &entry) {
         if (!last || group::newer(state.version, last->version))
             last = &state;
     }
-    return last ? last->chan : std::string();
+    return last;
 }
 
 bool Groups::Sending::toCoordinator(const GroupOut &row, const std::optional<std::string> &to) {
@@ -213,13 +219,19 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         const auto found = standing.earliest.find(mine.address);
         earlierCounts = found != standing.earliest.end() && group::later(mine, *found->second);
     }
+    // A switch to private leaves out whose public key the owner's program does not know, and lets
+    // them in when it comes. Only that program knows who waits, so what was said against them
+    // while the group was public has to reach it, also where the list here shows it already.
+    const bool owed = !handed && row.kind == group::Kind::Public && formerState(entry) &&
+                      ((row.cmd == group::Cmd::Remove && fate == Fate::Done) ||
+                       (row.cmd == group::Cmd::Leave && fate == Fate::Ignored));
     // A state has it: done, refused, held back, or a leave of who is not on it any more. But one
     // that is done while an earlier word about the same person counts or waits has to go out:
     // without it that word would have its way, here and with everybody else.
     const auto &held = shown.book.state.held;
-    const bool had = (fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
-                     (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
-                     (row.cmd == group::Cmd::Leave && fate == Fate::Ignored);
+    const bool had = !owed && ((fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
+                               (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
+                               (row.cmd == group::Cmd::Leave && fate == Fate::Ignored));
     if (had) {
         if (handed) {
             done(store, row);
@@ -236,11 +248,12 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
     std::optional<Why> why;
     if (shown.settled.closed)
         why = Why::Closed;
-    else if (!shown.receives || !holdsIdentity(entry))
+    // A leave to the coordinator needs no list that is open here.
+    else if ((!shown.receives && !toCoordinator(row, to)) || !holdsIdentity(entry))
         why = Why::Gone;
     else if (!to)
         why = Why::Public;
-    else if (fate == Fate::Ignored)
+    else if (fate == Fate::Ignored && !owed)
         why = Why::Gone;
     if (why) {
         if (!handed) {
@@ -348,7 +361,10 @@ void Groups::Sending::stayOut(GroupStore &store, GroupOut &row) {
 void Groups::Sending::done(GroupStore &store, GroupOut &row) {
     if (row.state == GroupOut::State::Done)
         return;
-    endJob(mailbox_, groups_.root_, row);
+    // An object that the node has not taken yet still has to go: a word that the list shows from
+    // the start is done at the first look after its handover, and nobody has heard it then.
+    if (row.state != GroupOut::State::Out || !Delivery::inSpool(groups_.root_, row.job))
+        endJob(mailbox_, groups_.root_, row);
     row.state = GroupOut::State::Done;
     row.why = GroupOut::Why::None;
     row.next = 0;
