@@ -76,17 +76,6 @@ Tag tagAt(Reader &reader, int64_t row) {
 bool has(const std::vector<Tag> &tags, Tag tag) {
     return std::count(tags.begin(), tags.end(), tag) != 0;
 }
-// The admins of the settled list, "ben carol".
-std::string adminsOf(Reader &reader, const std::string &address) {
-    std::vector<std::string> names;
-    for (const auto &admin : openGroup(reader, address).settled.list.admins)
-        names.push_back(nameOf(admin));
-    std::sort(names.begin(), names.end());
-    std::string all;
-    for (const auto &name : names)
-        all += (all.empty() ? "" : " ") + name;
-    return all;
-}
 // The lines of a group, the times in seconds after kNow.
 std::string linesAt(Reader &reader, const std::string &group) {
     return told(GroupStore(*reader.mailbox).lines(group), kNow);

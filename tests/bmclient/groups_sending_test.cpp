@@ -38,6 +38,7 @@ using fake::opens;
 using fake::opensAt;
 using fake::outbox;
 using fake::pass;
+using fake::post;
 using fake::readAndLook;
 using fake::refusal;
 using fake::Reopen;
@@ -51,13 +52,6 @@ using fake::tick;
 using fake::Without;
 
 namespace {
-bmc::group::Message post(const std::string &subject, const std::string &body) {
-    auto message = said(Cmd::Post);
-    message.subject = subject;
-    message.body = body;
-    return message;
-}
-
 // A private group with ben as its admin and dave, in a chan of their own. Both take part and have
 // read its state.
 struct Circle {

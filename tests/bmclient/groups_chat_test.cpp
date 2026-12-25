@@ -25,18 +25,13 @@ using fake::makeAnew;
 using fake::openGroup;
 using fake::opens;
 using fake::opensAt;
+using fake::post;
 using fake::Reopen;
 using fake::said;
 using fake::settleOnce;
 using fake::statementsOf;
 
 namespace {
-bmc::group::Message post(const std::string &subject, const std::string &body) {
-    auto message = said(Cmd::Post);
-    message.subject = subject;
-    message.body = body;
-    return message;
-}
 // A hide or an unhide of the messages with these ids.
 bmc::group::Message naming(Cmd cmd, std::vector<bmc::Bytes> ids) {
     auto message = said(cmd);
@@ -72,19 +67,6 @@ int countedAll(fake::Reader &reader) {
     }
     CHECK(!"the reading does not end");
     return count;
-}
-std::vector<bmc::GroupMessage> messagesOf(fake::Reader &reader, const std::string &group,
-                                          bool posts = false) {
-    return bmc::GroupStore(*reader.mailbox).messages(group, posts);
-}
-// The chat or the posts that were taken, in their order: "ben hello", and "ben News: hello" for a
-// post.
-std::vector<std::string> shown(fake::Reader &reader, const std::string &group, bool posts = false) {
-    std::vector<std::string> found;
-    for (const auto &message : messagesOf(reader, group, posts))
-        found.push_back(fake::nameOf(message.author) + " " + (posts ? message.subject + ": " : "") +
-                        message.body);
-    return found;
 }
 std::vector<std::string> sorted(std::vector<std::string> all) {
     std::sort(all.begin(), all.end());

@@ -58,12 +58,6 @@ struct Square {
     }
 };
 
-bmc::group::Message post(const std::string &subject, const std::string &body) {
-    auto message = said(Cmd::Post);
-    message.subject = subject;
-    message.body = body;
-    return message;
-}
 // The states that this reader's node has and had not then.
 std::vector<Bytes> since(Reader &reader, const std::vector<Bytes> &then) {
     std::vector<Bytes> fresh;
@@ -157,10 +151,6 @@ int linesOf(Reader &reader, const std::string &group, Change change, const std::
     for (const auto &line : GroupStore(*reader.mailbox).lines(group))
         count += line.change == change && line.person == person(name).address;
     return count;
-}
-// Whether this identity opens the message in the object.
-bool opensWith(const bmc::Identity &identity, const Bytes &object) {
-    return bmc::Wire::decodeMessage(object, identity).has_value();
 }
 // A letter that waits in the outbox for the recipient's key. queueDraft() looks at the time of
 // day, so the row of the outbox is written here.

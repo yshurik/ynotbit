@@ -108,6 +108,12 @@ inline bmc::group::Message chat(const std::string &body) {
     message.body = body;
     return message;
 }
+inline bmc::group::Message post(const std::string &subject, const std::string &body) {
+    auto message = said(bmc::group::Cmd::Post);
+    message.subject = subject;
+    message.body = body;
+    return message;
+}
 // An order of the owner.
 inline bmc::group::Message ordered(bmc::group::Order order) {
     auto message = said(bmc::group::Cmd::Order);
@@ -399,6 +405,31 @@ inline const bmc::group::State &newestState(Reader &reader, const std::string &a
     CHECK(shown.state);
     return *shown.state;
 }
+// The admins of the settled list, "ben carol".
+inline std::string adminsOf(Reader &reader, const std::string &address) {
+    std::vector<std::string> names;
+    for (const auto &admin : openGroup(reader, address).settled.list.admins)
+        names.push_back(nameOf(admin));
+    std::sort(names.begin(), names.end());
+    std::string all;
+    for (const auto &name : names)
+        all += (all.empty() ? "" : " ") + name;
+    return all;
+}
+// The messages of the chat or the posts that were taken, in their order.
+inline std::vector<bmc::GroupMessage> messagesOf(Reader &reader, const std::string &group,
+                                                 bool posts = false) {
+    return bmc::GroupStore(*reader.mailbox).messages(group, posts);
+}
+// The same as "ben hello", and "ben News: hello" for a post.
+inline std::vector<std::string> shown(Reader &reader, const std::string &group,
+                                      bool posts = false) {
+    std::vector<std::string> found;
+    for (const auto &message : messagesOf(reader, group, posts))
+        found.push_back(nameOf(message.author) + " " + (posts ? message.subject + ": " : "") +
+                        message.body);
+    return found;
+}
 inline std::vector<bmc::group::SeenStatement> statementsOf(Reader &reader,
                                                            const std::string &address) {
     return bmc::GroupStore(*reader.mailbox).statements(address);
@@ -470,15 +501,18 @@ inline std::string standing(Reader &reader) {
                    row.job;
     return all;
 }
+// One turn of a program that has caught up; whether it did anything.
+inline bool turn(Reader &reader, int64_t now) {
+    const auto before = standing(reader);
+    const auto report = reader.client->step(now, true, true);
+    return !report.upToDate || report.working || standing(reader) != before;
+}
 // Turns all of them, each caught up, with the relay between them, until nothing moves any more.
 inline void goOn(std::initializer_list<Reader *> all, int64_t now) {
     for (int round = 0; round < 1000; ++round) {
         bool moved = false;
-        for (Reader *reader : all) {
-            const auto before = standing(*reader);
-            const auto report = reader->client->step(now, true, true);
-            moved = moved || !report.upToDate || report.working || standing(*reader) != before;
-        }
+        for (Reader *reader : all)
+            moved = turn(*reader, now) || moved;
         if (!pass(all, now) && !moved)
             return;
     }
@@ -592,6 +626,10 @@ inline std::vector<bmc::Bytes> arrived(Reader &reader) {
         if (bmc::Wire::header(object.payload)->type == 2)
             found.push_back(std::move(object.payload));
     return found;
+}
+// Whether this identity opens the message in the object.
+inline bool opensWith(const bmc::Identity &identity, const bmc::Bytes &object) {
+    return bmc::Wire::decodeMessage(object, identity).has_value();
 }
 // The message in an object that this identity opens: a chan's, or the coordinator's.
 inline bmc::group::Message opened(const bmc::Identity &with, const bmc::Bytes &object) {
