@@ -807,9 +807,12 @@ def settle(state, draft, statements, fates, now, orders=()):
     applied = list(dict.fromkeys(applied))[-MOST_APPLIED:]
     held = list(dict.fromkeys(held))
     gone, new = set(state.members) - set(draft.members), set(draft.members) - set(state.members)
-    moves = state.kind != draft.kind or \
-        draft.kind == "private" and bool(gone or new and not draft.history)
-    due = state.lists() != draft.lists() or state.kind != draft.kind or \
+    # With an open history whoever was let in has got the key at once, also if no state ever has them.
+    keyed = {s.address for s in statements if s.act == "add" and fates[s] in ("counts", "refused")} \
+        if state.history else set()
+    moves = state.kind != draft.kind or draft.kind == "private" and \
+        bool(gone or new and not draft.history or keyed - {*state.members, *draft.members})
+    due = moves or state.lists() != draft.lists() or \
         not set(applied) <= set(state.applied) or not set(held) <= set(state.held)
     return applied, held, moves, due
 
@@ -1366,7 +1369,7 @@ class Teller:
             settled.applied, settled.held = applied, held
             again, fates = after(settled, now, statements)
             assert again.lists() == next_.lists(), about
-            assert not settle(settled, again, statements, fates, now, orders)[3], about
+            assert not any(settle(settled, again, statements, fates, now, orders)[2:]), about
         return case
 
 
@@ -1674,6 +1677,23 @@ def list_cases(teller):
         "draft": lambda draft: draft.members.__setitem__(A["dave"], (101, A["alice"]))}
     yield "and so is another who let somebody in", group(), [], {
         "draft": lambda draft: draft.members.__setitem__(A["dave"], (100, A["ben"]))}
+    # Who has the key and is in no state.
+    yield "who was let in and put out before any state had them has the key: another number", \
+        group(), [say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
+    yield "the same for one who leaves again", group(), [
+        say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 1)]
+    late = say("remove", "carol", "frank", t + 1)
+    yield "and when the state knew of the removal before the `add` came", \
+        group(applied=[late.tag]), [late, say("add", "ben", "frank", t)]
+    refused = say("add", "ben", "frank", t)
+    yield "and when the owner refuses the `add`: its author may not have known that it waits", \
+        group(limits={"add": 0}), [refused], {"refuse": [refused.tag]}
+    yield "an `add` that waits is not decided yet", group(limits={"add": 0}), [
+        say("add", "ben", "frank", t)]
+    yield "with a hidden history they have got no key", group(history=False), [
+        say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
+    yield "and in a public group there is none", group("public"), [
+        say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
 
 
 def random_cases(teller, count):

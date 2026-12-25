@@ -365,11 +365,14 @@ state to the next without end. So the owner's program says when `applied` is ful
 out.
 
 **The chan's number goes up** when the kind changes, and in a private group also when a member is missing, when somebody is new
-and `history` is `false`, and when the owner asks for it. Otherwise it stays.
+and `history` is `false`, when somebody was let in and is out again before any state had them, and when the owner asks for it.
+Otherwise it stays. The third of these is there while `history` of the old state is `true` and an `add` that counts, or that the
+owner has refused, is about somebody who is neither a member of the old state nor of the new list: whoever let them in has given
+them the key.
 
-**A new state is due** when the members, the admins, the banned or the kind differ, or when `applied` or `held` gets a tag that is
-not there in the current state, and of course when the owner has changed something else. If none is due, the current one can be
-said again.
+**A new state is due** when the number goes up, when the members, the admins, the banned or the kind differ, or when `applied` or
+`held` gets a tag that is not there in the current state, and of course when the owner has changed something else. If none is due,
+the current one can be said again.
 
 ## What a program takes from the chan
 

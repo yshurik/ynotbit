@@ -463,24 +463,24 @@ Book newBook(const State &first, const std::string &coordinator, int64_t now);
 
 - **`undo`** makes the list what it would be if the admin A had said nothing since the second *s*.
   - *Taken back* is every statement of A with a `time` not before *s*, but for a `leave` and for what is about somebody in `except`. *Let in by an undone admin* is an entry of a list with such an A in `by` and a day not before that of *s*, but for `except`. An undo that is done goes only until its own time, or the day of that. What it has taken back stays without a say, also a statement that arrives only now.
-  - What is taken back is left out of the `settle()`. Before it the undos that are not done change the state's list. They alone say who is looked at below; what is taken back and who was let in by an undone admin goes by all undos. *What is left* about somebody are the statements about them in the book that are not taken back and that a `settle()` of the whole book finds `Done`, or `Ignored` if it is a `leave` or its author is no admin any more: they were one when they said it. What the owner has refused is not left, whatever its fate is now.
+  - What is taken back is left out of the `settle()`. Before it the undos that are not done change the state's list. They alone say who is looked at below; what is taken back and who was let in by an undone admin goes by all undos. *What is left* about somebody are the statements about them in the book that are not taken back and that a `settle()` of the whole book finds `Done`, or `Ignored` if it is a `leave`, if its author is no admin any more (they were one when they said it) or if it is more than 28 days older than the last P by now (a state had it before that). What the owner has refused is not left, whatever its fate is now.
     1. Members let in by an undone admin go, but for the admins of the new list (the last `admins` of these orders, else those of the state).
     2. The ban of everybody about whom a `ban` or an `unban` is taken back follows from the last `ban` or `unban` of what is left. After a `ban` they are banned, by the owner if one of the bans since the last `unban` is the owner's, else by the author of the earliest of these. After an `unban` they are not; that of an admin has no say after a ban by the owner. With neither, a ban by an undone admin goes and any other stays as it is. With *s* more than 28 days before now, a ban of A's goes too if no `ban` of A's about the person is known.
     3. Who is not on the list now, is not banned, and has just gone or has something about them taken back may come in. They have an *old entry* if a state had them (`Book::once`) and `known.people` does not say that an undone admin let them in. With an old entry, what arrived before the first P of the newest state that had them does not belong to what is left: its maker knew it. The last `add`, `remove`, `ban` or `leave` of what is left decides. After a word against them they stay out. After an `add` they are in: with the old entry if no word against them is left, else with the day, the author and the key of the earliest `add` since the last word against them. With nothing left they are in with their old entry, if they have one and a `remove` or a `ban` about them is taken back that was said before the first P of a state without them, or at most 3 hours after it (for clocks that go wrong): who had left long before does not come back when the ban of a stranger is undone.
     4. In a private group nobody comes in without a key. They come in the order of their addresses, while there is room.
   - For this `settle()` the tags of what is `Done` in the whole book, and of each `leave` that is `Ignored`, are in `applied`: nothing that a state has taken in counts a second time.
-  - Known, and left as it is: while the owner puts an admin out, that admin's last words are ignored, but an undo that comes after the next state takes them for words that counted then.
+  - Known, and left as it is, because no state tells it: what had no effect when a state took it in (the last words of an admin whom the owner was putting out, a `ban` of somebody who was an admin then, an `add` of somebody who was banned then) counts in a later undo like any other word. A ban by A of which no `ban` is known goes with an undo that reaches back more than 28 days, also when it is older than *s*. Whoever was put out by words that are forgotten stays out. The app shows beforehand who would come in and who would go.
   - The fates for `nextState()` are those of the whole book for what is `Done`, `Ignored` or taken back, but `Refused` for what is taken back and waits. For the others they are those of this `settle()`.
 - **`kind`** to private: everybody without a key, an admin too, is left out and named in `keyless`. If more than 200 are left, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
 - Whoever has no key on the list gets the one that `known.people` has.
 - Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out, the latter with the time of now: an order that has waited for weeks has to stand in `applied` too.
-- The chan moves if `Next::moves` says so or `changeKey` asks for it.
+- The chan moves if `Next::moves` says so or `changeKey` asks for it. `nextState()` has the rule of docs/groups.md for those whom an `add` has let in and who are out again before any state had them: with `history` on they have the key.
 
 **When.** With an order that is carried out: now. Otherwise nothing is due unless `Next::due`.
 
-- If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
+- If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`; also somebody whom no state had yet, but who has the key by an `add`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
 - If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have.
-- No arrival counts as later than now. If no such statement is found: a day after the last P of the state.
+- An arrival later than now, as after a clock that was ahead, counts as the last P of the state. If no such statement is found: a day after the last P.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -492,6 +492,12 @@ TEST(group_next_remove)      // two removals at a and a + 30: at a + 60, and an 
                              // member. A ban of a stranger: a + 1 day, the number stays. A removal in a
                              // public group: a + 1 day, the number stays
 TEST(group_next_history)     // `history` off: an add moves the chan at a + 60; on: it does not
+TEST(group_next_put_out)     // `history` on: ben lets erin in, and before a state has her she is removed or banned
+                             // or leaves: a new number 60 seconds after that. The owner refuses an `add` that
+                             // waits, or an undo takes ben's back: a new number. With `history` off, in a
+                             // public group, and when she stays in: the number stays
+TEST(group_next_clock_back)  // a removal has arrived 3 days ahead of now: it is due as if it had arrived at the
+                             // last P
 TEST(group_next_six)         // six numbers today: the removal waits for 00:00 UTC; five: it does not;
                              // `changeKey` goes at once; `keyChanges` 0: with the next order, or 14 days after
                              // the last P
@@ -531,7 +537,8 @@ TEST(group_next_undo_worlds) // 2,000 random histories of some days, each told t
                              // Undos with and without `except`, in one state or in two, before, with or after
                              // a dismissal; a part of what is taken back arrives only after the undo. In the
                              // end the same people are members and banned, and who was a member all the time
-                             // and has nothing left about them has the same entry. Not compared: people about
+                             // and has nothing left about them has the same entry. Who had the key and is not
+                             // on the list of the next state has it no more: the number goes up. Not compared: people about
                              // whom the others have said opposite things, and those whom the undone have both
                              // put out and let in, or let in after a word of others against them
 TEST(group_next_to_public)   // the list, the bans and the admins stay; the number goes up
@@ -548,8 +555,9 @@ TEST(group_next_state)       // stateFrom(): the next `rev`; a new number has th
                              // readState() agree
 TEST(group_next_first)       // newGroup(), newBook() and planNext() with the wishes: `rev` 1, the number 1, the
                              // owner alone
-TEST(group_next_settles)     // 2,000 random groups with random statements and orders: the state that comes out
-                             // of planNext() goes into the book, and nothing more is due. The same when it was
+TEST(group_next_settles)     // 2,000 random groups with random statements and orders, some of them crowded: the
+                             // state that comes out of planNext() goes into the book, and nothing more is due.
+                             // Who had the key and is not on its list: the number goes up. The same when it was
                              // made by another program that had only half of the statements: at most two more
 ```
 
@@ -721,13 +729,14 @@ Done by whoever runs the plan, not by a worker.
 - [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`.
 - [ ] **Step 4:** What an idle step costs with 0, 10 and 50 groups, and a look with 2,000 rows.
 - [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
-- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now.
+- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them.
 
 ## For the plans after this one
 
 Getting in and restoring (the third plan of step 4):
 
 - `invite`, `accept`, `key`, `owner` with every state, `state`, `request` and `asks`, `group-recover`; an `add` that goes out again takes a new `key` with it.
+- The key goes to whoever has accepted only when the inviter's own `add` counts or is done in their book, never while it waits for the owner. If the person is out again before a state has them, the chan moves (`nextState()`).
 - `me` is still fixed at `Groups::open()`; `Groups::create()` is the only way to a group of one's own.
 - When the newest state is no longer on the network, the coordinator does nothing: it has to ask the members and wait a day or for the owner's *Go on*, then go on with a `rev` 1000 higher and `restored`.
 - The order `takeOver`.
