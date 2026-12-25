@@ -787,18 +787,34 @@ A state that is made by a clock some hours or days ahead is taken by nobody, and
 
 **Files:**
 - Modify: `third_party/notbit/src/ntb-catch-up.h`, `third_party/notbit/src/ntb-network.c`, `third_party/notbit/src/ntb-peer-stats.h`, `bmclient/src/relay_bridge.cpp`, `src/relay_bridge.cpp`, `bmclient/include/bmc/node_status.h`, `bmclient/src/node_status.cpp`
-- Test: `tests/catch_up_tests.c`, `tests/node_catch_up_test.py`, `tests/bmclient/node_status_test.cpp`
+- Test: `tests/catch_up_tests.c`, `tests/node_catch_up_test.py`, `tests/node_harness.py`, `tests/bmclient/node_status_test.cpp`
 
 **Interfaces:**
 - Consumes: the `timestamp` of a peer's `version` (`struct ntb_connection_version_event`), `ntb_network_every_second`.
 - Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 while nobody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour either way, also after the node had caught up.
 
-The rule is a pure function in `ntb-catch-up.h`: the median of the differences to the outgoing peers that have told what they have, and of an even number the one nearer to 0. Only outgoing peers count, as for the rest of catching up. Each difference is kept against the monotonic clock, so that a clock that is set while the node runs shows at once.
+The rule is pure code in `ntb-catch-up.h`:
 
-- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; one liar among three; an hour and an hour and a second, both ways); a node between three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` 7200; one of three: caught up; the clock of the peers right again after a new connection: caught up; the status with and without `clock_off`.
+```c
+/* What the clock of a peer would show when the monotonic clock is at 0, from the time in its version. */
+int64_t ntb_peer_clock(int64_t timestamp, uint64_t now_us);
+/* How far this computer's clock is ahead of those of n peers, in seconds. May change their order. */
+int64_t ntb_clock_off(int64_t *clocks, unsigned n, uint64_t now_us, int64_t wall_now);
+/* Whether that is more than an hour, either way. */
+bool ntb_clock_wrong(int64_t off);
+```
+
+- The differences count of the outgoing peers that are connected and have told what they have, as for the rest of catching up. Nobody else may say that this clock is wrong.
+- Of an odd number it is the one in the middle. Of an even number it is, of the two in the middle, the one nearer to 0, and 0 when they lie on both sides of it. Of none it is 0. So one liar among two peers or more changes nothing.
+- Because a peer's clock is kept against the monotonic clock, a clock that is set while the node runs shows within a second, without a new connection.
+- A peer can send any number as its time: what is below 0 counts as 0 and what is above 2^40 as 2^40, so that nothing overflows.
+- `ntb_network_every_second` works it out, and `ntb_network_get_peer_stats` gives it. What the node has counted stays: `caught_up` is true again as soon as the clock is right.
+- The node writes one line to its log when its clock turns out to be wrong, with the seconds, and one when it is right again.
+
+- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; both sides of 0; one liar among two and among three; an hour and an hour and a second, both ways; the same peers after this clock was set two hours ahead; times of -1 and of the largest number); a node with three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` about 7200; one of three: caught up; the three go and come back with the right time: caught up; peers that have connected to the node and are two hours off change nothing; the status with and without `clock_off`.
 - [ ] **Step 2: Run them** and see them fail.
 - [ ] **Step 3: Write the code.**
-- [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and all tests of the core. Expected: 0 failed.
+- [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and the tests of the status. Expected: 0 failed.
 - [ ] **Step 5: Commit** as `feat(node): a node whose clock is wrong has not caught up`
 
 ### Task 10: The whole
