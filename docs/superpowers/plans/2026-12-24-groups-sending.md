@@ -756,37 +756,75 @@ TEST(groups_kind_key_stopped)   // stopped after every step of groups_kind_to_pr
 
 ### Task 8: Several programs together
 
-Tests, and what they bring to light.
+Tests, and what they bring to light. Every state here is made by alice's own programs, and not by the test.
 
 **Files:**
 - Test: `tests/bmclient/groups_together_test.cpp` (new), `tests/bmclient/group_world.h`, `tests/bmclient/CMakeLists.txt`
 - Modify: whatever is wrong
 
 **Interfaces:**
-- Consumes: everything above. `Reader` can be made twice for one person, with two folders: the two computers of an owner.
+- Consumes: everything above. `Reader` can be made twice for one person, with two folders: the two computers of an owner. `handOut()` makes and hands over what one program has to say and brings back nothing, `goOn()` lets all of them talk until nothing moves.
+- Produces, in the test file: the group of all these tests, private, with `history` on, alice (two computers), ben as an admin, carol and dave; `late(reader, from, now)`: the node of somebody who was off or cut off gets what another node has and what has not run out yet, all of it arriving now; `same(all, group)`: all of these have the same newest state (its `id`), number, members, admins and settled list; `states(reader, group)`: the objects with a state of the group that its node has.
+- When a state follows (Task 5): at once after an order, 60 seconds after a removal has arrived, a day after an `add` has arrived. *Cut off* means that each computer goes on with its own node alone, and that the nodes get what the others have later, with `late()`.
 
-- [ ] **Step 1: Write the tests**
+- [ ] **Step 1: Write the tests.** Which of two states with the same `rev` wins follows from a random key. A test in which two computers make one at once is repeated until each of the two has won once, 40 times at most.
 
 ```cpp
-TEST(groups_together_two_owners_remove) // alice's two computers remove carol and dave at the same second, each
-                                  // before it hears of the other: in the end one state without both, the same
-                                  // in all programs, and neither can open the chan. Ten days more: no other state
-TEST(groups_together_two_owners_orders) // one sets the description, the other the admins: both are in the end
-TEST(groups_together_owner_off)   // alice is off for 10 days. ben lets in erin and removes dave; the talk goes on;
-                                  // back again, alice's program makes one state with all of it
-TEST(groups_together_admin_off)   // ben removes dave without the network and goes on two days later in another
-                                  // number: it still counts
-TEST(groups_together_missed_add)  // alice's node never got ben's add of erin: he sends it again in the next chan,
-                                  // and erin stays in
-TEST(groups_together_old_add)     // an add of three weeks ago that turns up after a remove brings nobody back
-TEST(groups_together_wake)        // carol's computer sleeps, dave is removed, she writes in the second after waking:
-                                  // it goes into the new chan, and nothing into the former one
-TEST(groups_together_limits)      // alice lowers a limit: ben's program waits for room by the new one
-TEST(groups_together_months)      // 90 days with a step an hour: 10 states or fewer when nobody says anything, the
-                                  // talk of every day at everybody once
+TEST(groups_together_two_owners_remove)
+    // alice's two computers are cut off from each other. At the same second one removes carol and the other one
+    // dave, and a minute later each has a state with the number 2. Then all are together. alice, alice and ben
+    // have the same state with alice and ben, number 3. carol and dave receive nothing more: ben's next chat is
+    // not in their mailboxes. Ten days more, once a day: no other state. The same with the clock of the second
+    // computer 10 minutes ahead, and 10 minutes behind
+TEST(groups_together_two_owners_orders)
+    // Cut off, one sets the description and the other the admins (ben and carol) at the same second. Together
+    // again: all have a state with both, both orders are done, the number is still 1. Then both set the
+    // description, to different texts: one of them stays, both orders are done. Ten days more: no other state
+TEST(groups_together_two_owners_kind)
+    // Cut off, one makes the group public and the other removes dave, and each has its state. Together again: the
+    // group is public without dave, whichever state has won. What ben wrote while it was private and has not gone
+    // out is in no public chan. Then the same the other way: private again, while the other removes carol
+TEST(groups_together_owner_off)
+    // alice is off for 20 days. ben lets in erin on day 1 and removes dave on day 2, carol and ben talk every
+    // day. ben's statements go out once more after 14 days. On day 20 alice's node gets what has not run out: a
+    // minute later her program makes one state with all of it (rev 2, number 2), and no other in the ten days
+    // after that. erin's program opens it and reads what is written from then on, dave's does not. alice has the
+    // chats of the last 7 days, each once
+TEST(groups_together_admin_off)
+    // ben says without the network that he removes dave, and writes a chat. A day later alice removes carol
+    // (number 2). A day after that ben's node gets it, and his program goes on: while it has not caught up,
+    // nothing goes out. Then the removal goes into the chan with number 2, with the id and the time that it had,
+    // and counts: a minute later number 3, alice and ben. The chat comes to alice once, with the time of now.
+    // Nothing of ben's goes into the chan with number 1
+TEST(groups_together_missed_add)
+    // ben lets in erin, and alice's nodes never get it. An hour later alice removes dave: number 2 without erin.
+    // ben's program says the add again in that chan, with its old id and time, a day after that alice's next
+    // state has erin, and the number stays 2. At ben's and carol's erin is a member all the time. erin's program
+    // receives
+TEST(groups_together_old_add)
+    // First: erin is let in by ben on day 0 and removed by alice on day 10, everybody has all of it. On day 21
+    // the add comes once more as another object, and a new computer of alice's with an empty mailbox gets all the
+    // states and the add, but not the removal: erin is out everywhere, and no state is made. Second, with
+    // ben's statements made by hand, as his program would send the add again: alice's node gets only the removal
+    // of frank (day 1). On day 21 the add of day 0 turns up: frank does not get in, the number goes up once, as
+    // he may have had the key, and ten days more bring no other state
+TEST(groups_together_wake)
+    // carol's computer sleeps with a post that is worked out but not handed over. alice removes dave: number 2.
+    // Awake again, carol writes a chat in the same second, before her node has got anything, and her program
+    // steps without having caught up, also after it has read the new state: nothing is handed over. Then it has
+    // caught up: both go into the new chan, and nothing of hers into the former one. dave gets neither
+TEST(groups_together_limits)
+    // carol has written 3 chats in this hour. alice sets the limit to 4 an hour. carol writes two more: one goes
+    // out, the other waits (Room) until the next hour of the clock. Everybody has all five, nobody folds one
+TEST(groups_together_months)
+    // 90 days, a round every 3 hours, both computers of alice's, ben and carol. A chat every day and a post every
+    // week, from each in turn; the second computer of alice's is off from day 20 to day 55. Nobody says anything
+    // about the list: rev and number stay 1, and there are 14 objects with a state or fewer. At the end everybody
+    // has every chat and every post once, but the second computer of alice's lacks what had run out by day 55.
+    // Every outbox is empty. It takes less than 10 seconds
 ```
 
-- [ ] **Step 2: Run them.** What fails is a fault of the code or of the test: find out which, and repair it. A fault in the rules of this plan is reported, not worked around.
+- [ ] **Step 2: Run them.** What fails is a fault of the code or of the test: find out which. A fault of the code gets a test of its own next to those of the code it is in, and is repaired in a commit of its own. A fault in the rules of this plan or of `docs/groups.md` is reported, not worked around.
 - [ ] **Step 3: Run all tests of the core.** Expected: 0 failed.
 - [ ] **Step 4: Commit** as `test: several programs of one group, and the owner on two computers`, with a commit of its own ahead of it for each fault.
 
@@ -837,7 +875,7 @@ Done by whoever runs the plan, not by a worker.
 - [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`.
 - [ ] **Step 4:** What an idle step costs with 0, 10 and 50 groups, and a look with 2,000 rows.
 - [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
-- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them. A node whose clock is an hour or more from that of the others has not caught up (section 12).
+- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them. A node whose clock is more than an hour and a half from that of the others has not caught up (section 12). An admin whose public key the owner's program does not know when the group becomes private comes back as a member when the key is there, and not as an admin (section 9).
 
 ## For the plans after this one
 
