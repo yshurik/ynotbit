@@ -838,7 +838,7 @@ A state that is made by a clock some hours or days ahead is taken by nobody, and
 
 **Interfaces:**
 - Consumes: the `timestamp` of a peer's `version` (`struct ntb_connection_version_event`), `ntb_network_every_second`.
-- Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 while nobody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour and a half either way, also after the node had caught up.
+- Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 until somebody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour and a half either way, also after the node had caught up.
 
 The rule is pure code in `ntb-catch-up.h`:
 
@@ -854,16 +854,16 @@ bool ntb_clock_wrong(int64_t off);
 - The differences count of the outgoing peers that are connected and have told what they have, as for the rest of catching up. Nobody else may say that this clock is wrong.
 - Of an odd number it is the one in the middle. Of an even number it is, of the two in the middle, the one nearer to 0, and 0 when they lie on both sides of it. Of none it is 0. So one liar among two peers or more changes nothing.
 - An hour and a half, because a computer whose time zone is wrong is off by whole or half hours, and one that is exactly at the limit would be right and wrong in turn. The programs of a group allow 3 hours.
-- Whether the clock is wrong stays as it was said last while nobody tells anything: when the peers that have told are gone and one is left that has not, the node has still not caught up.
+- While nobody tells anything, `clock_off` stays as it was last, and with it whether the clock is wrong: when the peers that have told are gone and one is left that has not, a node with a wrong clock has still not caught up.
 - Because a peer's clock is kept against the monotonic clock, a clock that is set back while the node runs shows within a second. One that is set forward by more than a minute looks like a sleep: all connections are made anew, and the new ones tell.
 - The time of a peer is that of its first `version`. What is below 0 counts as 0 and what is above 2^40 as 2^40, so that nothing overflows.
 - `ntb_network_every_second` works it out, and `ntb_network_get_peer_stats` gives it. What the node has counted stays: `caught_up` is true again as soon as the clock is right.
 - The node writes one line to its log when its clock turns out to be wrong, with the seconds, and one when it is right again.
 
-- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; both sides of 0; one liar among two and among three; an hour and a half, and a second more, both ways; the same peers after this clock was set two hours ahead; times of -1 and of the largest number); a node with three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` about 7200; one of three: caught up; the three go and come back with the right time: caught up; the three go and a fourth stays that has told nothing: still not caught up; a peer that sends a second `version` with another time changes nothing; peers that have connected to the node and are two hours off change nothing; the status with and without `clock_off`.
+- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; both sides of 0; one liar among two and among three; an hour and a half, and a second more, both ways; the same peers after this clock was set two hours back; times of -1 and of the largest number); a node with three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` about 7200; one of three: caught up; the three go and come back with the right time: caught up; the three go and a fourth stays that has told nothing: still not caught up, with the `clock_off` of before; a peer that sends a second `version` with another time changes nothing; peers that have connected to the node and are two hours off change nothing; the status with and without `clock_off`.
 - [ ] **Step 2: Run them** and see them fail.
 - [ ] **Step 3: Write the code.**
-- [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and the tests of the status. Expected: 0 failed.
+- [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and the tests of the status. `node-catch-up-bmnode` takes two minutes, so its time limit in `CMakeLists.txt` is 300 seconds. Expected: 0 failed.
 - [ ] **Step 5: Commit** as `feat(node): a node whose clock is wrong has not caught up`
 
 ### Task 10: The whole
