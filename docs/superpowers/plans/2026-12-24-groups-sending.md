@@ -67,7 +67,7 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 1. It has failed: nothing.
 2. Not caught up: it waits for `Network` as above, but a `leave` to the coordinator goes on.
 3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if it was never handed over, it has failed: `Old`. Else the row goes.
-4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count. But one that was never handed over ends here. Nobody else knows of it, and it must not come to life when the owner changes the list later. So it goes, but one that is refused has failed: `Gone`. This line does not hold for one that is `Done` while an earlier statement about the same person counts or waits: without the later one the earlier would have its way, here and with everybody else. So the next lines count. **But for one case (Task 7):** a `remove` that is `Done` and a `leave` that is `Ignored` go out all the same, once, when they were written while the group was public, were never handed over, and the program knows a private state of the group. A switch to private leaves out whose public key the owner's program does not know, and lets them in when the key comes. Only the owner's program knows of them, so what was said against them has to reach it.
+4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes, but an object that the node has not taken yet still goes out. This can change again: when another state comes without it, the next lines count. But one that was never handed over ends here. Nobody else knows of it, and it must not come to life when the owner changes the list later. So it goes, but one that is refused has failed: `Gone`. This line does not hold for one that is `Done` while an earlier statement about the same person counts or waits: without the later one the earlier would have its way, here and with everybody else. So the next lines count. **But for one case (Task 7):** a `remove` that is `Done` and a `leave` that is `Ignored` go out all the same, once, when they were written while the group was public, were never handed over, and the program knows a private state of the group. A switch to private leaves out whose public key the owner's program does not know, and lets them in when the key comes. Only the owner's program knows of them, so what was said against them has to reach it.
 5. The group is closed (`Closed`), the newest state is not listed (a `leave` that goes to the coordinator needs none), its fate is `Ignored` (but for the case above) or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if it was never handed over, it has failed. Else its job goes and it stays out: others have it.
 6. Caught up, its time lies 3 hours ahead or more, and the clock is not itself 3 hours behind the P of the newest state: it was written with a wrong clock, and nobody has taken it. It is said anew, with a new id and the time of now, but earlier than what the rows behind it say about the same person: what was said last stays the last word. What has come back of it goes, and the lines about that person that lie so far ahead move to now.
 7. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
@@ -800,7 +800,7 @@ A state that is made by a clock some hours or days ahead is taken by nobody, and
 
 **Interfaces:**
 - Consumes: the `timestamp` of a peer's `version` (`struct ntb_connection_version_event`), `ntb_network_every_second`.
-- Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 while nobody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour either way, also after the node had caught up.
+- Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 while nobody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour and a half either way, also after the node had caught up.
 
 The rule is pure code in `ntb-catch-up.h`:
 
@@ -809,18 +809,20 @@ The rule is pure code in `ntb-catch-up.h`:
 int64_t ntb_peer_clock(int64_t timestamp, uint64_t now_us);
 /* How far this computer's clock is ahead of those of n peers, in seconds. May change their order. */
 int64_t ntb_clock_off(int64_t *clocks, unsigned n, uint64_t now_us, int64_t wall_now);
-/* Whether that is more than an hour, either way. */
+/* Whether that is more than an hour and a half, either way. */
 bool ntb_clock_wrong(int64_t off);
 ```
 
 - The differences count of the outgoing peers that are connected and have told what they have, as for the rest of catching up. Nobody else may say that this clock is wrong.
 - Of an odd number it is the one in the middle. Of an even number it is, of the two in the middle, the one nearer to 0, and 0 when they lie on both sides of it. Of none it is 0. So one liar among two peers or more changes nothing.
-- Because a peer's clock is kept against the monotonic clock, a clock that is set while the node runs shows within a second, without a new connection.
-- A peer can send any number as its time: what is below 0 counts as 0 and what is above 2^40 as 2^40, so that nothing overflows.
+- An hour and a half, because a computer whose time zone is wrong is off by whole or half hours, and one that is exactly at the limit would be right and wrong in turn. The programs of a group allow 3 hours.
+- Whether the clock is wrong stays as it was said last while nobody tells anything: when the peers that have told are gone and one is left that has not, the node has still not caught up.
+- Because a peer's clock is kept against the monotonic clock, a clock that is set back while the node runs shows within a second. One that is set forward by more than a minute looks like a sleep: all connections are made anew, and the new ones tell.
+- The time of a peer is that of its first `version`. What is below 0 counts as 0 and what is above 2^40 as 2^40, so that nothing overflows.
 - `ntb_network_every_second` works it out, and `ntb_network_get_peer_stats` gives it. What the node has counted stays: `caught_up` is true again as soon as the clock is right.
 - The node writes one line to its log when its clock turns out to be wrong, with the seconds, and one when it is right again.
 
-- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; both sides of 0; one liar among two and among three; an hour and an hour and a second, both ways; the same peers after this clock was set two hours ahead; times of -1 and of the largest number); a node with three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` about 7200; one of three: caught up; the three go and come back with the right time: caught up; peers that have connected to the node and are two hours off change nothing; the status with and without `clock_off`.
+- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; both sides of 0; one liar among two and among three; an hour and a half, and a second more, both ways; the same peers after this clock was set two hours ahead; times of -1 and of the largest number); a node with three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` about 7200; one of three: caught up; the three go and come back with the right time: caught up; the three go and a fourth stays that has told nothing: still not caught up; a peer that sends a second `version` with another time changes nothing; peers that have connected to the node and are two hours off change nothing; the status with and without `clock_off`.
 - [ ] **Step 2: Run them** and see them fail.
 - [ ] **Step 3: Write the code.**
 - [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and the tests of the status. Expected: 0 failed.
