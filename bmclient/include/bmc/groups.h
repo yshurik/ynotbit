@@ -6,6 +6,7 @@
 #include <bmc/group_book.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_message.h>
+#include <bmc/group_next.h>
 #include <bmc/group_state.h>
 #include <bmc/group_store.h>
 #include <bmc/identity.h>
@@ -45,12 +46,24 @@ class Groups {
         bool catchingUp = false; // something that the scan has passed is still looked through
         group::Book book;        // these two are empty while `state` is null
         group::Settled settled;
+        // These two are those of the owner's program, as its last look knew them: when the next
+        // state that says something new is to go out (a time that has passed while it is worked
+        // on), and whether the list of what states take in is full (Planned::full).
+        std::optional<int64_t> due;
+        bool full = false;
     };
 
     explicit Groups(std::string root);
     // Starts to read a group; what the node has kept is looked through too. false: it is open
     // already. Throws Error(Argument) for what is no address.
     bool open(Mailbox &mailbox, const std::string &address, const std::string &me, int64_t now);
+    // Opens a new group of this identity and asks for its first state. Gives its address. `wishes`:
+    // its kind (private if nothing is said), name, about, requests, history and limits. Throws
+    // Error(State) when this mailbox has the group, unless its creation was taken back, and
+    // Error(Argument) for a title with a fault, for an identity that the vault does not have, for a
+    // chan, and for any other wish.
+    std::string create(Mailbox &mailbox, const Vault &vault, const std::string &owner,
+                       const std::string &title, group::Order wishes, int64_t nowMs);
     // Valid until the next call of anything here. nullptr: no such group is open.
     const Group *find(Mailbox &mailbox, const Vault &vault, const std::string &address);
     // Drops all keys and lists from memory: for a mailbox that was closed and a vault that is
@@ -82,15 +95,17 @@ class Groups {
 
     // Takes what the user says to a group and gives its row. It goes out when it can. The message
     // has its command and what belongs to it; the group, the id and the time are filled in here.
-    // Throws Error(State) for what cannot be said in the group as it is now, and Error(Argument)
-    // for what no program would take.
+    // An order is the owner's to their own program: it goes out in the next state. Throws
+    // Error(State) for what cannot be said in the group as it is now, and Error(Argument) for what
+    // no program would take.
     int64_t send(Mailbox &mailbox, const Vault &vault, const std::string &group,
                  group::Message message, int64_t nowMs);
     // What is to go out, by row, with the bodies. What has come back is in the chat and not here,
     // but for a statement, which stays until a state has it.
     std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
     // Takes back what was not handed to the node yet, or removes what has failed. false: it is too
-    // late, or it is a statement and the vault is locked.
+    // late, or it is a statement and the vault is locked. An order can be taken back as long as no
+    // state has gone out with it, and then the state that is worked on goes too.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
@@ -179,6 +194,19 @@ class Groups {
     int64_t say(Mailbox &mailbox, Entry &entry, group::Message message, int64_t nowMs);
     // The part of cancel() for a statement.
     bool unsay(Mailbox &mailbox, const Vault &vault, GroupOut &row);
+    // The part of send() for an order, and of cancel() for one (src/groups_running.cpp).
+    int64_t order(Mailbox &mailbox, const Vault &vault, Entry &entry, group::Message message,
+                  int64_t nowMs);
+    bool unorder(Mailbox &mailbox, const Vault &vault, const GroupOut &row);
+    // What the owner's program plans with: these orders, but for those that have failed, in the
+    // order of their rows.
+    static std::vector<group::Given> givenBy(const std::string &owner,
+                                             const std::vector<GroupOut> &rows);
+    // Removes the state that is worked on, and lets the orders that work wait again; one that is
+    // out stays. With `said` (seconds): false, and nothing is changed, while a state is out that
+    // was made then or later, as it may have what was said.
+    bool dropState(Mailbox &mailbox, GroupStore &store, const std::string &group,
+                   std::optional<int64_t> said);
     // Stores the lines about how the list of a group has changed since it was `was`
     // (group_lines.h).
     static void tellLines(GroupStore &store, const Entry &entry, const group::Settled &was);

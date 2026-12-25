@@ -84,7 +84,7 @@ struct GroupOut {
     // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
     std::string person; // whom an add, a remove, a ban or an unban is about
-    std::string body;   // what writeMessage() gives, or the body of the state
+    std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
     int64_t time = 0;   // milliseconds: when it was written; of an order the P of the state with it
     State state = State::Waits;
     Why why = Why::None;

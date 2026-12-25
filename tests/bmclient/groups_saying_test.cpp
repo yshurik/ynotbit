@@ -195,9 +195,10 @@ TEST(groups_say_refused) {
     reads.read(kNow);
     state(reads, said(Cmd::Leave));
     CHECK(refusal(c.ben, person("erin").address, said(Cmd::Leave)) == Code::State);
-    for (const Cmd cmd :
-         {Cmd::Asks, Cmd::Request, Cmd::Accept, Cmd::Key, Cmd::Owner, Cmd::State, Cmd::Order})
+    for (const Cmd cmd : {Cmd::Asks, Cmd::Request, Cmd::Accept, Cmd::Key, Cmd::Owner, Cmd::State})
         CHECK(refusal(c.ben, address, said(cmd)) == Code::Argument);
+    // An order is the owner's to their own program.
+    CHECK(refusal(c.ben, address, said(Cmd::Order)) == Code::State);
     // What no program would take.
     const Bytes id(32, 1);
     const auto argument = [&](bmc::group::Message message) {

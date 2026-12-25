@@ -1,12 +1,14 @@
 // What goes out to the groups of a mailbox, for the core only: one tick of it (Groups::tick()),
 // which looks at the rows of the outboxes, and what a statement is beside a chat, a post and a
 // hide. The tick is in groups_sending.cpp with chats and posts, the statements are in
-// groups_saying.cpp with what send() and cancel() do with them.
+// groups_saying.cpp with what send() and cancel() do with them, and the coordinator's part, with
+// the orders, is in groups_running.cpp.
 #pragma once
 #include <bmc/groups.h>
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,13 +16,23 @@
 namespace bmc {
 constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
 
+// Another id for a statement, a hide, an unhide or an order.
+void giveId(group::Message &message);
+// When the object of a row was made, in seconds: it follows from how long it lives.
+inline int64_t madeAt(const GroupOut &row) {
+    return row.expires - (row.cmd ? group::lifeOf(*row.cmd) : group::kStateLife);
+}
+
 class Groups::Sending {
   public:
     // A clock can be wrong by this much and still be taken.
     static constexpr int64_t kAhead = 3 * kHour;
+    // How many objects one tick makes at most, over all groups. A count and no time, so that
+    // every computer does the same.
+    static constexpr int kMaking = 10;
 
-    Sending(Groups &groups, Mailbox &mailbox, const Vault &vault, int64_t now)
-        : groups_(groups), mailbox_(mailbox), vault_(vault), now_(now) {}
+    Sending(Groups &groups, Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now)
+        : groups_(groups), cache_(cache), mailbox_(mailbox), vault_(vault), now_(now) {}
     // Looks at the groups that are due, in one commit. Of one that is not due nothing is read.
     void run();
 
@@ -69,6 +81,7 @@ class Groups::Sending {
     static Standing standingOf(const Entry &entry);
 
     Groups &groups_;
+    Cache &cache_;
     Mailbox &mailbox_;
     const Vault &vault_;
     const int64_t now_;
@@ -79,6 +92,13 @@ class Groups::Sending {
     bool due(const Entry &entry) const;
     bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
+    // The coordinator's part of a look, after the other rows: the state row, the orders, and the
+    // next state or the newest one once more (groups_running.cpp).
+    void coordinate(GroupStore &store, Entry &entry);
+    // What the node's store still has of the newest dropped statements of these people, a leave
+    // apart. Those that the scan has passed, read as Groups::unfold() reads them.
+    std::vector<group::Statement> droppedBy(const GroupStore &store, const Entry &entry,
+                                            const std::set<std::string> &people);
     // The row of a chat, a post or a hide goes when its message has come back.
     void cameBack(GroupStore &store, GroupOut &row);
     // A row whose object was handed over and never written works again.

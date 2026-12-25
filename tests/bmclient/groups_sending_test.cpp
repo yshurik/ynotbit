@@ -1692,8 +1692,9 @@ TEST(groups_send_never_had) {
     c.ben.mailbox->removeJob(rowAt(c.ben, lost).job);
     c.ben.client->groups().forget();
     tick(c.ben, kNow);
-    CHECK_EQ(outbox(c.ben, address), std::string("remove works; state works; remove out; "
-                                                 "remove out; remove out; remove out"));
+    // The state row goes in a program that has not the coordinator's keys.
+    CHECK_EQ(outbox(c.ben, address),
+             std::string("remove works; remove out; remove out; remove out; remove out"));
     CHECK_EQ(rowAt(c.ben, statement).out, int64_t(0));
     CHECK(rowAt(c.ben, statement).outTo.empty());
 }

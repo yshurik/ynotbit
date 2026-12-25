@@ -20,17 +20,9 @@
 
 namespace bmc {
 namespace {
-// How many objects one tick makes at most, over all groups. A count and no time, so that every
-// computer does the same.
-constexpr int kMaking = 10;
-
 // What a job of the kind "group" says of its row; 0, which no row has, for anything else.
 int64_t rowOf(const NetworkJob &job) {
     return std::strtoll(job.address.c_str(), nullptr, 10);
-}
-// When the object of a row was made, in seconds: it follows from how long it lives.
-int64_t madeAt(const GroupOut &row) {
-    return row.expires - group::lifeOf(*row.cmd);
 }
 // Rows of the writer that count against the limits of the group, by command and by the hour and the
 // day of their moment.
@@ -127,8 +119,9 @@ void Groups::Sending::endJob(Mailbox &mailbox, const std::string &root, GroupOut
 
 int64_t Groups::send(Mailbox &mailbox, const Vault &vault, const std::string &group,
                      group::Message message, int64_t nowMs) {
-    // Chats, posts, statements and hides stand first in the order of Cmd.
-    if (message.cmd > group::Cmd::Unhide)
+    // Chats, posts, statements and hides stand first in the order of Cmd. An order of the owner
+    // stands last.
+    if (message.cmd > group::Cmd::Unhide && message.cmd != group::Cmd::Order)
         throw Error(Code::Argument, "this is not said to a group this way");
     const Group *shown = find(mailbox, vault, group);
     if (!shown || !shown->state)
@@ -139,6 +132,8 @@ int64_t Groups::send(Mailbox &mailbox, const Vault &vault, const std::string &gr
         !identityOf(vault, shown->me))
         throw Error(Code::State, "only a member of the group can write to it");
     message.group = group;
+    if (message.cmd == group::Cmd::Order)
+        return order(mailbox, vault, entries_.at(group), std::move(message), nowMs);
     if (message.cmd != group::Cmd::Chat && message.cmd != group::Cmd::Post)
         return say(mailbox, entries_.at(group), std::move(message), nowMs);
     message.time = nowMs;
@@ -182,6 +177,8 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
     auto found = store.outAt(row);
     if (!found)
         return false;
+    if (found->cmd == group::Cmd::Order)
+        return unorder(mailbox, vault, *found);
     if (Sending::isStatement(*found))
         return unsay(mailbox, vault, *found);
     if ((!Sending::isMessage(*found) && !Sending::isFolding(*found)) ||
@@ -220,7 +217,7 @@ int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t
     return added;
 }
 
-void Groups::tick(Cache &, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp) {
+void Groups::tick(Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp) {
     // As in find(): neither a closed mailbox nor a locked vault leaves keys or lists in memory.
     if (!mailbox.isOpen() || !vault.unlocked()) {
         forget();
@@ -229,7 +226,7 @@ void Groups::tick(Cache &, Mailbox &mailbox, const Vault &vault, int64_t now, bo
     load(mailbox); // ahead of the next line: it forgets what memory had
     caughtUp_ = caughtUp;
     try {
-        Sending(*this, mailbox, vault, now).run();
+        Sending(*this, cache, mailbox, vault, now).run();
     } catch (...) {
         forget(); // the batch has rolled back, and memory may be ahead of the mailbox
         throw;
@@ -248,6 +245,13 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     if (found == entries_.end())
         return false;
     const Entry &entry = found->second;
+    // A state goes to everybody, and only while nothing newer than what it was made from has come.
+    if (!row->cmd) {
+        const auto states = GroupStore(mailbox).states(row->group);
+        const auto *newest = newestRows(states).first;
+        return caughtUp_ && !entry.group.catchingUp &&
+               row->base == (newest ? newest->seen.version.sha256 : Bytes());
+    }
     const auto to = Sending::whereTo(entry, *row, now);
     if (!to || *to != row->chan)
         return false;
@@ -267,7 +271,16 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     row->out = now;
     row->outTo = row->chan;
     row->body.clear(); // setOut() keeps the one that is stored
+    Mailbox::Batch batch(mailbox);
     store.setOut(*row);
+    // The orders that a state carries out are out with it.
+    if (!row->cmd)
+        for (GroupOut &order : store.outs(row->group))
+            if (order.cmd == group::Cmd::Order && order.state == GroupOut::State::Works) {
+                order.state = GroupOut::State::Out;
+                store.setOut(order);
+            }
+    batch.commit();
     mark(row->group);
 }
 
@@ -362,6 +375,7 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
         if (isMessage(row) || isFolding(row))
             settle(store, entry, row);
     queue(store, entry, rows);
+    coordinate(store, entry);
 }
 
 void Groups::Sending::cameBack(GroupStore &store, GroupOut &row) {

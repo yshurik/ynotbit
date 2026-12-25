@@ -239,7 +239,9 @@ void Groups::resettle(const GroupStore &store, Entry &entry) {
         if (seen.statement.author == shown.me)
             entry.back.insert(seen.statement.tag);
     Sending::addSaid(store, entry); // what is said here counts here at once
-    shown.settled = group::settle(shown.book);
+    // So do the owner's answers in their program, whose outbox alone has orders.
+    shown.settled =
+        group::settle(shown.book, group::answersOf(givenBy(shown.me, store.outs(shown.address))));
     entry.added.clear();
     for (const auto &seen : shown.book.statements)
         if (seen.statement.act == group::Cmd::Add)
@@ -299,7 +301,8 @@ bool Groups::isBoss(const Group &shown) {
 
 const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
     const Group &shown = entry.group;
-    if (!shown.state || shown.state->list.owner != shown.me)
+    // Before the first state the owner and the title are all there is of the group.
+    if (shown.state && shown.state->list.owner != shown.me)
         return nullptr;
     // The owner and the title give them. Working them out is a search, made once.
     if (!entry.sought && group::titleFault(shown.title) == group::TitleFault::None)

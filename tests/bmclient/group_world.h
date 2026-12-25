@@ -108,6 +108,12 @@ inline bmc::group::Message chat(const std::string &body) {
     message.body = body;
     return message;
 }
+// An order of the owner.
+inline bmc::group::Message ordered(bmc::group::Order order) {
+    auto message = said(bmc::group::Cmd::Order);
+    message.order = std::move(order);
+    return message;
+}
 // The `add` of somebody of a crowd. Their keys are made in no time, where person() makes a search.
 inline bmc::group::Message newcomer(int number) {
     const auto made = bmc::hash(bmc::Digest::Sha512, bmc::view("crowd " + std::to_string(number)));
@@ -347,6 +353,17 @@ inline bool opens(Reader &reader, const HandmadeGroup &of, bool takesPart = fals
 inline bool opensAt(Reader &reader, const HandmadeGroup &of, int64_t when) {
     return reader.client->groups().open(*reader.mailbox, of.address(), reader.me, when);
 }
+// Members of a crowd (newcomer()), put into the draft by the owner: their addresses.
+inline std::vector<std::string> addCrowd(HandmadeGroup &group, int from, int count) {
+    std::vector<std::string> made;
+    for (int i = from; i < from + count; ++i) {
+        const auto add = newcomer(i);
+        group.draft.list.members[add.address] = {int(group.draft.created / kDay),
+                                                 group.owner.address, add.keys.encryption};
+        made.push_back(add.address);
+    }
+    return made;
+}
 // The reader takes part in the group, which was opened then, and has read its next state.
 inline void join(Reader &reader, HandmadeGroup &group, int64_t opened = kNow) {
     CHECK(opensAt(reader, group, opened));
@@ -375,6 +392,12 @@ inline const bmc::Groups::Group &openGroup(Reader &reader, const std::string &ad
     const auto *found = reader.group(address);
     CHECK(found);
     return *found;
+}
+// The newest state that the reader has of a group.
+inline const bmc::group::State &newestState(Reader &reader, const std::string &address) {
+    const auto &shown = openGroup(reader, address);
+    CHECK(shown.state);
+    return *shown.state;
 }
 inline std::vector<bmc::group::SeenStatement> statementsOf(Reader &reader,
                                                            const std::string &address) {
@@ -554,6 +577,14 @@ inline std::vector<bmc::Bytes> spooled(Reader &reader) {
             found.push_back(bmc::test::readFile(entry.path().string()));
     return found;
 }
+// The broadcasts that have come to a reader's node, the states among them.
+inline std::vector<bmc::Bytes> broadcasts(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : reader.client->cache().after(0, 2000))
+        if (bmc::Wire::header(object.payload)->type == 3)
+            found.push_back(std::move(object.payload));
+    return found;
+}
 // The messages that have come to a reader's node, chats and posts among them.
 inline std::vector<bmc::Bytes> arrived(Reader &reader) {
     std::vector<bmc::Bytes> found;
@@ -596,5 +627,11 @@ inline void makeReady(Reader &reader, int64_t now) {
         deliver(reader, now, true, false);
     for (const auto &job : groupJobs(reader))
         CHECK_EQ(job.state, std::string("ready"));
+}
+// What waits is made, mined and handed to the node, and nothing comes back.
+inline void handOut(Reader &reader, int64_t now) {
+    tick(reader, now);
+    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
+        deliver(reader, now);
 }
 } // namespace fake

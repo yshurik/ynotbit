@@ -12,17 +12,18 @@
 #include <utility>
 
 namespace bmc {
+// The id of a statement, a hide, an unhide or an order: of this message alone.
+void giveId(group::Message &message) {
+    message.id.assign(8, 0);
+    randomBytes(message.id.data(), message.id.size());
+}
+
 namespace {
 // A statement that was handed over less than this ago does not go out again.
 constexpr int64_t kAgain = 14 * kDay;
 // How long after the group has left its private chan a statement of that time still goes there.
 constexpr int64_t kNotice = 7 * kDay;
 
-// The id of a statement, a hide or an unhide: of this message alone.
-void giveId(group::Message &message) {
-    message.id.assign(8, 0);
-    randomBytes(message.id.data(), message.id.size());
-}
 // Whether the two name one message.
 bool share(const std::vector<Bytes> &a, const std::vector<Bytes> &b) {
     return std::any_of(a.begin(), a.end(), [&b](const Bytes &id) {
@@ -390,7 +391,8 @@ int64_t Groups::say(Mailbox &mailbox, Entry &entry, group::Message message, int6
         // What would become of it, in the book as it would be.
         group::Book book = shown.book;
         book.statements.push_back(Sending::saidAt(entry, out, *statement));
-        const group::Settled would = group::settle(book);
+        const group::Settled would =
+            group::settle(book, group::answersOf(givenBy(shown.me, store.outs(shown.address))));
         if (would.fates.back() != group::Fate::Waits && !group::shows(would.list, *statement))
             throw Error(Code::State, "the list of the group does not let this be done");
     }
@@ -424,6 +426,9 @@ bool Groups::unsay(Mailbox &mailbox, const Vault &vault, GroupOut &row) {
     try {
         GroupStore store(mailbox);
         Mailbox::Batch batch(mailbox);
+        // A state that is worked on may have it, and one that is out was made with it.
+        if (!dropState(mailbox, store, row.group, row.time / 1000))
+            return false;
         Sending::endJob(mailbox, root_, row);
         store.removeOut(row.row);
         resettle(store, entry);
