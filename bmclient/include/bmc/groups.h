@@ -106,7 +106,7 @@ class Groups {
     // Takes back what was not handed to the node yet, or removes what has failed. false: it is too
     // late, or it is a statement or an order and the vault is locked. An order can be taken back as
     // long as no state has gone out with it, and then the state that is worked on goes too, unless
-    // the order has failed.
+    // the order has failed. A row that waits for a key stays while its person is still on the list.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the

@@ -73,7 +73,8 @@ struct GroupOut {
         Long,   // longer than the group allows now
         Old,    // a statement that found no way out for 28 days
         Lost,   // the node had it, and it never came back
-        Crowd,  // an order: the group has more members than a private one holds
+        Crowd,  // an order: the group has more members than a private one holds. An add that
+                // waits for a key (awaitsKey()) waits for this too, while the group is full
         Exists  // a new group: there is one with this title
         // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
@@ -102,8 +103,9 @@ struct GroupOut {
     // also when it refuses the last one.
     bool earlier = false;
 
-    // An `add` without a body waits for the public key of `person` (Why::Key). It is no statement
-    // yet: it does not count for the list, and nothing that asks for statements takes it for one.
+    // An `add` without a body waits for the public key of `person` (Why::Key), or with it for
+    // room in the group (Why::Crowd). It is no statement yet: it does not count for the list, and
+    // nothing that asks for statements takes it for one.
     bool awaitsKey() const {
         return cmd == group::Cmd::Add && body.empty();
     }

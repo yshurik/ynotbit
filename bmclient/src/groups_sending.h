@@ -101,13 +101,18 @@ class Groups::Sending {
     void judgeOrders(GroupStore &store, Entry &entry, Running &run);
     // The rows that wait for a public key, after the orders.
     void judgeKeyRows(GroupStore &store, Entry &entry, Running &run);
+    // Whether no next state can be made of what is here. The rows that wait for a key go by it
+    // too.
+    bool noNextState(const Entry &entry, const Running &run) const;
     // The people of these rows who would be out by now if the newest state had them.
     std::set<std::string> putOutSince(const GroupStore &store, const Entry &entry,
                                       const std::vector<GroupOut> &rows) const;
     void addKeyed(GroupStore &store, Entry &entry, GroupOut &row, const group::PublicKeys &keys);
     void askForKey(GroupStore &store, Entry &entry, GroupOut &row, bool unknown);
-    // A row for each of these, in the commit that makes the state without them.
-    void waitForKeys(GroupStore &store, Entry &entry, const std::vector<std::string> &keyless);
+    // A row for each of these, in the commit that makes the state without them, but for those who
+    // have one among `rows`.
+    void waitForKeys(GroupStore &store, Entry &entry, const std::vector<std::string> &keyless,
+                     const std::vector<GroupOut> &rows);
     // The public keys of somebody, from the vault or the mailbox.
     std::optional<group::PublicKeys> keysOf(const std::string &person) const;
     // The keys that the group's rows lack and the vault or the mailbox has, for these people.

@@ -179,8 +179,13 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
         return false;
     if (found->cmd == group::Cmd::Order)
         return unorder(mailbox, vault, *found);
-    // It is in no state, and no job is its own: a request for the key runs out by itself.
+    // It is in no state, and no job is its own: a request for the key runs out by itself. While
+    // the person is on the list, the state that leaves them out is not back: they are a member
+    // whom the owner can remove, and the row is not theirs to lose.
     if (found->awaitsKey()) {
+        const Group *open = find(mailbox, vault, found->group);
+        if (open && open->settled.list.members.count(found->person))
+            return false;
         store.removeOut(row);
         mark(found->group);
         return true;

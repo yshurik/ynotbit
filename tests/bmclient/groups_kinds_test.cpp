@@ -153,6 +153,31 @@ int linesOf(Reader &reader, const std::string &group, Change change, const std::
 bool opensWith(const bmc::Identity &identity, const Bytes &object) {
     return bmc::Wire::decodeMessage(object, identity).has_value();
 }
+// A public group of alice's with 200 members: of carol alice's program has no key, so the private
+// group that it becomes has 199, and there is room for one more.
+struct Full {
+    HandmadeGroup big{"alice", "Big", Kind::Public, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"};
+    std::vector<std::string> crowd = addCrowd(big, 0, 197);
+    Full() {
+        big.letIn("ben", kDayMade);
+        big.draft.list.admins = {person("ben").address};
+        big.letIn("carol", kDayMade);
+        CHECK(opensAt(alice, big, kNow));
+        alice.get(big.state(kCreated + kHour), kCreated + kHour);
+        alice.readAll(kNow);
+        GroupStore store(*alice.mailbox);
+        for (int i = 0; i < 197; ++i)
+            store.setKey(big.address(), newcomer(i).address, newcomer(i).keys.encryption);
+        store.setKey(big.address(), person("ben").address,
+                     bmc::group::publicKeys(person("ben")).encryption);
+        give(alice, big, kindOf(Kind::Private), kNow);
+        goOn({&alice}, kNow);
+        CHECK_EQ(newestState(alice, big.address()).list.members.size(), size_t(199));
+        say(alice, big, said(Cmd::Add, "erin"), (kNow + 10) * 1000); // 200
+        goOn({&alice}, kNow + 10);
+    }
+};
 } // namespace
 
 // What waits when the group becomes public does not go into the public chan, and whoever follows
@@ -533,12 +558,9 @@ TEST(groups_kind_key_is_here) {
     s.go(kNow + kDay);
     CHECK_EQ(outbox(s.alice, address), std::string("order done; add done"));
 }
-
-// Before her key comes there is no reason to ask for it any more: she is banned, somebody else who
-// knows her key adds her, the group is public again, or it is closed.
 TEST(groups_kind_key_too_late) {
     const EasyWork easy;
-    for (const int what : {0, 1, 2, 3}) {
+    for (const int what : {0, 1, 2}) {
         Square s;
         s.start();
         const std::string address = s.address();
@@ -549,8 +571,6 @@ TEST(groups_kind_key_too_late) {
             say(s.alice, s.group, said(Cmd::Ban, "carol"), then * 1000);
         else if (what == 1)
             say(s.ben, s.group, said(Cmd::Add, "carol"), then * 1000);
-        else if (what == 2)
-            give(s.alice, s.group, kindOf(Kind::Public), then);
         else
             give(s.alice, s.group, closing(), then);
         s.go(then);
@@ -563,6 +583,28 @@ TEST(groups_kind_key_too_late) {
         s.go(then + kDay);
         CHECK_EQ(requestsFor(s.alice, "carol"), 0);
     }
+}
+// Public again before her key has come: she is not on the public list either, so her row waits on,
+// and with her key she is a member again.
+TEST(groups_kind_key_round_trip) {
+    const EasyWork easy;
+    Square s;
+    s.start();
+    const std::string address = s.address();
+    s.switchTo(Kind::Private, kNow);
+    s.switchTo(Kind::Public, kNow + 10);
+    CHECK(newestState(s.ben, address).list.kind == Kind::Public);
+    CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
+    CHECK_EQ(outbox(s.alice, address), std::string("order done; add waits key; order done"));
+    s.go(kNow + kHour);
+    CHECK_EQ(requestsFor(s.alice, "carol"), 1);
+    s.alice.get(pubkeyOf("carol", kNow + kHour), kNow + 2 * kHour);
+    s.go(kNow + 2 * kHour);
+    CHECK_EQ(addedBy(s.alice, address, "carol"), std::string("alice"));
+    s.go(kNow + 2 * kDay);
+    CHECK(newestState(s.ben, address).list.kind == Kind::Public);
+    CHECK(newestState(s.ben, address).list.members.count(person("carol").address));
+    CHECK_EQ(s.alice.members(address), std::string("alice ben carol dave erin"));
 }
 
 // She left before she heard of the switch, or ben had removed her: no add. A removal that alice has
@@ -629,34 +671,50 @@ TEST(groups_kind_key_never) {
     CHECK(keyRows(s.alice, address).empty());
     CHECK(!cancel(s.alice, row));
 }
-
-// The order is taken back while its state is worked on: the row goes with it. cancel() of the row
-// alone, also while the state is out.
+// The order is taken back while its state is worked on: the row goes with it. The row alone can
+// not be cancelled while she is still a member, and once it is cancelled it stays so.
 TEST(groups_kind_key_cancel) {
     const EasyWork easy;
-    for (const bool out : {false, true}) {
+    for (const bool ordered : {true, false}) {
         Square s;
         s.start();
         const std::string address = s.address();
         const int64_t order = give(s.alice, s.group, kindOf(Kind::Private), kNow);
         readAndLook(s.alice, kNow);
         CHECK_EQ(outbox(s.alice, address), std::string("order works; state works; add waits key"));
-        if (!out) {
+        if (ordered) {
             CHECK(cancel(s.alice, order));
             tick(s.alice, kNow);
+            CHECK(keyRows(s.alice, address).empty());
         } else {
+            const int64_t row = keyRows(s.alice, address).at(0).row;
+            CHECK(!cancel(s.alice, row));
             handOut(s.alice, kNow);
-            CHECK_EQ(outbox(s.alice, address), std::string("order out; state out; add waits key"));
-            CHECK(cancel(s.alice, keyRows(s.alice, address).at(0).row));
+            CHECK(!cancel(s.alice, row));
+            s.go(kNow);
+            CHECK(cancel(s.alice, row));
+            give(s.alice, s.group, about("Nine nine"), kNow + 10);
+            s.go(kNow + 10);
         }
-        CHECK(keyRows(s.alice, address).empty());
-        s.go(kNow);
-        s.go(kNow + kHour);
+        s.go(kNow + 2 * kHour);
         CHECK(keyRows(s.alice, address).empty());
         CHECK_EQ(requestsFor(s.alice, "carol"), 0);
-        CHECK_EQ(outbox(s.alice, address), std::string(out ? "order done" : ""));
-        CHECK(newestState(s.ben, address).list.kind == (out ? Kind::Private : Kind::Public));
+        CHECK(newestState(s.ben, address).list.kind == (ordered ? Kind::Public : Kind::Private));
     }
+}
+// With the vault locked no group is open here: the row just goes.
+TEST(groups_kind_key_cancel_locked) {
+    const EasyWork easy;
+    Square s;
+    s.start();
+    const std::string address = s.address();
+    give(s.alice, s.group, kindOf(Kind::Private), kNow);
+    readAndLook(s.alice, kNow);
+    const int64_t row = keyRows(s.alice, address).at(0).row;
+    const Reopen reopen{s.alice};
+    s.alice.vault->lock();
+    CHECK(cancel(s.alice, row));
+    CHECK(keyRows(s.alice, address).empty());
 }
 
 // Stopped after every step of groups_kind_to_private: one row, one add.
@@ -765,41 +823,60 @@ TEST(groups_kind_key_waits_to_catch_up) {
     tick(s.alice, kNow + kHour);
     CHECK_EQ(outbox(s.alice, address), std::string("order done; add waits"));
 }
-
-// A private group has room for 200. A row waits while it is full.
 TEST(groups_kind_key_room) {
     const EasyWork easy;
-    HandmadeGroup big{"alice", "Big", Kind::Public, kCreated};
-    const auto crowd = addCrowd(big, 0, 197);
-    big.letIn("ben", kDayMade);
-    big.draft.list.admins = {person("ben").address};
-    big.letIn("carol", kDayMade); // alice, ben, carol and the crowd: 200
-    Reader alice{bmc::test::tempDir(), "alice"};
-    CHECK(opensAt(alice, big, kNow));
-    alice.get(big.state(kCreated + kHour), kCreated + kHour);
-    alice.readAll(kNow);
-    GroupStore store(*alice.mailbox);
-    for (int i = 0; i < 197; ++i)
-        store.setKey(big.address(), newcomer(i).address, newcomer(i).keys.encryption);
-    store.setKey(big.address(), person("ben").address,
-                 bmc::group::publicKeys(person("ben")).encryption);
-    give(alice, big, kindOf(Kind::Private), kNow);
-    goOn({&alice}, kNow);
-    CHECK_EQ(newestState(alice, big.address()).list.members.size(), size_t(199));
-    say(alice, big, said(Cmd::Add, "erin"), (kNow + 10) * 1000); // 200
-    goOn({&alice}, kNow + 10);
-    alice.get(pubkeyOf("carol", kNow + 20), kNow + 20);
-    goOn({&alice}, kNow + 20);
-    CHECK_EQ(keyRows(alice, big.address()).size(), size_t(1));
-    tick(alice, kNow + 2 * kHour); // the key is here: there is nothing to ask for
-    CHECK(asking(alice).empty());
+    Full f;
+    const std::string address = f.big.address();
+    f.alice.get(pubkeyOf("carol", kNow + 20), kNow + 20);
+    goOn({&f.alice}, kNow + 20);
+    CHECK_EQ(keyRows(f.alice, address).size(), size_t(1));
+    CHECK(keyRows(f.alice, address).at(0).why == GroupOut::Why::Crowd);
+    tick(f.alice, kNow + 2 * kHour); // the key is here: there is nothing to ask for
+    CHECK(asking(f.alice).empty());
     auto removal = said(Cmd::Remove);
-    removal.address = crowd[0];
-    say(alice, big, std::move(removal), (kNow + 2 * kHour + 30) * 1000);
-    goOn({&alice}, kNow + 2 * kHour + 30);
-    CHECK(keyRows(alice, big.address()).empty());
-    CHECK_EQ(openGroup(alice, big.address()).settled.list.members.size(), size_t(200));
-    CHECK(openGroup(alice, big.address()).settled.list.members.count(person("carol").address));
+    removal.address = f.crowd[0];
+    say(f.alice, f.big, std::move(removal), (kNow + 2 * kHour + 30) * 1000);
+    goOn({&f.alice}, kNow + 2 * kHour + 30);
+    CHECK(keyRows(f.alice, address).empty());
+    CHECK_EQ(openGroup(f.alice, address).settled.list.members.size(), size_t(200));
+    CHECK(openGroup(f.alice, address).settled.list.members.count(person("carol").address));
+}
+// Whom only room keeps out has failed for it after 28 days. A group that is public again has room
+// for 1000, and no more.
+TEST(groups_kind_key_crowd) {
+    const EasyWork easy;
+    for (const int what : {0, 1, 2}) {
+        Full f;
+        const std::string address = f.big.address();
+        if (what != 0) {
+            give(f.alice, f.big, kindOf(Kind::Public), kNow + 20);
+            goOn({&f.alice}, kNow + 20);
+        }
+        if (what == 2) {
+            // Another computer of alice's has let in 800 more: the group is full.
+            auto &draft = f.big.draft;
+            draft.list = newestState(f.alice, address).list;
+            draft.rev = newestState(f.alice, address).rev;
+            draft.number = newestState(f.alice, address).number;
+            addCrowd(f.big, 1000, 800);
+            f.alice.get(f.big.state(kNow + 30), kNow + 30);
+            readAndLook(f.alice, kNow + 30);
+            CHECK_EQ(openGroup(f.alice, address).settled.list.members.size(), size_t(1000));
+        }
+        f.alice.get(pubkeyOf("carol", kNow + 40), kNow + 40);
+        goOn({&f.alice}, kNow + 40);
+        if (what == 1) {
+            CHECK(keyRows(f.alice, address).empty());
+            CHECK_EQ(openGroup(f.alice, address).settled.list.members.size(), size_t(201));
+            continue;
+        }
+        CHECK(keyRows(f.alice, address).at(0).why == GroupOut::Why::Crowd);
+        CHECK(asking(f.alice).empty());
+        goOn({&f.alice}, kNow + 14 * kDay);
+        goOn({&f.alice}, kNow + 28 * kDay);
+        CHECK(keyRows(f.alice, address).at(0).state == GroupOut::State::Failed);
+        CHECK(keyRows(f.alice, address).at(0).why == GroupOut::Why::Crowd);
+    }
 }
 
 // Two groups wait for the same person: each asks, and each gets the add when the key comes once.
@@ -891,6 +968,7 @@ TEST(groups_kind_key_clock) {
     CHECK(asking(s.alice).empty());
     tick(s.alice, right + kHour);
     CHECK_EQ(asking(s.alice).size(), size_t(1));
+    s.go(right + 14 * kDay); // the state once more, so that it is not too old
     tick(s.alice, right + 28 * kDay);
     const auto rows = keyRows(s.alice, address);
     CHECK_EQ(rows.size(), size_t(1));
@@ -989,6 +1067,25 @@ TEST(groups_kind_key_banned_by_state) {
     CHECK(newestState(s.alice, address).list.banned->count(person("carol").address));
     CHECK(keyRows(s.alice, address).empty());
 }
+// One look with a clock weeks ahead: the newest state is too old then for any state to be made of
+// it, and nothing happens to the rows either.
+TEST(groups_kind_key_clock_ahead) {
+    const EasyWork easy;
+    for (const bool key : {false, true}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        s.switchTo(Kind::Private, kNow);
+        if (key)
+            letterFrom(s.alice, "carol", kNow);
+        tick(s.alice, kNow + 40 * kDay);
+        CHECK_EQ(outbox(s.alice, address), std::string("order done; add waits key"));
+        CHECK(asking(s.alice).empty());
+        tick(s.alice, kNow + 100);
+        CHECK_EQ(outbox(s.alice, address),
+                 std::string(key ? "order done; add waits" : "order done; add waits key"));
+    }
+}
 // What ben says against her, and her own leave, written before either has heard of the switch and
 // not handed over when they do: only alice's program knows that she waits, so it has to hear this,
 // and she stays out when her key comes.
@@ -1070,4 +1167,69 @@ TEST(groups_kind_key_unsent_not) {
         goOn({&s.alice, &s.ben, &s.erin}, kNow + 20 + kDay);
         CHECK_EQ(outbox(s.ben, address), std::string(""));
     }
+}
+// The owner's `undo` counts for who waits as for anybody: whom it brings back waits on, and whom
+// an admin had let in goes with that admin's words.
+TEST(groups_kind_key_undone) {
+    const EasyWork easy;
+    for (const bool together : {false, true}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        s.alice.get(s.group.say("ben", said(Cmd::Remove, "carol"), kNow + 10), kNow + 10);
+        s.go(kNow + 10);
+        s.go(kNow + 10 + kDay); // the state without her
+        CHECK(!newestState(s.alice, address).list.members.count(person("carol").address));
+        bmc::group::Order undo;
+        undo.undo = bmc::group::Undo{person("ben").address, kNow, {}};
+        int64_t now = kNow + 20 + kDay;
+        if (together)
+            undo.kind = Kind::Private;
+        give(s.alice, s.group, std::move(undo), now);
+        s.go(now);
+        if (!together)
+            s.switchTo(Kind::Private, now += 10);
+        s.go(now += 10); // another look
+        CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+        s.alice.get(pubkeyOf("carol", now), now + 10);
+        s.go(now + 10);
+        CHECK_EQ(s.alice.members(address), std::string("alice ben carol dave erin"));
+    }
+    // ben had let her in, and alice takes back all that he has said.
+    Square s;
+    s.group.draft.list.members.at(person("carol").address).by = person("ben").address;
+    s.start();
+    const std::string address = s.address();
+    s.switchTo(Kind::Private, kNow);
+    CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+    bmc::group::Order undo;
+    undo.undo = bmc::group::Undo{person("ben").address, kCreated - kDay, {}};
+    give(s.alice, s.group, std::move(undo), kNow + 10);
+    s.go(kNow + 10);
+    CHECK(keyRows(s.alice, address).empty());
+    s.alice.get(pubkeyOf("carol", kNow + 20), kNow + 20);
+    s.go(kNow + 20);
+    CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
+}
+// Somebody is left out a second time while her row still waits: one row. Here ben's old removal
+// arrives, and alice takes it back in the order that makes the group private again.
+TEST(groups_kind_key_once) {
+    const EasyWork easy;
+    Square s;
+    s.start();
+    const std::string address = s.address();
+    say(s.ben, s.group, said(Cmd::Remove, "carol"), (kNow - 10) * 1000); // his program stops here
+    give(s.alice, s.group, kindOf(Kind::Private), kNow);
+    goOn({&s.alice, &s.dave, &s.erin}, kNow);
+    give(s.alice, s.group, kindOf(Kind::Public), kNow + 10);
+    goOn({&s.alice, &s.dave, &s.erin}, kNow + 10);
+    s.ben.get(broadcasts(s.alice), kNow + 20);
+    readAndLook(s.ben, kNow + 20);
+    handOut(s.ben, kNow + 20);
+    CHECK_EQ(pass({&s.ben, &s.alice}, kNow + 20), 1); // the removal, to alice's node
+    auto wishes = kindOf(Kind::Private);
+    wishes.undo = bmc::group::Undo{person("ben").address, kNow - kHour, {}};
+    give(s.alice, s.group, std::move(wishes), kNow + 30);
+    goOn({&s.alice, &s.dave, &s.erin}, kNow + 30);
+    CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
 }
