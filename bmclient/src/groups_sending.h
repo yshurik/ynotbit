@@ -95,6 +95,17 @@ class Groups::Sending {
     // The coordinator's part of a look, after the other rows: the state row, the orders, and the
     // next state or the newest one once more (groups_running.cpp).
     void coordinate(GroupStore &store, Entry &entry);
+    struct Running;  // what its steps share
+    struct Material; // what the planner is given beside the book
+    void endStateRow(GroupStore &store, Entry &entry, Running &run);
+    void judgeOrders(GroupStore &store, Entry &entry, Running &run);
+    bool hindered(GroupStore &store, Entry &entry, const Running &run); // nothing can be planned
+    Material materialFor(GroupStore &store, Entry &entry, const Running &run,
+                         const group::State &current, const group::Book &book);
+    void planState(GroupStore &store, Entry &entry, Running &run);
+    void makeState(GroupStore &store, Entry &entry, const Running &run, const group::State &current,
+                   const group::Planned &planned, GroupOut row, bool due);
+    void stateLater(GroupStore &store, Entry &entry, const Running &run, GroupOut &row);
     // What the node's store still has of the newest dropped statements of these people, a leave
     // apart. Those that the scan has passed, read as Groups::unfold() reads them.
     std::vector<group::Statement> droppedBy(const GroupStore &store, const Entry &entry,

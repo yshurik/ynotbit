@@ -13,6 +13,7 @@
 #include <bmc/vault.h>
 #include <exception>
 #include <set>
+#include <tuple>
 
 namespace bmc {
 namespace {
@@ -44,6 +45,12 @@ void put(GroupStore &store, GroupOut &row, GroupOut::State state, GroupOut::Why 
     row.why = why;
     row.next = next;
     store.setOut(row);
+}
+// What waits says why nothing is made of it.
+void tellWaiting(GroupStore &store, const std::vector<GroupOut *> &waiting, GroupOut::Why why,
+                 int64_t next) {
+    for (GroupOut *order : waiting)
+        put(store, *order, GroupOut::State::Waits, why, next);
 }
 } // namespace
 
@@ -250,88 +257,117 @@ std::vector<group::Statement> Groups::Sending::droppedBy(const GroupStore &store
     return statements;
 }
 
+// What the planner is given beside the book.
+struct Groups::Sending::Material {
+    group::Known known;
+    std::vector<group::Given> given;
+    std::vector<GroupOut *> rows; // of the orders in `given`, each at its place
+};
+
+// What the steps of the coordinator's part of one look share.
+struct Groups::Sending::Running {
+    std::optional<GroupOut> state; // the state that is worked on or is out
+    std::vector<GroupOut> orders;
+    std::vector<GroupStore::StateRow> states;
+    const GroupStore::StateRow *newest = nullptr, *listed = nullptr; // into `states`
+    Bytes newestBody;                // the SHA-256 of the body of `newest`; empty: there is none
+    const Identity *keys = nullptr;  // of the coordinator
+    bool runs = false;               // this program runs the group as it is
+    std::vector<GroupOut *> live;    // the orders but for those that have failed
+    std::vector<GroupOut *> waiting; // those of them that wait to be carried out
+};
+
 // The steps are those of the brief of this part: the state row first, then the orders, and then,
 // while nothing stands in the way, the next state, or the newest one once more.
 void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
-    using State = GroupOut::State;
-    using Why = GroupOut::Why;
     Group &shown = entry.group;
-    auto rows = store.outs(shown.address);
-    std::optional<GroupOut> state;
-    std::vector<GroupOut> orders;
-    for (GroupOut &row : rows)
+    Running run;
+    for (GroupOut &row : store.outs(shown.address))
         if (isOrder(row))
-            orders.push_back(std::move(row));
-        else if (!row.cmd && !state)
-            state = std::move(row);
+            run.orders.push_back(std::move(row));
+        else if (!row.cmd && !run.state)
+            run.state = std::move(row);
         else if (!row.cmd)
             remove(store, row); // only a damaged mailbox has two
-    const Identity *keys = holdsIdentity(entry) ? coordinatorKeys(entry, vault_) : nullptr;
+    run.keys = holdsIdentity(entry) ? coordinatorKeys(entry, vault_) : nullptr;
     const bool served = shown.state && !shown.state->server.empty();
-    const bool runs = keys && !served; // this program runs the group as it is
-    if (!runs) {
+    run.runs = run.keys && !served;
+    if (!run.runs) {
         shown.due.reset();
         shown.full = false;
     }
-    if (!keys && !state && orders.empty())
+    if (!run.keys && !run.state && run.orders.empty())
         return; // a group of others
-    const auto states = store.states(shown.address);
-    const auto [newest, listed] = newestRows(states);
-    const Bytes newestBody = newest ? newest->seen.version.sha256 : Bytes();
+    run.states = store.states(shown.address);
+    std::tie(run.newest, run.listed) = newestRows(run.states);
+    if (run.newest)
+        run.newestBody = run.newest->seen.version.sha256;
+    endStateRow(store, entry, run);
+    judgeOrders(store, entry, run);
+    if (!hindered(store, entry, run))
+        planState(store, entry, run);
+}
 
-    // The state row goes when it is done with.
-    if (state) {
-        const int64_t published = madeAt(*state);
-        const bool repeat = state->message == state->base; // it says the newest one again
-        bool gone = true;
-        if (runs && state->state == State::Out) {
-            const bool back = std::any_of(states.begin(), states.end(), [&](const auto &row) {
-                return row.seen.version.sha256 == state->message && row.seen.last >= published;
-            });
-            if (back) {
-                store.removeOut(state->row); // its job is Delivery's
-                state.reset();
-            } else if (state->out - now_ <= kAhead && now_ < state->out + kHour) {
-                wake(entry, state->out + kHour);
-                gone = false;
-            } else {
-                gone = caughtUp(entry); // lost
-            }
-        } else if (runs && state->state == State::Works) {
-            const bool news = std::any_of(orders.begin(), orders.end(), [](const GroupOut &one) {
-                return one.state == State::Waits;
-            });
-            if (state->base == newestBody && store.hasJob(state->job) && now_ - published < kDay &&
-                published - now_ < kAhead && !news &&
-                (!repeat || now_ >= newest->seen.last + group::kStateAgain)) {
-                wake(entry, published + kDay);
-                gone = false;
-            }
-        } else if (runs && state->state == State::Waits && state->why == Why::Later &&
-                   pending(state->next)) {
-            wake(entry, state->next);
+// The state row goes when it is done with.
+void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run) {
+    using State = GroupOut::State;
+    std::optional<GroupOut> &state = run.state;
+    if (!state)
+        return;
+    const int64_t published = madeAt(*state);
+    const bool repeat = state->message == state->base; // it says the newest one again
+    bool gone = true;
+    if (run.runs && state->state == State::Out) {
+        const bool back = std::any_of(run.states.begin(), run.states.end(), [&](const auto &row) {
+            return row.seen.version.sha256 == state->message && row.seen.last >= published;
+        });
+        if (back) {
+            store.removeOut(state->row); // its job is Delivery's
+            state.reset();
+        } else if (state->out - now_ <= kAhead && now_ < state->out + kHour) {
+            wake(entry, state->out + kHour);
+            gone = false;
+        } else {
+            gone = caughtUp(entry); // lost
+        }
+    } else if (run.runs && state->state == State::Works) {
+        const bool news =
+            std::any_of(run.orders.begin(), run.orders.end(),
+                        [](const GroupOut &one) { return one.state == State::Waits; });
+        if (state->base == run.newestBody && store.hasJob(state->job) && now_ - published < kDay &&
+            published - now_ < kAhead && !news &&
+            (!repeat || now_ >= run.newest->seen.last + group::kStateAgain)) {
+            wake(entry, published + kDay);
             gone = false;
         }
-        if (state && gone) {
-            remove(store, *state);
-            state.reset();
-        }
-        // A time that has passed, while what says something new is worked on. A row that could not
-        // be made has no message.
-        if (state && !repeat && !state->message.empty())
-            shown.due = published;
+    } else if (run.runs && state->state == State::Waits && state->why == GroupOut::Why::Later &&
+               pending(state->next)) {
+        wake(entry, state->next);
+        gone = false;
     }
+    if (state && gone) {
+        remove(store, *state);
+        state.reset();
+    }
+    // A time that has passed, while what says something new is worked on. A row that could not be
+    // made has no message.
+    if (state && !repeat && !state->message.empty())
+        entry.group.due = published;
+}
 
-    // The orders, but for those that have failed.
-    group::Settled was{shown.settled.list, {}, shown.settled.closed};
-    std::vector<GroupOut *> live, waiting; // all of them, and those that wait to be carried out
+// The orders, but for those that have failed.
+void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run) {
+    using State = GroupOut::State;
+    using Why = GroupOut::Why;
+    Group &shown = entry.group;
+    const group::Settled was{shown.settled.list, {}, shown.settled.closed};
     bool failed = false;
-    for (GroupOut &order : orders) {
+    for (GroupOut &order : run.orders) {
         if (order.state == State::Failed)
             continue;
-        if (state && (order.state == State::Works || order.state == State::Out)) {
-            put(store, order, state->state, state->why, state->next);
-            live.push_back(&order);
+        if (run.state && (order.state == State::Works || order.state == State::Out)) {
+            put(store, order, run.state->state, run.state->why, run.state->next);
+            run.live.push_back(&order);
             continue;
         }
         const auto said = group::readMessage(order.body);
@@ -339,20 +375,21 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         const auto &applied = shown.book.state.applied;
         // Done: the newest state has it, or had it. It waits again only when a state that was made
         // at the same time has won.
-        if (valid && newest &&
+        if (valid && run.newest &&
             (std::count(applied.begin(), applied.end(), group::tagOf(shown.me, said->id)) ||
-             (order.state == State::Done && (newest->seen.first > order.time / 1000 + 2 * kDay ||
-                                             applied.size() >= group::kMaxApplied)))) {
-            if (newest->seen.last - order.time / 1000 > kOrderKept) {
+             (order.state == State::Done &&
+              (run.newest->seen.first > order.time / 1000 + 2 * kDay ||
+               applied.size() >= group::kMaxApplied)))) {
+            if (run.newest->seen.last - order.time / 1000 > kOrderKept) {
                 remove(store, order);
                 continue;
             }
             put(store, order, State::Done, Why::None, 0);
-            live.push_back(&order);
+            run.live.push_back(&order);
             continue;
         }
         std::optional<Why> why;
-        if (!order.kind && !states.empty()) {
+        if (!order.kind && !run.states.empty()) {
             // The group that was there is the one that stays, with the title of its state. That
             // of a list that is closed to this program is inside it.
             why = Why::Exists;
@@ -360,10 +397,10 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
                 store.setTitle(shown.address, shown.state->title);
                 shown.title = shown.state->title;
             }
-        } else if (newest && newest->seen.closed) {
+        } else if (run.newest && run.newest->seen.closed) {
             why = Why::Closed;
-        } else if (valid && newest && newest->seen.last - now_ < kAhead &&
-                   newest->seen.last - said->time / 1000 > kOrderOld) {
+        } else if (valid && run.newest && run.newest->seen.last - now_ < kAhead &&
+                   run.newest->seen.last - said->time / 1000 > kOrderOld) {
             why = Why::Old; // not by a P far ahead: there one of two clocks is wrong
         } else if (!valid) {
             why = Why::Gone;
@@ -375,32 +412,34 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         }
         if (order.state == State::Done) // another state has won, without it
             put(store, order, State::Waits, Why::None, 0);
-        live.push_back(&order);
-        waiting.push_back(&order);
+        run.live.push_back(&order);
+        run.waiting.push_back(&order);
     }
     if (failed) {
         resettle(store, entry);
         tellLines(store, entry, was);
     }
+}
 
-    // What waits says why nothing is made of it.
-    const auto wait = [&](Why why, int64_t next) {
-        for (GroupOut *order : waiting)
-            put(store, *order, State::Waits, why, next);
-    };
-    if (state) {
-        if (state->state == State::Waits)
-            wait(Why::Later, state->next);
+// What stands in the way of the next state: one that is worked on, or what keeps any from being
+// made. The orders that wait say which.
+bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &run) {
+    using Why = GroupOut::Why;
+    Group &shown = entry.group;
+    if (run.state) {
+        if (run.state->state == GroupOut::State::Waits)
+            tellWaiting(store, run.waiting, Why::Later, run.state->next);
         else
-            wait(Why::None, 0);
-        return;
+            tellWaiting(store, run.waiting, Why::None, 0);
+        return true;
     }
-    const bool asked =
-        std::any_of(waiting.begin(), waiting.end(), [](const GroupOut *one) { return !one->kind; });
-    if (!runs || !caughtUp(entry) || (states.empty() && !asked) ||
+    const bool asked = std::any_of(run.waiting.begin(), run.waiting.end(),
+                                   [](const GroupOut *one) { return !one->kind; });
+    const GroupStore::StateRow *newest = run.newest;
+    if (!run.runs || !caughtUp(entry) || (run.states.empty() && !asked) ||
         (newest && (!shown.receives || now_ - newest->seen.last >= group::kStateLife ||
                     newest->seen.last - now_ >= kAhead))) {
-        wait(Why::Network, 0);
+        tellWaiting(store, run.waiting, Why::Network, 0);
         // What can not be made has no time to go out at.
         if (caughtUp(entry)) {
             shown.due.reset();
@@ -408,73 +447,92 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         }
         if (newest && newest->seen.last - now_ >= kAhead)
             wake(entry, newest->seen.last - kAhead + 1);
-        return;
+        return true;
     }
+    return false;
+}
 
-    // What the next state is planned from: before the first one, the group as it is about to be.
-    std::optional<group::State> fresh;
-    group::Book started;
-    if (states.empty()) {
-        const auto creation = std::find_if(waiting.begin(), waiting.end(),
-                                           [](const GroupOut *one) { return !one->kind; });
-        const auto kind = group::readMessage((*creation)->body)->order.kind;
-        fresh = group::newGroup(*identityOf(vault_, shown.me), *keys, shown.title,
-                                kind.value_or(group::Kind::Private), now_);
-        started = group::newBook(*fresh, shown.address, now_);
-    }
-    const group::State &current = fresh ? *fresh : *shown.state;
-    const group::Book &book = fresh ? started : shown.book;
+// What the planner is given beside the book: what is known of the people, the tags that have stood
+// for long, the orders, and what was dropped of those whom an order makes admins.
+Groups::Sending::Material Groups::Sending::materialFor(GroupStore &store, Entry &entry,
+                                                       const Running &run,
+                                                       const group::State &current,
+                                                       const group::Book &book) {
+    Group &shown = entry.group;
     std::vector<group::Tag> tags = book.state.applied;
     tags.insert(tags.end(), book.state.held.begin(), book.state.held.end());
     store.noteTags(shown.address, tags, now_);
-    group::Known known;
+    Material material;
+    group::Known &known = material.known;
     known.people = store.people(shown.address);
     known.old = store.tagsSince(shown.address, now_ - group::kStateLife);
-    std::vector<group::Given> given;
-    std::vector<GroupOut *> rowsGiven;
     std::set<std::string> admins; // whom an order that is not done makes admins
-    for (GroupOut *order : live)
+    for (GroupOut *order : run.live)
         if (auto one = givenOf(shown.me, *order)) {
             if (!one->done && one->order.admins)
                 for (const auto &admin : *one->order.admins)
                     if (admin != current.list.owner &&
                         !std::count(current.list.admins.begin(), current.list.admins.end(), admin))
                         admins.insert(admin);
-            given.push_back(std::move(*one));
-            rowsGiven.push_back(order);
+            material.given.push_back(std::move(*one));
+            material.rows.push_back(order);
         }
     if (!admins.empty())
         known.dropped = droppedBy(store, entry, admins);
+    return material;
+}
+
+// Whatever the planning or the writing of a state throws concerns this group alone: its row waits.
+void Groups::Sending::stateLater(GroupStore &store, Entry &entry, const Running &run,
+                                 GroupOut &row) {
+    row.state = GroupOut::State::Waits;
+    row.why = GroupOut::Why::Later;
+    row.next = now_ + kHour;
+    store.addOut(row);
+    wake(entry, row.next);
+    tellWaiting(store, run.waiting, GroupOut::Why::Later, row.next);
+}
+
+// Plans the next state, and makes it when it is due, or says the newest one once more.
+void Groups::Sending::planState(GroupStore &store, Entry &entry, Running &run) {
+    Group &shown = entry.group;
+    // What the next state is planned from: before the first one, the group as it is about to be.
+    std::optional<group::State> fresh;
+    group::Book started;
+    if (run.states.empty()) {
+        const auto creation = std::find_if(run.waiting.begin(), run.waiting.end(),
+                                           [](const GroupOut *one) { return !one->kind; });
+        const auto kind = group::readMessage((*creation)->body)->order.kind;
+        fresh = group::newGroup(*identityOf(vault_, shown.me), *run.keys, shown.title,
+                                kind.value_or(group::Kind::Private), now_);
+        started = group::newBook(*fresh, shown.address, now_);
+    }
+    const group::State &current = fresh ? *fresh : *shown.state;
+    const group::Book &book = fresh ? started : shown.book;
+    const Material material = materialFor(store, entry, run, current, book);
 
     // The row of the state that is planned here.
     GroupOut row;
     row.group = shown.address;
-    if (!states.empty())
+    if (!run.states.empty())
         row.kind = shown.settled.list.kind;
     row.time = now_ * 1000;
-    row.base = newestBody;
+    row.base = run.newestBody;
     row.expires = now_ + group::kStateLife;
-    // Whatever the planning or the writing throws concerns this group alone: its row waits.
-    const auto later = [&] {
-        row.state = State::Waits;
-        row.why = Why::Later;
-        row.next = now_ + kHour;
-        store.addOut(row);
-        wake(entry, row.next);
-        wait(Why::Later, row.next);
-    };
     std::optional<group::Planned> planned;
     try {
-        planned = group::planNext(current, book, given, known, now_);
+        planned = group::planNext(current, book, material.given, material.known, now_);
     } catch (const std::exception &) {
-        later();
+        stateLater(store, entry, run, row);
         return;
     }
+    // An order that a private group has no room for has failed.
     if (!planned->crowded.empty()) {
-        was = {shown.settled.list, {}, shown.settled.closed};
+        const group::Settled was{shown.settled.list, {}, shown.settled.closed};
         for (const size_t place : planned->crowded)
-            fail(store, *rowsGiven[place], Why::Crowd);
-        std::erase_if(waiting, [](const GroupOut *one) { return one->state == State::Failed; });
+            fail(store, *material.rows[place], GroupOut::Why::Crowd);
+        std::erase_if(run.waiting,
+                      [](const GroupOut *one) { return one->state == GroupOut::State::Failed; });
         resettle(store, entry);
         tellLines(store, entry, was);
     }
@@ -484,31 +542,41 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     const bool due = planned->at && *planned->at <= now_;
     if (planned->at && !due)
         wake(entry, *planned->at);
-    if (!due && !(listed && now_ >= newest->seen.last + group::kStateAgain)) {
-        if (newest)
-            wake(entry, newest->seen.last + group::kStateAgain);
+    if (!due && !(run.listed && now_ >= run.newest->seen.last + group::kStateAgain)) {
+        if (run.newest)
+            wake(entry, run.newest->seen.last + group::kStateAgain);
         return;
     }
+    makeState(store, entry, run, current, *planned, std::move(row), due);
+}
+
+// Makes the object of the state that was planned, or of the newest one once more, and its job. The
+// orders that wait are in it.
+void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &run,
+                                const group::State &current, const group::Planned &planned,
+                                GroupOut row, bool due) {
     if (made_ == kMaking) {
         entry.turn.marked = true; // its turn is the next tick's
-        wait(Why::None, 0);
+        tellWaiting(store, run.waiting, GroupOut::Why::None, 0);
         return;
     }
     ++made_;
-    const Bytes last = due ? Bytes() : store.stateObject(listed->id);
+    const Bytes last = due ? Bytes() : store.stateObject(run.listed->id);
     Bytes object;
     try {
         const std::string body =
-            due ? group::writeState(group::stateFrom(current, *planned, *keys), *keys,
+            due ? group::writeState(group::stateFrom(current, planned, *run.keys), *run.keys,
                                     group::Seal::draw())
-                : Wire::decodeBroadcast(last, shown.address).value().message.body; // as it was
-        object = Wire::encodeBroadcast(*keys, "", body, row.expires);
+                : Wire::decodeBroadcast(last, entry.group.address)
+                      .value()
+                      .message.body; // as it was
+        object = Wire::encodeBroadcast(*run.keys, "", body, row.expires);
         row.message = hash(Digest::Sha256, view(body));
     } catch (const std::exception &) {
-        later();
+        stateLater(store, entry, run, row);
         return;
     }
-    row.state = State::Works;
+    row.state = GroupOut::State::Works;
     row.row = store.addOut(row);
     NetworkJob job;
     job.kind = "group";
@@ -520,9 +588,9 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     wake(entry, now_ + kDay); // it is a day old then
     // An order that waits makes a state due, so it is in this one. Its row is written also where it
     // works already, as its time is new: put() does not look at that.
-    for (GroupOut *order : waiting) {
-        order->state = State::Works;
-        order->why = Why::None;
+    for (GroupOut *order : run.waiting) {
+        order->state = GroupOut::State::Works;
+        order->why = GroupOut::Why::None;
         order->next = 0;
         order->time = row.time; // its tag stands in `applied` for the 28 days after that
         store.setOut(*order);
