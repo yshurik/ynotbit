@@ -62,13 +62,13 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC), and every look asks again. What the writer has out and has not come back yet, and what is in work ahead of it, counts with what `GroupStore::taken` says.
 8. Its object is made. A chat or a post gets this moment as its `sent`, and not the one when it was written: so the others see it where they look, and it has its whole life ahead. The expiry is `sent` in seconds and the life of the command; that of a `hide` or an `unhide` is now and 28 days.
 
-**A statement:** the first line that fits.
+**A statement:** the first line that fits. *Handed over* means: `out` is set, or the statement has come back from the chan.
 
 1. It has failed: nothing.
 2. Not caught up: it waits for `Network` as above, but a `leave` to the coordinator goes on.
-3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if no object of it was ever handed over, it has failed: `Old`. Else the row goes.
-4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count.
-5. The group is closed (`Closed`), the newest state is not listed, its fate is `Ignored` or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if no object of it was ever handed over, it has failed. Else nothing: others have it.
+3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if it was never handed over, it has failed: `Old`. Else the row goes.
+4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`. Then the row is `Done`, and its job goes. This can change again: when another state comes without it, the next lines count. But one that was never handed over ends here. Nobody else knows of it, and it must not come to life when the owner changes the list later. So it goes, but one that is refused has failed: `Gone`.
+5. The group is closed (`Closed`), the newest state is not listed, its fate is `Ignored` or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if it was never handed over, it has failed. Else its job goes and it stays out: others have it.
 6. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
 7. Lines 5, 6 and 8 from above. Its id and its time stay whatever happens, and the expiry is now and 28 days. So it is one statement, however often it goes out.
 
@@ -76,7 +76,7 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 
 **The job** has the kind `group`, no owner, and the number of the row as its `address`. While the row works, the job is the row's: one goes with the other. `Delivery` asks `mayGo()` each time before it writes the file for the node, calls `handedOver()`, which commits that the row is out, and only then writes it. From then on the job is `Delivery`'s and ends with its receipt, whether the row is there or not. If the program stops between the two writes, the file is not there and the job is still `ready`, so `mayGo()` is asked again. A look that finds a row out whose job is still `ready`, with neither its file nor a receipt, takes it for one that works: the node never had this object, and `out` is 0 again. `mayGo()` is true while the group is caught up and the object goes where the row would go now; for a `leave` to the coordinator always.
 
-**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message). Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. A chat or a post whose id would be that of a known message or of another row gets the next millisecond: the same words twice are two messages. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement. In the same way a `next` more than a day ahead has come, and an `out` more than 3 hours ahead is long ago.
+**Times.** The `sent` of a chat and the `time` of a statement are this moment, but later than every one that this run of the program has given, and for a statement (a `hide`, an `unhide`) later than the times of all known ones about the same person (the same message), those in the outbox too. Otherwise the clock of another computer that is some minutes ahead would make an `add` after a `remove` do nothing. A chat or a post whose id would be that of a known message or of another row gets the next millisecond: the same words twice are two messages. What lies 3 hours ahead of the clock or more does not count for this, as after a wrong clock: nobody would take such a statement. In the same way a `next` more than a day ahead has come, and an `out` more than 3 hours ahead is long ago.
 
 ---
 
@@ -336,9 +336,9 @@ TEST(groups_send_was_private) // written while the group was private, and it is 
 
 **Interfaces:**
 - Consumes: Tasks 2 and 3, `shows`.
-- Produces: `send()` takes `Add`, `Remove`, `Ban`, `Unban`, `Leave`, `Hide` and `Unhide`.
+- Produces: `send()` takes `Add`, `Remove`, `Ban`, `Unban`, `Leave`, `Hide` and `Unhide`. `mayGo(mailbox, job, now)`: the 7 days for the former private chan need the time.
 
-**At home it counts at once.** `Groups::resettle` adds the statements of the outbox to the book, but for those that have failed and those that the book has already (the same author and tag): it has arrived when it was written, its chan is where it goes, and its object ends 28 days after it was written. So the list and the lines about who came and went follow the user's word without waiting for the network. The lines are told wherever the list changes: in `send()`, in `cancel()` and in a look in which a row fails, with the code that `Reading::tellChanges` has.
+**At home it counts at once.** `Groups::resettle` adds the statements of the outbox to the book, but for those that have failed and those that the book has already (the same author and tag): it has arrived when it was written, its chan is where it goes, and its object ends 28 days after it was written. So the list and the lines about who came and went follow the user's word without waiting for the network. The lines are told wherever the list changes: in `send()`, in `cancel()` and in a look in which a row fails or goes, with the code that `Reading::tellChanges` has. `cancel()` gives false for a statement that was handed over once, also while it is worked on again. A `hide` and an `unhide` count when they have come back.
 
 **What may be said.** `Error(State)` for a statement that would not do what it asks for: the list shows it already, or with the statement in the book (`settle`) the list does not show it, unless it waits for the owner. That covers who has no right, the owner's own `leave`, an `add` of somebody who is banned, into a full group, or against a `remove` that no state has yet. `Error(State)` also for what Task 2 names, for a `hide` or an `unhide` of who is neither the owner nor an admin on the list, and for a `hide` by an admin of what the owner wrote. `Error(Argument)`: what `writeMessage` refuses. The id is 8 random bytes.
 
@@ -361,6 +361,11 @@ TEST(groups_say_held)        // over ben's limit: again after 14 days, until its
 TEST(groups_say_dismissed)   // ben is dismissed while it waits: Gone, and at ben's dave is a member again;
                              // ben is an admin again: it still does not go out
 TEST(groups_say_too_late)    // ben's computer was off for five weeks, the owner's was not: Old
+TEST(groups_say_no_need)     // alice puts dave out in a state before ben's remove of him has gone out: the row goes
+                             // and nothing is sent; alice lets dave in again: he is in at ben's too. The same
+                             // for a remove of dave, whom alice has made an admin: Gone
+TEST(groups_say_cancel)      // ben takes his remove back while it waits and while it works: dave is in, and a
+                             // second line says so; after it went out: false, also when it is worked on again
 TEST(groups_say_two_at_once) // add and remove of erin in one millisecond: everybody has the remove as the
                              // later one, whatever the tags are
 TEST(groups_say_fast_clock)  // carol's clock is 5 minutes ahead; she removes dave and a state takes it in; ben
@@ -668,7 +673,7 @@ Getting in and restoring (the third plan of step 4):
 The app (step 5):
 
 - `Session` works out `caughtUp` from a status that it has read before the step: not older than 10 seconds, and `caught_up`.
-- The app says what waits and why (`GroupOut::Why`), and beforehand how many of an admin's statements would wait for the owner.
+- The app says what waits and why (`GroupOut::Why`), and beforehand how many of an admin's statements would wait for the owner. A message that a `hide` in the outbox names it shows as folded at once.
 - *Undo* needs a function that lists what an admin has done since a day, the messages they hid among it. The order `undo` is about people only; for the messages that the owner leaves in the list the app sends `unhide`, up to 100 in one.
 - `applied` is full when it has 2,000 tags: the owner is told. With `keyChanges` 0 a removal waits for *Change key*: the owner is told that too.
 - The name of a new group is registered from the coordinator's address, once the first state is out.
