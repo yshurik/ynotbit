@@ -33,7 +33,7 @@ A Qt-free build is enough for all tasks: `build-core` in the worktree is one. "R
 2. The chan, the kind, the list or a limit changes while something waits or is worked on. Nothing goes into a chan that the group has left, and nothing of the private time into a public one. (Tasks 2, 3, 4 and 7)
 3. Two computers of the owner at once: all orders and statements come in, and the making of states ends when nothing is new. (Tasks 5, 6 and 8)
 4. The computer was off for days or weeks with things in the outbox. (Tasks 2, 4 and 6)
-5. The clock of this computer or of another one is wrong by minutes, was wrong by a year, or steps back. (Tasks 3 and 4)
+5. The clock of this computer or of another one is wrong by minutes, was wrong by a year, or steps back. (Tasks 3, 4, 6 and 9)
 
 ## What is there already
 
@@ -570,7 +570,7 @@ TEST(group_next_settles)     // 2,000 random groups with random statements and o
 
 **Files:**
 - Create: `bmclient/src/groups_running.cpp`, `tests/bmclient/groups_running_test.cpp`
-- Modify: `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/src/groups_sending.h`, `bmclient/src/groups_sending.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
+- Modify: `bmclient/include/bmc/groups.h`, `bmclient/include/bmc/group_store.h` (comments), `bmclient/src/groups.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/src/groups_saying.cpp`, `bmclient/src/groups_sending.h`, `bmclient/src/groups_sending.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
 
 **Interfaces:**
 - Consumes: Tasks 1 to 5.
@@ -579,27 +579,50 @@ TEST(group_next_settles)     // 2,000 random groups with random statements and o
 ```cpp
 // Opens a new group of this identity and asks for its first state. Gives its address. `wishes`: its
 // kind (private if nothing is said), name, about, requests, history and limits. Throws Error(State)
-// when this mailbox has the group, and Error(Argument) for a title with a fault, for an identity that
-// the vault does not have, and for a chan.
+// when this mailbox has the group, unless its creation was taken back, and Error(Argument) for a
+// title with a fault, for an identity that the vault does not have, for a chan, and for any other
+// wish.
 std::string create(Mailbox &mailbox, const Vault &vault, const std::string &owner,
                    const std::string &title, group::Order wishes, int64_t nowMs);
 ```
 
-  `send()` takes an `Order`, and `Group` has `std::optional<int64_t> due`: in the owner's program, when the next state is to go out.
+  `send()` takes an `Order`. `Group` has, in the owner's program and as the last look knew them, `std::optional<int64_t> due` (when the next state that says something new is to go out; a time that has passed while it is worked on) and `bool full` (`Planned::full`).
 
-**An order** is refused with `Error(State)` when this program does not have the coordinator's keys, when a server runs the group (`State::server`), when the group is closed, for `kind` private with more than 200 members on the list, and for `changeKey` in a public group. `Error(Argument)`: what `writeMessage` refuses, more than 10 admins, one who is no member, an `about` of more than 500 code points, `takeOver`.
+**The state row.** A state that this program makes is a row without a command, one at a time: `message` is the SHA-256 of its body, `base` that of the newest state when it was made (empty before the first one), `expires` its P and 28 days. Its `body` stays empty, as the job has the object.
 
-Its row works while a state with it is worked on and is out when that state was handed over; it waits again when that state is dropped. It is **done** when its tag is in `applied` of the newest state. One that was done stays so while that state's `applied` is full (2000): its tag may have given way, and it must not be carried out again and again. When a state is made with it, it gets the P of this state as its time, so that its tag stands in `applied` for the next 28 days; its id, and so its tag, stay. A done order goes when its time is more than 36 days before the last P of the newest state, a day after the statements of that time (`Groups::Reading` forgets these after 35 days): as long as a statement is known, what the owner has refused and undone about it has to be known too. It has failed when the group was closed before it was done (`Closed`) and when `planNext` names it in `crowded` (`Crowd`). `cancel()` takes back an order that waits or works, and with it the state that is worked on. `Groups::resettle` uses `answersOf` the orders in the owner's program.
+**An order** is given with `send()`, and gets an id and the time like a statement. What it allows and refuses counts in the owner's own program at once, with its lines: `Groups::resettle` uses `answersOf` the orders that have not failed. `Error(State)`: what every command is refused for, and when this program does not have the coordinator's keys, when a server runs the group (`State::server`), for `kind` private with more than 200 members on the list, and for `changeKey` in a public group. `Error(Argument)`: what `writeMessage` refuses, more than 10 admins, one who is not on the list, an `about` of more than 500 code points, an `undo` of the owner, `takeOver`. (`planNext` and `writeState` do not look at these again: such an order would stop every state.)
 
-**Creating** opens the group with its title and with a pass for what was sent to the coordinator, and keeps the wishes as an order whose row has no `kind`. The coordinator's keys can be worked out before there is a state, as the title is known. When the program is caught up and no state has come, the first state is made from `newGroup()` with `created` = now and this order. When there is a state that does not have the order in `applied`, the order has failed: `Exists`. The group stays open, as the one that was there, with the title of its state.
+What becomes of an order, the first line that fits:
 
-**The coordinator's part of a look**, after the other rows. It does nothing without the coordinator's keys, when a server runs the group, when not caught up, when the newest state is not listed, and when that state is no longer on the network (its last P is 28 days ago or more; the next plan asks the members then). The orders wait for `Network` meanwhile.
+1. A state that carries it out is worked on or is out: it works, or it is out. While that state waits for `Later`, so does the order. When the state is dropped, the order waits again.
+2. It is **done** when its tag is in `applied` of the newest state. Once done it waits again only for one reason: another computer of the owner made a state at the same time, and that one has won. So it stays done when the first P of the newest state is more than 2 days after its time, and also while that state's `applied` is full (2,000), because its tag may have given way. Otherwise an order of weeks ago would be carried out again when its tag leaves the states after 28 days, or when an admin has filled the list and is dismissed on the other computer: `admins` would bring them back. It goes when its time is more than 36 days before the last P of the newest state, a day after the statements of that time, which `Groups::Reading` forgets after 35: as long as a statement is known, what the owner has refused and undone about it has to be known too.
+3. It asks for a new group and there is a state: failed, `Exists` (see *Creating*).
+4. The newest state is closed: failed, `Closed`.
+5. The `time` in it is more than 28 days before the last P of the newest state: failed, `Old`. It is not known any more whether it was carried out, as in a mailbox from a backup.
+6. `planNext` names it in `crowded`: failed, `Crowd`. No program can read it, as only in a damaged mailbox: failed, `Gone`.
+7. It waits.
 
-1. There is a row of a state. It works, its `base` is the newest state, its job is there, it was made less than a day ago and there is no order after it that is not done: nothing. It is out: when the book has this state with a `last` of its P or later, the row goes; when an hour has passed, it goes too; until then nothing. It waits for `Later`: nothing until then. In every other case the row and its job go, and the rest is worked out anew.
-2. The tags of the newest state are noted (`noteTags`), and `planNext` is asked. `Known::dropped` is read from the node's store for those whom an open order makes admins: their newest 2,000 dropped statements. `Known::old` is what was noted 28 days ago or earlier.
-3. If the next state is due now, it is made (`stateFrom`, `writeState`, `Wire::encodeBroadcast`) and becomes a row with a job. It lives exactly 28 days from now. New statements do not start its work again; they come into the one after it. A state that cannot be made leaves a row that waits for `Later`. `mayGo()` is true for a state while the group is caught up and its `base` is the newest state.
-4. Otherwise, 14 days after the last P of the newest state, the same body goes out once more, byte for byte. Its `base` is that state itself. A closed state is said again too.
-5. The time for the next look is the earlier of the two.
+The time of an order (`GroupOut::time`) is the P of the state that was made with it last, so that its tag stands in `applied` for the 28 days after that; its id, and so its tag, stay. `Given::done` is line 2.
+
+**Taking back.** `cancel()` removes an order that waits, works or has failed, and with it the state that is worked on. That state also goes when a statement of the owner is taken back, as it may have it. While a state is out that was made after the statement was said, it is too late for that: `false`.
+
+**Creating** opens the group with `me`, its title as it was typed, a pass for its broadcasts and one for what was sent to the coordinator, and keeps the wishes as an order whose row has no `kind`. `Groups::coordinatorKeys` needs no state for this: the title and the vault's identity give the keys when they make the group's address. When the program is caught up and there is no state, the first one is made from `newGroup()` and `newBook()` with `created` = now and this order: `rev` 1, the number 1. Any other state of the group says that it exists: one that is not listed, one that is older than 28 days, one of a group that a server runs. The group then stays open, as the one that was there, with the title of its state. A group that has neither a state nor such an order (it was taken back) can be created again; its title is set anew.
+
+**The coordinator's part of a look**, after the other rows, with the list as it is then:
+
+1. The state row goes, with its job if it still has one,
+   - without the coordinator's keys, and when a server runs the group;
+   - when it is out and the book has this state with a `last` of its P or later (its job is `Delivery`'s then), and when it went out an hour ago and the program is caught up: it is lost;
+   - when it works, unless its `base` is the newest state, its job is there, it was made less than a day ago (and not 3 hours ahead), no order waits that it does not have, and, if it says a state again, that is still due: another computer of the owner may have done it;
+   - when it waits for `Later` and that time has come.
+2. The orders are judged by the lines above. If one has failed, the list is settled anew.
+3. Nothing more happens while a state row is left, without the coordinator's keys, when a server runs the group, while the program is not caught up, while the newest state is not listed, when its last P is 28 days ago or more (the next plan asks the members then), and when that P lies 3 hours ahead or more (one of two clocks is wrong). An order that waits says `Later` with the time of a state row that does, nothing while a state row works or is out, and `Network` for all the other reasons.
+4. The tags of the newest state are noted (`noteTags`), and `planNext` is asked. `Known::dropped` is what the node's store still has of the newest 2,000 dropped statements, a `leave` apart, of those whom an open order makes admins; it is read as `Groups::unfold` reads. `Known::old` is what was noted 28 days ago or earlier.
+5. If the next state is due now, it is made (`stateFrom`, `writeState`, `Wire::encodeBroadcast`) and gets a job. It lives exactly 28 days from now, and this now is also the P that `planNext` was asked with. New statements do not start its work again; they come into the one after it. A state is one of the ten objects of a tick. If it cannot be made, whatever throws, its row waits for `Later`: an hour.
+6. Otherwise, 14 days after the last P of the newest state, its body goes out once more, byte for byte (`GroupStore::stateObject`), with that state itself as `base`. A closed state is said again too. `planNext` has been asked before: with `keyChanges` 0 a removal is due at just this moment.
+7. The next look is due at the earliest of the times above.
+
+`mayGo()` is true for a state row while the group is caught up and its `base` is the newest state (without a base: while the mailbox has no state of the group). `handedOver()` sets the orders that work to out in the same commit.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -607,10 +630,13 @@ Its row works while a state with it is worked on and is out when that state was 
 TEST(groups_create)          // the address is coordinatorOf()'s; nothing goes out before the network is there;
                              // then one state: `rev` 1, the number 1, the wishes, the owner alone. A follower
                              // who opens the address of a public one reads the same. Again with the title in
-                             // capitals: State. A bad title, a stranger's identity, a chan: Argument
+                             // capitals: State. A bad title, a stranger's identity, a chan, the wish `admins`:
+                             // Argument
 TEST(groups_create_exists)   // the group is on the network: Exists, no state goes out, the group that was
                              // there is shown with its title, and the leave that somebody has sent to its
-                             // coordinator counts
+                             // coordinator counts. The same with a state of 40 days ago in the node's store, and
+                             // with one that has `server`
+TEST(groups_create_back)     // taken back before the network was there: nothing goes out; created again: one state
 TEST(groups_create_stopped)  // stopped after every step: one group, one first state
 TEST(groups_run_day)         // alice's program, ben an admin and dave: ben's add of erin is in the next state a
                              // day later, and erin can open it; his remove of dave gives the next number 60 s
@@ -618,25 +644,37 @@ TEST(groups_run_day)         // alice's program, ben an admin and dave: ben's ad
 TEST(groups_run_order)       // an order: a state at once, with its tag; a second order while the first is worked
                              // on: one state with both; one after it is out: a second state
 TEST(groups_run_order_refused) // every case of the text above
+TEST(groups_run_order_counts)  // what alice allows counts in her program at once, with a line; taken back: it waits
+                             // again. In ben's program it counts with the next state
+TEST(groups_run_order_once)  // `admins` [ben], then `admins` []: 40 days with a state now and then, ben is never
+                             // an admin again; the row is there on day 35 and gone on day 37. A state of the other
+                             // computer on day 3 without the tags changes nothing; one of the same minute that
+                             // wins brings the order on top of it
+TEST(groups_run_order_old)   // given 29 days before the program is back with the network: Old, no state for it
 TEST(groups_run_base)        // alice's other computer has made a state while this one worked on its own: that
                              // is dropped, and the order comes on top of the other's
 TEST(groups_run_repeat)      // nothing happens for 14 days: the same body, byte for byte, with a later end; not
-                             // on day 13; ben's program has one state with a later `last`
+                             // on day 13; ben's program has one state with a later `last`. Said by the other
+                             // computer while this one works on it: the row goes, and nothing goes out
+TEST(groups_run_repeat_removes) // `keyChanges` 0, ben removes dave: in 14 days a new state without him, no repeat
 TEST(groups_run_rejected)    // `rejected`: an hour later; never came back: an hour later
 TEST(groups_run_old)         // the newest state is 28 days old: no state and no repeat; an order waits
-TEST(groups_run_server)      // a state with `server`: nothing goes out, an order: State
-TEST(groups_run_full)        // `applied` has 2000 tags and none of an order that was done: no new state
+TEST(groups_run_clock)       // the clock is 3 hours behind the P of the newest state: nothing; 2 hours: as ever
+TEST(groups_run_server)      // a state with `server`: nothing goes out, a state that was worked on goes, an order: State
+TEST(groups_run_full)        // `applied` has 2000 tags and none of an order that was done: no new state, `full`
 TEST(groups_run_tags)        // a tag of nobody is in every state for 28 days and not in the one after
 TEST(groups_run_new_admin)   // eve wrote `remove dave` into the chan as a member; alice makes her an admin: dave
                              // is a member in every program
 TEST(groups_run_undo)        // ben's day is undone: every program has the list of before
 TEST(groups_run_waits)       // ben removes 25 of 60: 20 go, 5 wait; alice allows them: they go. `due` tells when
-TEST(groups_run_close)       // the last state; what waits at ben's: Closed; a repeat after 14 days, no other
+TEST(groups_run_close)       // the last state; what waits at ben's: Closed; an order that came too late: Closed; a
+                             // repeat after 14 days, no other
 TEST(groups_run_cancel)      // an order while its state is worked on: gone, and the state is made without it if it
-                             // is still due; when it is out: false
+                             // is still due; when it is out: false. The same for alice's own remove of dave
 TEST(groups_run_long_sleep)  // the state was ready when the computer went to sleep for two days: made anew
 TEST(groups_run_big)         // 1000 members, 500 banned, 2000 tags in `applied` and 100 in `held` for each of 10
                              // admins: an order still gets its state out
+TEST(groups_run_damaged)     // an order that no program can read: Gone, and the next one is carried out
 TEST(groups_run_stopped)     // stopped after every step of groups_run_order: every order is carried out once
 ```
 
@@ -720,7 +758,27 @@ TEST(groups_together_months)      // 90 days with a step an hour: 10 states or f
 - [ ] **Step 3: Run all tests of the core.** Expected: 0 failed.
 - [ ] **Step 4: Commit** as `test: several programs of one group, and the owner on two computers`, with a commit of its own ahead of it for each fault.
 
-### Task 9: The whole
+### Task 9: A node whose clock is wrong has not caught up
+
+A state that is made by a clock some hours or days ahead is taken by nobody, and the owner's program cannot go on from it until that time has come. Nobody but the other nodes can tell which of two clocks is wrong, so the node does not say that it has caught up while its own clock is far from theirs.
+
+**Files:**
+- Modify: `third_party/notbit/src/ntb-catch-up.h`, `third_party/notbit/src/ntb-network.c`, `third_party/notbit/src/ntb-peer-stats.h`, `bmclient/src/relay_bridge.cpp`, `src/relay_bridge.cpp`, `bmclient/include/bmc/node_status.h`, `bmclient/src/node_status.cpp`
+- Test: `tests/catch_up_tests.c`, `tests/node_catch_up_test.py`, `tests/bmclient/node_status_test.cpp`
+
+**Interfaces:**
+- Consumes: the `timestamp` of a peer's `version` (`struct ntb_connection_version_event`), `ntb_network_every_second`.
+- Produces: `clock_off` in `status.json`, in seconds: how far this computer's clock is ahead of the others (negative: behind), 0 while nobody has told; `NodeStatus::clockOff`. `caught_up` is `false` while it is more than an hour either way, also after the node had caught up.
+
+The rule is a pure function in `ntb-catch-up.h`: the median of the differences to the outgoing peers that have told what they have, and of an even number the one nearer to 0. Only outgoing peers count, as for the rest of catching up. Each difference is kept against the monotonic clock, so that a clock that is set while the node runs shows at once.
+
+- [ ] **Step 1: Write the failing tests:** the policy (none, one, two, three and four peers; one liar among three; an hour and an hour and a second, both ways); a node between three peers that are two hours behind it: connected, all lists there, `caught_up` false and `clock_off` 7200; one of three: caught up; the clock of the peers right again after a new connection: caught up; the status with and without `clock_off`.
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Write the code.**
+- [ ] **Step 4: Run** `catch-up`, `node-catch-up-bmnode`, the other tests of the node in the Qt-free build, and all tests of the core. Expected: 0 failed.
+- [ ] **Step 5: Commit** as `feat(node): a node whose clock is wrong has not caught up`
+
+### Task 10: The whole
 
 Done by whoever runs the plan, not by a worker.
 
@@ -729,7 +787,7 @@ Done by whoever runs the plan, not by a worker.
 - [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`.
 - [ ] **Step 4:** What an idle step costs with 0, 10 and 50 groups, and a look with 2,000 rows.
 - [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
-- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them.
+- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them. A node whose clock is an hour or more from that of the others has not caught up (section 12).
 
 ## For the plans after this one
 
