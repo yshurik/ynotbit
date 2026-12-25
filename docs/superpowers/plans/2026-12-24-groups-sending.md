@@ -406,7 +406,7 @@ TEST(groups_say_many)        // 60 statements: a tick makes ten objects and the 
 A pure unit. Nothing is stored, nothing is sent and nothing asks for the clock.
 
 **Files:**
-- Create: `bmclient/include/bmc/group_next.h`, `bmclient/src/group_next.cpp`, `tests/bmclient/group_next_test.cpp`
+- Create: `bmclient/include/bmc/group_next.h`, `bmclient/src/group_next.cpp`, `bmclient/src/group_undo.{h,cpp}`, `tests/bmclient/group_next_test.cpp`
 - Modify: both `CMakeLists.txt`
 
 **Interfaces:**
@@ -436,15 +436,6 @@ struct Known {
     std::set<Tag> old; // tags that have stood in the states for 28 days
 };
 
-// What an `undo` does to a list. The app shows it before the owner gives the order.
-struct Undone {
-    std::vector<std::string> out;            // whom the admin has let in
-    std::map<std::string, Member> back;      // whom nobody but the admin has put out
-    std::map<std::string, std::string> bans; // whose ban changes: whose it is then; "": it is lifted
-};
-Undone undoneBy(const Undo &undo, const std::vector<Given> &orders, const List &list, const Book &book,
-                const Known &known, int64_t now);
-
 struct Planned {
     List list; // with `applied` and `held`
     std::string name, about;
@@ -468,14 +459,17 @@ Book newBook(const State &first, const std::string &coordinator, int64_t now);
 }
 ```
 
-**The list.** `settle(book, answersOf(orders))` gives it. Then the orders that are not `done` change it, one after the other, `undo` first and then `admins` (all of them; who is no member is passed over), `name`, `about`, `requests`, `history`, `limits`, `close` and `changeKey` (the chan moves in a private group, nothing in a public one). `kind` comes behind all of them, and of several the last one counts. `takeOver` is for the next plan and changes nothing. After a closed state none is due.
+**The list.** First come the undos of all these orders, all at once, so that their order does not matter. Then `settle()` with `answersOf(orders)` gives the list. Then the other members of the orders that are not `done` change it, one order after the other: `admins` (all of them; who is no member is passed over), `name`, `about`, `requests`, `history`, `limits`, `close` and `changeKey` (the chan moves in a private group, nothing in a public one). `kind` comes behind all of them, and of several the last one counts. `takeOver` is for the next plan and changes nothing. After a closed state none is due.
 
-- **`undo`** of an admin A since a second *s*, but for the people in `except`, who are left as they are in all of this. What A has said since *s* (by the `time`) is *taken back*.
-  - Members whom A let in (`by`) on the day of *s* or later go, but for the owner and the admins of the list.
-  - Somebody who is not on the list comes back if A's own words alone keep them out. *Words against them* are every `remove` and `ban` about them that is done or counts, and every `leave` of theirs whatever has become of it, if it is later than the last `add` about them that is done or counts, and if it did not arrive before the first P of the newest state that had them (`Book::once`): what its maker knew has no say any more. One of these at least is A's and taken back, and all others are taken back too, by any `undo` of these orders; one that is done has taken back what was said until its time. They come back as `known.people` has them if a state had them, else with the day, the author and the key of that last `add`. But not whom A let in since *s*, and in a private group nobody without a key.
-  - A's bans go if a `ban` of A about the person is taken back, or, with *s* more than 28 days before now, if none is known. If somebody else's `ban` about them is done or counts, is not taken back and no later `unban` is known, the ban stays and is theirs, the owner's before the earliest. The ban of who comes back goes.
-  - If A is no admin in the newest state any more, their statements are looked at as if they were (`settle` with a copy of the book): the owner may dismiss first and look at the damage then.
-  - `planNext` lets them come back while there is room, and what of A is taken back and waits is refused with it.
+- **`undo`** makes the list what it would be if the admin A had said nothing since the second *s*.
+  - *Taken back* is every statement of A with a `time` not before *s*, but for a `leave` and for what is about somebody in `except`. *Let in by an undone admin* is an entry of a list with such an A in `by` and a day not before that of *s*, but for `except`. An undo that is done goes only until its own time, or the day of that. What it has taken back stays without a say, also a statement that arrives only now.
+  - What is taken back is left out of the `settle()`. Before it the undos that are not done change the state's list. They alone say who is looked at below; what is taken back and who was let in by an undone admin goes by all undos. *What is left* about somebody are the statements about them in the book that are not taken back and that a `settle()` of the whole book finds `Done`, or `Ignored` if it is a `leave` or its author is no admin any more: they were one when they said it.
+    1. Members let in by an undone admin go, but for the admins of the new list (the last `admins` of these orders, else those of the state).
+    2. The ban of everybody about whom a `ban` or an `unban` is taken back follows from the last `ban` or `unban` of what is left. After a `ban` they are banned, by the owner if one of the bans since the last `unban` is the owner's, else by the author of the earliest of these. After an `unban` they are not. With neither, a ban by an undone admin goes and any other stays as it is. With *s* more than 28 days before now, a ban of A's goes too if no `ban` of A's about the person is known.
+    3. Who is not on the list now, is not banned, and has just gone or has something about them taken back may come in. They have an *old entry* if a state had them (`Book::once`) and `known.people` does not say that an undone admin let them in. With an old entry, what arrived before the first P of the newest state that had them does not belong to what is left: its maker knew it. The last `add`, `remove`, `ban` or `leave` of what is left decides. After a word against them they stay out. After an `add` they are in: with the old entry if no word against them is left, else with the day, the author and the key of the earliest `add` since the last word against them. With nothing left they are in with their old entry, if they have one and a `remove` or a `ban` about them is taken back that was said before the first P of a state without them, or at most 3 hours after it (for clocks that go wrong): who had left long before does not come back when the ban of a stranger is undone.
+    4. In a private group nobody comes in without a key. They come in the order of their addresses, while there is room.
+  - For this `settle()` the tags of all that is `Done` or `Ignored` in the whole book are in `applied`: nothing that a state has taken in counts a second time.
+  - The fates for `nextState()` are those of the whole book for what is `Done`, `Ignored` or taken back, but `Refused` for what is taken back and waits. For the others they are those of this `settle()`.
 - **`kind`** to private: everybody without a key, an admin too, is left out and named in `keyless`. If more than 200 are left, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
 - Whoever has no key on the list gets the one that `known.people` has.
 - Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out, the latter with the time of now: an order that has waited for weeks has to stand in `applied` too.
@@ -511,13 +505,34 @@ TEST(group_next_undo)        // ben let in erin and removed carol, dave; dave ha
                              // state has; hal whom ben let in and put out again; ivan who left after ben had
                              // removed him; judy whom ben removed and carl had removed long before, with an add
                              // or a state in between; ben's bans with and without a statement, and one that
-                             // carl has said too; what waits of ben; a group that is full
+                             // carl has said too; what waits of ben; a group that is full. All of it before a
+                             // state has taken it in, and after
+TEST(group_next_undo_left)   // carl removed carol, ben let her in and put her out again: out. ben's own ban of
+                             // before, then his `unban` and `ban`: his ban stands. An `unban` of ben is undone:
+                             // carl's ban is back. ben's own leave stays. A removal by carl that the owner has
+                             // refused keeps nobody out. An `add` of carl, whom the owner is putting out, lets
+                             // nobody in. erin, let in by ben and then by carl too: she stays, as carl's
+TEST(group_next_undo_stranger) // ben bans somebody who left 40 days before, and the leave is forgotten: the
+                             // undo lifts the ban, and they stay out
 TEST(group_next_undo_race)   // ben's word is of the second before the P of a state that still had carol, and it
                              // arrived after it: she comes back
+TEST(group_next_undo_late)   // a removal by ben from before the undo arrives after its state: everybody stays,
+                             // and its tag goes into a state a day later. One that he says after it counts
 TEST(group_next_undo_dismiss) // both in one order: what ben did is undone, and none of his tags is listed. The
-                             // dismissal in one state and the undo in the next: the same list
+                             // dismissal in one state and the undo in the next: the same list. carl, dismissed
+                             // too and not undone, had removed carol as well: she stays out
 TEST(group_next_undo_two)    // ben and carl have both removed all others: the undo of one brings nobody back,
-                             // that of both everybody, in one state or in two, whichever comes first
+                             // that of both everybody, in one state or in two, whichever comes first. ben let
+                             // erin in and carl put her out: with both undone she is out, in either order
+TEST(group_next_undo_worlds) // 2,000 random histories of some days, each told twice: with all that was said and
+                             // the undo of ben, or of ben and carl, at its end; and without what is taken back.
+                             // States are made when they are due or some time later, not at the same moments.
+                             // Undos with and without `except`, in one state or in two, before, with or after
+                             // a dismissal; a part of what is taken back arrives only after the undo. In the
+                             // end the same people are members and banned, and who was a member all the time
+                             // and has nothing left about them has the same entry. Not compared: people about
+                             // whom the others have said opposite things, and those whom the undone have both
+                             // put out and let in, or let in after a word of others against them
 TEST(group_next_to_public)   // the list, the bans and the admins stay; the number goes up
 TEST(group_next_to_private)  // keys from the list of people; who has none is left out and named; 201 with a
                              // key: `crowded`, and the new `about` of another order still comes; private and
@@ -720,7 +735,7 @@ The app (step 5):
 
 - `Session` works out `caughtUp` from a status that it has read before the step: not older than 10 seconds, and `caught_up`.
 - The app says what waits and why (`GroupOut::Why`), and beforehand how many of an admin's statements would wait for the owner. A message that a `hide` in the outbox names it shows as folded at once.
-- *Undo* needs a function that lists what an admin has done since a day, the messages they hid among it. The order `undo` is about people only; for the messages that the owner leaves in the list the app sends `unhide`, up to 100 in one.
+- *Undo* needs a function that lists what an admin has done since a day, the messages they hid among it, and what would change: the list of `planNext()` with the order against the one without it. Two things the undo cannot know, and the app says them beforehand: whom the admin had put out and let in again, with a state in between, goes, and a ban from more than 28 days ago does not come back after an `unban`. The order `undo` is about people only; for the messages that the owner leaves in the list the app sends `unhide`, up to 100 in one.
 - `applied` is full when it has 2,000 tags: the owner is told. With `keyChanges` 0 a removal waits for *Change key*: the owner is told that too.
 - The name of a new group is registered from the coordinator's address, once the first state is out.
 - Before a group becomes private the owner is shown who has no known key and who is too many.
