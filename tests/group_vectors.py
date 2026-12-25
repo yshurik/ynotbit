@@ -807,9 +807,8 @@ def settle(state, draft, statements, fates, now, orders=()):
     applied = list(dict.fromkeys(applied))[-MOST_APPLIED:]
     held = list(dict.fromkeys(held))
     gone, new = set(state.members) - set(draft.members), set(draft.members) - set(state.members)
-    # With an open history whoever was let in has got the key at once, also if no state ever has them.
-    keyed = {s.address for s in statements if s.act == "add" and fates[s] in ("counts", "refused")} \
-        if state.history else set()
+    # Whoever was let in may have got the key at once, also if no state ever has them.
+    keyed = {s.address for s in statements if s.act == "add" and fates[s] in ("counts", "refused")}
     moves = state.kind != draft.kind or draft.kind == "private" and \
         bool(gone or new and not draft.history or keyed - {*state.members, *draft.members})
     due = moves or state.lists() != draft.lists() or \
@@ -1678,7 +1677,7 @@ def list_cases(teller):
     yield "and so is another who let somebody in", group(), [], {
         "draft": lambda draft: draft.members.__setitem__(A["dave"], (100, A["ben"]))}
     # Who has the key and is in no state.
-    yield "who was let in and put out before any state had them has the key: another number", \
+    yield "who was let in and put out before any state had them may have the key: another number", \
         group(), [say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
     yield "the same for one who leaves again", group(), [
         say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 1)]
@@ -1690,8 +1689,8 @@ def list_cases(teller):
         group(limits={"add": 0}), [refused], {"refuse": [refused.tag]}
     yield "an `add` that waits is not decided yet", group(limits={"add": 0}), [
         say("add", "ben", "frank", t)]
-    yield "with a hidden history they have got no key", group(history=False), [
-        say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
+    yield "a hidden history is no difference: it may have been open when they came", \
+        group(history=False), [say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
     yield "and in a public group there is none", group("public"), [
         say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
 

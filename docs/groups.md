@@ -360,15 +360,14 @@ So nothing that the coordinator knew changes the new state, however late it reac
 `applied`. When the owner makes somebody an admin, the program has to know what this person said in the chan before, or it will
 count.
 
-An admin who says thousands of things can fill `applied`. Then older statements count again, and the list may change from one
-state to the next without end. So the owner's program says when `applied` is full: with that admin dismissed, all they said is left
-out.
+An admin who says thousands of things can fill `applied`. Then older statements count again, and the list may change or the
+number go up from one state to the next without end. So the owner's program says when `applied` is full: with that admin
+dismissed, all they said is left out.
 
 **The chan's number goes up** when the kind changes, and in a private group also when a member is missing, when somebody is new
 and `history` is `false`, when somebody was let in and is out again before any state had them, and when the owner asks for it.
-Otherwise it stays. The third of these is there while `history` of the old state is `true` and an `add` that counts, or that the
-owner has refused, is about somebody who is neither a member of the old state nor of the new list: whoever let them in has given
-them the key.
+Otherwise it stays. The third of these is an `add` that counts, or that the owner has refused, about somebody who is neither a
+member of the old state nor of the new list: whoever let them in may have given them the key.
 
 **A new state is due** when the number goes up, when the members, the admins, the banned or the kind differ, or when `applied` or
 `held` gets a tag that is not there in the current state, and of course when the owner has changed something else. If none is due,

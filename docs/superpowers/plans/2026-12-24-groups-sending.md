@@ -474,11 +474,11 @@ Book newBook(const State &first, const std::string &coordinator, int64_t now);
 - **`kind`** to private: everybody without a key, an admin too, is left out and named in `keyless`. If more than 200 are left, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
 - Whoever has no key on the list gets the one that `known.people` has.
 - Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out, the latter with the time of now: an order that has waited for weeks has to stand in `applied` too.
-- The chan moves if `Next::moves` says so or `changeKey` asks for it. `nextState()` has the rule of docs/groups.md for those whom an `add` has let in and who are out again before any state had them: with `history` on they have the key.
+- The chan moves if `Next::moves` says so or `changeKey` asks for it. `nextState()` has the rule of docs/groups.md for those whom an `add` has let in and who are out again before any state had them: they may have the key.
 
 **When.** With an order that is carried out: now. Otherwise nothing is due unless `Next::due`.
 
-- If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`; also somebody whom no state had yet, but who has the key by an `add`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
+- If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`; also somebody whom no state had yet, but whom an `add` has let in) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
 - If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have.
 - An arrival later than now, as after a clock that was ahead, counts as the last P of the state. If no such statement is found: a day after the last P.
 
@@ -492,10 +492,10 @@ TEST(group_next_remove)      // two removals at a and a + 30: at a + 60, and an 
                              // member. A ban of a stranger: a + 1 day, the number stays. A removal in a
                              // public group: a + 1 day, the number stays
 TEST(group_next_history)     // `history` off: an add moves the chan at a + 60; on: it does not
-TEST(group_next_put_out)     // `history` on: ben lets erin in, and before a state has her she is removed or banned
-                             // or leaves: a new number 60 seconds after that. The owner refuses an `add` that
-                             // waits, or an undo takes ben's back: a new number. With `history` off, in a
-                             // public group, and when she stays in: the number stays
+TEST(group_next_put_out)     // ben lets erin in, and before a state has her she is removed or banned or leaves: a
+                             // new number 60 seconds after that, with `history` on and off. The owner refuses
+                             // an `add` that waits, or an undo takes ben's back: a new number. In a public
+                             // group, and when she stays in: the number stays
 TEST(group_next_clock_back)  // a removal has arrived 3 days ahead of now: it is due as if it had arrived at the
                              // last P
 TEST(group_next_six)         // six numbers today: the removal waits for 00:00 UTC; five: it does not;
@@ -589,7 +589,7 @@ std::string create(Mailbox &mailbox, const Vault &vault, const std::string &owne
 
 **An order** is refused with `Error(State)` when this program does not have the coordinator's keys, when a server runs the group (`State::server`), when the group is closed, for `kind` private with more than 200 members on the list, and for `changeKey` in a public group. `Error(Argument)`: what `writeMessage` refuses, more than 10 admins, one who is no member, an `about` of more than 500 code points, `takeOver`.
 
-Its row works while a state with it is worked on and is out when that state was handed over; it waits again when that state is dropped. It is **done** when its tag is in `applied` of the newest state. One that was done stays so while that state's `applied` is full (2000): its tag may have given way, and it must not be carried out again and again. When a state is made with it, it gets the P of this state as its time, so that its tag stands in `applied` for the next 28 days; its id, and so its tag, stay. A done order goes 28 days after its time. It has failed when the group was closed before it was done (`Closed`) and when `planNext` names it in `crowded` (`Crowd`). `cancel()` takes back an order that waits or works, and with it the state that is worked on. `Groups::resettle` uses `answersOf` the orders in the owner's program.
+Its row works while a state with it is worked on and is out when that state was handed over; it waits again when that state is dropped. It is **done** when its tag is in `applied` of the newest state. One that was done stays so while that state's `applied` is full (2000): its tag may have given way, and it must not be carried out again and again. When a state is made with it, it gets the P of this state as its time, so that its tag stands in `applied` for the next 28 days; its id, and so its tag, stay. A done order goes when its time is more than 36 days before the last P of the newest state, a day after the statements of that time (`Groups::Reading` forgets these after 35 days): as long as a statement is known, what the owner has refused and undone about it has to be known too. It has failed when the group was closed before it was done (`Closed`) and when `planNext` names it in `crowded` (`Crowd`). `cancel()` takes back an order that waits or works, and with it the state that is worked on. `Groups::resettle` uses `answersOf` the orders in the owner's program.
 
 **Creating** opens the group with its title and with a pass for what was sent to the coordinator, and keeps the wishes as an order whose row has no `kind`. The coordinator's keys can be worked out before there is a state, as the title is known. When the program is caught up and no state has come, the first state is made from `newGroup()` with `created` = now and this order. When there is a state that does not have the order in `applied`, the order has failed: `Exists`. The group stays open, as the one that was there, with the title of its state.
 
