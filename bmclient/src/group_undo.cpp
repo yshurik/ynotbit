@@ -1,215 +1,308 @@
-// What an `undo` of the owner does to a list (docs/groups.md, "The next state"): whom the admin has
-// let in goes, whom nobody but the admin has put out comes back, and the admin's bans are lifted.
+// What an `undo` of the owner does (docs/groups.md, "The next state"): the list becomes what it
+// would be had the admin said nothing since a time. What they have said since has no say, and what
+// that has done to the list of the state is taken back here.
+#include "group_undo.h"
 #include <algorithm>
-#include <bmc/group_next.h>
 
 namespace bmc::group {
 namespace {
-constexpr int64_t kDay = 86400;      // in seconds
-constexpr int64_t kKept = 28 * kDay; // how long a statement stays known
+constexpr int64_t kDay = 86400;       // in seconds
+constexpr int64_t kLife = 28 * kDay;  // how long a statement stays known
+constexpr int64_t kClocks = 3 * 3600; // what is allowed for clocks that go wrong
 
-bool spares(const Undo &undo, const std::string &person) {
-    return std::count(undo.except.begin(), undo.except.end(), person) != 0;
-}
-bool doneOrCounts(Fate fate) {
-    return fate == Fate::Done || fate == Fate::Counts;
-}
+// One `undo` of these orders. One that is done goes only until its own time, or the day of that.
+struct Taking {
+    const Undo *undo;
+    std::optional<int64_t> until; // the P of the state that carried it out; none: not done yet
 
-// A statement as an undo sees it: once, however many copies of it came.
-struct Heard {
-    const Statement *statement;
-    Fate fate;
-    int64_t arrived; // of the copy that arrived first
+    bool spares(const std::string &person) const {
+        return std::count(undo->except.begin(), undo->except.end(), person) != 0;
+    }
+    // Whether it takes the statement back.
+    bool takes(const Statement &s) const {
+        const int64_t time = s.time / 1000;
+        return s.author == undo->admin && s.act != Cmd::Leave && !spares(s.address) &&
+               time >= undo->since && (!until || time <= *until);
+    }
+    // Whether its admin has let in somebody with this entry of a list.
+    bool letIn(const std::string &person, const Member &member) const {
+        return member.by == undo->admin && !spares(person) && member.day >= undo->since / kDay &&
+               (!until || member.day <= *until / kDay);
+    }
 };
-// By whom they are about.
-using Words = std::map<std::string, std::vector<Heard>>;
-Words wordsOf(const Book &book, const std::vector<Fate> &fates) {
-    // later() ranks copies, and only them, as equal.
-    const auto earlier = [](const Statement *a, const Statement *b) { return later(*b, *a); };
-    std::map<const Statement *, Heard, decltype(earlier)> once(earlier);
+using Takings = std::vector<Taking>;
+
+bool takes(const Takings &undos, const Statement &s) {
+    return std::any_of(undos.begin(), undos.end(), [&s](const Taking &u) { return u.takes(s); });
+}
+bool letIn(const Takings &undos, const std::string &person, const Member &member) {
+    return std::any_of(undos.begin(), undos.end(),
+                       [&](const Taking &u) { return u.letIn(person, member); });
+}
+
+// --- what is left --------------------------------------------------------------------------------
+
+// A statement that is left, once however often it came: it arrived when its first copy did.
+struct Word {
+    const Statement *statement;
+    int64_t arrived;
+};
+// By whom they are about, the earliest first.
+using Words = std::map<std::string, std::vector<Word>>;
+
+bool earlier(const Word &a, const Word &b) {
+    return later(*b.statement, *a.statement);
+}
+// "What is left": the statements that are not taken back and that a settle() of the whole book
+// finds done, or ignores although they are the person's own leave or were said by an admin then.
+Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos) {
+    const List &state = book.state;
+    const auto mayAsk = [&state](const std::string &name) {
+        return name == state.owner ||
+               std::count(state.admins.begin(), state.admins.end(), name) != 0;
+    };
+    Words words;
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
-        const auto [found, fresh] = once.try_emplace(&s, Heard{&s, fates[i], s.arrived});
-        if (!fresh)
-            found->second.arrived = std::min(found->second.arrived, s.arrived);
+        const bool stands = whole[i] == Fate::Done || (whole[i] == Fate::Ignored &&
+                                                       (s.act == Cmd::Leave || !mayAsk(s.author)));
+        if (stands && !takes(undos, s))
+            words[s.address].push_back({&s, s.arrived});
     }
-    Words words;
-    for (const auto &[statement, heard] : once)
-        words[statement->address].push_back(heard);
+    for (auto &[person, said] : words) {
+        std::sort(said.begin(), said.end(), earlier);
+        size_t last = 0; // of those that stay: of copies neither is the earlier
+        for (size_t i = 1; i < said.size(); ++i)
+            if (earlier(said[last], said[i]))
+                said[++last] = said[i];
+            else
+                said[last].arrived = std::min(said[last].arrived, said[i].arrived);
+        said.resize(last + 1);
+    }
     return words;
 }
-// The fates of the statements of the book. An admin who has been dismissed is looked at as if they
-// were one still, so the owner can dismiss first and see the damage then.
-std::vector<Fate> fatesFor(const Undo &undo, const Book &book, const Answers &answers) {
-    std::vector<Fate> fates = settle(book, answers).fates;
-    const auto &admins = book.state.admins;
-    if (std::count(admins.begin(), admins.end(), undo.admin))
-        return fates;
-    Book withAdmin = book;
-    withAdmin.state.admins.push_back(undo.admin);
-    const std::vector<Fate> asAdmin = settle(withAdmin, answers).fates;
-    for (size_t i = 0; i < fates.size(); ++i)
-        if (book.statements[i].statement.author == undo.admin)
-            fates[i] = asAdmin[i];
-    return fates;
-}
 
-// Whether `undo`, or another undo of these orders, takes this back. One that is done has taken back
-// what was said until its time.
-bool takenBack(const Statement &statement, const Undo &undo, const std::vector<Given> &orders) {
-    return takesBack(undo, statement) ||
-           std::any_of(orders.begin(), orders.end(), [&statement](const Given &given) {
-               return given.order.undo && takesBack(*given.order.undo, statement) &&
-                      (!given.done || statement.time / 1000 <= given.made.time / 1000);
-           });
-}
+// --- the list of the state -----------------------------------------------------------------------
 
-// --- bans ----------------------------------------------------------------------------------------
+// What there is to go by while the undos change the list of the state.
+struct Undoing {
+    const Book &book;
+    const Known &known;
+    Takings all, fresh; // every undo of these orders, and those that are not done
+    Words left;
+};
 
-// Whether `undo` lifts a ban of its admin about somebody: one of their bans is taken back, or it
-// reaches so far back that there need not be one any more.
-bool liftsBan(const Undo &undo, const std::string &person, const std::vector<Heard> &about,
-              int64_t now) {
-    if (spares(undo, person))
-        return false;
-    bool known = false;
-    for (const Heard &one : about) {
-        const Statement &s = *one.statement;
-        if (s.act != Cmd::Ban || s.author != undo.admin)
-            continue;
-        if (takesBack(undo, s))
-            return true;
-        known = true;
-    }
-    return !known && undo.since < now - kKept;
+// The admins that these orders make, or else those of the state.
+const std::vector<std::string> &newAdmins(const Book &book, const std::vector<Given> &orders) {
+    const std::vector<std::string> *admins = &book.state.admins;
+    for (const Given &given : orders)
+        if (!given.done && given.order.admins)
+            admins = &*given.order.admins;
+    return *admins;
 }
-bool unbannedLater(const std::vector<Heard> &about, const Statement &ban) {
-    return std::any_of(about.begin(), about.end(), [&ban](const Heard &one) {
-        return one.statement->act == Cmd::Unban && later(*one.statement, ban);
+// 1. Whom an undone admin has let in goes, but for the admins of the new list. Who they are.
+std::set<std::string> putOutLetIn(List &list, const Takings &fresh,
+                                  const std::vector<std::string> &admins) {
+    std::set<std::string> gone;
+    for (const auto &[person, member] : list.members)
+        if (person != list.owner && letIn(fresh, person, member) &&
+            !std::count(admins.begin(), admins.end(), person))
+            gone.insert(person);
+    for (const auto &person : gone)
+        list.members.erase(person);
+    return gone;
+}
+// Whether a ban that this admin said about the person is known.
+bool knownBan(const Book &book, const std::string &admin, const std::string &person) {
+    return std::any_of(book.statements.begin(), book.statements.end(), [&](const auto &seen) {
+        const Statement &s = seen.statement;
+        return s.act == Cmd::Ban && s.author == admin && s.address == person;
     });
 }
-// Whose the ban is when the admin's goes: somebody else's that stands, the owner's before the
-// earliest. "": nobody's, it is lifted.
-std::string banAfter(const std::vector<Heard> &about, const Undo &undo,
-                     const std::vector<Given> &orders, const std::string &owner) {
-    const Statement *first = nullptr;
-    for (const Heard &one : about) {
-        const Statement &s = *one.statement;
-        if (s.act != Cmd::Ban || s.author == undo.admin || !doneOrCounts(one.fate) ||
-            takenBack(s, undo, orders) || unbannedLater(about, s))
-            continue;
-        if (s.author == owner)
-            return owner;
-        if (!first || later(*first, s))
-            first = &s;
-    }
-    return first ? first->author : std::string();
-}
+// 2. The bans of everybody about whom a `ban` or an `unban` is taken back, those in `about`,
+// follow from the last of what is left. Who is put out by one joins `gone`.
+void banAgain(List &list, const Undoing &it, std::set<std::string> about, int64_t now,
+              std::set<std::string> &gone) {
+    // Whether an admin whose ban about the person is in the list is being undone.
+    const auto undone = [&it](const std::string &admin, const std::string &person) {
+        return std::any_of(it.fresh.begin(), it.fresh.end(), [&](const Taking &u) {
+            return u.undo->admin == admin && !u.spares(person);
+        });
+    };
+    // Since long ago: a ban of such an admin may be older than all that is known.
+    for (const auto &[person, admin] : *list.banned)
+        for (const Taking &u : it.fresh)
+            if (u.undo->admin == admin && !u.spares(person) && u.undo->since < now - kLife &&
+                !knownBan(it.book, admin, person))
+                about.insert(person);
+    about.erase(list.owner); // whom nobody bans
 
-// --- who comes back ------------------------------------------------------------------------------
-
-// The latest `add` about somebody that is done or counts, or nullptr.
-const Statement *lastAdd(const std::vector<Heard> &about) {
-    const Statement *last = nullptr;
-    for (const Heard &one : about)
-        if (one.statement->act == Cmd::Add && doneOrCounts(one.fate) &&
-            (!last || later(*one.statement, *last)))
-            last = one.statement;
-    return last;
-}
-// Whether this speaks against them: a removal or a ban, or their leave whatever has become of it,
-// which the last add has not overtaken. `had`: the first P of the newest state that had them. What
-// its maker knew has no say any more.
-bool speaksAgainst(const Heard &one, const Statement *add, const std::optional<int64_t> &had) {
-    const Statement &s = *one.statement;
-    const bool against = s.act == Cmd::Leave ||
-                         ((s.act == Cmd::Remove || s.act == Cmd::Ban) && doneOrCounts(one.fate));
-    return against && (!add || later(s, *add)) && !(had && one.arrived < *had);
-}
-// Whether the admin's words alone keep them out: one of them speaks against, and all that do are
-// taken back.
-bool keptOutByAdmin(const std::vector<Heard> &about, const std::optional<int64_t> &had,
-                    const Undo &undo, const std::vector<Given> &orders) {
-    const Statement *add = lastAdd(about);
-    bool admins = false;
-    for (const Heard &one : about) {
-        if (!speaksAgainst(one, add, had))
-            continue;
-        if (!takenBack(*one.statement, undo, orders))
-            return false;
-        admins |= takesBack(undo, *one.statement);
+    std::map<std::string, std::string> again; // who is banned, and by whom
+    for (const auto &person : about) {
+        const Statement *first = nullptr; // the earliest ban since the last unban
+        bool owners = false, said = false;
+        if (const auto words = it.left.find(person); words != it.left.end())
+            for (const Word &word : words->second) {
+                const Statement &s = *word.statement;
+                if (s.act != Cmd::Ban && s.act != Cmd::Unban)
+                    continue;
+                said = true;
+                if (s.act == Cmd::Unban) {
+                    first = nullptr;
+                    owners = false;
+                } else {
+                    first = first ? first : &s;
+                    owners |= s.author == list.owner;
+                }
+            }
+        const auto ban = list.banned->find(person);
+        if (first)
+            again[person] = owners ? list.owner : first->author;
+        else if (ban != list.banned->end() && (said || undone(ban->second, person)))
+            list.banned->erase(ban);
     }
-    return admins;
+    // Who is banned is no member. The lifted bans have gone first, for with 500 of them a new one
+    // only puts out.
+    for (const auto &[person, admin] : again) {
+        if (list.banned->count(person) || list.banned->size() < kMaxBanned)
+            (*list.banned)[person] = admin;
+        if (list.members.erase(person))
+            gone.insert(person);
+    }
 }
-// Whose ban is still on somebody when the other undos of these orders are through too: each that
-// is to be carried out lifts a ban of its admin, and somebody else's may stand then. "": nobody's.
-std::string banLeft(std::string whose, const std::string &person, const std::vector<Heard> &about,
-                    const std::vector<Given> &orders, const std::string &owner, int64_t now) {
-    for (const Given &given : orders)
-        if (!given.done && given.order.undo && given.order.undo->admin == whose &&
-            liftsBan(*given.order.undo, person, about, now))
-            whose = banAfter(about, *given.order.undo, orders, owner);
-    return whose;
+// Whether the states without them may go by a removal or a ban that is taken back: one said before
+// the first of these states, or at most 3 hours after it, for clocks that go wrong.
+bool goneByWord(const std::string &person, const SeenState &had, const Undoing &it) {
+    std::optional<int64_t> went; // the first P of a state without them
+    for (const SeenState &state : it.book.states)
+        if (newer(state.version, had.version))
+            went = std::min(state.first, went.value_or(state.first));
+    return went &&
+           std::any_of(it.book.statements.begin(), it.book.statements.end(), [&](const auto &seen) {
+               const Statement &s = seen.statement;
+               return s.address == person && (s.act == Cmd::Remove || s.act == Cmd::Ban) &&
+                      s.time / 1000 <= *went + kClocks && takes(it.all, s);
+           });
 }
-// Somebody as they were: as the store has them if a state had them, else as the last add says.
-std::optional<Member> asBefore(const std::string &person, const std::vector<Heard> &about, bool had,
-                               const Known &known) {
-    if (had)
-        if (const auto member = known.people.find(person); member != known.people.end())
-            return member->second;
-    if (const Statement *add = lastAdd(about))
+// 3. Somebody who is not on the list as they come back; nullopt: they stay out.
+std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
+    // The old entry: what a state had of them, unless an undone admin let them in.
+    std::optional<Member> old;
+    const SeenState *had = nullptr; // the newest state that had them, when there is an old entry
+    if (const auto once = it.book.once.find(person); once != it.book.once.end())
+        if (const auto kept = it.known.people.find(person);
+            kept != it.known.people.end() && !letIn(it.all, person, kept->second)) {
+            old = kept->second;
+            had = &it.book.states[once->second];
+        }
+    const Statement *add = nullptr; // the earliest since the last word against them
+    bool against = false;
+    if (const auto words = it.left.find(person); words != it.left.end())
+        for (const Word &word : words->second) {
+            const Statement &s = *word.statement;
+            if (s.act == Cmd::Unban || (had && word.arrived < had->first))
+                continue; // the maker of that state knew it
+            if (s.act != Cmd::Add) {
+                against = true;
+                add = nullptr;
+            } else if (!add) {
+                add = &s;
+            }
+        }
+    if (add) {
+        if (old && !against)
+            return old;
         return Member{int(add->time / 1000 / kDay), add->author, add->key};
+    }
+    if (!against && old && goneByWord(person, *had, it))
+        return old;
     return {};
+}
+// 4. Those of `who` come back that may, in the order of their addresses, while there is room. In a
+// private group nobody comes in without a key.
+void letBack(List &list, const std::set<std::string> &who, const Undoing &it) {
+    const size_t room = list.kind == Kind::Private ? kMaxPrivateMembers : kMaxPublicMembers;
+    for (const auto &person : who) {
+        if (list.members.count(person) || (list.banned && list.banned->count(person)) ||
+            list.members.size() >= room)
+            continue;
+        const auto member = cameBack(person, it);
+        if (!member)
+            continue;
+        const auto kept = it.known.people.find(person);
+        const bool keyed =
+            !member->key.empty() || (kept != it.known.people.end() && !kept->second.key.empty());
+        if (list.kind == Kind::Public || keyed)
+            list.members.emplace(person, *member);
+    }
+}
+// What the undos that are not done do to the list of the state.
+void changeList(List &list, const Undoing &it, const std::vector<std::string> &admins,
+                int64_t now) {
+    std::set<std::string> gone = putOutLetIn(list, it.fresh, admins);
+    // About whom they take something back, and of these a `ban` or an `unban`.
+    std::set<std::string> spoken, bans;
+    for (const SeenStatement &seen : it.book.statements) {
+        const Statement &s = seen.statement;
+        if (!takes(it.fresh, s))
+            continue;
+        spoken.insert(s.address);
+        if (s.act == Cmd::Ban || s.act == Cmd::Unban)
+            bans.insert(s.address);
+    }
+    if (list.banned)
+        banAgain(list, it, std::move(bans), now, gone);
+    spoken.insert(gone.begin(), gone.end());
+    letBack(list, spoken, it);
+    std::erase_if(list.admins, [&list](const auto &admin) { return !list.members.count(admin); });
 }
 } // namespace
 
-bool takesBack(const Undo &undo, const Statement &statement) {
-    return statement.author == undo.admin && statement.time / 1000 >= undo.since &&
-           !spares(undo, statement.address);
-}
-
-Undone undoneBy(const Undo &undo, const std::vector<Given> &orders, const List &list,
-                const Book &book, const Known &known, int64_t now) {
-    Words words = wordsOf(book, fatesFor(undo, book, answersOf(orders)));
-    const int since = int(undo.since / kDay);
-    const auto letIn = [&undo, since](const Member &member) {
-        return member.by == undo.admin && member.day >= since;
-    };
-    Undone undone;
-    for (const auto &[person, member] : list.members)
-        if (letIn(member) && person != list.owner && !spares(undo, person) &&
-            !std::count(list.admins.begin(), list.admins.end(), person))
-            undone.out.push_back(person);
-    // The bans that change, and then who comes back.
-    if (list.banned)
-        for (const auto &[person, whose] : *list.banned)
-            if (whose == undo.admin && liftsBan(undo, person, words[person], now))
-                undone.bans[person] = banAfter(words[person], undo, orders, list.owner);
-    for (const auto &[person, about] : words) {
-        if (list.members.count(person) || spares(undo, person))
+Settled settleUndone(const Book &book, const std::vector<Given> &orders, const Known &known,
+                     int64_t now) {
+    const Answers answers = answersOf(orders);
+    Settled whole = settle(book, answers);
+    Undoing it{book, known, {}, {}, {}};
+    for (const Given &given : orders) {
+        if (!given.order.undo)
             continue;
-        const auto had = book.once.find(person);
-        std::optional<int64_t> firstP;
-        if (had != book.once.end())
-            firstP = book.states[had->second].first;
-        if (!keptOutByAdmin(about, firstP, undo, orders))
-            continue;
-        const auto member = asBefore(person, about, firstP.has_value(), known);
-        if (!member || letIn(*member) || (list.kind == Kind::Private && member->key.empty()))
-            continue;
-        // A ban that stays keeps them out, whatever their words are.
-        std::string banner;
-        if (list.banned)
-            if (const auto ban = list.banned->find(person); ban != list.banned->end())
-                banner = ban->second;
-        if (const auto changed = undone.bans.find(person); changed != undone.bans.end())
-            banner = changed->second;
-        if (!banLeft(banner, person, about, orders, list.owner, now).empty())
-            continue;
-        undone.back.emplace(person, *member);
-        if (list.banned && list.banned->count(person))
-            undone.bans[person] = "";
+        std::optional<int64_t> until;
+        if (given.done)
+            until = given.made.time / 1000;
+        it.all.push_back({&*given.order.undo, until});
+        if (!given.done)
+            it.fresh.push_back(it.all.back());
     }
-    return undone;
+    if (it.all.empty())
+        return whole;
+    it.left = leftOf(book, whole.fates, it.all);
+
+    // The settle() of what is not taken back, from the list as the undos have made it.
+    Book rest = book;
+    if (!it.fresh.empty())
+        changeList(rest.state, it, newAdmins(book, orders), now);
+    rest.statements.clear();
+    for (size_t i = 0; i < book.statements.size(); ++i) {
+        const Statement &s = book.statements[i].statement;
+        // Nothing that a state has taken in counts a second time.
+        if (whole.fates[i] == Fate::Done || whole.fates[i] == Fate::Ignored)
+            rest.state.applied.push_back(s.tag);
+        if (!takes(it.all, s))
+            rest.statements.push_back(book.statements[i]);
+    }
+    Settled settled = settle(rest, answers);
+    std::vector<Fate> fates;
+    size_t next = 0; // in the fates of `settled`
+    for (size_t i = 0; i < book.statements.size(); ++i) {
+        const Fate was = whole.fates[i];
+        if (takes(it.all, book.statements[i].statement)) {
+            fates.push_back(was == Fate::Waits ? Fate::Refused : was);
+            continue;
+        }
+        const Fate is = settled.fates[next++];
+        fates.push_back(was == Fate::Done || was == Fate::Ignored ? was : is);
+    }
+    settled.fates = std::move(fates);
+    return settled;
 }
 } // namespace bmc::group

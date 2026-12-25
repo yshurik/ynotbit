@@ -264,15 +264,13 @@ World troubled(std::vector<std::string> more = {}, Kind kind = Kind::Private) {
     w.say(Cmd::Remove, "ben", "dave", kSince + 30);
     return w;
 }
-// The plan of an undo of ben since kSince, an hour after it.
-Planned undone(World w, std::vector<std::string> except = {}) {
+// The plan of an undo of ben since kSince. With `taken` a state has been made first, with all that
+// was said, else no state has seen any of it.
+Planned undone(World w, std::vector<std::string> except = {}, bool taken = false) {
+    if (taken)
+        w.advance(w.plan(kSince + kHour), kSince + kHour);
     w.give(undoing("ben", kSince, std::move(except)));
-    return w.plan(kSince + kHour);
-}
-// What the app shows before the owner gives the order.
-Undone preview(const World &w, const Undo &undo, int64_t now = kSince + kHour) {
-    const Settled settled = settle(w.book, answersOf(w.orders));
-    return undoneBy(undo, w.orders, settled.list, w.book, w.known, now);
+    return w.plan(kSince + 2 * kHour);
 }
 
 // --- random groups -------------------------------------------------------------------------------
@@ -485,6 +483,154 @@ State writtenAndRead(const State &state, const Identity &coordinator) {
     CHECK(read->opened);
     return std::move(*read);
 }
+// --- histories told twice ------------------------------------------------------------------------
+
+// A history of some days: who is in the group at its start, what is said in it, and what the undo
+// at its end has to take back. The group is alice's, ben, carl and dan are its admins.
+const std::vector<std::string> kFolk{"p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"};
+const std::vector<std::string> kAdmins{"ben", "carl", "dan"};
+struct History {
+    int64_t start = 0, since = 0, end = 0;
+    std::map<std::string, int> days; // of the members at the start, but for alice and the admins
+    std::vector<std::string> bad;    // the admins whose words are undone
+    std::map<std::string, std::vector<std::string>> except;
+    std::vector<Statement> said; // the earliest first
+};
+
+bool among(const std::vector<std::string> &all, const std::string &one) {
+    return std::count(all.begin(), all.end(), one) != 0;
+}
+// "Taken back is every statement of A with a `time` not before s, but for a `leave` and for what
+// is about somebody in `except`."
+bool takenBack(const History &history, const Statement &s) {
+    const auto spared = history.except.find(s.author);
+    return s.act != Cmd::Leave && among(history.bad, s.author) && s.time / 1000 >= history.since &&
+           !(spared != history.except.end() && among(spared->second, s.address));
+}
+
+History historyOf(Random &random) {
+    History h;
+    h.start = 20000 * kDay + int64_t(below(random, kDay));
+    h.bad = {"ben"};
+    if (oneIn(random, 3))
+        h.bad.push_back("carl");
+    for (const auto &name : kFolk)
+        if (below(random, 5) < 3)
+            h.days[name] = 19000 + int(below(random, 900));
+    h.since = (h.start / kDay + 1 + int64_t(below(random, 3))) * kDay;
+    h.end = h.since + (1 + int64_t(below(random, 5))) * kDay + int64_t(below(random, kDay));
+    std::vector<std::string> authors{"ben", "carl", "dan", "alice", "leave"};
+    authors.insert(authors.end(), h.bad.begin(), h.bad.end()); // who is undone says more
+    authors.insert(authors.end(), h.bad.begin(), h.bad.end());
+    constexpr Cmd acts[] = {Cmd::Add, Cmd::Add, Cmd::Remove, Cmd::Remove, Cmd::Ban, Cmd::Unban};
+    const size_t count = 4 + below(random, 22);
+    for (size_t i = 0; i < count; ++i) {
+        const int64_t at = h.start + 60 + int64_t(below(random, size_t(h.end - h.start - 120)));
+        std::string author = authors[below(random, authors.size())];
+        const std::string about = kFolk[below(random, kFolk.size())];
+        const Cmd act = author == "leave" ? Cmd::Leave : acts[below(random, 6)];
+        if (act == Cmd::Leave)
+            author = about;
+        const int64_t time = at * 1000 + int64_t(below(random, 1000));
+        Statement said{act, author, about, Tag(i + 1), time, at, {}};
+        if (act == Cmd::Add)
+            said.key = keyOf(about);
+        h.said.push_back(std::move(said));
+    }
+    std::sort(h.said.begin(), h.said.end(),
+              [](const Statement &a, const Statement &b) { return later(b, a); });
+    for (const auto &admin : h.bad)
+        if (below(random, 10) < 3)
+            for (const auto &name : kFolk)
+                if (oneIn(random, 10))
+                    h.except[admin].push_back(name);
+    return h;
+}
+
+// The group at the start of a history. Its limits are wide, so that nothing waits.
+World startOf(const History &h) {
+    World w(kFolk, Kind::Private, h.start);
+    List &list = w.current.list;
+    for (const auto &name : kFolk) {
+        if (const auto day = h.days.find(name); day != h.days.end())
+            list.members[name].day = day->second;
+        else
+            list.members.erase(name);
+    }
+    list.members["dan"] = {100, "alice", keyOf("dan")};
+    list.admins = kAdmins;
+    list.limits.add = 500;
+    list.limits.removePercent = 100;
+    list.limits.removeMin = 200;
+    w.restart();
+    return w;
+}
+// Tells a history: what arrives is kept when its author may still ask then, and states are made
+// when they are due or some time later. `orders`: what the owner gives, and when.
+World told(const History &h, const std::vector<Statement> &said,
+           const std::vector<std::pair<int64_t, Order>> &orders, Random &random) {
+    World w = startOf(h);
+    int64_t now = h.start;
+    // Makes the next state before `until` if one is due by then.
+    const auto next = [&w, &now, &random](int64_t until) {
+        constexpr int64_t later[] = {0, 60, kHour, kDay};
+        const Planned due = w.plan(now);
+        if (!due.at)
+            return false;
+        const int64_t when = std::max(*due.at, now + 1) + later[below(random, 4)];
+        if (when >= until)
+            return false;
+        const Planned planned = w.plan(when);
+        if (!planned.at || *planned.at > when)
+            return false;
+        w.advance(planned, when);
+        now = when;
+        return true;
+    };
+    std::set<int64_t> moments;
+    for (const Statement &s : said)
+        moments.insert(s.arrived);
+    for (const auto &[at, order] : orders)
+        moments.insert(at);
+    for (const int64_t moment : moments) {
+        while (next(moment)) {
+        }
+        now = std::max(now, moment);
+        for (const Statement &s : said)
+            if (s.arrived == moment && (s.act == Cmd::Leave || s.author == "alice" ||
+                                        among(w.current.list.admins, s.author)))
+                w.book.statements.push_back({s, s.time / 1000 + lifeOf(s.act), w.chan()});
+        bool ordered = false;
+        for (const auto &[at, order] : orders)
+            if (at == moment) {
+                w.give(order);
+                ordered = true;
+            }
+        if (ordered) {
+            ++now;
+            w.advance(w.plan(now), now);
+        }
+    }
+    for (int i = 0; i < 8 && next(now + 30 * kDay); ++i) {
+    }
+    return w;
+}
+std::string standing(const List &list, const std::string &name) {
+    if (const auto member = list.members.find(name); member != list.members.end())
+        return "member (" + person(member->second) + ")";
+    if (list.banned && list.banned->count(name))
+        return "banned by " + list.banned->at(name);
+    return "out";
+}
+std::string wordsAbout(const History &h, const std::string &name) {
+    std::string out;
+    for (const Statement &s : h.said)
+        if (s.address == name)
+            out += "\n    " + std::to_string(s.time / 1000 - h.start) + " " + s.author + " " +
+                   std::to_string(int(s.act)) + (takenBack(h, s) ? " taken back" : "");
+    return out;
+}
+
 } // namespace
 
 // --- when ----------------------------------------------------------------------------------------
@@ -894,118 +1040,200 @@ TEST(group_next_answers) {
 
 // --- undo ----------------------------------------------------------------------------------------
 
+// ben lets erin in and puts carol and dave out; dave had left before. All of it comes twice: with
+// the undo before a state has taken any of it in, and after one.
 TEST(group_next_undo) {
     // Without the undo carol and dave are out and erin is in.
-    Planned planned = troubled().plan(kSince + kHour);
-    CHECK_EQ(names(planned.list.members), "alice ben carl erin frank");
+    CHECK_EQ(names(troubled().plan(kSince + kHour).list.members), "alice ben carl erin frank");
 
-    // carol is back with her day, her `by` and her key. dave had left himself, and erin is out.
-    planned = undone(troubled());
-    CHECK_EQ(names(planned.list.members), "alice ben carl carol frank");
-    CHECK_EQ(person(planned.list.members.at("carol")), "50 by alice, key of carol");
-    CHECK_EQ(bans(planned.list), "");
-    Undone shown = preview(troubled(), {"ben", kSince, {}});
-    CHECK_EQ(joined(shown.out), "erin");
-    CHECK_EQ(names(shown.back), "carol");
-    CHECK(shown.bans.empty());
+    for (const bool taken : {false, true}) {
+        const auto after = [taken](World w, std::vector<std::string> except = {}) {
+            return undone(std::move(w), std::move(except), taken);
+        };
+        // carol is back with her day, her `by` and her key. dave had left himself, erin is out.
+        Planned planned = after(troubled());
+        CHECK_EQ(names(planned.list.members), "alice ben carl carol frank");
+        CHECK_EQ(person(planned.list.members.at("carol")), "50 by alice, key of carol");
+        CHECK_EQ(bans(planned.list), "");
+        // Whom the owner leaves out stays as ben has made it.
+        CHECK_EQ(names(after(troubled(), {"carol"}).list.members), "alice ben carl frank");
+        CHECK_EQ(names(after(troubled(), {"erin"}).list.members),
+                 "alice ben carl carol erin frank");
+        // What ben said before kSince stands. What he said at that second is taken back.
+        World edge = story({"tom", "uma"});
+        edge.say(Cmd::Remove, "ben", "tom", kSince);
+        edge.say(Cmd::Remove, "ben", "uma", kSince);
+        edge.book.statements.back().statement.time = kSince * 1000 - 1;
+        CHECK_EQ(names(after(std::move(edge)).list.members), "alice ben carl carol dave frank tom");
 
-    // Whom the owner leaves out stays as ben has made it.
-    CHECK_EQ(names(undone(troubled(), {"carol"}).list.members), "alice ben carl frank");
-    CHECK_EQ(names(undone(troubled(), {"erin"}).list.members), "alice ben carl carol erin frank");
+        // frank, whom alice removes as well.
+        World frank = troubled();
+        frank.say(Cmd::Remove, "ben", "frank", kSince + 40);
+        CHECK_EQ(names(after(frank).list.members), "alice ben carl carol frank");
+        frank.say(Cmd::Remove, "alice", "frank", kSince + 50);
+        CHECK_EQ(names(after(std::move(frank)).list.members), "alice ben carl carol");
 
-    // What ben said before kSince stands. What he said at that second is taken back.
-    World edge = story({"tom", "uma"});
-    edge.say(Cmd::Remove, "ben", "tom", kSince);
-    edge.say(Cmd::Remove, "ben", "uma", kSince);
-    edge.book.statements.back().statement.time = kSince * 1000 - 1;
-    CHECK_EQ(names(undone(std::move(edge)).list.members), "alice ben carl carol dave frank tom");
+        // gina, whom no state has had. An add of the day of kSince stands when it was said before
+        // that second, also one of ben's. That the store knows her, as she has written, makes her
+        // no member.
+        const auto gina = [&after](const std::string &by, int64_t added) {
+            World w = troubled();
+            w.known.people["gina"] = {7, "carl", keyOf("gina")};
+            w.say(Cmd::Add, by, "gina", added);
+            w.say(Cmd::Remove, "ben", "gina", kSince + 60);
+            return after(std::move(w)).list.members;
+        };
+        const std::string joinedThen = std::to_string(kToday + 1);
+        CHECK_EQ(person(gina("alice", kSince - 50).at("gina")),
+                 joinedThen + " by alice, key of gina");
+        CHECK_EQ(person(gina("ben", kSince - 50).at("gina")), joinedThen + " by ben, key of gina");
+        CHECK(!gina("ben", kSince + 50).count("gina"));
 
-    // frank, whom alice removed as well.
-    World frank = troubled();
-    frank.say(Cmd::Remove, "ben", "frank", kSince + 40);
-    CHECK_EQ(names(undone(frank).list.members), "alice ben carl carol frank");
-    frank.say(Cmd::Remove, "alice", "frank", kSince + 50);
-    CHECK_EQ(names(undone(std::move(frank)).list.members), "alice ben carl carol");
+        // Of the adds since the last word against somebody the earliest says how. Where no state
+        // has seen that word, the rules of the list say it: the earliest add that has a say.
+        World twice = troubled();
+        twice.say(Cmd::Add, "alice", "gina", kP + 200);
+        twice.say(Cmd::Remove, "carl", "gina", kP + 300);
+        twice.say(Cmd::Add, "carl", "gina", kSince - 50);
+        twice.say(Cmd::Remove, "ben", "gina", kSince + 60);
+        CHECK_EQ(after(std::move(twice)).list.members.at("gina").by, taken ? "carl" : "alice");
+        World two = troubled();
+        two.say(Cmd::Remove, "carl", "gina", kP + 300);
+        two.say(Cmd::Add, "carl", "gina", kP + 400);
+        two.say(Cmd::Add, "alice", "gina", kP + 500);
+        two.say(Cmd::Remove, "ben", "gina", kSince + 60);
+        CHECK_EQ(after(std::move(two)).list.members.at("gina").by, "carl");
 
-    // gina, whom no state has had: she comes back as the add that let her in says. But not when
-    // that was ben's, of the day of kSince or later.
-    const auto gina = [](const std::string &by, int64_t added) {
-        World w = troubled();
-        w.known.people["gina"] = {7, "carl", keyOf("gina")}; // she has written, say
-        w.say(Cmd::Add, by, "gina", added);
-        w.say(Cmd::Remove, "ben", "gina", kSince + 60);
-        return undone(std::move(w)).list.members;
+        // hal, whom ben let in and put out again, also when a state had him in between.
+        World hal = troubled();
+        hal.say(Cmd::Add, "ben", "hal", kSince + 70);
+        World had = hal;
+        had.advance(had.plan(kSince + 75), kSince + 75);
+        for (World w : {hal, had}) {
+            w.say(Cmd::Remove, "ben", "hal", kSince + 80);
+            CHECK_EQ(names(after(std::move(w)).list.members), "alice ben carl carol frank");
+        }
+
+        // ivan, who left after ben had removed him: before a state without him, or after it.
+        World ivan = troubled({"ivan"});
+        ivan.say(Cmd::Remove, "ben", "ivan", kSince + 90);
+        CHECK(after(ivan).list.members.count("ivan"));
+        World later = ivan;
+        later.advance(later.plan(kSince + 100), kSince + 100);
+        ivan.leaves("ivan", kSince + 95);
+        CHECK(!after(std::move(ivan)).list.members.count("ivan"));
+        CHECK(after(later).list.members.count("ivan"));
+        later.leaves("ivan", kSince + 200);
+        CHECK(!after(std::move(later)).list.members.count("ivan"));
+
+        // judy, whom ben removes, and carl had removed long before: a state had her, carl removed
+        // her, and the next state was made without her.
+        const int64_t first = kP - 20 * kDay, then = kP - 10 * kDay;
+        const auto gone = [first, then] {
+            World w = story({"judy"}, Kind::Private, first);
+            w.say(Cmd::Remove, "carl", "judy", then);
+            w.current.list.members.erase("judy");
+            w.next(kP, 1);
+            return w;
+        };
+        World judy = gone();
+        judy.say(Cmd::Remove, "ben", "judy", kSince + 10);
+        CHECK(!after(std::move(judy)).list.members.count("judy"));
+        // An add in between, which came after that state: carl's removal has no say any more.
+        World added = gone();
+        added.say(Cmd::Add, "alice", "judy", kP - 5 * kDay, kP + 10);
+        added.say(Cmd::Remove, "ben", "judy", kSince + 10);
+        CHECK_EQ(person(after(std::move(added)).list.members.at("judy")),
+                 std::to_string(kToday - 5) + " by alice, key of judy");
+        // A state in between that had her: what its maker knew has no say either.
+        World between = story({"judy"}, Kind::Private, first);
+        between.current.list.applied = {between.say(Cmd::Remove, "carl", "judy", then)};
+        between.next(kP, 1);
+        between.say(Cmd::Remove, "ben", "judy", kSince + 10);
+        CHECK_EQ(person(after(std::move(between)).list.members.at("judy")),
+                 "100 by alice, key of judy");
+
+        // A ban with a statement goes and kim is back, but for whom the owner leaves out.
+        const auto banning = [](std::vector<std::string> admins = {"ben", "carl"}) {
+            World w = story({"eve", "kim", "mia", "nia"});
+            w.current.list.admins = std::move(admins);
+            w.restart();
+            return w;
+        };
+        World kim = banning();
+        kim.say(Cmd::Ban, "ben", "kim", kSince + 100);
+        planned = after(kim);
+        CHECK_EQ(bans(planned.list), "");
+        CHECK(planned.list.members.count("kim"));
+        planned = after(std::move(kim), {"kim"});
+        CHECK_EQ(bans(planned.list), "kim:ben");
+        CHECK(!planned.list.members.count("kim"));
+        // One that carl has said too stays, and is his.
+        World mia = banning();
+        mia.say(Cmd::Ban, "ben", "mia", kSince + 110);
+        mia.say(Cmd::Ban, "carl", "mia", kSince + 120);
+        planned = after(std::move(mia));
+        CHECK_EQ(bans(planned.list), "mia:carl");
+        CHECK(!planned.list.members.count("mia"));
+        // It is the owner's when the owner has said one, else that of the earliest.
+        World nia = banning({"ben", "carl", "eve"});
+        nia.say(Cmd::Ban, "ben", "nia", kSince + 130);
+        nia.say(Cmd::Ban, "carl", "nia", kSince + 141);
+        nia.say(Cmd::Ban, "eve", "nia", kSince + 135);
+        CHECK_EQ(bans(after(nia).list), "nia:eve");
+        nia.say(Cmd::Ban, "alice", "nia", kSince + 150);
+        CHECK_EQ(bans(after(std::move(nia)).list), "nia:alice");
+        // Only the bans since the last unban count, the owner's among them too.
+        World lifted = banning({"ben", "carl", "eve"});
+        lifted.say(Cmd::Ban, "alice", "nia", kP + 100);
+        lifted.say(Cmd::Unban, "alice", "nia", kP + 200);
+        lifted.say(Cmd::Ban, "carl", "nia", kP + 300);
+        lifted.say(Cmd::Ban, "eve", "nia", kP + 400);
+        lifted.say(Cmd::Ban, "ben", "nia", kSince + 130);
+        CHECK_EQ(bans(after(std::move(lifted)).list), "nia:carl");
+    }
+
+    // A ban of ben's about which no statement is known stays, unless kSince is more than 28 days
+    // before now. One that he said before kSince is known.
+    const auto leos = [](int64_t now, std::vector<std::string> except = {}, bool said = false) {
+        World w = story();
+        w.current.list.banned = std::map<std::string, std::string>{{"leo", "ben"}};
+        w.restart();
+        if (said)
+            w.say(Cmd::Ban, "ben", "leo", kSince - 100);
+        w.give(undoing("ben", kSince, std::move(except)));
+        return bans(w.plan(now).list);
     };
-    CHECK_EQ(person(gina("alice", kSince - 50).at("gina")),
-             std::to_string(kToday + 1) + " by alice, key of gina");
-    CHECK(!gina("ben", kSince - 50).count("gina"));
-    CHECK_EQ(person(gina("ben", kSince - kDay).at("gina")),
-             std::to_string(kToday) + " by ben, key of gina");
+    CHECK_EQ(leos(kSince + kHour), "leo:ben");
+    CHECK_EQ(leos(kSince + 28 * kDay), "leo:ben");
+    CHECK_EQ(leos(kSince + 28 * kDay + 1), "");
+    CHECK_EQ(leos(kSince + 28 * kDay + 1, {"leo"}), "leo:ben");
+    CHECK_EQ(leos(kSince + 29 * kDay, {}, true), "leo:ben");
 
-    // Of two adds the later one says how.
-    World twice = troubled();
-    twice.say(Cmd::Add, "alice", "gina", kP + 200);
-    twice.say(Cmd::Add, "carl", "gina", kSince - 50);
-    twice.say(Cmd::Remove, "ben", "gina", kSince + 60);
-    CHECK_EQ(undone(std::move(twice)).list.members.at("gina").by, "carl");
-
-    // hal, whom ben let in and put out again.
-    World hal = troubled();
-    hal.say(Cmd::Add, "ben", "hal", kSince + 70);
-    hal.say(Cmd::Remove, "ben", "hal", kSince + 80);
-    CHECK_EQ(names(undone(std::move(hal)).list.members), "alice ben carl carol frank");
-
-    // ivan, who left after ben had removed him.
-    World ivan = troubled({"ivan"});
-    ivan.say(Cmd::Remove, "ben", "ivan", kSince + 90);
-    CHECK(undone(ivan).list.members.count("ivan"));
-    ivan.leaves("ivan", kSince + 95);
-    CHECK(!undone(std::move(ivan)).list.members.count("ivan"));
-    // Also a leave that nobody hears any more, as a state without him has been made.
-    World later = troubled({"ivan"});
-    later.say(Cmd::Remove, "ben", "ivan", kSince + 90);
-    later.advance(later.plan(kSince + 100), kSince + 100);
-    CHECK(undone(later).list.members.count("ivan"));
-    later.leaves("ivan", kSince + 200);
-    CHECK(!undone(std::move(later)).list.members.count("ivan"));
-
-    // What the owner has refused speaks against nobody.
-    World refused = troubled();
-    Order no;
-    no.refuse = {refused.say(Cmd::Remove, "carl", "carol", kSince + 25)};
-    refused.give(no);
-    CHECK(undone(std::move(refused)).list.members.count("carol"));
-    // An add that waits overtakes nothing.
-    World waits = troubled();
-    waits.current.list.limits.add = 0;
-    waits.update();
-    waits.say(Cmd::Add, "carl", "carol", kSince + 30);
-    CHECK(undone(std::move(waits)).list.members.count("carol"));
-    // Who is out with nothing said against them does not come back.
-    World quiet = story();
-    quiet.current.list.members.erase("carol");
-    quiet.next(kP, 1);
-    quiet.say(Cmd::Unban, "ben", "carol", kSince + 10);
-    CHECK(!undone(std::move(quiet)).list.members.count("carol"));
-
-    // A state had carol, and ben's add of the same kind of person who is a member already changes
-    // nothing about how she comes back.
-    World readded = story();
-    readded.say(Cmd::Add, "ben", "carol", kSince + 5);
-    readded.say(Cmd::Remove, "ben", "carol", kSince + 20);
-    CHECK_EQ(person(undone(std::move(readded)).list.members.at("carol")),
-             "50 by alice, key of carol");
-
-    // In a private group nobody comes back without a key.
+    // In a private group nobody comes in without a key. An add brings one, and so does the store.
     World keyless = troubled();
-    keyless.known.people["carol"].key.clear();
-    CHECK_EQ(names(undone(keyless).list.members), "alice ben carl frank");
-    World open = troubled({}, Kind::Public);
-    open.known.people["carol"].key.clear();
-    CHECK_EQ(names(undone(std::move(open)).list.members), "alice ben carl carol frank");
+    keyless.say(Cmd::Add, "alice", "gina", kP + 200);
+    keyless.book.statements.back().statement.key.clear();
+    keyless.say(Cmd::Remove, "ben", "gina", kSince + 60);
+    CHECK(!undone(keyless, {}, true).list.members.count("gina"));
+    keyless.known.people["gina"].key = keyOf("gina");
+    CHECK_EQ(person(undone(std::move(keyless), {}, true).list.members.at("gina")),
+             std::to_string(kToday) + " by alice, key of gina");
+
+    // A state takes carol's removal in, and then the store loses her key: she cannot come back to a
+    // private group, to a public one she does.
+    for (const Kind kind : {Kind::Private, Kind::Public}) {
+        World w = troubled({}, kind);
+        w.advance(w.plan(kSince + kHour), kSince + kHour);
+        w.known.people["carol"].key.clear();
+        w.give(undoing("ben", kSince));
+        CHECK_EQ(names(w.plan(kSince + 2 * kHour).list.members),
+                 kind == Kind::Private ? "alice ben carl frank" : "alice ben carl carol frank");
+    }
 }
 
-// The people whom ben let in go, but for the admins. Those of the days before stay.
+// The people whom ben let in go, but for the admins: those of the state, or those whom the last
+// order makes admins. Who was let in before the day of kSince stays.
 TEST(group_next_undo_let_in) {
     World w = story({"pat", "quin", "rob"});
     w.current.list.members["pat"] = {kToday + 1, "ben", keyOf("pat")};
@@ -1014,108 +1242,318 @@ TEST(group_next_undo_let_in) {
     w.current.list.members["dave"] = {kToday + 1, "alice", keyOf("dave")};
     w.current.list.admins = {"ben", "carl", "pat"};
     w.restart();
-    CHECK_EQ(joined(preview(w, {"ben", kSince, {}}).out), "rob");
-    CHECK_EQ(names(undone(std::move(w)).list.members), "alice ben carl carol dave frank pat quin");
-}
+    const Planned planned = undone(w);
+    CHECK_EQ(names(planned.list.members), "alice ben carl carol dave frank pat quin");
+    CHECK_EQ(joined(planned.list.admins), "ben carl pat");
+    CHECK_EQ(names(undone(w, {"rob"}).list.members),
+             "alice ben carl carol dave frank pat quin rob");
 
-// judy, whom ben removes, and carl had removed long before.
-TEST(group_next_undo_long_before) {
-    const int64_t before = kP - 20 * kDay, then = kP - 10 * kDay;
-    // A state had her, carl removed her, and the next state was made without her.
-    const auto gone = [&] {
-        World w = story({"judy"}, Kind::Private, before);
-        w.say(Cmd::Remove, "carl", "judy", then);
-        w.current.list.members.erase("judy");
-        w.next(kP, 1);
-        return w;
+    // Of the orders that make admins the last one counts, and none that is done.
+    const auto made = [&w](const std::vector<std::vector<std::string>> &all, bool done = false) {
+        World ordered = w;
+        for (const auto &admins : all)
+            ordered.give(appointing(admins));
+        ordered.orders.back().done = done;
+        ordered.give(undoing("ben", kSince));
+        return names(ordered.plan(kSince + kHour).list.members);
     };
-    World w = gone();
-    w.say(Cmd::Remove, "ben", "judy", kSince + 10);
-    CHECK(!undone(std::move(w)).list.members.count("judy"));
+    CHECK_EQ(made({{"rob", "carl"}}), "alice ben carl carol dave frank quin rob");
+    CHECK_EQ(made({{"rob"}, {"carl"}}), "alice ben carl carol dave frank quin");
+    CHECK_EQ(made({{"rob"}}, true), "alice ben carl carol dave frank pat quin");
 
-    // An add in between, which came after the state: carl's removal has no say any more.
-    World added = gone();
-    added.say(Cmd::Add, "alice", "judy", kP - 5 * kDay, kP + 10);
-    added.say(Cmd::Remove, "ben", "judy", kSince + 10);
-    CHECK(undone(std::move(added)).list.members.count("judy"));
+    // What one who goes has said as an admin does not count any more.
+    World said = w;
+    said.say(Cmd::Remove, "pat", "frank", kSince + 5);
+    said.give(appointing({"carl"}));
+    said.give(undoing("ben", kSince));
+    CHECK(said.plan(kSince + kHour).list.members.count("frank"));
 
-    // A state in between that had her: what its maker knew has no say either.
-    World w3 = story({"judy"}, Kind::Private, before);
-    const Tag carls = w3.say(Cmd::Remove, "carl", "judy", then);
-    w3.current.list.applied = {carls};
-    w3.next(kP, 1);
-    w3.say(Cmd::Remove, "ben", "judy", kSince + 10);
-    CHECK(undone(std::move(w3)).list.members.count("judy"));
+    // Who was let in so long ago that ben's word is forgotten goes all the same, and stays when
+    // another has let them in too: with that one's entry.
+    World forgotten = story();
+    forgotten.current.list.members["zed"] = {kToday + 1, "ben", keyOf("zed")};
+    forgotten.restart();
+    World also = forgotten;
+    also.say(Cmd::Add, "carl", "zed", kP - 100);
+    CHECK(!undone(std::move(forgotten)).list.members.count("zed"));
+    CHECK_EQ(person(undone(std::move(also)).list.members.at("zed")),
+             std::to_string(kToday) + " by carl, key of zed");
 }
 
+TEST(group_next_undo_left) {
+    for (const bool taken : {false, true}) {
+        const auto after = [taken](World w) { return undone(std::move(w), {}, taken); };
+        // carl removed carol, ben let her in and put her out again: she is out, with a state after
+        // carl's word or without one.
+        World carol = story();
+        carol.say(Cmd::Remove, "carl", "carol", kSince + 5);
+        World seen = carol;
+        seen.advance(seen.plan(kSince + 8), kSince + 8);
+        for (World w : {carol, seen}) {
+            w.say(Cmd::Add, "ben", "carol", kSince + 10);
+            w.say(Cmd::Remove, "ben", "carol", kSince + 20);
+            CHECK(!after(std::move(w)).list.members.count("carol"));
+        }
+
+        // ben's own ban of before, then his `unban` and `ban`: his ban stands.
+        World kim = story({"kim"});
+        kim.say(Cmd::Ban, "ben", "kim", kP + 100);
+        kim.advance(kim.plan(kP + 200), kP + 200);
+        kim.say(Cmd::Unban, "ben", "kim", kSince + 10);
+        kim.say(Cmd::Ban, "ben", "kim", kSince + 20);
+        Planned planned = after(std::move(kim));
+        CHECK_EQ(bans(planned.list), "kim:ben");
+        CHECK(!planned.list.members.count("kim"));
+
+        // An `unban` of ben is undone: carl's ban is back. Also when alice has let dave in again
+        // since, for who is banned is no member.
+        World dave = story();
+        dave.say(Cmd::Ban, "carl", "dave", kP + 100);
+        dave.advance(dave.plan(kP + 200), kP + 200);
+        dave.say(Cmd::Unban, "ben", "dave", kSince + 10);
+        World again = dave;
+        again.say(Cmd::Add, "alice", "dave", kSince + 20);
+        for (World w : {dave, again}) {
+            planned = after(std::move(w));
+            CHECK_EQ(bans(planned.list), "dave:carl");
+            CHECK(!planned.list.members.count("dave"));
+        }
+
+        // ben's own leave stays.
+        World left = story();
+        left.say(Cmd::Remove, "ben", "carol", kSince + 5);
+        left.leaves("ben", kSince + 10);
+        CHECK_EQ(names(after(std::move(left)).list.members), "alice carl carol dave frank");
+
+        // A removal by carl that the owner has refused keeps nobody out.
+        World refused = troubled();
+        Order no;
+        no.refuse = {refused.say(Cmd::Remove, "carl", "carol", kSince + 25)};
+        refused.give(no);
+        CHECK(after(std::move(refused)).list.members.count("carol"));
+
+        // erin, let in by ben and then by carl too: she stays, as carl's.
+        World erin = story();
+        erin.say(Cmd::Add, "ben", "erin", kSince + 10);
+        erin.say(Cmd::Add, "carl", "erin", kSince + 20);
+        CHECK_EQ(person(after(std::move(erin)).list.members.at("erin")),
+                 std::to_string(kToday + 1) + " by carl, key of erin");
+    }
+
+    // An `add` of carl, whom alice is putting out, lets nobody in.
+    World out = story();
+    out.say(Cmd::Add, "carl", "mallory", kSince + 10);
+    out.say(Cmd::Add, "ben", "mallory", kSince + 15);
+    out.say(Cmd::Remove, "alice", "carl", kSince + 20);
+    const Planned planned = undone(std::move(out));
+    CHECK_EQ(names(planned.list.members), "alice ben carol dave frank");
+
+    // A leave is left whatever became of it, also one that is too old to count of somebody who is
+    // an admin: fay, whom ben let in and the owner no longer makes an admin, left after dan had
+    // added them.
+    World fay = story({"fay"});
+    fay.current.list.admins = {"ben", "carl", "fay"};
+    fay.current.list.members["fay"] = {kToday, "ben", keyOf("fay")};
+    fay.restart();
+    fay.say(Cmd::Add, "dan", "fay", kP - 31 * kDay);
+    fay.leaves("fay", kP - 30 * kDay);
+    Order dismissing = undoing("ben", kP - kDay);
+    dismissing.admins = std::vector<std::string>{"ben", "carl"};
+    fay.give(dismissing);
+    CHECK(!fay.plan(kSince + kHour).list.members.count("fay"));
+}
+
+TEST(group_next_undo_stranger) {
+    // mallory left 40 days before and the leave is forgotten. ben bans them, and the undo lifts
+    // the ban: they stay out.
+    for (const bool taken : {false, true}) {
+        World w = story({"mallory"}, Kind::Private, kP - 50 * kDay);
+        w.current.list.members.erase("mallory");
+        w.next(kP - 40 * kDay, 1);
+        w.next(kP, 1);
+        w.say(Cmd::Ban, "ben", "mallory", kSince + 10);
+        const Planned planned = undone(std::move(w), {}, taken);
+        CHECK_EQ(bans(planned.list), "");
+        CHECK(!planned.list.members.count("mallory"));
+    }
+
+    // What ben said up to 3 hours after the first state without oz may still be why oz is out, for
+    // clocks that go wrong. What he said later is not.
+    const auto back = [](int64_t after, int64_t saidAgain = kP, bool more = false) {
+        World w = story({"oz"}, Kind::Private, kP - kDay);
+        w.current.list.members.erase("oz");
+        w.next(kP, 1);
+        w.book.states.back().last = saidAgain;
+        if (more)
+            w.next(kP + 10 * kHour, 1);
+        w.say(Cmd::Remove, "ben", "oz", kP + after);
+        w.give(undoing("ben", kP - kDay));
+        return w.plan(kSince + kHour).list.members.count("oz") != 0;
+    };
+    CHECK(back(3 * kHour));
+    CHECK(!back(3 * kHour + 1));
+    CHECK(!back(3 * kHour + 1, kP + kDay)); // the first P of that state counts
+    CHECK(!back(3 * kHour + 1, kP, true));  // and the first of the states without oz
+
+    // Only a removal or a ban of theirs that is taken back may be why: not an add of ben's, and not
+    // what he said about another.
+    World added = story({"oz"}, Kind::Private, kP - kDay);
+    added.current.list.members.erase("oz");
+    added.next(kP, 1);
+    added.say(Cmd::Add, "ben", "oz", kP - 200);
+    added.say(Cmd::Remove, "ben", "yan", kP - 100);
+    added.give(undoing("ben", kP - kDay));
+    CHECK(!added.plan(kSince + kHour).list.members.count("oz"));
+}
+
+TEST(group_next_undo_race) {
+    // ben's removal is of the second before the P of a state that still had carol, and it arrived
+    // after it: the next state takes it in, and the undo brings her back.
+    World w = story();
+    w.say(Cmd::Remove, "ben", "carol", kP - 1, kP + 5);
+    w.advance(w.plan(kP + kHour), kP + kHour);
+    CHECK(!w.current.list.members.count("carol"));
+    w.give(undoing("ben", kP - kDay));
+    CHECK(w.plan(kP + 2 * kHour).list.members.count("carol"));
+
+    // What others have said speaks against her only when the maker of the state that had her did
+    // not know it yet: when it did not arrive before the first P of that state.
+    const auto carls = [](int64_t arrived, int64_t saidAgain = kP, bool copy = false) {
+        World w = story();
+        w.say(Cmd::Remove, "carl", "carol", kP - 1, arrived);
+        if (copy) { // it came again, and arrived when its first copy did
+            SeenStatement again = w.book.statements.back();
+            again.statement.arrived = kP - 5;
+            w.book.statements.push_back(again);
+        }
+        w.book.states.front().last = saidAgain;
+        w.say(Cmd::Remove, "ben", "carol", kP + 10);
+        w.advance(w.plan(saidAgain + kHour), saidAgain + kHour);
+        w.give(undoing("ben", kP - kDay));
+        return w.plan(saidAgain + 2 * kHour).list.members.count("carol") != 0;
+    };
+    CHECK(!carls(kP + 5));
+    CHECK(!carls(kP)); // at the very P it did not come before
+    CHECK(carls(kP - 1));
+    CHECK(!carls(kP + 5 * kDay, kP + 14 * kDay)); // the first P of that state counts
+    CHECK(carls(kP + 5, kP, true));
+
+    // Who comes back is not put out by a leave of theirs from before the state that had them.
+    World left = story({"pat"}, Kind::Private, kP - kDay);
+    left.leaves("pat", kP - 2 * kDay);
+    left.say(Cmd::Remove, "ben", "pat", kP - kDay + 100);
+    left.current.list.members.erase("pat");
+    left.next(kP, 1);
+    left.give(undoing("ben", kP - kDay));
+    CHECK(left.plan(kSince + kHour).list.members.count("pat"));
+}
+
+TEST(group_next_undo_late) {
+    World w = story();
+    w.give(undoing("ben", kSince));
+    const int64_t done = kSince + kHour;
+    w.advance(w.plan(done), done);
+
+    // A removal from before the undo arrives after its state: everybody stays, and its tag goes
+    // into a state a day later.
+    World late = w;
+    const Tag tag = late.say(Cmd::Remove, "ben", "carol", kSince + 100, done + 500);
+    Planned planned = late.plan(done + kHour);
+    CHECK(planned.list.members.count("carol"));
+    CHECK(std::count(planned.list.applied.begin(), planned.list.applied.end(), tag));
+    CHECK_EQ(at(planned), done + 500 + kDay);
+    late.advance(planned, at(planned));
+    planned = late.plan(done + 2 * kDay);
+    CHECK(planned.list.members.count("carol"));
+    CHECK_EQ(at(planned), -1);
+
+    // Up to the second of the undo what ben says is taken back; after it, it counts.
+    World edge = w;
+    edge.say(Cmd::Remove, "ben", "carol", done, done + 500);
+    edge.say(Cmd::Add, "ben", "erin", done - 50, done + 500);
+    CHECK_EQ(names(edge.plan(done + kHour).list.members), "alice ben carl carol dave frank");
+    edge.say(Cmd::Remove, "ben", "dave", done + 1, done + 500);
+    planned = edge.plan(done + kHour);
+    CHECK_EQ(names(planned.list.members), "alice ben carl carol frank");
+    CHECK_EQ(at(planned), done + 500 + 60);
+
+    // Whom ben lets in: the undo that is done reaches the day of its own time, none after it. carl
+    // removes xavier, and an undo of carl brings them back, but for ben's of that day.
+    const auto xavier = [done](int64_t day, std::vector<std::string> except = {}) {
+        World w = story();
+        w.give(undoing("ben", kSince, std::move(except)));
+        w.advance(w.plan(done), done);
+        w.current.list.members["xavier"] = {int(day), "ben", keyOf("xavier")};
+        w.next(done + kDay, 1);
+        w.say(Cmd::Remove, "carl", "xavier", done + kDay + 10);
+        w.advance(w.plan(done + kDay + kHour), done + kDay + kHour);
+        w.give(undoing("carl", done + kDay));
+        return w.plan(done + kDay + 2 * kHour).list.members.count("xavier") != 0;
+    };
+    CHECK(!xavier(done / kDay));
+    CHECK(xavier(done / kDay + 1));
+    CHECK(xavier(done / kDay, {"xavier"}));
+
+    // Only the undos that are not done say who is looked at. ben's has brought oz back, and carl
+    // has removed them since, in words that are forgotten: an undo of carl from later leaves them
+    // out.
+    World again = story({"oz"}, Kind::Private, kP - 2 * kDay);
+    const Member oz = again.current.list.members.at("oz");
+    again.say(Cmd::Remove, "ben", "oz", kP - kDay);
+    again.current.list.members.erase("oz");
+    again.next(kP - kDay + 100, 1);
+    again.current.list.members["oz"] = oz;
+    again.next(kP - 100, 1);
+    again.current.list.members.erase("oz");
+    again.next(kP, 1);
+    again.orders.push_back({{(kP - 100) * 1000, Tag(1000)}, undoing("ben", kP - 2 * kDay), true});
+    again.give(undoing("carl", kP + 100));
+    CHECK(!again.plan(kSince + kHour).list.members.count("oz"));
+
+    // And what is done takes nobody off the list any more, also not on the day of its own time.
+    World yan = story();
+    yan.current.list.members["yan"] = {kToday, "ben", keyOf("yan")};
+    yan.restart();
+    yan.orders.push_back({{(kP - 100) * 1000, Tag(1000)}, undoing("ben", kP - 2 * kDay), true});
+    yan.give(undoing("carl", kP));
+    CHECK(yan.plan(kSince + kHour).list.members.count("yan"));
+}
+
+// The undo of the other admin hands the ban on, a late word, and the other cases of bans.
 TEST(group_next_undo_bans) {
     const auto banning = [](std::vector<std::string> admins = {"ben", "carl"}) {
-        World w = story({"eve", "kim", "mia", "nia", "oz"});
+        World w = story({"eve", "kim", "mia", "oz"});
         w.current.list.admins = std::move(admins);
         w.restart();
         return w;
     };
-    // A ban with a statement: it goes, and kim is back.
-    World w = banning();
-    w.say(Cmd::Ban, "ben", "kim", kSince + 100);
-    Planned planned = undone(w);
-    CHECK_EQ(bans(planned.list), "");
-    CHECK(planned.list.members.count("kim"));
-    Undone shown = preview(w, {"ben", kSince, {}});
-    CHECK(shown.bans == (std::map<std::string, std::string>{{"kim", ""}}));
-    CHECK_EQ(names(shown.back), "kim");
-    // But for whom the owner leaves out.
-    planned = undone(std::move(w), {"kim"});
-    CHECK_EQ(bans(planned.list), "kim:ben");
-    CHECK(!planned.list.members.count("kim"));
-
-    // A ban with no statement that is known: it stays, unless kSince is more than 28 days ago.
-    World leo = banning();
-    leo.current.list.banned = std::map<std::string, std::string>{{"leo", "ben"}};
-    leo.update();
-    CHECK(preview(leo, {"ben", kSince, {}}).bans.empty());
-    CHECK(preview(leo, {"ben", kSince, {}}, kSince + 28 * kDay).bans.empty());
-    CHECK(preview(leo, {"ben", kSince, {}}, kSince + 28 * kDay + 1).bans ==
-          (std::map<std::string, std::string>{{"leo", ""}}));
-    // One that ben said before kSince is known, so it stays.
-    leo.say(Cmd::Ban, "ben", "leo", kSince - 100);
-    CHECK(preview(leo, {"ben", kSince, {}}, kSince + 29 * kDay).bans.empty());
-
-    // What carl has said too stays, and is his then.
-    World mia = banning();
-    mia.say(Cmd::Ban, "ben", "mia", kSince + 110);
-    mia.say(Cmd::Ban, "carl", "mia", kSince + 120);
-    planned = undone(mia);
-    CHECK_EQ(bans(planned.list), "mia:carl");
-    CHECK(!planned.list.members.count("mia"));
-    CHECK(preview(mia, {"ben", kSince, {}}).bans ==
-          (std::map<std::string, std::string>{{"mia", "carl"}}));
-    // The owner's before the earliest of the others.
-    World nia = banning({"ben", "carl", "eve"});
-    nia.say(Cmd::Ban, "ben", "nia", kSince + 130);
-    nia.say(Cmd::Ban, "carl", "nia", kSince + 141);
-    nia.say(Cmd::Ban, "eve", "nia", kSince + 135);
-    CHECK_EQ(bans(undone(nia).list), "nia:eve");
-    nia.say(Cmd::Ban, "alice", "nia", kSince + 150);
-    CHECK_EQ(bans(undone(std::move(nia)).list), "nia:alice");
-
     // Both have banned mia, ben first: both undos lift it, whichever is carried out first.
-    World mias = banning();
-    mias.say(Cmd::Ban, "ben", "mia", kSince + 110);
-    mias.say(Cmd::Ban, "carl", "mia", kSince + 120);
-    mias.give(undoing("carl", kSince));
-    mias.give(undoing("ben", kSince));
-    planned = mias.plan(kSince + kHour);
-    CHECK_EQ(bans(planned.list), "");
-    CHECK(planned.list.members.count("mia"));
-    // The app shows that the ban of who comes back goes, also that of another whose undo is given.
-    World kims = banning();
-    kims.say(Cmd::Remove, "ben", "kim", kSince + 10);
-    kims.say(Cmd::Ban, "carl", "kim", kSince + 20);
-    kims.give(undoing("carl", kSince));
-    shown = preview(kims, {"ben", kSince, {}});
-    CHECK_EQ(names(shown.back), "kim");
-    CHECK(shown.bans == (std::map<std::string, std::string>{{"kim", ""}}));
+    for (const bool taken : {false, true}) {
+        for (const auto &[first, second] :
+             {std::pair<const char *, const char *>{"ben", "carl"}, {"carl", "ben"}}) {
+            World w = banning();
+            w.say(Cmd::Ban, "ben", "mia", kSince + 110);
+            w.say(Cmd::Ban, "carl", "mia", kSince + 120);
+            if (taken)
+                w.advance(w.plan(kSince + kHour), kSince + kHour);
+            w.give(undoing(first, kSince));
+            w.give(undoing(second, kSince));
+            const Planned planned = w.plan(kSince + 2 * kHour);
+            CHECK_EQ(bans(planned.list), "");
+            CHECK(planned.list.members.count("mia"));
+        }
+        // The ban of one who comes back goes; that of another stays, whose undo is not given.
+        World w = banning();
+        w.say(Cmd::Remove, "ben", "kim", kSince + 10);
+        w.say(Cmd::Ban, "carl", "kim", kSince + 20);
+        Planned planned = undone(w, {}, taken);
+        CHECK_EQ(bans(planned.list), "kim:carl");
+        CHECK(!planned.list.members.count("kim"));
+        w.give(undoing("carl", kSince));
+        planned = undone(std::move(w), {}, taken);
+        CHECK_EQ(bans(planned.list), "");
+        CHECK(planned.list.members.count("kim"));
+    }
 
     // The owner's ban came after the state was made, so the list still names ben.
     World late = banning();
@@ -1128,46 +1566,139 @@ TEST(group_next_undo_bans) {
     CHECK_EQ(bans(undone(std::move(late)).list), "oz:alice");
 
     // A later unban of it is known: the ban is lifted.
-    const auto lifted = [&](bool unbanned) {
-        World oz = banning();
-        oz.current.list.members.erase("oz");
-        oz.current.list.banned = std::map<std::string, std::string>{{"oz", "ben"}};
-        oz.update();
-        oz.say(Cmd::Ban, "carl", "oz", kP - 1000);
+    const auto oz = [&](bool unbanned, bool taken) {
+        World w = banning();
+        w.current.list.members.erase("oz");
+        w.current.list.banned = std::map<std::string, std::string>{{"oz", "ben"}};
+        w.update();
+        w.say(Cmd::Ban, "carl", "oz", kP - 1000);
         if (unbanned)
-            oz.say(Cmd::Unban, "alice", "oz", kP - 900);
-        oz.say(Cmd::Ban, "ben", "oz", kSince + 10);
-        return bans(undone(std::move(oz)).list);
+            w.say(Cmd::Unban, "alice", "oz", kP - 900);
+        w.say(Cmd::Ban, "ben", "oz", kSince + 10);
+        return bans(undone(std::move(w), {}, taken).list);
     };
-    CHECK_EQ(lifted(false), "oz:carl");
-    CHECK_EQ(lifted(true), "");
+    for (const bool taken : {false, true}) {
+        CHECK_EQ(oz(false, taken), "oz:carl");
+        CHECK_EQ(oz(true, taken), "");
+    }
 
-    // The undo of the other admin hands the ban on: it is not lifted then, and they stay out. eve's
-    // ban is older than the last state that had kim, so only the list and the bans tell of it.
-    World eves = story({"kim"}, Kind::Private, kP - 5 * kDay);
-    eves.current.list.admins = {"ben", "carl", "eve"};
-    eves.current.list.members.erase("kim");
-    eves.current.list.banned = std::map<std::string, std::string>{{"kim", "carl"}};
-    eves.next(kP, 1);
-    eves.say(Cmd::Ban, "eve", "kim", kP - 10 * kDay);
-    eves.say(Cmd::Ban, "carl", "kim", kSince + 10);
-    eves.say(Cmd::Remove, "ben", "kim", kSince + 20);
-    eves.give(undoing("ben", kSince));
-    eves.give(undoing("carl", kSince));
-    planned = eves.plan(kSince + kHour);
-    CHECK(!planned.list.members.count("kim"));
-    CHECK_EQ(bans(planned.list), "kim:eve");
+    // ben's ban of which no statement is known: a ban or an unban of carl's that another undo
+    // takes back leads to it, and the except of ben's undo keeps it.
+    const auto leo = [&](std::vector<std::string> except) {
+        World w = banning();
+        w.current.list.banned = std::map<std::string, std::string>{{"leo", "ben"}};
+        w.update();
+        w.say(Cmd::Ban, "carl", "leo", kSince + 10);
+        w.give(undoing("carl", kSince));
+        w.give(undoing("ben", kSince, std::move(except)));
+        return bans(w.plan(kSince + kHour).list);
+    };
+    CHECK_EQ(leo({}), "");
+    CHECK_EQ(leo({"leo"}), "leo:ben");
 
-    // The owner's ban, whose statement is not known any more, keeps them out: ben's words alone
-    // do not.
+    // The undo of the other admin hands the ban on: it is not lifted then. eve's ban is older
+    // than the last state that had kim.
+    for (const bool taken : {false, true}) {
+        World w = story({"eve", "kim"}, Kind::Private, kP - 5 * kDay);
+        w.current.list.admins = {"ben", "carl", "eve"};
+        w.current.list.members.erase("kim");
+        w.current.list.banned = std::map<std::string, std::string>{{"kim", "carl"}};
+        w.next(kP, 1);
+        w.say(Cmd::Ban, "eve", "kim", kP - 10 * kDay);
+        w.say(Cmd::Ban, "carl", "kim", kSince + 10);
+        w.say(Cmd::Remove, "ben", "kim", kSince + 20);
+        if (taken)
+            w.advance(w.plan(kSince + kHour), kSince + kHour);
+        w.give(undoing("ben", kSince));
+        w.give(undoing("carl", kSince));
+        const Planned planned = w.plan(kSince + 2 * kHour);
+        CHECK(!planned.list.members.count("kim"));
+        CHECK_EQ(bans(planned.list), "kim:eve");
+    }
+
+    // The owner's ban, whose statement is not known any more, keeps them out.
     World pia = banning();
     pia.current.list.members.erase("kim");
     pia.current.list.banned = std::map<std::string, std::string>{{"kim", "alice"}};
     pia.update();
     pia.say(Cmd::Remove, "ben", "kim", kSince + 10);
-    planned = undone(std::move(pia));
+    const Planned planned = undone(std::move(pia));
     CHECK(!planned.list.members.count("kim"));
     CHECK_EQ(bans(planned.list), "kim:alice");
+
+    // Nobody bans the owner, also not with the word of an admin of before.
+    World owner = banning();
+    owner.say(Cmd::Ban, "dan", "alice", kP + 100);
+    owner.say(Cmd::Unban, "ben", "alice", kSince + 10);
+    const Planned kept = undone(std::move(owner));
+    CHECK_EQ(bans(kept.list), "");
+    CHECK(kept.list.members.count("alice"));
+
+    // Since more than 28 days: a ban of ben's of which nothing is known goes, but for the except,
+    // also where carl has said it too.
+    const auto ned = [&](std::vector<std::string> except) {
+        World w = banning();
+        w.current.list.banned = std::map<std::string, std::string>{{"ned", "ben"}};
+        w.update();
+        w.say(Cmd::Ban, "carl", "ned", kP - 100);
+        w.give(undoing("ben", kSince - 30 * kDay, std::move(except)));
+        return bans(w.plan(kSince + kHour).list);
+    };
+    CHECK_EQ(ned({}), "ned:carl");
+    CHECK_EQ(ned({"ned"}), "ned:ben");
+    // One that is known, said before that second, stays.
+    World known = banning();
+    known.current.list.banned = std::map<std::string, std::string>{{"ned", "ben"}};
+    known.update();
+    known.say(Cmd::Ban, "ben", "ned", kSince - 31 * kDay);
+    known.give(undoing("ben", kSince - 30 * kDay));
+    CHECK_EQ(bans(known.plan(kSince + kHour).list), "ned:ben");
+
+    // Only a `ban` or an `unban` that is taken back says anything about a ban.
+    World removed = banning();
+    removed.current.list.banned = std::map<std::string, std::string>{{"leo", "ben"}};
+    removed.update();
+    removed.say(Cmd::Remove, "ben", "leo", kSince + 10);
+    CHECK_EQ(bans(undone(std::move(removed)).list), "leo:ben");
+}
+
+// 500 bans at most: one that finds no room only puts out. Those that are lifted go first.
+TEST(group_next_undo_banned_full) {
+    const auto full = [](size_t others) {
+        World w = story({"kim"});
+        auto &banned = w.current.list.banned.emplace();
+        for (size_t i = 0; i < others; ++i)
+            banned["x" + std::to_string(1000 + i)] = "carl";
+        w.restart();
+        w.say(Cmd::Ban, "carl", "kim", kP + 100);
+        w.current.list.applied = {w.book.statements.back().statement.tag};
+        w.update();
+        w.say(Cmd::Unban, "ben", "kim", kSince + 10);
+        return w;
+    };
+    Planned planned = undone(full(499));
+    CHECK_EQ(planned.list.banned->size(), size_t(500));
+    CHECK(planned.list.banned->count("kim") && !planned.list.members.count("kim"));
+    planned = undone(full(500));
+    CHECK_EQ(planned.list.banned->size(), size_t(500));
+    CHECK(!planned.list.banned->count("kim") && !planned.list.members.count("kim"));
+
+    // lee's ban, which is ben's, goes and makes room for kim's.
+    World w = full(499);
+    (*w.current.list.banned)["lee"] = "ben";
+    w.update();
+    w.say(Cmd::Ban, "ben", "lee", kSince + 20);
+    planned = undone(std::move(w));
+    CHECK_EQ(planned.list.banned->size(), size_t(500));
+    CHECK(planned.list.banned->count("kim") && !planned.list.banned->count("lee"));
+
+    // With the list full a ban still changes hands: carl has banned lee too.
+    World kept = full(499);
+    (*kept.current.list.banned)["lee"] = "ben";
+    kept.update();
+    kept.say(Cmd::Ban, "carl", "lee", kP - 100);
+    kept.say(Cmd::Ban, "ben", "lee", kSince + 20);
+    CHECK_EQ(undone(std::move(kept)).list.banned->at("lee"), "carl");
 }
 
 TEST(group_next_undo_waiting) {
@@ -1177,23 +1708,55 @@ TEST(group_next_undo_waiting) {
     std::vector<std::string> many;
     for (int i = 0; i < 30; ++i)
         many.push_back(name(i));
-    World w(many);
-    w.current.list.limits.add = 0;
-    w.update();
-    std::vector<Tag> tags;
-    for (int i = 0; i < 25; ++i)
-        tags.push_back(w.say(Cmd::Remove, "ben", name(i), kSince + i));
-    const Tag carls = w.say(Cmd::Add, "carl", "zed", kSince + 40);
-    CHECK_EQ(w.plan(kSince + kHour).list.held.size(), size_t(6));
-    // What waits about whom the owner leaves out waits on.
-    CHECK_EQ(tagText(undone(w, {name(24)}).list.held),
-             std::to_string(tags[24]) + " " + std::to_string(carls));
+    for (const bool taken : {false, true}) {
+        World w(many);
+        w.current.list.limits.add = 0;
+        w.update();
+        std::vector<Tag> tags;
+        for (int i = 0; i < 25; ++i)
+            tags.push_back(w.say(Cmd::Remove, "ben", name(i), kSince + i));
+        const Tag carls = w.say(Cmd::Add, "carl", "zed", kSince + 40);
+        CHECK_EQ(w.plan(kSince + kHour).list.held.size(), size_t(6));
+        // What a state holds about whom the owner leaves out waits on. Where no state holds it yet,
+        // the others take no place any more: it is within the limit and counts.
+        const Planned spared = undone(w, {name(24)}, taken);
+        CHECK_EQ(tagText(spared.list.held),
+                 taken ? std::to_string(tags[24]) + " " + std::to_string(carls)
+                       : std::to_string(carls));
+        CHECK_EQ(spared.list.members.count(name(24)), size_t(taken ? 1 : 0));
+        const Planned planned = undone(std::move(w), {}, taken);
+        CHECK_EQ(planned.list.members.size(), size_t(33));
+        CHECK_EQ(tagText(planned.list.held), std::to_string(carls));
+        // What waited is refused: its tags are in `applied`.
+        for (size_t i = 20; i < 25; ++i)
+            CHECK(std::count(planned.list.applied.begin(), planned.list.applied.end(), tags[i]));
+    }
+    // What waits in the settle() of what is not taken back is held, also where the whole book would
+    // count it: without the six whom ben let in, carl may put out five only.
+    World w = story({"p1", "p2", "p3", "p4"});
+    for (int i = 0; i < 6; ++i)
+        w.current.list.members["q" + std::to_string(i)] = {kToday + 1, "ben", keyOf("q")};
+    w.current.list.limits.removeMin = 1;
+    w.current.list.limits.removePercent = 50;
+    w.restart();
+    std::vector<Tag> said;
+    int64_t time = kSince;
+    for (const char *name : {"carol", "dave", "frank", "p1", "p2", "p3", "p4"})
+        said.push_back(w.say(Cmd::Remove, "carl", name, ++time));
+    CHECK(w.plan(kSince + kHour).list.held.empty());
     const Planned planned = undone(std::move(w));
-    CHECK_EQ(planned.list.members.size(), size_t(33));
-    CHECK_EQ(tagText(planned.list.held), std::to_string(carls));
-    // What waited is refused: its tags are in `applied`.
-    for (size_t i = 20; i < 25; ++i)
-        CHECK(std::count(planned.list.applied.begin(), planned.list.applied.end(), tags[i]));
+    CHECK_EQ(tagText(planned.list.held), std::to_string(said[5]) + " " + std::to_string(said[6]));
+    CHECK(planned.list.members.count("p3") && planned.list.members.count("p4"));
+
+    // What is done keeps its fate, also where the settle() of the rest has it otherwise: gus's
+    // leave, whose clock is ahead, has no add to answer any more, and its tag stays.
+    World ahead = story();
+    const Tag gone = ahead.leaves("gus", kSince + 3 * kHour, kSince);
+    ahead.current.list.applied = {gone};
+    ahead.update();
+    ahead.say(Cmd::Add, "ben", "gus", kSince + 10);
+    const Planned listed = undone(std::move(ahead));
+    CHECK(std::count(listed.list.applied.begin(), listed.list.applied.end(), gone));
 }
 
 TEST(group_next_undo_full) {
@@ -1212,49 +1775,45 @@ TEST(group_next_undo_full) {
         w.say(Cmd::Add, "ben", "z1", kSince + 15);
         return w;
     };
-    World w = full(Kind::Private);
-    CHECK_EQ(w.plan(kSince + kHour).list.members.size(), size_t(200));
-    CHECK_EQ(names(preview(w, {"ben", kSince, {}}).back), "c1 c2 c3");
-    // z1 goes first, then those come back in the order of their addresses while there is room.
-    Planned planned = undone(std::move(w));
+    const auto in = [](const Planned &planned) {
+        std::string out;
+        for (const char *name : {"c1", "c2", "c3", "x1", "x2", "z1"})
+            if (planned.list.members.count(name))
+                out += std::string(name) + " ";
+        return out;
+    };
+    CHECK_EQ(full(Kind::Private).plan(kSince + kHour).list.members.size(), size_t(200));
+    // No state has seen ben's removals: they are on the list, and alice's two find no room.
+    Planned planned = undone(full(Kind::Private));
     CHECK_EQ(planned.list.members.size(), size_t(200));
-    CHECK(planned.list.members.count("c1") && planned.list.members.count("x1") &&
-          planned.list.members.count("x2"));
-    CHECK(!planned.list.members.count("c2") && !planned.list.members.count("c3") &&
-          !planned.list.members.count("z1"));
+    CHECK_EQ(in(planned), "c1 c2 c3 ");
+    // After a state z1 goes first, then those come back in the order of their addresses while
+    // there is room.
+    planned = undone(full(Kind::Private), {}, true);
+    CHECK_EQ(planned.list.members.size(), size_t(200));
+    CHECK_EQ(in(planned), "c1 x1 x2 ");
     // A public group has room for 1000.
-    planned = undone(full(Kind::Public));
+    planned = undone(full(Kind::Public), {}, true);
     CHECK_EQ(planned.list.members.size(), size_t(202));
     // The room is that of the kind the group has now, whatever another order makes of it.
     World opening = full(Kind::Private);
+    opening.advance(opening.plan(kSince + kHour), kSince + kHour);
     opening.give(becoming(Kind::Public));
-    planned = undone(std::move(opening));
+    opening.give(undoing("ben", kSince));
+    planned = opening.plan(kSince + 2 * kHour);
     CHECK(planned.list.kind == Kind::Public);
     CHECK_EQ(planned.list.members.size(), size_t(200));
-}
-
-TEST(group_next_undo_race) {
-    // ben's removal was made before the P of a state that still had carol.
-    const auto raced = [](int64_t arrived, int64_t saidAgain = kP) {
-        World w = story();
-        w.say(Cmd::Remove, "ben", "carol", kP - 1, arrived);
-        w.book.states.front().last = saidAgain;
-        w.give(undoing("ben", kP - kDay));
-        return w.plan(saidAgain + kHour).list.members.count("carol") != 0;
-    };
-    CHECK(raced(kP + 5));  // it came after it: its maker did not know it
-    CHECK(raced(kP));      // at the very P it did not come before
-    CHECK(!raced(kP - 1)); // its maker knew it, and still had her: it has no say
-    CHECK(raced(kP + 5 * kDay, kP + 14 * kDay)); // the first P of that state counts
-
-    // A word that came again arrived when its first copy did, so its maker knew it.
-    World copies = story();
-    copies.say(Cmd::Remove, "ben", "carol", kP - 1, kP + 5);
-    SeenStatement again = copies.book.statements.back();
-    again.statement.arrived = kP - 5;
-    copies.book.statements.push_back(again);
-    copies.give(undoing("ben", kP - kDay));
-    CHECK(!copies.plan(kP + kHour).list.members.count("carol"));
+    // An order that would make a private group of too many takes nothing back either.
+    World many202 = full(Kind::Public);
+    many202.advance(many202.plan(kSince + kHour), kSince + kHour);
+    for (auto &[name, member] : many202.known.people)
+        member.key = keyOf(name);
+    Order both = undoing("ben", kSince);
+    both.kind = Kind::Private;
+    many202.give(both);
+    planned = many202.plan(kSince + 2 * kHour);
+    CHECK_EQ(planned.crowded.size(), size_t(1));
+    CHECK(planned.list.members.count("z1") && !planned.list.members.count("c1"));
 }
 
 TEST(group_next_undo_dismiss) {
@@ -1269,35 +1828,17 @@ TEST(group_next_undo_dismiss) {
     order.admins = std::vector<std::string>{"carl"};
     World both = damaged();
     both.give(order);
-    Planned planned = both.plan(kSince + kHour);
+    const Planned planned = both.plan(kSince + kHour);
     CHECK_EQ(names(planned.list.members), "alice ben carl carol dave frank");
     CHECK_EQ(joined(planned.list.admins), "carl");
     CHECK_EQ(bans(planned.list), "");
     CHECK_EQ(tagText(planned.list.applied), "1000"); // none of ben's
     CHECK(planned.list.held.empty());
 
-    // The undo comes first: whom ben let in is out, and the same order cannot appoint them.
-    Order other = undoing("ben", kSince);
-    other.admins = std::vector<std::string>{"erin", "carl"};
-    World appoints = damaged();
-    appoints.give(other);
-    const Planned appointed = appoints.plan(kSince + kHour);
-    CHECK_EQ(joined(appointed.list.admins), "carl");
-    CHECK(!appointed.list.members.count("erin"));
-    // carl removes ben, who is no admin any more, and ben leaves too. It is only ben's own words
-    // that are looked at as an admin's: carl's removal of him counts.
-    World gone = damaged();
-    gone.give(appointing({"carl"}));
-    gone.advance(gone.plan(kSince + kHour), kSince + kHour);
-    gone.say(Cmd::Remove, "carl", "ben", kSince + 2 * kHour);
-    gone.leaves("ben", kSince + 2 * kHour + 1);
-    gone.give(undoing("ben", kSince));
-    CHECK(!gone.plan(kSince + 3 * kHour).list.members.count("ben"));
-
-    // The dismissal in one state and the undo in the next.
+    // The dismissal in one state and the undo in the next: the same list.
     World later = damaged();
     later.give(appointing({"carl"}));
-    Planned first = later.plan(kSince + kHour);
+    const Planned first = later.plan(kSince + kHour);
     CHECK_EQ(names(first.list.members), "alice ben carl erin frank");
     later.advance(first, kSince + kHour);
     later.give(undoing("ben", kSince));
@@ -1307,7 +1848,49 @@ TEST(group_next_undo_dismiss) {
     CHECK_EQ(bans(second.list), "");
     CHECK_EQ(person(second.list.members.at("carol")), "50 by alice, key of carol");
 
-    // The owner removes ben later: what he did is undone all the same, and he stays out.
+    // carl, dismissed too and not undone, had removed carol as well: she stays out.
+    for (const bool apart : {false, true}) {
+        World w = damaged();
+        w.say(Cmd::Remove, "carl", "carol", kSince + 25);
+        Order none = undoing("ben", kSince);
+        none.admins = std::vector<std::string>{};
+        if (apart) {
+            w.give(appointing({}));
+            w.advance(w.plan(kSince + kHour), kSince + kHour);
+            w.give(undoing("ben", kSince));
+        } else {
+            w.give(none);
+        }
+        const Planned after = w.plan(kSince + 2 * kHour);
+        CHECK_EQ(names(after.list.members), "alice ben carl dave frank");
+    }
+
+    // Whom ben let in and no state has cannot be made an admin by the order that undoes him. A
+    // member whom the new admins name stays.
+    Order other = undoing("ben", kSince);
+    other.admins = std::vector<std::string>{"erin", "carl"};
+    World appoints = damaged();
+    appoints.give(other);
+    Planned appointed = appoints.plan(kSince + kHour);
+    CHECK_EQ(joined(appointed.list.admins), "carl");
+    CHECK(!appointed.list.members.count("erin"));
+    World kept = damaged();
+    kept.advance(kept.plan(kSince + kHour), kSince + kHour);
+    kept.give(other);
+    appointed = kept.plan(kSince + 2 * kHour);
+    CHECK_EQ(joined(appointed.list.admins), "erin carl");
+    CHECK(appointed.list.members.count("erin"));
+
+    // carl removes ben, who is no admin any more, and ben leaves too: they stay out.
+    World gone = damaged();
+    gone.give(appointing({"carl"}));
+    gone.advance(gone.plan(kSince + kHour), kSince + kHour);
+    gone.say(Cmd::Remove, "carl", "ben", kSince + 2 * kHour);
+    gone.leaves("ben", kSince + 2 * kHour + 1);
+    gone.give(undoing("ben", kSince));
+    CHECK(!gone.plan(kSince + 3 * kHour).list.members.count("ben"));
+
+    // The owner removes ben later: what they did is undone all the same, and they stay out.
     World removed = damaged();
     removed.advance(removed.plan(kSince + kHour), kSince + kHour);
     removed.say(Cmd::Remove, "alice", "ben", kSince + 2 * kHour);
@@ -1328,28 +1911,39 @@ TEST(group_next_undo_two) {
     };
     const std::string nobody = "alice ben carl", everybody = "alice ben carl carol dave erin frank";
     CHECK_EQ(names(all().plan(kSince + kHour).list.members), nobody);
-    const auto one = [&](const std::string &admin) {
-        World w = all();
-        w.give(undoing(admin, kSince));
-        return names(w.plan(kSince + kHour).list.members);
+    // ben let erin in, and carl put her out.
+    const auto erins = [] {
+        World w = story();
+        w.say(Cmd::Add, "ben", "erin", kSince + 10);
+        w.say(Cmd::Remove, "carl", "erin", kSince + 20);
+        return w;
     };
-    CHECK_EQ(one("ben"), nobody);
-    CHECK_EQ(one("carl"), nobody);
-    World both = all();
-    both.give(undoing("ben", kSince));
-    both.give(undoing("carl", kSince));
-    CHECK_EQ(names(both.plan(kSince + kHour).list.members), everybody);
-    // In two states, whichever comes first.
-    for (const auto &[first, second] :
-         {std::pair<const char *, const char *>{"ben", "carl"}, {"carl", "ben"}}) {
-        World w = all();
-        w.give(undoing(first, kSince));
-        Planned planned = w.plan(kSince + kHour);
-        CHECK_EQ(names(planned.list.members), nobody);
-        w.advance(planned, kSince + kHour);
-        w.give(undoing(second, kSince));
-        planned = w.plan(kSince + 2 * kHour);
-        CHECK_EQ(names(planned.list.members), everybody);
+    for (const bool taken : {false, true}) {
+        const auto one = [&](World w, const std::string &admin) {
+            if (taken)
+                w.advance(w.plan(kSince + kHour), kSince + kHour);
+            w.give(undoing(admin, kSince));
+            return names(w.plan(kSince + 2 * kHour).list.members);
+        };
+        CHECK_EQ(one(all(), "ben"), nobody);
+        CHECK_EQ(one(all(), "carl"), nobody);
+        // Both undos, whichever comes first: in one state, or in two.
+        for (const auto &[first, second] :
+             {std::pair<const char *, const char *>{"ben", "carl"}, {"carl", "ben"}}) {
+            for (const bool apart : {false, true}) {
+                for (World w : {all(), erins()}) {
+                    const bool fromBen = !w.current.list.members.count("erin");
+                    if (taken)
+                        w.advance(w.plan(kSince + kHour), kSince + kHour);
+                    w.give(undoing(first, kSince));
+                    if (apart)
+                        w.advance(w.plan(kSince + 2 * kHour), kSince + 2 * kHour);
+                    w.give(undoing(second, kSince));
+                    CHECK_EQ(names(w.plan(kSince + 3 * kHour).list.members),
+                             fromBen ? "alice ben carl carol dave frank" : everybody);
+                }
+            }
+        }
     }
     // What one undo leaves as it is, it has not taken back for the other either.
     World kept = all();
@@ -1363,6 +1957,132 @@ TEST(group_next_undo_two) {
     later.say(Cmd::Remove, "ben", "dave", kSince + 2 * kHour);
     later.give(undoing("carl", kSince));
     CHECK_EQ(names(later.plan(kSince + 3 * kHour).list.members), "alice ben carl carol erin frank");
+
+    // carl removes hal, whom ben had let in: with both undone hal is back, unless ben's undo takes
+    // back that ben let them in.
+    const auto hal = [](std::vector<std::string> except) {
+        World w = story();
+        w.current.list.members["hal"] = {kToday + 1, "ben", keyOf("hal")};
+        w.next(kSince + 100, 1);
+        w.say(Cmd::Remove, "carl", "hal", kSince + 200);
+        w.advance(w.plan(kSince + kHour), kSince + kHour);
+        w.give(undoing("carl", kSince));
+        w.give(undoing("ben", kSince, std::move(except)));
+        return names(w.plan(kSince + 2 * kHour).list.members);
+    };
+    CHECK_EQ(hal({}), "alice ben carl carol dave frank");
+    CHECK_EQ(hal({"hal"}), "alice ben carl carol dave frank hal");
+}
+
+TEST(group_next_undo_worlds) {
+    constexpr uint64_t kSeed = 20261225;
+    constexpr int kGroups = 2000;
+    int compared = 0, touched = 0, skipped = 0;
+    for (int group = 0; group < kGroups; ++group) {
+        Random random(kSeed * 1000003 + uint64_t(group));
+        const History h = historyOf(random);
+        std::vector<Order> undos;
+        for (const auto &admin : h.bad) {
+            const auto spared = h.except.find(admin);
+            undos.push_back(
+                undoing(admin, h.since,
+                        spared == h.except.end() ? std::vector<std::string>{} : spared->second));
+        }
+        shuffle(random, undos);
+        std::vector<std::string> good;
+        for (const auto &admin : kAdmins)
+            if (!among(h.bad, admin))
+                good.push_back(admin);
+        // In one state or in two, before, with or after a dismissal.
+        const size_t how = below(random, 5);
+        std::vector<std::pair<int64_t, Order>> orders;
+        if (how == 2 || how == 3)
+            orders.emplace_back(h.end, appointing(good));
+        for (size_t i = 0; i < undos.size(); ++i)
+            orders.emplace_back(how == 1   ? h.end + int64_t(i) * kHour
+                                : how == 2 ? h.end + kHour + int64_t(i)
+                                           : h.end,
+                                undos[i]);
+        if (how == 4)
+            orders.emplace_back(h.end + kHour, appointing(good));
+        // The other telling has the dismissal, or an order that changes nothing.
+        std::vector<std::pair<int64_t, Order>> others;
+        for (const auto &one : orders)
+            if (one.second.admins)
+                others.push_back(one);
+        if (others.empty())
+            others.emplace_back(h.end, appointing(kAdmins));
+        // A part of what is taken back arrives only after the undo.
+        std::vector<Statement> heard = h.said, clean;
+        for (Statement &s : heard)
+            if (takenBack(h, s) && oneIn(random, 5))
+                s.arrived = h.end + 3 * kHour + int64_t(below(random, 17 * kHour));
+        for (const Statement &s : h.said)
+            if (!takenBack(h, s))
+                clean.push_back(s);
+
+        Random first(random()), second(random());
+        const World with = told(h, heard, orders, first);
+        const World without = told(h, clean, others, second);
+
+        // Not compared: people about whom the others have said opposite things, and those whom the
+        // undone have both put out and let in, or let in after a word of others against them.
+        const auto out = [](Cmd act) {
+            return act == Cmd::Remove || act == Cmd::Ban || act == Cmd::Leave;
+        };
+        std::set<std::string> leftOut, undone;
+        for (const auto &name : kFolk) {
+            bool adds = false, outs = false, bans = false, unbans = false;
+            for (const Statement &s : clean)
+                if (s.address == name) {
+                    adds |= s.act == Cmd::Add;
+                    outs |= out(s.act);
+                    bans |= s.act == Cmd::Ban;
+                    unbans |= s.act == Cmd::Unban;
+                }
+            bool theirAdd = false, theirOut = false, lateAdd = false;
+            for (const Statement &s : h.said)
+                if (s.address == name && takenBack(h, s)) {
+                    undone.insert(name);
+                    theirAdd |= s.act == Cmd::Add;
+                    theirOut |= out(s.act);
+                    lateAdd |= s.act == Cmd::Add &&
+                               std::any_of(clean.begin(), clean.end(), [&](const Statement &o) {
+                                   return o.address == name && out(o.act) && later(s, o);
+                               });
+                }
+            if ((adds && outs) || (bans && unbans) || (theirAdd && theirOut) || lateAdd)
+                leftOut.insert(name);
+        }
+        skipped += int(leftOut.size());
+
+        std::vector<std::string> everybody = kFolk;
+        everybody.insert(everybody.end(), kAdmins.begin(), kAdmins.end());
+        for (const auto &name : everybody) {
+            if (leftOut.count(name))
+                continue;
+            ++compared;
+            touched += int(undone.count(name));
+            const List &a = with.current.list, &b = without.current.list;
+            bool same = a.members.count(name) == b.members.count(name) &&
+                        a.banned->count(name) == b.banned->count(name);
+            // Who has nothing left about them has the same entry.
+            const bool quiet = std::none_of(clean.begin(), clean.end(),
+                                            [&name](const auto &s) { return s.address == name; });
+            if (same && quiet && a.members.count(name))
+                same = a.members.at(name) == b.members.at(name);
+            if (!same)
+                bmc::test::fail(__FILE__, __LINE__,
+                                "seed " + std::to_string(kSeed) + ", group " +
+                                    std::to_string(group) + ", how " + std::to_string(how) + ", " +
+                                    name + ": " + standing(a, name) + ", without the words " +
+                                    standing(b, name) + "; since " +
+                                    std::to_string(h.since - h.start) + wordsAbout(h, name));
+        }
+    }
+    std::printf("     %d people compared, %d of them undone about, %d left out\n", compared,
+                touched, skipped);
+    CHECK(touched > kGroups);
 }
 
 // --- the kind ------------------------------------------------------------------------------------

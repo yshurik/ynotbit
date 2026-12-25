@@ -1,9 +1,9 @@
-// docs/groups.md, "The next state". The list is that of settle() with what the owner's orders have
-// changed, nextState() says what it lists, and the rest here says when it is due. What an `undo`
-// does is in group_undo.cpp.
+// docs/groups.md, "The next state". The list is that of settle(), with what the `undo`s of the
+// owner take back (group_undo.cpp) and what their other orders change. nextState() says what it
+// lists, and the rest here says when it is due.
+#include "group_undo.h"
 #include <algorithm>
 #include <bmc/group_keys.h>
-#include <bmc/group_next.h>
 #include <cstring>
 
 namespace bmc::group {
@@ -25,7 +25,7 @@ std::vector<Given> without(const std::vector<Given> &orders, const std::set<size
 // `crowded`.
 struct Draft {
     List list;
-    std::vector<Fate> fates; // of the statements of the book, with what an undo refuses
+    std::vector<Fate> fates; // of the statements of the book
     std::string name, about;
     bool requests = false, closed = false, changeKey = false;
     bool ordered = false;            // an order is carried out
@@ -33,27 +33,6 @@ struct Draft {
     std::vector<std::string> keyless;
 };
 
-// What waits of what the undo takes back is refused with it.
-void refuseWaiting(const Undo &undo, const Book &book, std::vector<Fate> &fates) {
-    for (size_t i = 0; i < fates.size(); ++i)
-        if (fates[i] == Fate::Waits && takesBack(undo, book.statements[i].statement))
-            fates[i] = Fate::Refused;
-}
-// Whom the admin has let in goes. Then those come back for whom there is room, in the order of
-// their addresses.
-void applyUndo(const Undone &undone, List &list) {
-    for (const auto &person : undone.out)
-        list.members.erase(person);
-    const size_t room = list.kind == Kind::Private ? kMaxPrivateMembers : kMaxPublicMembers;
-    for (const auto &[person, member] : undone.back)
-        if (list.members.size() < room)
-            list.members.emplace(person, member);
-    for (const auto &[person, whose] : undone.bans) // none where the box stayed closed
-        if (whose.empty())
-            list.banned->erase(person);
-        else
-            (*list.banned)[person] = whose;
-}
 // `admins` are all of them. Who is no member is passed over, and the owner is none of them.
 void appoint(const std::vector<std::string> &admins, List &list) {
     list.admins.clear();
@@ -62,13 +41,9 @@ void appoint(const std::vector<std::string> &admins, List &list) {
             !std::count(list.admins.begin(), list.admins.end(), admin))
             list.admins.push_back(admin);
 }
-// One order on top of what those before it have made, `undo` first.
-void carryOut(const Order &order, Draft &draft, const Book &book, const std::vector<Given> &left,
-              const Known &known, int64_t now) {
-    if (order.undo) {
-        applyUndo(undoneBy(*order.undo, left, draft.list, book, known, now), draft.list);
-        refuseWaiting(*order.undo, book, draft.fates);
-    }
+// One order on top of what those before it have made, but for its `undo`, which is in the list
+// that they start from.
+void carryOut(const Order &order, Draft &draft) {
     if (order.admins)
         appoint(*order.admins, draft.list);
     if (order.name)
@@ -113,8 +88,7 @@ std::vector<std::string> leaveOutKeyless(List &list) {
 
 Draft draftOf(const State &current, const Book &book, const std::vector<Given> &orders,
               const std::set<size_t> &crowded, const Known &known, int64_t now) {
-    const std::vector<Given> left = without(orders, crowded);
-    const Settled settled = settle(book, answersOf(left));
+    const Settled settled = settleUndone(book, without(orders, crowded), known, now);
     Draft draft{.list = settled.list,
                 .fates = settled.fates,
                 .name = current.name,
@@ -125,7 +99,7 @@ Draft draftOf(const State &current, const Book &book, const std::vector<Given> &
         if (orders[i].done || crowded.count(i))
             continue;
         draft.ordered = true;
-        carryOut(orders[i].order, draft, book, left, known, now);
+        carryOut(orders[i].order, draft);
         if (orders[i].order.kind)
             draft.kindPlace = i;
     }

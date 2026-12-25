@@ -36,21 +36,6 @@ struct Known {
     std::set<Tag> old; // tags that have stood in the states for 28 days
 };
 
-// Whether `undo` takes a statement back: its admin has said it since then, by its `time`, and it is
-// about nobody in `except`.
-bool takesBack(const Undo &undo, const Statement &statement);
-// What an `undo` does to a list. The app shows it before the owner gives the order.
-struct Undone {
-    std::vector<std::string> out;            // whom the admin has let in
-    std::map<std::string, Member> back;      // whom nobody but the admin has put out
-    std::map<std::string, std::string> bans; // whose ban changes, and to whose; "": it is lifted
-};
-// `orders`: all that have been given, this `undo` among them or not: what any of their undos takes
-// back speaks against nobody. `list`: the one the undo works on. `back` takes no account of the
-// room there is.
-Undone undoneBy(const Undo &undo, const std::vector<Given> &orders, const List &list,
-                const Book &book, const Known &known, int64_t now);
-
 struct Planned {
     List list; // with `applied` and `held`
     std::string name, about;
