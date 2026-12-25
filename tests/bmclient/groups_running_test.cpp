@@ -902,6 +902,42 @@ TEST(groups_run_rejected) {
     CHECK_EQ(outbox(s.alice, s.address()), std::string("order works; state works"));
 }
 
+// alice's word has not gone out when a state of hers has it, and the state that her other computer
+// made at the same moment without it wins. Nobody has heard the word, so it goes out all the same.
+TEST(groups_say_state_loses) {
+    const EasyWork easy;
+    Run r;
+    // An add does not move the chan, so a state follows a day later.
+    r.group.draft.list.history = true;
+    r.start();
+    const std::string address = r.address();
+    const int64_t row = say(r.alice, r.group, said(Cmd::Add, "erin"), (kNow + 10) * 1000);
+    const auto id = bmc::group::readMessage(rowAt(r.alice, row).body)->id;
+    handOut(r.alice, kNow + 10);
+    reject(r.alice, jobOf(r.alice, row), spooled(r.alice).at(0), kNow + 60);
+    CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
+    r.group.letIn("erin", kDayMade + 3);
+    r.group.draft.list.applied = {bmc::group::tagOf(r.alice.me, id)};
+    const auto with = r.group.state(kNow + 100);
+    r.group.putOut("erin");
+    r.group.draft.list.applied.clear();
+    const auto without = r.group.state(kNow + 100); // with a higher `rev`
+    r.alice.get(with, kNow + 100);
+    readAndLook(r.alice, kNow + 100);
+    CHECK(newestState(r.alice, address).list.members.count(person("erin").address));
+    CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
+    r.alice.get(without, kNow + 200);
+    readAndLook(r.alice, kNow + 200);
+    CHECK(!newestState(r.alice, address).list.members.count(person("erin").address));
+    CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
+    handOut(r.alice, kNow + 60 + kHour);
+    CHECK_EQ(outbox(r.alice, address), std::string("add out"));
+    CHECK_EQ(spooled(r.alice).size(), size_t(1));
+    r.go(kNow + 60 + kHour);
+    r.go(kNow + 60 + kHour + kDay); // the next state, a day after the add has arrived
+    CHECK(newestState(r.ben, address).list.members.count(person("erin").address));
+}
+
 // A state of 28 days ago is left to another recovery: nothing is made, and an order waits.
 TEST(groups_run_old) {
     const EasyWork easy;

@@ -459,21 +459,38 @@ TEST(groups_say_no_need) {
     const EasyWork easy;
     Club c;
     const std::string address = c.address();
-    say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+    const Tag tag = tagAt(c.ben, say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000));
     c.group.putOut("dave");
     c.group.nextChan();
     c.publish(kNow + 60, kNow + 60);
     c.goOn(kNow + 60);
-    CHECK_EQ(outbox(c.ben, address), std::string(""));
-    CHECK(arrived(c.carol).empty());
+    // Nobody else has heard it, so it goes out all the same, once.
+    CHECK_EQ(outbox(c.ben, address), std::string("remove done"));
+    CHECK_EQ(arrived(c.carol).size(), size_t(1));
     CHECK(c.ben.mailbox->jobs().empty());
     CHECK_EQ(linesAt(c.ben, address), std::string("removed dave by ben 0"));
-    // Nothing of it comes to life when the owner lets dave in again.
+    c.goOn(kNow + 60 + 14 * kDay);
+    CHECK_EQ(arrived(c.carol).size(), size_t(1));
+    // The owner, who has heard it, lets dave in again. The state has it in `applied`, so it
+    // counts no more.
     c.group.letIn("dave", kDayMade + 3);
-    c.publish(kNow + 120, kNow + 120);
-    c.goOn(kNow + 120);
+    c.group.draft.list.applied = {tag};
+    c.publish(kNow + 120 + 14 * kDay, kNow + 120 + 14 * kDay);
+    c.goOn(kNow + 120 + 14 * kDay);
     CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
     CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    CHECK_EQ(arrived(c.carol).size(), size_t(1));
+
+    // A state that has it and closes the group: nothing is left to say, and nothing has failed.
+    Club g;
+    say(g.ben, g.group, said(Cmd::Remove, "dave"), kNow * 1000);
+    g.group.putOut("dave");
+    g.group.draft.closed = true;
+    g.group.nextChan();
+    g.publish(kNow + 60, kNow + 60);
+    g.goOn(kNow + 60);
+    CHECK_EQ(outbox(g.ben, g.address()), std::string(""));
+    CHECK(arrived(g.carol).empty());
 
     Club d;
     say(d.ben, d.group, said(Cmd::Remove, "dave"), kNow * 1000);

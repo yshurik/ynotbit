@@ -1,7 +1,8 @@
 // Statements: what an owner and an admin say about the list of a group, and a member who leaves,
-// and how they and the hides are said (groups.h). A statement counts here at once, goes out again
-// every 14 days and in every new chan until a state has taken it in, and keeps its id and its
-// time, so that it stays one statement. Only one that was said by a clock far ahead is said anew.
+// and how they and the hides are said (groups.h). A statement counts here at once and goes out,
+// also when a state has it already; then again every 14 days and in every new chan until a state
+// has taken it in. It keeps its id and its time, so that it stays one statement. Only one that
+// was said by a clock far ahead is said anew.
 #include "groups_sending.h"
 #include <algorithm>
 #include <bmc/delivery.h>
@@ -64,11 +65,6 @@ std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const Gr
 }
 
 std::string Groups::Sending::formerChan(const Entry &entry) {
-    const group::SeenState *last = formerState(entry);
-    return last ? last->chan : std::string();
-}
-
-const group::SeenState *Groups::Sending::formerState(const Entry &entry) {
     const group::SeenState *last = nullptr;
     for (const group::SeenState &state : entry.group.book.states) {
         // The chan of a public group tells which states were public. All others were private.
@@ -78,7 +74,7 @@ const group::SeenState *Groups::Sending::formerState(const Entry &entry) {
         if (!last || group::newer(state.version, last->version))
             last = &state;
     }
-    return last;
+    return last ? last->chan : std::string();
 }
 
 bool Groups::Sending::toCoordinator(const GroupOut &row, const std::optional<std::string> &to) {
@@ -219,32 +215,25 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         const auto found = standing.earliest.find(mine.address);
         earlierCounts = found != standing.earliest.end() && group::later(mine, *found->second);
     }
-    // A switch to private leaves out whose public key the owner's program does not know, and lets
-    // them in when it comes. Only that program knows who waits, so what was said against them
-    // while the group was public has to reach it, also where the list here shows it already.
-    const bool owed = !handed && row.kind == group::Kind::Public && formerState(entry) &&
-                      ((row.cmd == group::Cmd::Remove && fate == Fate::Done) ||
-                       (row.cmd == group::Cmd::Leave && fate == Fate::Ignored));
-    // A state has it: done, refused, held back, or a leave of who is not on it any more. But one
-    // that is done while an earlier word about the same person counts or waits has to go out:
-    // without it that word would have its way, here and with everybody else.
+    // A state has it: done, refused, held back, or a leave of who is not on it any more. Not one
+    // that is done while an earlier word about the same person counts or waits: without it that
+    // word would have its way, here and with everybody else.
     const auto &held = shown.book.state.held;
-    const bool had = !owed && ((fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
-                               (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
-                               (row.cmd == group::Cmd::Leave && fate == Fate::Ignored));
-    if (had) {
-        if (handed) {
-            done(store, row);
-            return false;
-        }
-        // Nobody else knows of it, and it must not come to life when the owner changes the list
-        // later.
-        if (fate == Fate::Refused)
-            fail(store, row, Why::Gone);
-        else
-            remove(store, row);
+    const bool had = (fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
+                     (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
+                     (row.cmd == group::Cmd::Leave && fate == Fate::Ignored);
+    if (had && handed) {
+        done(store, row);
+        return false;
+    }
+    if (had && fate == Fate::Refused) {
+        fail(store, row, Why::Gone);
         return true;
     }
+    // Any other goes out once all the same, for nobody else has heard it. The state that has it
+    // can lose against one that the owner's other computer made at the same moment. And while
+    // somebody waits for their key, only the owner's program knows that they are coming back, so
+    // what is said against them has to reach it.
     std::optional<Why> why;
     if (shown.settled.closed)
         why = Why::Closed;
@@ -253,15 +242,19 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         why = Why::Gone;
     else if (!to)
         why = Why::Public;
-    else if (fate == Fate::Ignored && !owed)
+    else if (fate == Fate::Ignored && row.cmd != group::Cmd::Leave)
         why = Why::Gone;
     if (why) {
-        if (!handed) {
-            fail(store, row, *why);
-            return true;
+        if (handed) {
+            stayOut(store, row); // others have it
+            return false;
         }
-        stayOut(store, row); // others have it
-        return false;
+        // What a state has is there: the row goes, and nothing has failed.
+        if (had)
+            remove(store, row);
+        else
+            fail(store, row, *why);
+        return true;
     }
     // It was said by a wrong clock, and nobody has taken it.
     if (sayAnew(store, entry, row))

@@ -64,6 +64,14 @@ bmc::group::Message post(const std::string &subject, const std::string &body) {
     message.body = body;
     return message;
 }
+// The states that this reader's node has and had not then.
+std::vector<Bytes> since(Reader &reader, const std::vector<Bytes> &then) {
+    std::vector<Bytes> fresh;
+    for (auto &object : broadcasts(reader))
+        if (std::find(then.begin(), then.end(), object) == then.end())
+            fresh.push_back(std::move(object));
+    return fresh;
+}
 // The public key of somebody, as their program publishes it.
 Bytes pubkeyOf(const std::string &name, int64_t now) {
     return bmc::Wire::encodePubkey(person(name), now + 28 * kDay);
@@ -1139,9 +1147,12 @@ TEST(groups_kind_key_clock_ahead) {
 // and she stays out when her key comes.
 TEST(groups_kind_key_unsent) {
     const EasyWork easy;
+    // 0: the group stays private. Else it is public again when the writer's program comes back,
+    // which reads both states at once (1), or the newest one alone first, before it has caught up
+    // (2) or after that (3).
     for (const bool leaves : {false, true})
         for (const bool working : {false, true})
-            for (const bool back : {false, true}) {
+            for (const int way : {0, 1, 2, 3}) {
                 Square s;
                 s.start();
                 const std::string address = s.address();
@@ -1154,13 +1165,19 @@ TEST(groups_kind_key_unsent) {
                                                       (working ? "works" : "waits"));
                 give(s.alice, s.group, kindOf(Kind::Private), kNow + 10);
                 goOn({&s.alice, &s.dave, &s.erin}, kNow + 10);
-                if (back) {
+                const auto before = broadcasts(s.alice);
+                if (way) {
                     give(s.alice, s.group, kindOf(Kind::Public), kNow + 20);
                     goOn({&s.alice, &s.dave, &s.erin}, kNow + 20);
                 }
                 // The program comes back, reads the states, and sends what it has written.
-                writer.get(broadcasts(s.alice), kNow + 30);
-                goOn({&s.alice, &writer, &s.dave, &s.erin}, kNow + 30);
+                if (way > 1) {
+                    for (const auto &object : since(s.alice, before))
+                        writer.get(object, kNow + 30);
+                    writer.client->step(kNow + 30, true, way == 3);
+                }
+                writer.get(way > 1 ? before : broadcasts(s.alice), kNow + 31);
+                goOn({&s.alice, &writer, &s.dave, &s.erin}, kNow + 31);
                 CHECK(keyRows(s.alice, address).empty());
                 s.alice.get(pubkeyOf("carol", kNow + 40), kNow + 40);
                 goOn({&s.alice, &writer, &s.dave, &s.erin}, kNow + 40);
@@ -1168,13 +1185,12 @@ TEST(groups_kind_key_unsent) {
                 CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
                 CHECK(rowsOf(writer, address).at(0).out != 0);
                 // ben's program reads his word in the list; carol's cannot open a private state.
-                CHECK_EQ(
-                    outbox(writer, address),
-                    std::string(!leaves ? "remove done" : (back ? "leave done" : "leave out")));
+                CHECK_EQ(outbox(writer, address),
+                         std::string(!leaves ? "remove done" : (way ? "leave done" : "leave out")));
             }
 }
-// The list here shows what it says already, so the look that follows finds it done. The node has
-// not taken the object yet, and has to get it all the same.
+// The list here shows what it says already, so the look after the handover finds it done. The node
+// has not taken the object yet, and has to get it all the same.
 TEST(groups_kind_key_unsent_stays) {
     const EasyWork easy;
     for (const bool leaves : {false, true}) {
@@ -1196,25 +1212,26 @@ TEST(groups_kind_key_unsent_stays) {
         CHECK_EQ(spooled(writer).size(), size_t(1));
     }
 }
-// Otherwise what the list shows already is not said, as before: where there was no switch, and
-// what was written in the private time.
-TEST(groups_kind_key_unsent_not) {
+// A removal of the private time that the list has already, more than 7 days after the group left
+// its private chan: there is nowhere for it to go, and nothing that it asks for is missing.
+TEST(groups_kind_key_unsent_nowhere) {
     const EasyWork easy;
-    for (const bool switched : {false, true}) {
-        Square s;
-        s.start();
-        const std::string address = s.address();
-        if (switched)
-            s.switchTo(Kind::Private, kNow);
-        say(s.ben, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
-        say(s.alice, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
-        goOn({&s.alice, &s.erin}, kNow + 10);
-        goOn({&s.alice, &s.erin}, kNow + 10 + kDay);
-        CHECK(!newestState(s.alice, address).list.members.count(person("dave").address));
-        s.ben.get(broadcasts(s.alice), kNow + 20 + kDay);
-        goOn({&s.alice, &s.ben, &s.erin}, kNow + 20 + kDay);
-        CHECK_EQ(outbox(s.ben, address), std::string(""));
-    }
+    Square s;
+    s.start();
+    const std::string address = s.address();
+    s.switchTo(Kind::Private, kNow);
+    say(s.ben, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000); // his program stops here
+    say(s.alice, s.group, said(Cmd::Remove, "dave"), (kNow + 10) * 1000);
+    goOn({&s.alice, &s.erin}, kNow + 10);
+    goOn({&s.alice, &s.erin}, kNow + 10 + kDay);
+    CHECK(!newestState(s.alice, address).list.members.count(person("dave").address));
+    give(s.alice, s.group, kindOf(Kind::Public), kNow + 20 + kDay);
+    goOn({&s.alice, &s.erin}, kNow + 20 + kDay);
+    const int64_t back = kNow + 20 + 9 * kDay;
+    s.ben.get(broadcasts(s.alice), back);
+    goOn({&s.alice, &s.ben, &s.erin}, back);
+    CHECK_EQ(outbox(s.ben, address), std::string(""));
+    CHECK(spooled(s.ben).empty());
 }
 // The owner's `undo` counts for who waits as for anybody: whom it brings back waits on, and whom
 // an admin had let in goes with that admin's words.
