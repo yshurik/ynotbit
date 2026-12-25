@@ -267,6 +267,11 @@ class Groups {
         int settle();
         // A slice of what the scan had passed before a group or a key came. It settles at the end.
         int catchUp(int budgetMs = 50);
+        // Whose public keys the groups look for, in rows that wait for one. Read from the mailbox
+        // when a scan meets its first public key.
+        const std::set<std::string> &wanted();
+        // That key is in the mailbox now: the groups that wait for it are looked at.
+        void found(const std::string &address);
 
       private:
         Groups &groups_;
@@ -290,6 +295,9 @@ class Groups {
         // By group, the list as it was before its first change that no line tells of yet. nullopt
         // for a group that had no list then: nothing is said about it.
         std::map<std::string, std::optional<group::Settled>> before_;
+        // Whose key is waited for, and by which group; nullopt until wanted() has read it.
+        std::optional<std::vector<std::pair<std::string, std::string>>> awaited_;
+        std::set<std::string> wanted_; // the persons of `awaited_`
 
         // Notes the list of a group that is about to change, unless it is noted already.
         void remember(const Entry &entry);

@@ -5,6 +5,7 @@
 #include "group_json.h"
 #include "groups_sending.h"
 #include <algorithm>
+#include <bmc/delivery.h>
 #include <bmc/error.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_seal.h>
@@ -24,6 +25,8 @@ constexpr int64_t kOrderKept = 36 * kDay;
 constexpr int64_t kOrderOld = 28 * kDay;
 // Of the statements that were dropped, the newest that the planner is given.
 constexpr size_t kDroppedRead = 2000;
+// A public key that has not come by then is not asked for any more.
+constexpr int64_t kKeyWait = 28 * kDay;
 
 bool isOrder(const GroupOut &row) {
     return row.cmd == group::Cmd::Order;
@@ -268,6 +271,7 @@ struct Groups::Sending::Material {
 struct Groups::Sending::Running {
     std::optional<GroupOut> state; // the state that is worked on or is out
     std::vector<GroupOut> orders;
+    std::vector<GroupOut> keyRows; // those that wait for a public key, and those that gave up
     std::vector<GroupStore::StateRow> states;
     const GroupStore::StateRow *newest = nullptr, *listed = nullptr; // into `states`
     Bytes newestBody;                // the SHA-256 of the body of `newest`; empty: there is none
@@ -277,14 +281,16 @@ struct Groups::Sending::Running {
     std::vector<GroupOut *> waiting; // those of them that wait to be carried out
 };
 
-// The steps are those of the brief of this part: the state row first, then the orders, and then,
-// while nothing stands in the way, the next state, or the newest one once more.
+// The state row first, then the orders and the rows that wait for a key, and then, while nothing
+// stands in the way, the next state, or the newest one once more.
 void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     Group &shown = entry.group;
     Running run;
     for (GroupOut &row : store.outs(shown.address))
         if (isOrder(row))
             run.orders.push_back(std::move(row));
+        else if (row.awaitsKey())
+            run.keyRows.push_back(std::move(row));
         else if (!row.cmd && !run.state)
             run.state = std::move(row);
         else if (!row.cmd)
@@ -296,7 +302,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         shown.due.reset();
         shown.full = false;
     }
-    if (!run.keys && !run.state && run.orders.empty())
+    if (!run.keys && !run.state && run.orders.empty() && run.keyRows.empty())
         return; // a group of others
     run.states = store.states(shown.address);
     std::tie(run.newest, run.listed) = newestRows(run.states);
@@ -304,6 +310,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         run.newestBody = run.newest->seen.version.sha256;
     endStateRow(store, entry, run);
     judgeOrders(store, entry, run);
+    judgeKeyRows(store, entry, run);
     if (!hindered(store, entry, run))
         planState(store, entry, run);
 }
@@ -421,6 +428,165 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
     }
 }
 
+// The rows that wait for a public key. One goes when there is no reason to ask any more: without
+// the coordinator's keys or with a server that runs the group, when the group is public and no
+// state of it is on its way, when it is closed, and when the person is banned, on the list of the
+// private group, or out by now. Else the key makes it the owner's add, or a request for it goes
+// out.
+void Groups::Sending::judgeKeyRows(GroupStore &store, Entry &entry, Running &run) {
+    // Without a state nothing can be told of them, as only a damaged mailbox has a row then.
+    if (run.keyRows.empty() || !entry.group.state)
+        return;
+    const Group &shown = entry.group;
+    const bool isPublic = shown.book.state.kind == group::Kind::Public;
+    const bool gone = !run.runs || shown.settled.closed || (isPublic && !run.state);
+    const auto out = gone ? std::set<std::string>() : putOutSince(store, entry, run.keyRows);
+    std::vector<GroupOut> kept;
+    for (GroupOut &row : run.keyRows) {
+        const group::List &list = shown.settled.list;
+        const bool banned = list.banned && list.banned->count(row.person);
+        // A public group has its members on the list although their keys are not known here.
+        const bool isIn = !isPublic && list.members.count(row.person);
+        if (gone || banned || isIn || out.count(row.person))
+            remove(store, row);
+        else
+            kept.push_back(std::move(row));
+    }
+    run.keyRows = std::move(kept);
+    // While the group is still public, the state that makes it private is not back. While the
+    // program has not caught up, what it has not read may say that somebody has left. And where the
+    // newest state is far ahead, this clock is behind, and tells nothing of how old a row is.
+    if (isPublic || !caughtUp(entry) || (run.newest && run.newest->seen.last - now_ >= kAhead))
+        return;
+    for (GroupOut &row : run.keyRows) {
+        if (row.state != GroupOut::State::Waits)
+            continue; // it has failed
+        const auto keys = keysOf(row.person);
+        if (keys && shown.settled.list.members.size() < group::kMaxPrivateMembers)
+            addKeyed(store, entry, row, *keys);
+        else
+            askForKey(store, entry, row, !keys);
+    }
+}
+
+// No time is compared: what was said before the switch may have come after it.
+std::set<std::string> Groups::Sending::putOutSince(const GroupStore &store, const Entry &entry,
+                                                   const std::vector<GroupOut> &rows) const {
+    const Group &shown = entry.group;
+    group::Book book = shown.book;
+    for (const GroupOut &row : rows)
+        book.state.members.try_emplace(row.person, group::Member{int(now_ / kDay), shown.me, {}});
+    const auto settled =
+        group::settle(book, group::answersOf(givenBy(shown.me, store.outs(shown.address))));
+    std::set<std::string> out;
+    for (const GroupOut &row : rows)
+        if (!settled.list.members.count(row.person))
+            out.insert(row.person);
+    return out;
+}
+
+// The owner's add of somebody whose key has come: from now on a statement like any other.
+void Groups::Sending::addKeyed(GroupStore &store, Entry &entry, GroupOut &row,
+                               const group::PublicKeys &keys) {
+    const Group &shown = entry.group;
+    group::Message add;
+    add.cmd = group::Cmd::Add;
+    add.group = shown.address;
+    add.address = row.person;
+    add.keys = keys;
+    giveId(add);
+    add.time = timeOf(store, entry, add, now_ * 1000, groups_.lastSent_);
+    const group::Settled was{shown.settled.list, {}, shown.settled.closed};
+    row.body = group::writeMessage(add);
+    row.time = now_ * 1000;
+    row.why = GroupOut::Why::None;
+    row.next = 0;
+    store.setOut(row);
+    groups_.lastSent_ = add.time;
+    resettle(store, entry); // the group is due again, so it goes out with the next tick
+    tellLines(store, entry, was);
+}
+
+// A request for the key goes out once a day, the first an hour after the row was made, because the
+// node often has the key already. After 28 days the row has failed. `unknown`: the key is not here;
+// where it is and only room is missing, there is nothing to ask for.
+void Groups::Sending::askForKey(GroupStore &store, Entry &entry, GroupOut &row, bool unknown) {
+    // One that a clock far ahead has made is made now.
+    if (row.time / 1000 - now_ >= kAhead) {
+        row.time = now_ * 1000;
+        row.next = now_ + kHour;
+        store.setOut(row);
+    }
+    const int64_t end = row.time / 1000 + kKeyWait;
+    if (now_ >= end) {
+        fail(store, row, GroupOut::Why::Key);
+        return;
+    }
+    wake(entry, end);
+    if (!unknown)
+        return;
+    if (!pending(row.next)) {
+        NetworkJob job;
+        job.kind = "getpubkey";
+        job.address = row.person;
+        job.expires = now_ + kDay;
+        job.payload = Wire::getPubkey(row.person, job.expires);
+        mailbox_.addJob(std::move(job));
+        hold(store, row, GroupOut::Why::Key, now_ + kDay);
+    }
+    wake(entry, row.next);
+}
+
+// The rows of whoever the state that was just made leaves out for want of a key. None of them has
+// one yet: a state leaves somebody out only where the group was public and no state was on its way,
+// and then the rows have just gone. With them what the node has already is read again, for the
+// keys.
+void Groups::Sending::waitForKeys(GroupStore &store, Entry &entry,
+                                  const std::vector<std::string> &keyless) {
+    for (const auto &person : keyless) {
+        GroupOut row;
+        row.group = entry.group.address;
+        row.cmd = group::Cmd::Add;
+        row.kind = group::Kind::Private;
+        row.person = person;
+        row.time = now_ * 1000;
+        row.why = GroupOut::Why::Key;
+        row.next = now_ + kHour;
+        store.addOut(row);
+        wake(entry, row.next);
+    }
+    if (!keyless.empty())
+        Delivery::rereadKept(mailbox_);
+}
+
+// An address is the hash of its keys, so a key that has run out is as good.
+std::optional<group::PublicKeys> Groups::Sending::keysOf(const std::string &person) const {
+    if (const Identity *identity = identityOf(vault_, person))
+        return group::publicKeys(*identity);
+    const auto stored = mailbox_.publicKey(person, 0);
+    if (!stored)
+        return {};
+    try {
+        group::PublicKeys keys{group::compressed(stored->signingKey),
+                               group::compressed(stored->encryptionKey)};
+        if (group::keysMake(person, keys))
+            return keys;
+    } catch (const Error &) {
+        // What is no public key concerns this person alone.
+    }
+    return {};
+}
+
+void Groups::Sending::addKnownKeys(group::Known &known, const std::set<std::string> &people) const {
+    for (const auto &person : people) {
+        const auto had = known.people.find(person);
+        if (had != known.people.end() && !had->second.key.empty())
+            continue;
+        if (const auto keys = keysOf(person))
+            known.people[person].key = keys->encryption;
+    }
+}
+
 // What stands in the way of the next state: one that is worked on, or what keeps any from being
 // made. The orders that wait say which.
 bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &run) {
@@ -467,8 +633,10 @@ Groups::Sending::Material Groups::Sending::materialFor(GroupStore &store, Entry 
     known.people = store.people(shown.address);
     known.old = store.tagsSince(shown.address, now_ - group::kStateLife);
     std::set<std::string> admins; // whom an order that is not done makes admins
+    bool toPrivate = false;       // an order that is not done makes it private
     for (GroupOut *order : run.live)
         if (auto one = givenOf(shown.me, *order)) {
+            toPrivate |= !one->done && one->order.kind == group::Kind::Private;
             if (!one->done && one->order.admins)
                 for (const auto &admin : *one->order.admins)
                     if (admin != current.list.owner &&
@@ -479,6 +647,15 @@ Groups::Sending::Material Groups::Sending::materialFor(GroupStore &store, Entry 
         }
     if (!admins.empty())
         known.dropped = droppedBy(store, entry, admins);
+    // A private group holds nobody without a key. What its rows lack is looked up: always for the
+    // admins, for whom a public group wraps its box too, and while an order makes the group private
+    // for everybody a state had as a member.
+    std::set<std::string> people = admins;
+    people.insert(current.list.admins.begin(), current.list.admins.end());
+    if (toPrivate)
+        for (const auto &[person, member] : known.people)
+            people.insert(person);
+    addKnownKeys(known, people);
     return material;
 }
 
@@ -586,6 +763,9 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
     row.job = mailbox_.addJob(std::move(job));
     store.setOut(row);
     wake(entry, now_ + kDay); // it is a day old then
+    // Only a state that was planned here leaves somebody out: one said again is as it was.
+    if (due)
+        waitForKeys(store, entry, planned.keyless);
     // An order that waits makes a state due, so it is in this one. Its row is written also where it
     // works already, as its time is new: put() does not look at that.
     for (GroupOut *order : run.waiting) {

@@ -119,6 +119,17 @@ void GroupStore::setOut(const GroupOut &out) {
     s.row();
 }
 
+std::vector<std::pair<std::string, std::string>> GroupStore::awaited() const {
+    std::vector<std::pair<std::string, std::string>> found;
+    Statement s(db_, "SELECT person,group_address FROM group_outbox "
+                     "WHERE cmd=?1 AND state=?2 AND body=X''");
+    s.number(1, int64_t(group::Cmd::Add));
+    s.number(2, int64_t(GroupOut::State::Waits));
+    while (s.row())
+        found.emplace_back(s.text(0), s.text(1));
+    return found;
+}
+
 void GroupStore::removeOut(int64_t row) {
     Statement s(db_, "DELETE FROM group_outbox WHERE id=?");
     s.number(1, row);

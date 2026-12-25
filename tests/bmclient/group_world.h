@@ -634,4 +634,60 @@ inline void handOut(Reader &reader, int64_t now) {
     for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
         deliver(reader, now);
 }
+
+// The orders of the owner that more than one file of tests gives.
+inline bmc::group::Order about(const std::string &text) {
+    bmc::group::Order order;
+    order.about = text;
+    return order;
+}
+inline bmc::group::Order kindOf(bmc::group::Kind kind) {
+    bmc::group::Order order;
+    order.kind = kind;
+    return order;
+}
+inline bmc::group::Order refusing(std::vector<bmc::group::Tag> tags) {
+    bmc::group::Order order;
+    order.refuse = std::move(tags);
+    return order;
+}
+inline bmc::group::Order closing() {
+    bmc::group::Order order;
+    order.close = true;
+    return order;
+}
+// The order of the owner, given at `now` in the owner's program; its row.
+inline int64_t give(Reader &owner, const HandmadeGroup &group, bmc::group::Order order,
+                    int64_t now) {
+    return say(owner, group, ordered(std::move(order)), now * 1000);
+}
+
+// A group of alice's that this program runs, as another computer of alice's has made it: ben an
+// admin and dave a member. start() gives the first state to all three, who are caught up then.
+struct Run {
+    HandmadeGroup group{"alice", "Yosemite", bmc::group::Kind::Private, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"}, ben{bmc::test::tempDir(), "ben"},
+        dave{bmc::test::tempDir(), "dave"};
+    bmc::Bytes first;
+    Run() {
+        admit(group, {"dave"});
+    }
+    std::string address() const {
+        return group.address();
+    }
+    // The reader takes part and has the first state.
+    void join(Reader &reader) {
+        CHECK(opensAt(reader, group, kNow));
+        reader.get(first, kCreated + kHour);
+    }
+    void start() {
+        first = group.state(kCreated + kHour);
+        for (Reader *one : {&alice, &ben, &dave})
+            join(*one);
+        go(kNow);
+    }
+    void go(int64_t now) {
+        goOn({&alice, &ben, &dave}, now);
+    }
+};
 } // namespace fake

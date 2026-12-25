@@ -61,6 +61,21 @@ void saveKey(Mailbox &m, const PublicIdentity &key, int64_t expires) {
                      std::max<uint64_t>(1000, key.nonceTrials),
                      std::max<uint64_t>(1000, key.extraBytes), key.behaviors, expires});
 }
+// A public key that has come in the object: of somebody whom a letter waits for, and of somebody
+// whom a group waits for, whose key is kept as a sender's is.
+void takeKey(Mailbox &m, ByteView object, int64_t expires, int64_t time, Groups::Reading *reading) {
+    for (const auto &item : m.outbox())
+        if (!terminal(item.state))
+            if (auto key = Wire::decodePubkey(object, item.message.to))
+                saveKey(m, *key, expires);
+    if (!reading)
+        return;
+    for (const auto &address : reading->wanted())
+        if (auto key = Wire::decodePubkey(object, address)) {
+            saveKey(m, *key, time + 28 * 86400);
+            reading->found(address);
+        }
+}
 // QString::toLongLong(): a number, or zero when the text is not one.
 int64_t toNumber(const std::string &text) {
     try {
@@ -492,10 +507,7 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
             const auto data = ByteView(o.payload);
             const auto h = Wire::header(data);
             if (h && h->type == 1 && h->expires > time) {
-                for (const auto &item : m.outbox())
-                    if (!terminal(item.state))
-                        if (auto key = Wire::decodePubkey(data, item.message.to))
-                            saveKey(m, *key, h->expires);
+                takeKey(m, data, h->expires, time, reading);
                 continue;
             }
             if (!h || h->type != 3)
@@ -601,12 +613,8 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                     toNumber(m.setting("pubkey:" + i.address)) < time + 86400)
                     addJob(m, {}, "pubkey", i.address, Wire::encodePubkey(i, time + 28 * 86400));
         }
-        if (h->type == 1 && h->expires > time) {
-            for (const auto &item : m.outbox())
-                if (!terminal(item.state))
-                    if (auto key = Wire::decodePubkey(data, item.message.to))
-                        saveKey(m, *key, h->expires);
-        }
+        if (h->type == 1 && h->expires > time)
+            takeKey(m, data, h->expires, time, reading ? &*reading : nullptr);
         std::optional<DecodedEnvelope> decoded;
         bool chanBroadcast = false, toChan = false;
         if (h->type == 2 && token.empty()) {

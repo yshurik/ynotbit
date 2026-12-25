@@ -101,6 +101,12 @@ struct GroupOut {
     // Whether an object before that one was handed over too: the node then had what the row says,
     // also when it refuses the last one.
     bool earlier = false;
+
+    // An `add` without a body waits for the public key of `person` (Why::Key). It is no statement
+    // yet: it does not count for the list, and nothing that asks for statements takes it for one.
+    bool awaitsKey() const {
+        return cmd == group::Cmd::Add && body.empty();
+    }
 };
 
 // What the mailbox keeps of groups: rows, and no rules.
@@ -272,6 +278,8 @@ class GroupStore {
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.
     int64_t addOut(const GroupOut &out); // gives its row
+    // Whose public keys rows that wait are for (GroupOut::awaitsKey()): the person and the group.
+    std::vector<std::pair<std::string, std::string>> awaited() const;
     // By row. `body` is empty in those of a chat, a post and a state: these can be long.
     std::vector<GroupOut> outs(const std::string &group) const;
     std::optional<GroupOut> outAt(int64_t row) const; // with its body

@@ -106,6 +106,25 @@ Groups::Reading::~Reading() {
         groups_.forget();
 }
 
+const std::set<std::string> &Groups::Reading::wanted() {
+    if (!awaited_) {
+        awaited_.emplace();
+        // A mailbox without a group has no rows to read.
+        if (!groups_.entries_.empty())
+            *awaited_ = GroupStore(mailbox_).awaited();
+        for (const auto &[person, group] : *awaited_)
+            wanted_.insert(person);
+    }
+    return wanted_;
+}
+
+void Groups::Reading::found(const std::string &address) {
+    wanted();
+    for (const auto &[person, group] : *awaited_)
+        if (person == address)
+            groups_.mark(group);
+}
+
 bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &header) {
     reached_ = std::max(reached_, object.sequence);
     if (groups_.entries_.empty())
