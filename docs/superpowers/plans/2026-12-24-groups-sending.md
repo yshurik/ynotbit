@@ -705,7 +705,7 @@ TEST(groups_run_stopped)     // stopped after every step of groups_run_order: ev
 
 The coordinator's part looks at such a row after the orders:
 
-1. It goes: without the coordinator's keys and when a server runs the group; when the group is closed; when the person is banned; when they are on the list, unless the group is public and a state row is there, because then the state without them is not back yet; and when they would be out by now if the newest state had them, because they have left or an admin has put them out. That is what `settleUndone()` says of the book with the people of these rows on the list of its state, each with the entry that `GroupStore::people()` has of them, and with all orders of the outbox: what the owner has taken back does not count, and whoever came in by an admin whose words are taken back goes with them. (No comparison of times: what was said before the switch may come after it.)
+1. It goes: without the coordinator's keys and when a server runs the group; when the group is closed; when the person is banned; when they are on the list, unless the group is public and a state row is there, because then the state without them is not back yet; when an `add` about them that is later than the row is `Done`, because then an admin or the owner's other computer has let them in since, and the list says what has become of that; and when they would be out by now if the newest state had them, because they have left or an admin has put them out. This last is what `settleUndone()` says of the book with the people of these rows on the list of its state, each with the entry that `GroupStore::people()` has of them, and with all orders of the outbox: what the owner has taken back does not count, and whoever came in by an admin whose words are taken back goes with them. (No comparison of times there: what was said before the switch may come after it.)
 2. While the person is on the list it does nothing more, nor while no state could be made either: the program has not caught up, or the P of the newest state is 28 days old or 3 hours ahead or more. A row whose `time` is 3 hours ahead or more was made by a wrong clock, and is made now.
 3. When the vault or the mailbox has the keys and there is room (200 members in a private group, 1000 in a public one), it becomes the `add` of the owner: with an id, the `time` that any statement of now gets, and both keys. The list is settled anew with its line. From then on it is a statement like any other. So a group that has become public again before the key came still gets its member back. Without room the row waits for `Crowd` and asks for nothing.
 4. 28 days after it was made it has failed: `Key`, or `Crowd` when only room was missing. Until then a `getpubkey` goes out once a day while the key is not known, the first an hour after the row was made, because the node often has the key: a job of the kind `getpubkey` without an owner that lives a day.
@@ -751,6 +751,9 @@ TEST(groups_kind_key_unsent)    // ben's remove of her, and her own leave, writt
                                 // of the two states their program reads first, caught up or not
 TEST(groups_kind_key_unsent_nowhere) // ben's remove of dave from the private time, which the list has already, 8 days
                                 // after the group became public: the row goes, nothing is sent, nothing has failed
+TEST(groups_kind_key_let_in_since) // alice's other computer has let her in, ben's clock is an hour ahead and he has put
+                                // her out again, and a state of the other computer has both. All of it reaches
+                                // this one at once with her key: no add, and the row goes
 TEST(groups_kind_key_undone)    // ben had removed her and alice has taken that back before the switch: her row
                                 // stays, and she comes in. ben had let her in and alice takes back all he said:
                                 // her row goes
@@ -830,9 +833,9 @@ TEST(groups_together_limits)
 TEST(groups_together_months)
     // 90 days, a round every 3 hours, both computers of alice's, ben and carol. A chat every day and a post every
     // week, from each in turn; the second computer of alice's is off from day 20 to day 55. Nobody says anything
-    // about the list: rev and number stay 1, and there are 14 objects with a state or fewer. At the end everybody
+    // about the list: rev and number stay 1, and there are 7 to 14 objects with a state. At the end everybody
     // has every chat and every post once, but the second computer of alice's lacks what had run out by day 55.
-    // Every outbox is empty. It takes less than 10 seconds
+    // Every outbox is empty
 ```
 
 - [ ] **Step 2: Run them.** What fails is a fault of the code or of the test: find out which. A fault of the code gets a test of its own next to those of the code it is in, and is repaired in a commit of its own. A fault in the rules of this plan or of `docs/groups.md` is reported, not worked around.
