@@ -460,6 +460,24 @@ Outcome listAfter(const List &state, int64_t published, const std::vector<Statem
     return outcome;
 }
 
+namespace {
+// With the history open an `add` hands the key over at once. Whom it let in and who is out again
+// before a state had them still has it, also when the owner has refused it since.
+std::set<std::string> outAgain(const List &state, const List &draft,
+                               const std::vector<Said> &said) {
+    std::set<std::string> who;
+    if (!state.history)
+        return who;
+    for (const Said &one : said) {
+        const Statement &s = *one.statement;
+        if (s.act == Cmd::Add && (one.fate == Fate::Counts || one.fate == Fate::Refused) &&
+            !state.members.count(s.address) && !draft.members.count(s.address))
+            who.insert(s.address);
+    }
+    return who;
+}
+} // namespace
+
 Next nextState(const List &state, const List &draft, const std::vector<Statement> &statements,
                const std::vector<Fate> &fates, int64_t now, const std::vector<OrderMade> &orders) {
     // A fate that is missing would pass for Counts.
@@ -513,10 +531,11 @@ Next nextState(const List &state, const List &draft, const std::vector<Statement
         next.applied.erase(next.applied.begin(), next.applied.end() - std::ptrdiff_t(kMaxApplied));
         next.full = true;
     }
-    const bool otherKind = draft.kind != state.kind;
-    next.moves = otherKind || (draft.kind == Kind::Private &&
-                               (lacks(draft, state) || (!draft.history && lacks(state, draft))));
-    next.due = otherKind || differ(state, draft) || gets(next.applied, state.applied) ||
+    next.outAgain = outAgain(state, draft, said);
+    next.moves = draft.kind != state.kind ||
+                 (draft.kind == Kind::Private && (lacks(draft, state) || !next.outAgain.empty() ||
+                                                  (!draft.history && lacks(state, draft))));
+    next.due = next.moves || differ(state, draft) || gets(next.applied, state.applied) ||
                gets(next.held, state.held);
     return next;
 }

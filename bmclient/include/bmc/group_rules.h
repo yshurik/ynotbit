@@ -75,6 +75,9 @@ struct Next {
     bool moves = false; // the chan takes a new number
     bool due = false;   // there is a reason for a new state
     bool full = false;  // more than 2000 for `applied`: the first gave way
+    // Whom an `add` has let in who is out again before any state had them. Only where the history
+    // of the old state is open: there an `add` hands the key over at once.
+    std::set<std::string> outAgain;
 };
 // What the next state lists. `draft`: its list, which is that of listAfter() with what the owner
 // has changed. `statements`: those of listAfter(), and for somebody whom `draft` makes an admin
@@ -85,7 +88,7 @@ struct Next {
 // Tags of the old state that belong to nothing given here stay. A tag does not say how old it is:
 // what the caller knows to have stood there for 28 days it takes out of `state` first.
 //
-// `moves` and `due` follow from the lists, the tags, the kind and the draft's `history` alone. The
+// `moves` and `due` follow from the lists, the tags, the kind, `history` and the `add`s alone. The
 // owner's other reasons, such as a new title or a request for a new number, are the caller's.
 Next nextState(const List &state, const List &draft, const std::vector<Statement> &statements,
                const std::vector<Fate> &fates, int64_t now,

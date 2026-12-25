@@ -377,10 +377,16 @@ World randomWorld(Random &random) {
     randomList(random, w);
     w.current.list.history = oneIn(random, 2);
     randomLimits(random, w.current.list.limits);
+    // Now and then a public group has more members with a key than a private one has room for.
+    const bool crowd = kind == Kind::Public && oneIn(random, 10);
+    for (int i = 0; crowd && i < 200; ++i)
+        w.current.list.members["x" + std::to_string(i)] = {kToday, "alice", {}};
     w.next(kP, w.current.number + (oneIn(random, 2) ? 0 : 1));
     if (kind == Kind::Public)
         for (const std::string &name : kPeople)
             w.known.people[name].key = oneIn(random, 4) ? Bytes() : keyOf(name);
+    for (int i = 0; crowd && i < 200; ++i)
+        w.known.people["x" + std::to_string(i)].key = keyOf("x");
 
     for (size_t i = 1 + below(random, 10); i; --i) {
         const Cmd act = acts[below(random, 7)];
@@ -434,6 +440,10 @@ World randomWorld(Random &random) {
                 order,
                 true};
     }
+    if (crowd) { // and is to become one
+        w.give(becoming(Kind::Private));
+        w.orders.back().made.tag = random();
+    }
     return w;
 }
 World worldOf(uint64_t seed) {
@@ -483,6 +493,33 @@ State writtenAndRead(const State &state, const Identity &coordinator) {
     CHECK(read->opened);
     return std::move(*read);
 }
+// Who has the key and is not on the list of the next state has it no more: the number goes up. The
+// key has every member of the state, and with an open history whoever an `add` that counts or is
+// refused names.
+bool keyGoes(const World &w, const Planned &planned) {
+    const List &state = w.book.state;
+    if (planned.moves || state.kind != Kind::Private || planned.list.kind != Kind::Private)
+        return true;
+    std::set<std::string> holders;
+    for (const auto &[name, member] : state.members)
+        holders.insert(name);
+    if (state.history) {
+        std::vector<Given> carried;
+        for (size_t i = 0; i < w.orders.size(); ++i)
+            if (!std::count(planned.crowded.begin(), planned.crowded.end(), i))
+                carried.push_back(w.orders[i]);
+        const std::vector<Fate> fates = settle(w.book, answersOf(carried)).fates;
+        for (size_t i = 0; i < fates.size(); ++i) {
+            const Statement &s = w.book.statements[i].statement;
+            if (s.act == Cmd::Add && (fates[i] == Fate::Counts || fates[i] == Fate::Refused))
+                holders.insert(s.address);
+        }
+    }
+    return std::all_of(holders.begin(), holders.end(), [&planned](const std::string &name) {
+        return planned.list.members.count(name) != 0;
+    });
+}
+
 // --- histories told twice ------------------------------------------------------------------------
 
 // A history of some days: who is in the group at its start, what is said in it, and what the undo
@@ -508,7 +545,8 @@ bool takenBack(const History &history, const Statement &s) {
            !(spared != history.except.end() && among(spared->second, s.address));
 }
 
-History historyOf(Random &random) {
+// `far`: what is taken back is up to 36 days old.
+History historyOf(Random &random, bool far) {
     History h;
     h.start = 20000 * kDay + int64_t(below(random, kDay));
     h.bad = {"ben"};
@@ -518,7 +556,8 @@ History historyOf(Random &random) {
         if (below(random, 5) < 3)
             h.days[name] = 19000 + int(below(random, 900));
     h.since = (h.start / kDay + 1 + int64_t(below(random, 3))) * kDay;
-    h.end = h.since + (1 + int64_t(below(random, 5))) * kDay + int64_t(below(random, kDay));
+    const int64_t days = far ? 27 + int64_t(below(random, 9)) : 1 + int64_t(below(random, 5));
+    h.end = h.since + days * kDay + int64_t(below(random, kDay));
     std::vector<std::string> authors{"ben", "carl", "dan", "alice", "leave"};
     authors.insert(authors.end(), h.bad.begin(), h.bad.end()); // who is undone says more
     authors.insert(authors.end(), h.bad.begin(), h.bad.end());
@@ -566,13 +605,22 @@ World startOf(const History &h) {
     return w;
 }
 // Tells a history: what arrives is kept when its author may still ask then, and states are made
-// when they are due or some time later. `orders`: what the owner gives, and when.
+// when they are due or some time later. A statement is forgotten after 35 days. `orders`: what the
+// owner gives, and when. `lost`: the first time at which somebody kept the key.
 World told(const History &h, const std::vector<Statement> &said,
-           const std::vector<std::pair<int64_t, Order>> &orders, Random &random) {
+           const std::vector<std::pair<int64_t, Order>> &orders, Random &random, int64_t &lost) {
     World w = startOf(h);
     int64_t now = h.start;
+    const auto make = [&w, &lost](const Planned &planned, int64_t when) {
+        if (!lost && !keyGoes(w, planned))
+            lost = when;
+        w.advance(planned, when);
+        std::erase_if(w.book.statements, [when](const auto &seen) {
+            return seen.statement.time / 1000 < when - 35 * kDay;
+        });
+    };
     // Makes the next state before `until` if one is due by then.
-    const auto next = [&w, &now, &random](int64_t until) {
+    const auto next = [&w, &now, &random, &make](int64_t until) {
         constexpr int64_t later[] = {0, 60, kHour, kDay};
         const Planned due = w.plan(now);
         if (!due.at)
@@ -583,7 +631,7 @@ World told(const History &h, const std::vector<Statement> &said,
         const Planned planned = w.plan(when);
         if (!planned.at || *planned.at > when)
             return false;
-        w.advance(planned, when);
+        make(planned, when);
         now = when;
         return true;
     };
@@ -608,7 +656,7 @@ World told(const History &h, const std::vector<Statement> &said,
             }
         if (ordered) {
             ++now;
-            w.advance(w.plan(now), now);
+            make(w.plan(now), now);
         }
     }
     for (int i = 0; i < 8 && next(now + 30 * kDay); ++i) {
@@ -673,12 +721,12 @@ TEST(group_next_add) {
              std::to_string(kToday) + " by ben, key of erin");
     CHECK(planned.list.applied.empty() && planned.list.held.empty());
 
-    // The earliest arrival counts, and none as later than now.
+    // The earliest arrival counts, and one later than now as the last P.
     w.say(Cmd::Add, "ben", "frank", kP + 200, a - 50);
     CHECK_EQ(at(w.plan(a + 10)), a - 50 + kDay);
     World ahead({"dave"});
     ahead.say(Cmd::Add, "ben", "erin", kP + 100, kP + 5000);
-    CHECK_EQ(at(ahead.plan(kP + 200)), kP + 200 + kDay);
+    CHECK_EQ(at(ahead.plan(kP + 200)), kP + kDay);
 
     // What the state holds already is no reason: the earliest is of what is new.
     World held({"dave"});
@@ -749,10 +797,16 @@ TEST(group_next_remove) {
     denied.say(Cmd::Remove, "ben", "carl", a - 100); // an admin cannot remove an admin
     denied.say(Cmd::Remove, "alice", "carl", a);
     CHECK_EQ(at(denied.plan(a + 100)), a + 60);
-    // None as later than now.
+    // One later than now as the last P.
     World ahead({"dave"});
     ahead.say(Cmd::Remove, "ben", "dave", a, a + 5000);
-    CHECK_EQ(at(ahead.plan(a + 100)), a + 100 + 60);
+    CHECK_EQ(at(ahead.plan(a + 100)), kP + 60);
+    // Who left and is added again stays: the time goes by the removal of who goes.
+    World back({"dave", "erin"});
+    back.leaves("dave", a, a);
+    back.say(Cmd::Add, "alice", "dave", a + 10, a + 10);
+    back.say(Cmd::Remove, "ben", "erin", a + 20, a + 500);
+    CHECK_EQ(at(back.plan(a + 600)), a + 500 + 60);
 
     // A ban of a stranger takes nobody out, and in a public group a removal moves nothing.
     World stranger({"dave"});
@@ -798,6 +852,93 @@ TEST(group_next_history) {
     };
     CHECK_EQ(both(false), a + 60);
     CHECK_EQ(both(true), a + 90);
+}
+
+// With an open history whoever is let in has the key at once. Out again before a state had them,
+// they have to lose it.
+TEST(group_next_put_out) {
+    const int64_t a = kP + 500, b = kP + 900;
+    const auto added = [a](Kind kind = Kind::Private) {
+        World w({"dave"}, kind);
+        w.say(Cmd::Add, "ben", "erin", kP + 100, a);
+        return w;
+    };
+    const auto putOut = [b](World &w, Cmd act) {
+        if (act == Cmd::Leave)
+            w.leaves("erin", kP + 200, b);
+        else
+            w.say(act, "carl", "erin", kP + 200, b);
+    };
+    for (const Cmd act : {Cmd::Remove, Cmd::Ban, Cmd::Leave}) {
+        World w = added();
+        putOut(w, act);
+        const Planned planned = w.plan(b + 10);
+        CHECK(planned.moves);
+        CHECK_EQ(at(planned), b + 60);
+        CHECK(!planned.list.members.count("erin"));
+    }
+
+    // An `add` that waits is not decided. Refused, it may still have handed the key over, as its
+    // author may not have known that it waits; and so may one that an undo takes back.
+    World waits({"dave"});
+    waits.current.list.limits.add = 0;
+    waits.update();
+    Order no;
+    no.refuse = {waits.say(Cmd::Add, "ben", "erin", kP + 100, a)};
+    CHECK(!waits.plan(a + 10).moves);
+    waits.give(no);
+    World taken = added();
+    CHECK(!taken.plan(a + 10).moves);
+    taken.give(undoing("ben", kP));
+    for (const World *w : {&waits, &taken}) {
+        const Planned planned = w->plan(a + 10);
+        CHECK(planned.moves);
+        CHECK_EQ(at(planned), a + 10);
+        CHECK(!planned.list.members.count("erin"));
+    }
+
+    // Due also where nothing else changes: an `add` and a removal that come late, by then too old
+    // to be listed.
+    World late({"dave"});
+    late.say(Cmd::Add, "ben", "erin", kP - 20 * kDay, kP + 10 * kDay);
+    late.say(Cmd::Remove, "carl", "erin", kP - 19 * kDay, kP + 10 * kDay);
+    const Planned forgotten = late.plan(kP + 10 * kDay);
+    CHECK(forgotten.moves);
+    CHECK_EQ(at(forgotten), kP + kDay);
+    CHECK(forgotten.list.applied.empty() && forgotten.list.held.empty());
+
+    // The number stays with a hidden history, which is that of the state, and in a public group.
+    World hidden = added();
+    hidden.current.list.history = false;
+    hidden.update();
+    putOut(hidden, Cmd::Remove);
+    CHECK(!hidden.plan(b + 10).moves);
+    Order opening;
+    opening.history = true;
+    hidden.give(opening);
+    CHECK(!hidden.plan(b + 10).moves);
+    World open = added();
+    putOut(open, Cmd::Remove);
+    Order hiding;
+    hiding.history = false;
+    open.give(hiding);
+    CHECK(open.plan(b + 10).moves);
+    World all = added(Kind::Public);
+    putOut(all, Cmd::Remove);
+    CHECK(!all.plan(b + 10).moves);
+}
+
+// A clock that was ahead does not say when something arrived: it counts as the last P.
+TEST(group_next_clock_back) {
+    World w({"dave"});
+    w.say(Cmd::Remove, "ben", "dave", kP + 100, kP + 200 + 3 * kDay);
+    const Planned planned = w.plan(kP + 200);
+    CHECK(planned.moves);
+    CHECK_EQ(at(planned), kP + 60);
+    CHECK_EQ(at(w.plan(kP + 200 + 3 * kDay)), kP + 200 + 3 * kDay + 60);
+    World add({"dave"});
+    add.say(Cmd::Add, "ben", "erin", kP + 100, kP + 200 + 3 * kDay);
+    CHECK_EQ(at(add.plan(kP + 200)), kP + kDay);
 }
 
 TEST(group_next_six) {
@@ -1361,6 +1502,18 @@ TEST(group_next_undo_left) {
     dismissing.admins = std::vector<std::string>{"ben", "carl"};
     fay.give(dismissing);
     CHECK(!fay.plan(kSince + kHour).list.members.count("fay"));
+
+    // What is more than 28 days old by now is left too: a state had it before it grew old. ben and
+    // another remove carol at about the same time, and ben is undone 29 days later.
+    for (const char *other : {"alice", "carl"}) {
+        World old = story();
+        old.say(Cmd::Remove, "ben", "carol", kSince + 10);
+        old.say(Cmd::Remove, other, "carol", kSince + 20);
+        old.advance(old.plan(kSince + kHour), kSince + kHour);
+        old.book.states.back().last = kSince + 28 * kDay + 2 * kHour; // said again since
+        old.give(undoing("ben", kSince));
+        CHECK(!old.plan(kSince + 29 * kDay).list.members.count("carol"));
+    }
 }
 
 // The words of an admin whom the owner puts out are ignored, and they stay so in the settle() of
@@ -2088,11 +2241,11 @@ TEST(group_next_undo_two) {
 
 TEST(group_next_undo_worlds) {
     constexpr uint64_t kSeed = 20261225;
-    constexpr int kGroups = 2000;
+    constexpr int kGroups = 2000, kFar = 1000; // the last ones reach back further than statements
     int compared = 0, touched = 0, skipped = 0;
-    for (int group = 0; group < kGroups; ++group) {
+    for (int group = 0; group < kGroups + kFar; ++group) {
         Random random(kSeed * 1000003 + uint64_t(group));
-        const History h = historyOf(random);
+        const History h = historyOf(random, group >= kGroups);
         std::vector<Order> undos;
         for (const auto &admin : h.bad) {
             const auto spared = h.except.find(admin);
@@ -2134,8 +2287,13 @@ TEST(group_next_undo_worlds) {
                 clean.push_back(s);
 
         Random first(random()), second(random());
-        const World with = told(h, heard, orders, first);
-        const World without = told(h, clean, others, second);
+        int64_t lost = 0;
+        const World with = told(h, heard, orders, first, lost);
+        const World without = told(h, clean, others, second, lost);
+        if (lost)
+            bmc::test::fail(__FILE__, __LINE__,
+                            "seed " + std::to_string(kSeed) + ", group " + std::to_string(group) +
+                                ": somebody kept the key at " + std::to_string(lost - h.start));
 
         // Not compared: people about whom the others have said opposite things, and those whom the
         // undone have both put out and let in, or let in after a word of others against them.
@@ -2163,7 +2321,22 @@ TEST(group_next_undo_worlds) {
                                    return o.address == name && out(o.act) && later(s, o);
                                });
                 }
-            if ((adds && outs) || (bans && unbans) || (theirAdd && theirOut) || lateAdd)
+            // Where statements grow old: a ban whose words are forgotten cannot come back when
+            // the `unban` is undone; of a ban of an undone admin that is too old nobody can tell
+            // whether it was said before `since`; and what put somebody out may be forgotten.
+            bool theirBan = false, forgotten = false, oldBan = false, tooOld = false;
+            for (const Statement &s : h.said)
+                if (s.address == name && takenBack(h, s)) {
+                    theirBan |= s.act == Cmd::Ban || s.act == Cmd::Unban;
+                    forgotten |= out(s.act) && s.time / 1000 < h.end - 33 * kDay;
+                }
+            for (const Statement &s : clean)
+                if (s.address == name && s.act == Cmd::Ban) {
+                    oldBan |= s.time / 1000 < h.end - 29 * kDay;
+                    tooOld |= among(h.bad, s.author) && s.time / 1000 < h.end - 26 * kDay;
+                }
+            if ((adds && outs) || (bans && unbans) || (theirAdd && theirOut) || lateAdd ||
+                (theirBan && oldBan) || tooOld || forgotten)
                 leftOut.insert(name);
         }
         skipped += int(leftOut.size());
@@ -2606,6 +2779,8 @@ TEST(group_next_settles) {
         const int64_t now = kP + 10 + int64_t(below(random, 3 * kDay));
         const World w = worldOf(seed);
         const Planned planned = w.plan(now);
+        if (!keyGoes(w, planned))
+            failed("somebody keeps the key:\n" + describe(planned));
         due += planned.at.has_value();
         moved += planned.moves;
         crowded += !planned.crowded.empty();
@@ -2632,12 +2807,17 @@ TEST(group_next_settles) {
         for (size_t i = half.book.statements.size(); i > 0; --i)
             if (oneIn(random, 2))
                 half.book.statements.erase(half.book.statements.begin() + std::ptrdiff_t(i - 1));
-        all.advance(half.plan(now), now, false);
+        const Planned halved = half.plan(now);
+        if (!keyGoes(half, halved))
+            failed("somebody keeps the key, with half:\n" + describe(halved));
+        all.advance(halved, now, false);
         int more = 0;
         int64_t time = now;
         for (; more < 3; ++more) {
             time += int64_t(below(random, kHour));
             const Planned next = all.plan(time);
+            if (!keyGoes(all, next))
+                failed("somebody keeps the key, later:\n" + describe(next));
             if (!next.at)
                 break;
             all.advance(next, time, false);
@@ -2651,4 +2831,5 @@ TEST(group_next_settles) {
     // All of the above holds of groups that leave nothing to do, so most of them have to.
     CHECK(due > kGroups / 2);
     CHECK(moved > kGroups / 4);
+    CHECK(crowded > 20);
 }

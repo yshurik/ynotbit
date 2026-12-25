@@ -54,8 +54,9 @@ bool earlier(const Word &a, const Word &b) {
     return later(*b.statement, *a.statement);
 }
 // "What is left": the statements that are not taken back and that a settle() of the whole book
-// finds done, or ignores although they are the person's own leave or were said by an admin then.
-// What the owner has refused had no say, whatever has become of it since.
+// finds done, or ignores although they are the person's own leave, were said by an admin then, or
+// have grown old. What the owner has refused had no say, whatever has become of it since. No state
+// tells which words had no effect when it took them in: they count like the others.
 Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos,
              const std::set<Tag> &refused) {
     const List &state = book.state;
@@ -63,11 +64,14 @@ Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &un
         return name == state.owner ||
                std::count(state.admins.begin(), state.admins.end(), name) != 0;
     };
+    const int64_t published = currentOf(book).last;
     Words words;
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
-        const bool stands = whole[i] == Fate::Done || (whole[i] == Fate::Ignored &&
-                                                       (s.act == Cmd::Leave || !mayAsk(s.author)));
+        const bool old = s.time / 1000 < published - kLife;
+        const bool stands =
+            whole[i] == Fate::Done ||
+            (whole[i] == Fate::Ignored && (s.act == Cmd::Leave || !mayAsk(s.author) || old));
         if (stands && !takes(undos, s) && !refused.count(s.tag))
             words[s.address].push_back({&s, s.arrived});
     }
@@ -282,12 +286,13 @@ Settled settleUndone(const Book &book, const std::vector<Given> &orders, const K
     }
     if (it.all.empty())
         return whole;
-    it.left = leftOf(book, whole.fates, it.all, answers.refuse);
 
     // The settle() of what is not taken back, from the list as the undos have made it.
     Book rest = book;
-    if (!it.fresh.empty())
+    if (!it.fresh.empty()) {
+        it.left = leftOf(book, whole.fates, it.all, answers.refuse);
         changeList(rest.state, it, newAdmins(book, orders), now);
+    }
     rest.statements.clear();
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;

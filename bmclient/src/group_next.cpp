@@ -167,12 +167,14 @@ Next nextOf(const Book &book, const List &draft, const std::vector<Fate> &fates,
 template <class Takes>
 std::optional<int64_t> earliestArrival(const Book &book, const std::vector<Fate> &fates,
                                        int64_t now, const Takes &takes) {
+    const int64_t published = currentOf(book).last;
     std::optional<int64_t> earliest;
     for (size_t i = 0; i < fates.size(); ++i) {
         const Statement &statement = book.statements[i].statement;
         if (!takes(statement, fates[i]))
             continue;
-        const int64_t arrived = std::min(statement.arrived, now);
+        // An arrival later than now is that of a clock that was ahead: it says nothing.
+        const int64_t arrived = statement.arrived > now ? published : statement.arrived;
         earliest = std::min(arrived, earliest.value_or(arrived));
     }
     return earliest;
@@ -191,8 +193,9 @@ int64_t newNumbers(const Book &book, int64_t day) {
     return count;
 }
 // The chan moves soon after somebody is put out, or comes where newcomers may not read back, but
-// only so often a day.
-int64_t movingAt(const Book &book, const List &list, const std::vector<Fate> &fates, int64_t now) {
+// only so often a day. `outAgain`: as Next has it.
+int64_t movingAt(const Book &book, const List &list, const std::vector<Fate> &fates,
+                 const std::set<std::string> &outAgain, int64_t now) {
     const int64_t published = currentOf(book).last;
     const int64_t often = book.state.limits.keyChanges;
     // Never by itself: it goes with the state that would be said again anyway, so that no removal
@@ -208,7 +211,7 @@ int64_t movingAt(const Book &book, const List &list, const std::vector<Fate> &fa
         const bool is = list.members.count(statement.address) != 0;
         if (statement.act == Cmd::Add)
             return !list.history && !was && is;
-        return was && !is;
+        return !is && (was || outAgain.count(statement.address));
     };
     const auto first = earliestArrival(book, fates, now, moves);
     return first ? *first + kSoon : published + kDay;
@@ -289,7 +292,7 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
     if (draft.ordered)
         planned.at = now;
     else if (next.due)
-        planned.at = planned.moves ? movingAt(book, planned.list, draft.fates, now)
+        planned.at = planned.moves ? movingAt(book, planned.list, draft.fates, next.outAgain, now)
                                    : stayingAt(book, draft.fates, now);
     return planned;
 }
