@@ -59,7 +59,7 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 4. The group is closed: failed, `Closed`. The newest state is not listed, the writer is not on the list (for a `hide` or an `unhide`: neither the owner nor an admin on it), or their identity is not in the vault: `Gone`. It goes nowhere: `Public`.
 5. It works, its job is there, its object goes where it would go now and was made less than a day ago: nothing. Otherwise the job goes, and the next lines count. A chat or a post keeps its object only while its `sent` is not before that of one of the same command ahead of it, and while it has room (line 7, with the `sent` that it has).
 6. It waits for `Later` and its `next` is ahead: nothing.
-7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC), and every look asks again. What the writer has out and has not come back yet, and what is in work, counts with what `GroupStore::taken` says; for one that works itself, of what is in work only what is ahead of it.
+7. A chat or a post: `judge()` says what the others would do with it now. More bytes than the limit: failed, `Long`. A full day or hour: it waits for `Room` until the next day or the next hour of the clock (UTC), and every look asks again. What the writer has out and has not come back yet, and what is in work ahead of it, counts with what `GroupStore::taken` says.
 8. Its object is made. A chat or a post gets this moment as its `sent`, and not the one when it was written: so the others see it where they look, and it has its whole life ahead. The expiry is `sent` in seconds and the life of the command; that of a `hide` or an `unhide` is now and 28 days.
 
 **A statement:** the first line that fits.
@@ -282,8 +282,9 @@ TEST(groups_send_idle)       // a chat that the test writes into the outbox past
 ```cpp
 // Takes back what was not handed to the node yet, or removes what has failed. false: too late.
 bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
-// Sends a chat or a post that has failed as if it were written now. false: it is none.
-bool again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
+// Sends a chat or a post that has failed as if it were written now: in a new row, behind all
+// others. Gives that row; 0: this one is no such message.
+int64_t again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
 // For Delivery: the node has refused the object. It is made anew after an hour.
 void rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now);
 ```
