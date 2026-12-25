@@ -461,13 +461,12 @@ Outcome listAfter(const List &state, int64_t published, const std::vector<Statem
 }
 
 namespace {
-// With the history open an `add` hands the key over at once. Whom it let in and who is out again
-// before a state had them still has it, also when the owner has refused it since.
+// An `add` may hand the key over at once: the history may have been open then, whatever it is
+// now. Whom it let in and who is out again before a state had them may have it still, also when the
+// owner has refused it since.
 std::set<std::string> outAgain(const List &state, const List &draft,
                                const std::vector<Said> &said) {
     std::set<std::string> who;
-    if (!state.history)
-        return who;
     for (const Said &one : said) {
         const Statement &s = *one.statement;
         if (s.act == Cmd::Add && (one.fate == Fate::Counts || one.fate == Fate::Refused) &&

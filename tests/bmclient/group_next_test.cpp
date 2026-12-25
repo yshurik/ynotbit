@@ -493,9 +493,9 @@ State writtenAndRead(const State &state, const Identity &coordinator) {
     CHECK(read->opened);
     return std::move(*read);
 }
-// Who has the key and is not on the list of the next state has it no more: the number goes up. The
-// key has every member of the state, and with an open history whoever an `add` that counts or is
-// refused names.
+// Who has the key and is not on the list of the next state has it no more: the number goes up.
+// Every member of the state has the key, and whoever an `add` that counts or is refused names may
+// have it.
 bool keyGoes(const World &w, const Planned &planned) {
     const List &state = w.book.state;
     if (planned.moves || state.kind != Kind::Private || planned.list.kind != Kind::Private)
@@ -503,17 +503,15 @@ bool keyGoes(const World &w, const Planned &planned) {
     std::set<std::string> holders;
     for (const auto &[name, member] : state.members)
         holders.insert(name);
-    if (state.history) {
-        std::vector<Given> carried;
-        for (size_t i = 0; i < w.orders.size(); ++i)
-            if (!std::count(planned.crowded.begin(), planned.crowded.end(), i))
-                carried.push_back(w.orders[i]);
-        const std::vector<Fate> fates = settle(w.book, answersOf(carried)).fates;
-        for (size_t i = 0; i < fates.size(); ++i) {
-            const Statement &s = w.book.statements[i].statement;
-            if (s.act == Cmd::Add && (fates[i] == Fate::Counts || fates[i] == Fate::Refused))
-                holders.insert(s.address);
-        }
+    std::vector<Given> carried;
+    for (size_t i = 0; i < w.orders.size(); ++i)
+        if (!std::count(planned.crowded.begin(), planned.crowded.end(), i))
+            carried.push_back(w.orders[i]);
+    const std::vector<Fate> fates = settle(w.book, answersOf(carried)).fates;
+    for (size_t i = 0; i < fates.size(); ++i) {
+        const Statement &s = w.book.statements[i].statement;
+        if (s.act == Cmd::Add && (fates[i] == Fate::Counts || fates[i] == Fate::Refused))
+            holders.insert(s.address);
     }
     return std::all_of(holders.begin(), holders.end(), [&planned](const std::string &name) {
         return planned.list.members.count(name) != 0;
@@ -854,8 +852,8 @@ TEST(group_next_history) {
     CHECK_EQ(both(true), a + 90);
 }
 
-// With an open history whoever is let in has the key at once. Out again before a state had them,
-// they have to lose it.
+// Whoever is let in may have the key at once. Out again before a state had them, they have to lose
+// it.
 TEST(group_next_put_out) {
     const int64_t a = kP + 500, b = kP + 900;
     const auto added = [a](Kind kind = Kind::Private) {
@@ -869,14 +867,18 @@ TEST(group_next_put_out) {
         else
             w.say(act, "carl", "erin", kP + 200, b);
     };
-    for (const Cmd act : {Cmd::Remove, Cmd::Ban, Cmd::Leave}) {
-        World w = added();
-        putOut(w, act);
-        const Planned planned = w.plan(b + 10);
-        CHECK(planned.moves);
-        CHECK_EQ(at(planned), b + 60);
-        CHECK(!planned.list.members.count("erin"));
-    }
+    // A history that is hidden now is no difference: it may have been open when they came.
+    for (const bool open : {true, false})
+        for (const Cmd act : {Cmd::Remove, Cmd::Ban, Cmd::Leave}) {
+            World w = added();
+            w.current.list.history = open;
+            w.update();
+            putOut(w, act);
+            const Planned planned = w.plan(b + 10);
+            CHECK(planned.moves);
+            CHECK_EQ(at(planned), b + 60);
+            CHECK(!planned.list.members.count("erin"));
+        }
 
     // An `add` that waits is not decided. Refused, it may still have handed the key over, as its
     // author may not have known that it waits; and so may one that an undo takes back.
@@ -907,22 +909,7 @@ TEST(group_next_put_out) {
     CHECK_EQ(at(forgotten), kP + kDay);
     CHECK(forgotten.list.applied.empty() && forgotten.list.held.empty());
 
-    // The number stays with a hidden history, which is that of the state, and in a public group.
-    World hidden = added();
-    hidden.current.list.history = false;
-    hidden.update();
-    putOut(hidden, Cmd::Remove);
-    CHECK(!hidden.plan(b + 10).moves);
-    Order opening;
-    opening.history = true;
-    hidden.give(opening);
-    CHECK(!hidden.plan(b + 10).moves);
-    World open = added();
-    putOut(open, Cmd::Remove);
-    Order hiding;
-    hiding.history = false;
-    open.give(hiding);
-    CHECK(open.plan(b + 10).moves);
+    // In a public group the number stays.
     World all = added(Kind::Public);
     putOut(all, Cmd::Remove);
     CHECK(!all.plan(b + 10).moves);
