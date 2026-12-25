@@ -410,20 +410,22 @@ A pure unit. Nothing is stored, nothing is sent and nothing asks for the clock.
 - Modify: both `CMakeLists.txt`
 
 **Interfaces:**
-- Consumes: `Book`, `settle`, `wentOutAt`, `nextState`, `Order`, `State`, `privateChan`, `signOwner`.
+- Consumes: `Book`, `settle`, `nextState`, `Order`, `State`, `privateChan`, `signOwner`.
 - Produces:
 
 ```cpp
 // What the coordinator's program makes of all that it knows (docs/groups.md, "The next state"): what
 // the next state says, and when it is to go out.
 namespace bmc::group {
+constexpr int64_t kStateAgain = 14 * 86400; // a state is said again this long after its last P
+
 // An order of the owner, as their program keeps it.
 struct Given {
-    OrderMade made;
+    OrderMade made;    // once it is done, its time is the P of the state that carried it out
     Order order;
     bool done = false; // the newest state has carried it out
 };
-// The owner's answers in these orders. Of two about one statement the later order counts.
+// The owner's answers in these orders, done or not. Of two about one statement the later order counts.
 Answers answersOf(const std::vector<Given> &orders);
 
 // What the program knows beside the book.
@@ -433,11 +435,22 @@ struct Known {
     std::vector<Statement> dropped;
     std::set<Tag> old; // tags that have stood in the states for 28 days
 };
+
+// What an `undo` does to a list. The app shows it before the owner gives the order.
+struct Undone {
+    std::vector<std::string> out;            // whom the admin has let in
+    std::map<std::string, Member> back;      // whom nobody but the admin has put out
+    std::map<std::string, std::string> bans; // whose ban changes: whose it is then; "": it is lifted
+};
+Undone undoneBy(const Undo &undo, const std::vector<Given> &orders, const List &list, const Book &book,
+                const Known &known, int64_t now);
+
 struct Planned {
     List list; // with `applied` and `held`
     std::string name, about;
     bool requests = false, closed = false;
     bool moves = false;               // the chan takes a new number
+    bool full = false;                // `applied` has no room for all that was said (Next::full)
     std::optional<int64_t> at;        // when it is to go out; nullopt: none is due
     std::vector<size_t> crowded;      // orders, by their place, that a private group has no room for
     std::vector<std::string> keyless; // who is left out of a group that becomes private: no key is known
@@ -447,21 +460,32 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
                  const Known &known, int64_t now);
 // The state itself, for writeState(): the next `rev`, the number, and the keys of the chan.
 State stateFrom(const State &current, const Planned &planned, IdentityRef coordinator);
-// What stands before the first state of a new group: `rev` 0, the number 1, the owner alone.
+// What stands before the first state of a new group: `rev` 0, the number 1, the owner alone. And the
+// book of a group that has nothing but this one, seen at `now`.
 State newGroup(IdentityRef owner, IdentityRef coordinator, const std::string &title, Kind kind,
                int64_t created);
+Book newBook(const State &first, const std::string &coordinator, int64_t now);
 }
 ```
 
-**The list.** `settle(book, answersOf(orders))` gives it. Then the orders that are not `done` change it, one after the other: `admins` (all of them; who is no member is passed over), `name`, `about`, `requests`, `history`, `limits`, `close`, `changeKey` (the chan moves in a private group, nothing in a public one), `kind`, `undo`. In one order `undo` comes ahead of `admins`, and `kind` last. `takeOver` is for the next plan and changes nothing. After a closed state none is due.
+**The list.** `settle(book, answersOf(orders))` gives it. Then the orders that are not `done` change it, one after the other, `undo` first and then `admins` (all of them; who is no member is passed over), `name`, `about`, `requests`, `history`, `limits`, `close` and `changeKey` (the chan moves in a private group, nothing in a public one). `kind` comes behind all of them, and of several the last one counts. `takeOver` is for the next plan and changes nothing. After a closed state none is due.
 
-- **`undo`** of an admin since a second *s*. Members whom the admin let in (`by`) on the day of *s* or later go, but for the owner and the admins of the list. Whoever went out at *t* = `wentOutAt` >= *s* comes back if every `remove`, `ban` and `leave` about them from the second *t* on that is done or counts is that admin's, there is at least one, and there is room. They come back as `known.people` has them, else with the day, the author and the key of the latest `add` about them before *t*. The admin's bans go whose `ban` is known and not before *s*, and, if *s* is more than 28 days before now, also those of which no `ban` is known. A ban of somebody who comes back goes too. Whoever is in `except` is left as they are in all of this.
-- **`kind`** to private: everybody without a key in the list and in `known.people`, an admin too, is left out and named in `keyless`; the owner's key is in the record of the state. If more than 200 are left, the whole order is not carried out and stands in `crowded`. To public: nobody goes.
-- In a public group the admins get their keys from `known.people`, for the wraps.
-- Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out.
+- **`undo`** of an admin A since a second *s*, but for the people in `except`, who are left as they are in all of this. What A has said since *s* (by the `time`) is *taken back*.
+  - Members whom A let in (`by`) on the day of *s* or later go, but for the owner and the admins of the list.
+  - Somebody who is not on the list comes back if A's own words alone keep them out. *Words against them* are every `remove` and `ban` about them that is done or counts, and every `leave` of theirs whatever has become of it, if it is later than the last `add` about them that is done or counts, and if it did not arrive before the first P of the newest state that had them (`Book::once`): what its maker knew has no say any more. One of these at least is A's and taken back, and all others are taken back too, by any `undo` of these orders; one that is done has taken back what was said until its time. They come back as `known.people` has them if a state had them, else with the day, the author and the key of that last `add`. But not whom A let in since *s*, and in a private group nobody without a key.
+  - A's bans go if a `ban` of A about the person is taken back, or, with *s* more than 28 days before now, if none is known. If somebody else's `ban` about them is done or counts, is not taken back and no later `unban` is known, the ban stays and is theirs, the owner's before the earliest. The ban of who comes back goes.
+  - If A is no admin in the newest state any more, their statements are looked at as if they were (`settle` with a copy of the book): the owner may dismiss first and look at the damage then.
+  - `planNext` lets them come back while there is room, and what of A is taken back and waits is refused with it.
+- **`kind`** to private: everybody without a key, an admin too, is left out and named in `keyless`. If more than 200 are left, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
+- Whoever has no key on the list gets the one that `known.people` has.
+- Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out, the latter with the time of now: an order that has waited for weeks has to stand in `applied` too.
 - The chan moves if `Next::moves` says so or `changeKey` asks for it.
 
-**When.** With an order that is carried out: now. Otherwise nothing is due unless `Next::due`. If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins, and with `keyChanges` 0 never, as it waits for an order then. If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have. No arrival counts as later than now.
+**When.** With an order that is carried out: now. Otherwise nothing is due unless `Next::due`.
+
+- If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
+- If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have.
+- No arrival counts as later than now. If no such statement is found: a day after the last P of the state.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -474,20 +498,30 @@ TEST(group_next_remove)      // two removals at a and a + 30: at a + 60, and an 
                              // public group: a + 1 day, the number stays
 TEST(group_next_history)     // `history` off: an add moves the chan at a + 60; on: it does not
 TEST(group_next_six)         // six numbers today: the removal waits for 00:00 UTC; five: it does not;
-                             // `changeKey` goes at once; `keyChanges` 0: never by itself, with the next order
+                             // `changeKey` goes at once; `keyChanges` 0: with the next order, or 14 days after
+                             // the last P
 TEST(group_next_settings)    // each member of an order alone, and what it leaves alone
 TEST(group_next_two_orders)  // the later one counts; one that is done is not carried out again, and its tag
-                             // stays in `applied`
+                             // stays in `applied`; one that was given 40 days ago gets its tag in too
 TEST(group_next_answers)     // 25 removals of ben, the limit 20: 5 wait and get into `held`; allow: they count;
                              // refuse: `applied`; first one answer and then the other: the later
 TEST(group_next_undo)        // ben let in erin and removed carol, dave; dave had left himself before, carol is
                              // back with her day, her `by` and her key; erin is out. Then one by one: `except`;
                              // frank whom alice removed as well; gina whom an add of the same day let in and no
-                             // state has; ben's bans with and without a statement; a group that is full
-TEST(group_next_undo_dismiss) // both in one order: what ben did is undone, and none of his tags is listed
+                             // state has; hal whom ben let in and put out again; ivan who left after ben had
+                             // removed him; judy whom ben removed and carl had removed long before, with an add
+                             // or a state in between; ben's bans with and without a statement, and one that
+                             // carl has said too; what waits of ben; a group that is full
+TEST(group_next_undo_race)   // ben's word is of the second before the P of a state that still had carol, and it
+                             // arrived after it: she comes back
+TEST(group_next_undo_dismiss) // both in one order: what ben did is undone, and none of his tags is listed. The
+                             // dismissal in one state and the undo in the next: the same list
+TEST(group_next_undo_two)    // ben and carl have both removed all others: the undo of one brings nobody back,
+                             // that of both everybody, in one state or in two, whichever comes first
 TEST(group_next_to_public)   // the list, the bans and the admins stay; the number goes up
 TEST(group_next_to_private)  // keys from the list of people; who has none is left out and named; 201 with a
-                             // key: `crowded`, and the new `about` of another order still comes
+                             // key: `crowded`, and the new `about` of another order still comes; private and
+                             // public again in two orders at once: nobody is left out
 TEST(group_next_new_admin)   // eve said `remove dave` before she was an admin: with the order that makes her
                              // one its tag is in `applied`
 TEST(group_next_old_tags)    // a tag of nobody stays, and goes when it is in `old`; one of a known statement
@@ -496,7 +530,8 @@ TEST(group_next_closed)      // an order closes the group: now, `closed`; after 
 TEST(group_next_state)       // stateFrom(): the next `rev`; a new number has the key of privateChan() with the
                              // members of the list; else the key stays; `restored` stays; writeState() and
                              // readState() agree
-TEST(group_next_first)       // newGroup() and planNext() with the wishes: `rev` 1, the number 1, the owner alone
+TEST(group_next_first)       // newGroup(), newBook() and planNext() with the wishes: `rev` 1, the number 1, the
+                             // owner alone
 TEST(group_next_settles)     // 2,000 random groups with random statements and orders: the state that comes out
                              // of planNext() goes into the book, and nothing more is due. The same when it was
                              // made by another program that had only half of the statements: at most two more

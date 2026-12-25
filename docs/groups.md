@@ -175,7 +175,7 @@ highest allowed counts as that:
 
 `chat` and `post` are the limits for one person, see [What a program takes from the chan](#what-a-program-takes-from-the-chan), and
 `admin` those for one admin, see [What becomes of a statement](#what-becomes-of-a-statement). `keyChanges` is how often a day the
-coordinator gives a private group a new number by itself.
+coordinator gives a private group a new number by itself. With 0 it does so only when it would say the state again anyway.
 
 ### Which state is newer
 
