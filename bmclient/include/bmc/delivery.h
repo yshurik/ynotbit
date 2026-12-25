@@ -71,6 +71,8 @@ class Delivery {
     // Removes what a job has left in publish/ and receipts/, also that of a job of a group that
     // goes with its row (groups_sending.cpp).
     static void removeSpooled(const std::string &root, const std::string &job);
+    // Whether the node may have what the job gave it: its object in publish/ or a receipt for it.
+    static bool inSpool(const std::string &root, const std::string &job);
     bool working() const {
         return !mining_.empty();
     }

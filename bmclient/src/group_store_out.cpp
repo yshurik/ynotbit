@@ -129,6 +129,12 @@ bool GroupStore::hasJob(const std::string &id) const {
     return s.row();
 }
 
+std::string GroupStore::jobState(const std::string &id) const {
+    Statement s(db_, "SELECT state FROM network_jobs WHERE id=?");
+    s.text(1, id);
+    return s.row() ? s.text(0) : std::string();
+}
+
 void GroupStore::noteTags(const std::string &group, const std::vector<group::Tag> &tags,
                           int64_t when) {
     // Joins the batch, if there is one: the tags go in as a whole or not at all.

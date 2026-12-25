@@ -88,14 +88,21 @@ class Groups {
                  group::Message message, int64_t nowMs);
     // What is to go out, by row, with the bodies. What has come back is in the chat and not here.
     std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
+    // Takes back what was not handed to the node yet, or removes what has failed. false: too late.
+    bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
+    // Sends a chat or a post that has failed as if it were written now. false: it is none.
+    bool again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
     // One turn of what goes out. `caughtUp`: with the network, and the node's store is read to
     // the end.
     void tick(Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp);
     // For Delivery, about a job of the kind "group". mayGo() is the last look before the node
     // gets its object, and handedOver() says that it is about to. That is committed at once, so
-    // it must not be called inside a batch.
+    // it must not be called inside a batch. Both do nothing, and rejected() too, for a job that
+    // is not the one in its row.
     bool mayGo(Mailbox &mailbox, const NetworkJob &job);
     void handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now);
+    // For Delivery: the node has refused the object. It is made anew after an hour.
+    void rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now);
 
   private:
     // The key of a chan of a group, in the form that Wire::decodeMessage() takes: only its second
@@ -110,6 +117,7 @@ class Groups {
     struct Turn {
         bool marked = true;          // something has changed since the last look
         bool caughtUp = false;       // at the last look
+        bool identity = false;       // at the last look the vault had the group's identity
         int64_t looked = 0;          // when that was, in seconds
         std::optional<int64_t> next; // the earliest time that it noted: then it looks again
     };
@@ -162,6 +170,8 @@ class Groups {
     class Sending; // one tick of what goes out (src/groups_sending.h)
     // The identity of the vault with this address, or nullptr.
     static const Identity *identityOf(const Vault &vault, const std::string &address);
+    // The next tick looks at this group, if it is in memory.
+    void mark(const std::string &group);
 
     // Whether something that the scan has passed is still looked through for a group, or what was
     // dropped is to be read again. All of it from memory: an idle step reads no rows.

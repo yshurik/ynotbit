@@ -21,6 +21,7 @@ using fake::chat;
 using fake::damage;
 using fake::EasyWork;
 using fake::goOn;
+using fake::HeldWork;
 using fake::kCreated;
 using fake::kDay;
 using fake::kDayMade;
@@ -161,6 +162,68 @@ std::string chatBody(const std::string &group, const std::string &text) {
     message.time = kNow * 1000;
     return bmc::group::writeMessage(message);
 }
+// The chats of one author that a reader has, by time.
+std::string chatBy(fake::Reader &reader, const std::string &group, const std::string &author) {
+    std::string all;
+    for (const auto &message : GroupStore(*reader.mailbox).messages(group, false))
+        if (message.author == author)
+            all += (all.empty() ? "" : " ") + message.body;
+    return all;
+}
+std::vector<GroupOut> rowsOf(fake::Reader &reader, const std::string &group) {
+    return GroupStore(*reader.mailbox).outs(group);
+}
+// A row of an outbox, with its body.
+GroupOut rowAt(fake::Reader &reader, int64_t row) {
+    const auto found = GroupStore(*reader.mailbox).outAt(row);
+    CHECK(found);
+    return *found;
+}
+void setRow(fake::Reader &reader, const GroupOut &row) {
+    GroupStore(*reader.mailbox).setOut(row);
+}
+bmc::NetworkJob jobOf(fake::Reader &reader, int64_t row) {
+    for (auto &job : groupJobs(reader))
+        if (job.address == std::to_string(row))
+            return job;
+    CHECK(!"the row has a job");
+    return {};
+}
+// What waits is made and mined, and none of it is handed over: this delivery has no groups.
+void makeReady(fake::Reader &reader, int64_t now) {
+    tick(reader, now);
+    for (int i = 0; i < 10; ++i)
+        deliver(reader, now, true, false);
+    for (const auto &job : groupJobs(reader))
+        CHECK_EQ(job.state, std::string("ready"));
+}
+// The `sent` of the object of a row, into the chan that the group has now.
+int64_t sentOf(Circle &c, int64_t row) {
+    return opened(c.group.chan(c.group.draft.number), jobOf(c.ben, row).payload).time;
+}
+// The owner sets the limits of chats (hour, day, first week, bytes), and both have read that.
+void limit(Circle &c, int64_t at, bmc::group::Limits::Part chats) {
+    c.group.draft.list.limits.chat = chats;
+    c.publish(at);
+}
+bool cancel(fake::Reader &reader, int64_t row) {
+    return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
+}
+bool again(fake::Reader &reader, int64_t row, int64_t nowMs) {
+    return reader.client->groups().again(*reader.mailbox, *reader.vault, row, nowMs);
+}
+// The identity of a reader is taken out of its vault, which other tests share, and put back
+// however the test ends.
+struct Without {
+    fake::Reader &reader;
+    const std::string name;
+    Without(fake::Reader &reader, const std::string &name) : reader(reader), name(name) {
+        reader.vault->deleteIdentity(reader.me);
+    }
+    ~Without() {
+        reader.vault->addIdentity(fake::person(name));
+    }
+};
 } // namespace
 
 TEST(groups_send_chat) {
@@ -389,72 +452,69 @@ TEST(groups_send_other_chan) {
 }
 
 // The program is stopped and started again after every single step of a chat's way, and after
-// handedOver() with no file written: the chat arrives once. With another chan while it is stopped
-// it arrives once in that one, or in the former one where the node has it already, or it is lost
-// and nobody has it.
+// handedOver() with no file written: the chat arrives once, also when the program was off for two
+// hours each time. With another chan while it is stopped it arrives once: in that one, or in the
+// former one where the node has it already.
 TEST(groups_send_stopped) {
     const EasyWork easy;
-    for (int change = -1; change < 8; ++change) { // the stop at which another chan comes; -1: none
-        Circle c;
-        const std::string address = c.address();
-        const int64_t former = c.group.draft.number;
-        int stops = 0;
-        const auto stop = [&] {
-            c.ben.restart();
-            if (stops++ != change)
-                return;
-            c.group.nextChan();
-            const auto state = c.group.state(kNow);
-            c.ben.get(state, kNow);
-            c.dave.get(state, kNow);
-        };
-        say(c.ben, c.group, chat("hi"), kNow * 1000);
-        stop(); // 0: written
-        readAndLook(c.ben, kNow);
-        stop(); // 1: the object is made
-        readAndLook(c.ben, kNow);
-        deliver(c.ben, kNow, false);
-        stop(); // 2: its proof of work has started
-        readAndLook(c.ben, kNow);
-        deliver(c.ben, kNow, false);
-        deliver(c.ben, kNow, false);
-        stop(); // 3: and ended
-        readAndLook(c.ben, kNow);
-        // As a delivery does, up to the line before it writes the file.
-        if (const auto jobs = groupJobs(c.ben);
-            !jobs.empty() && jobs[0].state == "ready" &&
-            c.ben.client->groups().mayGo(*c.ben.mailbox, jobs[0]))
-            c.ben.client->groups().handedOver(*c.ben.mailbox, jobs[0], kNow);
-        stop(); // 4: the row says that it is out, and there is no file
-        readAndLook(c.ben, kNow);
-        deliver(c.ben, kNow);
-        stop(); // 5: the file is there
-        pass({&c.ben, &c.dave}, kNow);
-        stop(); // 6: the node has offered it
-        readAndLook(c.ben, kNow);
-        stop(); // 7: it has come back
-        CHECK_EQ(stops, 8);
-        goOn({&c.ben, &c.dave}, kNow);
+    for (const int64_t off : {int64_t(0), 2 * kHour}) // how long the program is off at each stop
+        for (int change = -1; change < 8; ++change) { // the stop with another chan; -1: none
+            Circle c;
+            const std::string address = c.address();
+            const int64_t former = c.group.draft.number;
+            int stops = 0;
+            int64_t now = kNow;
+            const auto stop = [&] {
+                c.ben.restart();
+                now += off;
+                if (stops++ != change)
+                    return;
+                c.group.nextChan();
+                const auto state = c.group.state(now);
+                c.ben.get(state, now);
+                c.dave.get(state, now);
+            };
+            say(c.ben, c.group, chat("hi"), now * 1000);
+            stop(); // 0: written
+            readAndLook(c.ben, now);
+            stop(); // 1: the object is made
+            readAndLook(c.ben, now);
+            deliver(c.ben, now, false);
+            stop(); // 2: its proof of work has started
+            readAndLook(c.ben, now);
+            deliver(c.ben, now, false);
+            deliver(c.ben, now, false);
+            stop(); // 3: and ended
+            readAndLook(c.ben, now);
+            // As a delivery does, up to the line before it writes the file.
+            if (const auto jobs = groupJobs(c.ben);
+                !jobs.empty() && jobs[0].state == "ready" &&
+                c.ben.client->groups().mayGo(*c.ben.mailbox, jobs[0]))
+                c.ben.client->groups().handedOver(*c.ben.mailbox, jobs[0], now);
+            stop(); // 4: the row says that it is out, and there is no file
+            readAndLook(c.ben, now);
+            deliver(c.ben, now);
+            stop(); // 5: the file is there
+            pass({&c.ben, &c.dave}, now);
+            stop(); // 6: the node has offered it
+            readAndLook(c.ben, now);
+            stop(); // 7: it has come back
+            CHECK_EQ(stops, 8);
+            goOn({&c.ben, &c.dave}, now);
 
-        const bool lost = change == 4;
-        if (lost) {
-            CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
-            goOn({&c.ben, &c.dave}, kNow + kHour);
-        }
-        CHECK_EQ(outbox(c.ben, address), std::string(lost ? "chat failed lost" : ""));
-        CHECK_EQ(chatOf(c.dave, address), std::string(lost ? "" : "hi"));
-        CHECK_EQ(chatOf(c.ben, address), std::string(lost ? "" : "hi"));
-        CHECK(c.ben.mailbox->jobs().empty());
-        CHECK(spooled(c.ben).empty());
-        // One object, and none where it is lost; into the chan that was there when the node got it.
-        const auto went = arrived(c.dave);
-        CHECK_EQ(went.size(), size_t(lost ? 0 : 1));
-        if (!lost)
+            CHECK_EQ(outbox(c.ben, address), std::string(""));
+            CHECK_EQ(chatOf(c.dave, address), std::string("hi"));
+            CHECK_EQ(chatOf(c.ben, address), std::string("hi"));
+            CHECK(c.ben.mailbox->jobs().empty());
+            CHECK(spooled(c.ben).empty());
+            // One object, into the chan that was there when the node got it.
+            const auto went = arrived(c.dave);
+            CHECK_EQ(went.size(), size_t(1));
             CHECK_EQ(opened(c.group.chan(change < 0 || change > 4 ? former : c.group.draft.number),
                             went[0])
                          .body,
                      std::string("hi"));
-    }
+        }
 }
 
 // The row is out before the file is there: where the file cannot be written the row says so
@@ -602,15 +662,22 @@ TEST(groups_send_private_time) {
 TEST(groups_send_may_go) {
     Circle c;
     const std::string address = c.address();
-    const auto mayGo = [&](GroupOut::State state, const std::string &chan) {
-        GroupStore store(*c.ben.mailbox);
-        auto row = *store.outAt(addRow(c.ben, address, Cmd::Chat, state, "{}"));
+    const auto rowWith = [&](GroupOut::State state, const std::string &chan) {
+        auto row = rowAt(c.ben, addRow(c.ben, address, Cmd::Chat, state, "{}"));
         row.chan = chan;
-        store.setOut(row);
+        row.job = "job";
+        setRow(c.ben, row);
+        return row.row;
+    };
+    const auto jobFor = [](int64_t row, const std::string &id = "job") {
         bmc::NetworkJob job;
+        job.id = id;
         job.kind = "group";
-        job.address = std::to_string(row.row);
-        return c.ben.client->groups().mayGo(*c.ben.mailbox, job);
+        job.address = std::to_string(row);
+        return job;
+    };
+    const auto mayGo = [&](GroupOut::State state, const std::string &chan) {
+        return c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(rowWith(state, chan)));
     };
     using State = GroupOut::State;
     const std::string chan = c.group.chanAddress();
@@ -622,10 +689,27 @@ TEST(groups_send_may_go) {
     CHECK(!mayGo(State::Failed, chan));
     CHECK(!mayGo(State::Done, chan));
     CHECK(!mayGo(State::Works, c.ben.me)); // that is not where it goes now
-    bmc::NetworkJob job;
-    job.kind = "group";
-    job.address = "1000000"; // no such row
-    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, job));
+    // Nor once the mailbox is opened anew: nothing has said so about that one.
+    c.ben.mailbox->close();
+    c.ben.mailbox->open(c.ben.mailPath, c.ben.vault->mailboxKey(c.ben.mailboxKey));
+    CHECK(!mayGo(State::Works, chan));
+    tick(c.ben, kNow);
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(1000000))); // no such row
+    // A job that is not the row's is no reason to do anything.
+    const int64_t row = rowWith(State::Works, chan);
+    const auto other = jobFor(row, "another");
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, other));
+    c.ben.client->groups().handedOver(*c.ben.mailbox, other, kNow);
+    CHECK(rowAt(c.ben, row).state == State::Works);
+    c.ben.client->groups().rejected(*c.ben.mailbox, other, kNow);
+    CHECK(rowAt(c.ben, row).state == State::Works);
+    c.ben.client->groups().rejected(*c.ben.mailbox, jobFor(row), kNow);
+    CHECK(rowAt(c.ben, row).state == State::Waits && rowAt(c.ben, row).why == GroupOut::Why::Later);
+    CHECK_EQ(rowAt(c.ben, row).next, kNow + kHour);
+    // Told that it has not caught up, it answers before it reads a row: none can be read here.
+    c.ben.client->groups().tick(c.ben.client->cache(), *c.ben.mailbox, *c.ben.vault, kNow, false);
+    c.ben.mailbox->close();
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(row)));
 }
 
 // The computer was off, or its clock was wrong: what was made then is made anew.
@@ -888,4 +972,830 @@ TEST(groups_send_many) {
         CHECK(time > last);
         last = time;
     }
+}
+
+// What could be said when it was written and cannot when its turn comes fails with the reason,
+// waiting or ready, and nothing of it goes out. When that is undone again() sends it.
+TEST(groups_send_fails) {
+    const EasyWork easy;
+    const std::string body(200, 'x'); // more than the 100 bytes that are allowed later
+    for (const std::string cause : {"gone", "closed", "long"})
+        for (const bool ready : {false, true}) {
+            Circle c;
+            const std::string address = c.address();
+            const int64_t row = say(c.ben, c.group, chat(body), kNow * 1000);
+            if (ready)
+                makeReady(c.ben, kNow);
+            else
+                c.ben.client->step(kNow, true); // it waits for the network
+            CHECK_EQ(outbox(c.ben, address),
+                     std::string(ready ? "chat works" : "chat waits network"));
+            if (cause == "gone") {
+                c.group.putOut("ben");
+                c.group.nextChan();
+            } else if (cause == "closed") {
+                c.group.draft.closed = true;
+            } else {
+                c.group.draft.list.limits.chat.bytes = 100;
+            }
+            c.publish(kCreated + 2 * kHour);
+            tick(c.ben, kNow);
+            deliver(c.ben, kNow);
+            CHECK_EQ(outbox(c.ben, address), "chat failed " + cause);
+            CHECK(c.ben.mailbox->jobs().empty());
+            CHECK(spooled(c.ben).empty());
+            goOn({&c.ben, &c.dave}, kNow);
+            CHECK(arrived(c.dave).empty());
+
+            // It is undone, and the chat is sent again.
+            if (cause == "gone") {
+                c.group.letIn("ben", kDayMade);
+                c.group.nextChan();
+            } else if (cause == "closed") {
+                c.group.draft.closed = false;
+            } else {
+                c.group.draft.list.limits.chat.bytes = 4096;
+            }
+            c.publish(kCreated + 3 * kHour);
+            CHECK(again(c.ben, row, kNow * 1000));
+            goOn({&c.ben, &c.dave}, kNow);
+            CHECK_EQ(chatOf(c.dave, address), body);
+            CHECK_EQ(outbox(c.ben, address), std::string(""));
+        }
+
+    // The identity that writes leaves the vault and nothing else happens in the group: the next
+    // look sees it, for the chat that is ready and for the one that waits for room.
+    Circle c;
+    const std::string address = c.address();
+    limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+    const int64_t one = say(c.ben, c.group, chat("one"), kNow * 1000);
+    const int64_t two = say(c.ben, c.group, chat("two"), kNow * 1000);
+    makeReady(c.ben, kNow);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat waits room"));
+    {
+        const Without gone{c.ben, "ben"};
+        tick(c.ben, kNow);
+        deliver(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat failed gone; chat failed gone"));
+        CHECK(c.ben.mailbox->jobs().empty());
+        CHECK(spooled(c.ben).empty());
+        // A row that is written past Groups is not looked at while nothing changes.
+        addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits, chatBody(address, "three"));
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address),
+                 std::string("chat failed gone; chat failed gone; chat waits"));
+    }
+    // The identity is back: that is something that changes too.
+    tick(c.ben, kNow);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat failed gone; chat failed gone; chat works"));
+    // Sent again, what was written first goes first, also ahead of what is ready already: that is
+    // made anew. The second decides, so this is a second later.
+    limit(c, kCreated + 3 * kHour, {120, 1000, 100, 4096});
+    CHECK(again(c.ben, one, (kNow + 1) * 1000));
+    CHECK(again(c.ben, two, (kNow + 1) * 1000));
+    goOn({&c.ben, &c.dave}, kNow + 1);
+    CHECK_EQ(chatOf(c.dave, address), std::string("one two three"));
+}
+
+// The limits of the group hold for what this program writes as they do for what it reads: a chat
+// that the others would fold waits for the next hour or the next day of the clock.
+TEST(groups_send_limits) {
+    const EasyWork easy;
+    const int64_t at = kNow + 10 * kHour + 20 * 60; // 10:20 (UTC)
+    // 3 an hour and 4 a day.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {3, 4, 1000, 4096});
+        for (const char *body : {"1", "2", "3", "4", "5"})
+            say(c.ben, c.group, chat(body), at * 1000);
+        // Already the look that makes them counts what it has made.
+        tick(c.ben, at);
+        CHECK_EQ(outbox(c.ben, address),
+                 std::string("chat works; chat works; chat works; chat waits room; "
+                             "chat waits room"));
+        goOn({&c.ben, &c.dave}, at);
+        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3"));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + 11 * kHour);
+        goOn({&c.ben, &c.dave}, kNow + 11 * kHour - 1);
+        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3"));
+        // The new hour takes one more, and then the day is full.
+        tick(c.ben, kNow + 11 * kHour);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay);
+        goOn({&c.ben, &c.dave}, kNow + 11 * kHour);
+        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4"));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + kDay);
+        goOn({&c.ben, &c.dave}, kNow + kDay - 1);
+        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4"));
+        goOn({&c.ben, &c.dave}, kNow + kDay);
+        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4 5"));
+        CHECK_EQ(outbox(c.ben, address), std::string(""));
+        CHECK(GroupStore(*c.dave.mailbox).folds(address).empty());
+    }
+    // The first week, to the end of the 6th day after the day of joining, and not for an admin.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {100, 4, 2, 4096});
+        const int64_t late = kNow + 3 * kDay + 23 * kHour; // day 6 after that of joining
+        for (const char *body : {"1", "2", "3", "4", "5"}) {
+            say(c.ben, c.group, chat(body), late * 1000);
+            say(c.dave, c.group, chat(std::string("d") + body), late * 1000);
+        }
+        tick(c.dave, late);
+        CHECK_EQ(outbox(c.dave, address),
+                 std::string("chat works; chat works; chat waits room; chat waits room; "
+                             "chat waits room"));
+        goOn({&c.ben, &c.dave}, late);
+        CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("1 2 3 4"));
+        CHECK_EQ(chatBy(c.dave, address, c.dave.me), std::string("d1 d2"));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room"));
+        CHECK_EQ(outbox(c.dave, address),
+                 std::string("chat waits room; chat waits room; chat waits room"));
+        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + 4 * kDay);
+        goOn({&c.ben, &c.dave}, kNow + 4 * kDay);
+        CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("1 2 3 4 5"));
+        CHECK_EQ(chatBy(c.dave, address, c.dave.me), std::string("d1 d2 d3 d4 d5"));
+        CHECK(GroupStore(*c.ben.mailbox).folds(address).empty());
+    }
+    // Posts are counted apart from chats.
+    {
+        Circle c;
+        const std::string address = c.address();
+        c.group.draft.list.limits.post = {1, 20, 20, 261000};
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        say(c.ben, c.group, chat("c1"), at * 1000);
+        say(c.ben, c.group, post("p1", "x"), at * 1000);
+        say(c.ben, c.group, chat("c2"), at * 1000);
+        say(c.ben, c.group, post("p2", "x"), at * 1000);
+        goOn({&c.ben, &c.dave}, at);
+        CHECK_EQ(chatOf(c.dave, address), std::string("c1"));
+        CHECK_EQ(GroupStore(*c.dave.mailbox).messages(address, true).size(), size_t(1));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; post waits room"));
+    }
+    // What ben wrote on another computer counts, and what is out and has not come back.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {3, 1000, 1000, 4096});
+        fake::Reader laptop(bmc::test::tempDir(), "ben");
+        CHECK(opensAt(laptop, c.group, kNow));
+        laptop.get(c.group.again(kCreated + 2 * kHour), kCreated + 2 * kHour);
+        laptop.read(kNow);
+        say(laptop, c.group, chat("there"), at * 1000);
+        goOn({&laptop, &c.ben, &c.dave}, at);
+        say(c.ben, c.group, chat("1"), (at + 60) * 1000);
+        say(c.ben, c.group, chat("2"), (at + 60) * 1000);
+        for (int i = 0; i < 4; ++i)
+            c.ben.client->step(at + 60, true, true); // made, and handed to the node
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat out"));
+        say(c.ben, c.group, chat("3"), (at + 60) * 1000);
+        tick(c.ben, at + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat out; chat waits room"));
+        goOn({&laptop, &c.ben, &c.dave}, at + 60);
+        CHECK_EQ(chatOf(c.dave, address), std::string("there 1 2"));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room"));
+    }
+    // What has come back counts once, also when the look that sees it has an earlier row to make.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {2, 1000, 1000, 4096});
+        const int64_t first =
+            addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits, "{}"); // cannot be made
+        say(c.ben, c.group, chat("second"), at * 1000);
+        for (int i = 0; i < 3; ++i)
+            c.ben.client->step(at, true, true);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits later; chat out"));
+        CHECK_EQ(pass({&c.ben, &c.dave}, at), 1);
+        auto row = rowAt(c.ben, first);
+        row.body = chatBody(address, "first");
+        row.why = GroupOut::Why::None;
+        row.next = 0;
+        setRow(c.ben, row);
+        c.ben.client->step(at, true, true); // the scan brings it, and the look makes the first
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works"));
+    }
+    // One that keeps its object counts once, also for those behind it.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {2, 1000, 1000, 4096});
+        say(c.ben, c.group, chat("first"), at * 1000);
+        makeReady(c.ben, at);
+        say(c.ben, c.group, chat("second"), at * 1000);
+        tick(c.ben, at);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat works"));
+    }
+    // A row that is to be made counts all that is in work, also what stands behind it.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        const int64_t first =
+            addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, chatBody(address, "first"));
+        say(c.ben, c.group, chat("second"), at * 1000);
+        makeReady(c.ben, at);
+        CHECK(again(c.ben, first, at * 1000));
+        tick(c.ben, at);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat works"));
+    }
+    // Where the group takes none, nothing is taken at all. A first week of none only waits.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {0, 1000, 100, 4096});
+        CHECK_EQ(refusal(c.ben, address, chat("x")), Code::State);
+        CHECK_EQ(refusal(c.ben, address, post("s", "b")), Code(0));
+        limit(c, kCreated + 3 * kHour, {120, 0, 100, 4096});
+        CHECK_EQ(refusal(c.ben, address, chat("x")), Code::State);
+        c.group.draft.list.limits.post.day = 0;
+        limit(c, kCreated + 4 * kHour, {120, 1000, 0, 4096});
+        CHECK_EQ(refusal(c.ben, address, post("s", "b")), Code::State);
+        CHECK_EQ(refusal(c.ben, address, chat("from ben")), Code(0));
+        CHECK_EQ(refusal(c.dave, address, chat("from dave")), Code(0));
+        goOn({&c.ben, &c.dave}, at);
+        // The admin's chat goes. The post waits since the group takes none today, the chat of
+        // dave since it is their first week.
+        CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("from ben"));
+        CHECK_EQ(outbox(c.ben, address), std::string("post waits room"));
+        CHECK_EQ(outbox(c.dave, address), std::string("chat waits room"));
+        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + kDay);
+    }
+}
+
+// The owner changes a limit while chats wait for room, or are ready: the look asks again.
+TEST(groups_send_new_limit) {
+    const EasyWork easy;
+    const int64_t at = kNow + 10 * kHour + 20 * 60;
+    Circle c;
+    const std::string address = c.address();
+    limit(c, kCreated + 2 * kHour, {3, 1000, 1000, 4096});
+    for (const char *body : {"1", "2", "3", "4", "5"})
+        say(c.ben, c.group, chat(body), at * 1000);
+    goOn({&c.ben, &c.dave}, at);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat waits room"));
+    // Raised: they go at once, and not at the next hour.
+    limit(c, kCreated + 3 * kHour, {10, 1000, 1000, 4096});
+    goOn({&c.ben, &c.dave}, at);
+    CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4 5"));
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+
+    // Lowered under what is ready: the last one waits, also when the chan takes a new number.
+    for (const bool moved : {false, true}) {
+        Circle d;
+        const std::string there = d.address();
+        limit(d, kCreated + 2 * kHour, {3, 1000, 1000, 4096});
+        for (const char *body : {"1", "2", "3"})
+            say(d.ben, d.group, chat(body), at * 1000);
+        makeReady(d.ben, at);
+        const auto before = groupJobs(d.ben);
+        CHECK_EQ(before.size(), size_t(3));
+        if (moved)
+            d.group.nextChan();
+        limit(d, kCreated + 3 * kHour, {2, 1000, 1000, 4096});
+        tick(d.ben, at);
+        CHECK_EQ(outbox(d.ben, there), std::string("chat works; chat works; chat waits room"));
+        CHECK_EQ(rowsOf(d.ben, there)[2].next, kNow + 11 * kHour);
+        const auto after = groupJobs(d.ben);
+        CHECK_EQ(after.size(), size_t(2));
+        CHECK_EQ(after[0].id == before[0].id && after[1].id == before[1].id, !moved);
+        goOn({&d.ben, &d.dave}, at);
+        CHECK_EQ(chatOf(d.dave, there), std::string("1 2"));
+        // None at all: what waits goes on waiting. It is not too long.
+        limit(d, kCreated + 4 * kHour, {0, 1000, 1000, 4096});
+        goOn({&d.ben, &d.dave}, at);
+        CHECK_EQ(outbox(d.ben, there), std::string("chat waits room"));
+    }
+}
+
+// What was made a day ago is made anew, and what stands behind it with an earlier time is too, so
+// that what was said first goes first. Posts keep their own order.
+TEST(groups_send_order) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    const int64_t now = kNow + 2 * kDay;
+    // Made then, while the program had caught up, and never handed over.
+    const auto write = [&](bmc::group::Message message, int64_t at) {
+        const int64_t row = say(c.ben, c.group, std::move(message), at * 1000);
+        makeReady(c.ben, at);
+        return row;
+    };
+    write(chat("first"), now - 25 * kHour);
+    write(chat("second"), now - 15 * kHour);
+    const int64_t news = write(post("News", "of then"), now - 15 * kHour);
+    const auto kept = jobOf(c.ben, news);
+    tick(c.ben, now);
+    CHECK_EQ(jobOf(c.ben, news).id, kept.id);
+    goOn({&c.ben, &c.dave}, now);
+    CHECK_EQ(timesOf(c.dave, address, now * 1000), std::string("first 0; second 1"));
+    const auto posts = GroupStore(*c.dave.mailbox).messages(address, true);
+    CHECK_EQ(posts.size(), size_t(1));
+    CHECK_EQ(posts[0].time, (now - 15 * kHour) * 1000 + 1);
+
+    // An object that stays counts for what stands behind it, however that one came to be older.
+    // No look leaves such a pair, so it is made by hand: the second is made, and then the first
+    // while the second is set aside.
+    Circle d;
+    const std::string there = d.address();
+    const int64_t first =
+        addRow(d.ben, there, Cmd::Chat, GroupOut::State::Waits, "{}"); // cannot be made
+    const int64_t second = say(d.ben, d.group, chat("second"), kNow * 1000);
+    makeReady(d.ben, kNow);
+    auto row = rowAt(d.ben, first);
+    row.body = chatBody(there, "first");
+    row.why = GroupOut::Why::None;
+    row.next = 0;
+    setRow(d.ben, row);
+    auto aside = rowAt(d.ben, second);
+    aside.state = GroupOut::State::Failed;
+    setRow(d.ben, aside);
+    d.ben.client->groups().forget();
+    makeReady(d.ben, kNow + 100);
+    aside.state = GroupOut::State::Works;
+    setRow(d.ben, aside);
+    d.ben.client->groups().forget();
+    tick(d.ben, kNow + 100);
+    CHECK_EQ(sentOf(d, first), (kNow + 100) * 1000);
+    CHECK_EQ(sentOf(d, second), (kNow + 100) * 1000 + 1);
+}
+
+// A clock that was far ahead holds nothing back, and one that steps back a little changes no
+// order.
+TEST(groups_send_clock) {
+    const EasyWork easy;
+    const int64_t year = kNow + 365 * kDay;
+    // A year ahead for one chat, and right again: both have the time of now.
+    {
+        Circle c;
+        const std::string address = c.address();
+        say(c.ben, c.group, chat("ahead"), year * 1000);
+        tick(c.ben, year);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works"));
+        say(c.ben, c.group, chat("right"), kNow * 1000);
+        goOn({&c.ben, &c.dave}, kNow);
+        CHECK_EQ(timesOf(c.dave, address, kNow * 1000), std::string("ahead 0; right 1"));
+    }
+    // What went out then is long out, and lost at once rather than in a year.
+    {
+        Circle c;
+        const std::string address = c.address();
+        say(c.ben, c.group, chat("gone ahead"), year * 1000);
+        c.ben.client->step(year, true, true);
+        c.ben.client->step(year, true, true);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+        const int64_t right = say(c.ben, c.group, chat("right"), kNow * 1000);
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat failed lost; chat works"));
+        CHECK_EQ(sentOf(c, right), kNow * 1000);
+    }
+    // From more than 3 hours ahead on, a noted handover is long ago.
+    {
+        Circle c;
+        const std::string address = c.address();
+        for (const int64_t ahead : {3 * kHour, 3 * kHour + 1}) {
+            auto row = rowAt(c.ben, addRow(c.ben, address, Cmd::Chat, GroupOut::State::Out, "{}"));
+            row.out = kNow + ahead;
+            setRow(c.ben, row);
+        }
+        c.ben.client->groups().forget();
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat failed lost"));
+    }
+    // Ten seconds back between two chats: they keep their order.
+    {
+        Circle c;
+        const std::string address = c.address();
+        const int64_t then = kNow + kHour;
+        const int64_t one = say(c.ben, c.group, chat("one"), then * 1000);
+        tick(c.ben, then);
+        const int64_t two = say(c.ben, c.group, chat("two"), (then - 10) * 1000);
+        tick(c.ben, then - 10);
+        CHECK_EQ(sentOf(c, one), then * 1000);
+        CHECK_EQ(sentOf(c, two), then * 1000 + 1);
+        goOn({&c.ben, &c.dave}, then);
+        CHECK_EQ(timesOf(c.dave, address, then * 1000), std::string("one 0; two 1"));
+    }
+    // The same with the program started again in between: it no more knows what it gave, and what
+    // is ahead of the chat tells it.
+    {
+        Circle c;
+        const std::string address = c.address();
+        const int64_t then = kNow + kHour;
+        say(c.ben, c.group, chat("one"), then * 1000);
+        c.ben.client->step(then, true, true);
+        c.ben.client->step(then, true, true);
+        c.ben.restart();
+        const int64_t two = say(c.ben, c.group, chat("two"), (then - 10) * 1000);
+        tick(c.ben, then - 10);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat works"));
+        CHECK_EQ(sentOf(c, two), then * 1000 + 999);
+        // And it is not made again and again for being behind.
+        const auto made = jobOf(c.ben, two);
+        c.ben.client->groups().forget();
+        tick(c.ben, then - 9);
+        CHECK_EQ(jobOf(c.ben, two).id, made.id);
+        goOn({&c.ben, &c.dave}, then);
+        CHECK_EQ(timesOf(c.dave, address, then * 1000), std::string("one 0; two 999"));
+    }
+    // What is out counts in the hour that it is now when the clock has stepped back over it: the
+    // others have it by their own clocks.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        const int64_t then = kNow + kHour + 5;
+        say(c.ben, c.group, chat("one"), then * 1000);
+        c.ben.client->step(then, true, true);
+        c.ben.client->step(then, true, true);
+        say(c.ben, c.group, chat("two"), (then - 10) * 1000);
+        tick(c.ben, then - 10);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour);
+    }
+    // A row is judged by the time of its object, and not by the one when it was written: that one
+    // can be from a clock that was ahead.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        say(c.ben, c.group, chat("one"), (kNow + kHour) * 1000);
+        makeReady(c.ben, kNow);
+        const int64_t two = say(c.ben, c.group, chat("two"), (kNow + kHour) * 1000);
+        makeReady(c.ben, kNow + kHour);
+        // The second alone is handed over, as a delivery does it.
+        const auto job = jobOf(c.ben, two);
+        c.ben.client->groups().handedOver(*c.ben.mailbox, job, kNow + kHour);
+        c.ben.mailbox->updateJob(job.id, "submitted");
+        tick(c.ben, kNow + kHour);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat out"));
+    }
+    // What is ahead with a later time counts for the order when it is less than 3 hours ahead.
+    for (const int64_t ahead : {3 * kHour - 1, 3 * kHour}) {
+        Circle c;
+        const std::string address = c.address();
+        const int64_t first = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits, "{}");
+        const int64_t two = say(c.ben, c.group, chat("two"), kNow * 1000);
+        tick(c.ben, kNow);
+        CHECK_EQ(sentOf(c, two), kNow * 1000);
+        auto row = rowAt(c.ben, first);
+        row.state = GroupOut::State::Out;
+        row.why = GroupOut::Why::None;
+        row.out = kNow;
+        row.expires = kNow + ahead + 7 * kDay;
+        row.message = bmc::Bytes(32, 1);
+        setRow(c.ben, row);
+        c.ben.client->groups().forget();
+        tick(c.ben, kNow);
+        CHECK_EQ(sentOf(c, two), ahead < 3 * kHour ? (kNow + ahead) * 1000 + 999 : kNow * 1000);
+    }
+    // What waits since the clock was a year ahead does not wait until it is there again.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        const int64_t broken = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits, "{}");
+        say(c.ben, c.group, chat("one"), year * 1000);
+        say(c.ben, c.group, chat("two"), year * 1000);
+        tick(c.ben, year);
+        CHECK_EQ(outbox(c.ben, address),
+                 std::string("chat waits later; chat works; chat waits room"));
+        auto row = rowAt(c.ben, broken);
+        row.body = chatBody(address, "mended");
+        setRow(c.ben, row);
+        c.ben.client->step(kNow, true); // and without a network it says so
+        CHECK_EQ(outbox(c.ben, address),
+                 std::string("chat waits network; chat works; chat waits network"));
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address),
+                 std::string("chat works; chat waits room; chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour);
+    }
+    // The same while caught up, and from where on a `next` counts as come: more than a day ahead.
+    {
+        Circle c;
+        const std::string address = c.address();
+        for (const int64_t ahead : {kDay, kDay + 1}) {
+            auto row = rowAt(c.ben, addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits,
+                                           chatBody(address, "x")));
+            row.why = GroupOut::Why::Later;
+            row.next = kNow + ahead;
+            setRow(c.ben, row);
+        }
+        c.ben.client->groups().forget();
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits later; chat works"));
+    }
+}
+
+// The node refuses an object: it is made anew an hour later.
+TEST(groups_send_rejected) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    const int64_t row = say(c.ben, c.group, chat("hi"), kNow * 1000);
+    c.ben.client->step(kNow, true, true);
+    c.ben.client->step(kNow, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    const auto job = jobOf(c.ben, row);
+    const auto sent = spooled(c.ben);
+    CHECK_EQ(sent.size(), size_t(1));
+    std::filesystem::create_directories(bmc::path(c.ben.folder + "/receipts"));
+    const auto receipt = c.ben.folder + "/receipts/" + job.id + ".json";
+    const auto text =
+        "{\"state\":\"rejected\",\"hash\":\"" + bmc::Protocol::inventoryHash(sent[0]) + "\"}";
+    bmc::test::writeFile(receipt, bmc::view(text));
+    const int64_t at = kNow + 600;
+    c.ben.client->step(at, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits later"));
+    const auto waits = rowAt(c.ben, row);
+    CHECK_EQ(waits.next, at + kHour);
+    CHECK(waits.job.empty() && waits.outTo.empty());
+    CHECK_EQ(waits.out, int64_t(0));
+    CHECK(c.ben.mailbox->jobs().empty());
+    CHECK(spooled(c.ben).empty());
+    CHECK(!std::filesystem::exists(bmc::path(receipt)));
+    // Nothing for an hour, and it says why, also when the network goes.
+    goOn({&c.ben, &c.dave}, at + kHour - 1);
+    CHECK(arrived(c.dave).empty());
+    c.ben.client->step(at + kHour - 1, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits later"));
+    tick(c.ben, at + kHour - 1);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits later"));
+    tick(c.ben, at + kHour); // the time that the last look has noted
+    CHECK_EQ(outbox(c.ben, address), std::string("chat works"));
+    goOn({&c.ben, &c.dave}, at + kHour);
+    CHECK_EQ(chatOf(c.dave, address), std::string("hi"));
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+
+    // When that time has come and the network is away, it waits for that.
+    auto held = rowAt(c.ben, addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits,
+                                    chatBody(address, "later")));
+    held.why = GroupOut::Why::Later;
+    held.next = at + 2 * kHour;
+    setRow(c.ben, held);
+    c.ben.client->groups().forget();
+    c.ben.client->step(at + 2 * kHour - 1, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits later"));
+    c.ben.client->step(at + 2 * kHour, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat waits network"));
+}
+
+// The node has the object and it never comes back.
+TEST(groups_send_lost) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    const int64_t row = say(c.ben, c.group, chat("hi"), kNow * 1000);
+    c.ben.client->step(kNow, true, true);
+    c.ben.client->step(kNow, true, true);
+    const auto job = jobOf(c.ben, row);
+    const auto sent = spooled(c.ben);
+    CHECK_EQ(sent.size(), size_t(1));
+    // The node says that it has offered it, and nobody gets it.
+    std::filesystem::create_directories(bmc::path(c.ben.folder + "/receipts"));
+    const auto text =
+        "{\"state\":\"offered\",\"hash\":\"" + bmc::Protocol::inventoryHash(sent[0]) + "\"}";
+    bmc::test::writeFile(c.ben.folder + "/receipts/" + job.id + ".json", bmc::view(text));
+    std::filesystem::remove(bmc::path(c.ben.folder + "/publish/" + job.id + ".object"));
+    c.ben.client->step(kNow + 1, true, true);
+    CHECK(c.ben.mailbox->jobs().empty());
+    c.ben.client->step(kNow + kHour - 1, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    c.ben.client->step(kNow + kHour, true, false); // catching up
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    c.ben.client->step(kNow + kHour, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat failed lost"));
+    // It comes after all: the row goes, with the network or without it.
+    c.ben.get(sent[0], kNow + kHour);
+    c.dave.get(sent[0], kNow + kHour);
+    c.ben.client->step(kNow + kHour, false);
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+    c.dave.read(kNow + kHour);
+    CHECK_EQ(chatOf(c.dave, address), std::string("hi"));
+
+    // With nothing else happening the look comes at that hour by itself.
+    const int64_t quiet = kNow + 2 * kHour;
+    say(c.ben, c.group, chat("again"), quiet * 1000);
+    c.ben.client->step(quiet, true, true);
+    c.ben.client->step(quiet, true, true);
+    tick(c.ben, quiet + 1);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    tick(c.ben, quiet + kHour);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat failed lost"));
+}
+
+// A row that says that it is out while the node never had its object works again, whatever its
+// kind: its job is ready, and neither its file nor a receipt is there.
+TEST(groups_send_never_had) {
+    Circle c;
+    const std::string address = c.address();
+    const auto put = [&](std::optional<Cmd> cmd, const std::string &state, bool file,
+                         bool receipt) {
+        const int64_t row = addRow(c.ben, address, cmd, GroupOut::State::Out, "{}");
+        bmc::NetworkJob job;
+        job.kind = "group";
+        job.address = std::to_string(row);
+        job.state = state;
+        job.payload = bmc::bytesOf("an object");
+        job.expires = kNow + kDay;
+        auto out = rowAt(c.ben, row);
+        out.job = c.ben.mailbox->addJob(std::move(job));
+        out.out = kNow;
+        out.outTo = c.group.chanAddress();
+        setRow(c.ben, out);
+        std::filesystem::create_directories(bmc::path(c.ben.folder + "/publish"));
+        std::filesystem::create_directories(bmc::path(c.ben.folder + "/receipts"));
+        if (file)
+            bmc::test::writeFile(c.ben.folder + "/publish/" + out.job + ".object",
+                                 bmc::view("an object"));
+        if (receipt)
+            bmc::test::writeFile(c.ben.folder + "/receipts/" + out.job + ".json", bmc::view("{}"));
+        return row;
+    };
+    const int64_t statement = put(Cmd::Remove, "ready", false, false);
+    put(std::nullopt, "ready", false, false);    // a state
+    put(Cmd::Remove, "ready", true, false);      // the file is there
+    put(Cmd::Remove, "ready", false, true);      // the receipt is there
+    put(Cmd::Remove, "submitted", false, false); // its file was written once
+    const int64_t lost = put(Cmd::Remove, "ready", false, false);
+    c.ben.mailbox->removeJob(rowAt(c.ben, lost).job);
+    c.ben.client->groups().forget();
+    tick(c.ben, kNow);
+    CHECK_EQ(outbox(c.ben, address), std::string("remove works; state works; remove out; "
+                                                 "remove out; remove out; remove out"));
+    CHECK_EQ(rowAt(c.ben, statement).out, int64_t(0));
+    CHECK(rowAt(c.ben, statement).outTo.empty());
+}
+
+// What the node has not got can be taken back, and what has failed can be removed.
+TEST(groups_send_cancel) {
+    // While it is worked on: the work stops with its job.
+    {
+        const HeldWork held;
+        Circle c;
+        const int64_t row = say(c.ben, c.group, chat("worked on"), kNow * 1000);
+        c.ben.client->step(kNow, true, true);
+        CHECK(c.ben.client->step(kNow, true, true).working);
+        CHECK(cancel(c.ben, row));
+        CHECK_EQ(outbox(c.ben, c.address()), std::string(""));
+        CHECK(c.ben.mailbox->jobs().empty());
+        CHECK(!c.ben.client->step(kNow, true, true).working);
+    }
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    // While it waits.
+    const int64_t waiting = say(c.ben, c.group, post("Never", "sent"), kNow * 1000);
+    CHECK(cancel(c.ben, waiting));
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+    // While its object is ready for the node.
+    const int64_t ready = say(c.ben, c.group, chat("nor this"), kNow * 1000);
+    makeReady(c.ben, kNow);
+    CHECK(cancel(c.ben, ready));
+    CHECK_EQ(outbox(c.ben, address), std::string(""));
+    CHECK(c.ben.mailbox->jobs().empty());
+    goOn({&c.ben, &c.dave}, kNow);
+    CHECK(arrived(c.dave).empty());
+    // Once the node has it, it is too late.
+    const int64_t out = say(c.ben, c.group, chat("too late"), kNow * 1000);
+    c.ben.client->step(kNow, true, true);
+    c.ben.client->step(kNow, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    CHECK(!cancel(c.ben, out));
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out"));
+    goOn({&c.ben, &c.dave}, kNow);
+    CHECK_EQ(chatOf(c.dave, address), std::string("too late"));
+    // What has failed goes. What is not there stays not there, and a statement or a state stay.
+    const int64_t failed = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, "{}");
+    CHECK(cancel(c.ben, failed));
+    CHECK(!cancel(c.ben, failed));
+    const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Waits, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "{}");
+    CHECK(!cancel(c.ben, statement));
+    CHECK(!cancel(c.ben, state));
+    CHECK_EQ(outbox(c.ben, address), std::string("add waits; state waits"));
+
+    // What a row that is taken back has counted is free at once.
+    Circle d;
+    limit(d, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+    const int64_t first = say(d.ben, d.group, chat("A"), kNow * 1000);
+    say(d.ben, d.group, chat("B"), kNow * 1000);
+    makeReady(d.ben, kNow);
+    CHECK_EQ(outbox(d.ben, d.address()), std::string("chat works; chat waits room"));
+    CHECK(cancel(d.ben, first));
+    tick(d.ben, kNow);
+    CHECK_EQ(outbox(d.ben, d.address()), std::string("chat works"));
+}
+
+// What was written while the group was private does not go into the public chan, and sent again it
+// does. What was written for the public chan goes into the private one.
+TEST(groups_send_was_private) {
+    const EasyWork easy;
+    for (const bool ready : {false, true}) {
+        Circle c;
+        const std::string address = c.address();
+        const int64_t row = say(c.ben, c.group, chat("between us"), kNow * 1000);
+        if (ready)
+            makeReady(c.ben, kNow);
+        else
+            c.ben.client->step(kNow, true);
+        c.group.draft.list.kind = Kind::Public;
+        ++c.group.draft.number;
+        c.publish(kCreated + 2 * kHour);
+        goOn({&c.ben, &c.dave}, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat failed public"));
+        CHECK(arrived(c.dave).empty());
+        CHECK(c.ben.mailbox->jobs().empty());
+        CHECK(again(c.ben, row, kNow * 1000));
+        CHECK(rowAt(c.ben, row).kind == Kind::Public);
+        goOn({&c.ben, &c.dave}, kNow);
+        CHECK_EQ(chatOf(c.dave, address), std::string("between us"));
+        CHECK_EQ(arrived(c.dave).size(), size_t(1));
+        CHECK_EQ(opened(c.group.chan(c.group.draft.number), arrived(c.dave)[0]).body,
+                 std::string("between us"));
+    }
+    for (const bool ready : {false, true}) {
+        Circle c;
+        const std::string address = c.address();
+        c.group.draft.list.kind = Kind::Public;
+        ++c.group.draft.number;
+        c.publish(kCreated + 2 * kHour);
+        const int64_t row = say(c.ben, c.group, chat("to all"), kNow * 1000);
+        CHECK(rowAt(c.ben, row).kind == Kind::Public);
+        if (ready)
+            makeReady(c.ben, kNow);
+        else
+            c.ben.client->step(kNow, true);
+        c.group.draft.list.kind = Kind::Private;
+        c.group.nextChan();
+        c.publish(kCreated + 3 * kHour);
+        goOn({&c.ben, &c.dave}, kNow);
+        CHECK_EQ(chatOf(c.dave, address), std::string("to all"));
+        CHECK_EQ(outbox(c.ben, address), std::string(""));
+        CHECK_EQ(arrived(c.dave).size(), size_t(1));
+        CHECK_EQ(opened(c.group.chan(c.group.draft.number), arrived(c.dave)[0]).body,
+                 std::string("to all"));
+    }
+}
+
+// again() is for a chat or a post that has failed: it is as one that is written now.
+TEST(groups_send_again) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    const int64_t row = say(c.ben, c.group, post("News", "x"), kNow * 1000);
+    c.ben.client->step(kNow, true, true);
+    c.ben.client->step(kNow, true, true);
+    CHECK(!again(c.ben, row, kNow * 1000)); // it is out
+    c.ben.client->step(kNow + kHour, true, true);
+    CHECK_EQ(outbox(c.ben, address), std::string("post failed lost"));
+    const auto before = rowAt(c.ben, row);
+    CHECK(!before.chan.empty() && !before.message.empty() && !before.outTo.empty());
+    CHECK(before.expires && before.out);
+    const int64_t later = kNow + 2 * kHour;
+    CHECK(again(c.ben, row, later * 1000));
+    const auto fresh = rowAt(c.ben, row);
+    CHECK(fresh.state == GroupOut::State::Waits && fresh.why == GroupOut::Why::None);
+    CHECK(fresh.chan.empty() && fresh.message.empty() && fresh.job.empty() && fresh.outTo.empty());
+    CHECK_EQ(fresh.expires, int64_t(0));
+    CHECK_EQ(fresh.out, int64_t(0));
+    CHECK_EQ(fresh.next, int64_t(0));
+    CHECK_EQ(fresh.time, later * 1000);
+    CHECK(fresh.kind == Kind::Private);
+    CHECK_EQ(fresh.body, before.body);
+    CHECK(!again(c.ben, row, later * 1000)); // it waits
+    tick(c.ben, kNow + kHour);               // it is looked at in the next tick
+    CHECK_EQ(outbox(c.ben, address), std::string("post works"));
+    CHECK(!again(c.ben, row, later * 1000)); // it works
+    CHECK(!again(c.ben, 1000000, later * 1000));
+    const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Failed, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "{}");
+    CHECK(!again(c.ben, statement, later * 1000));
+    CHECK(!again(c.ben, state, later * 1000));
+    CHECK_EQ(outbox(c.ben, address), std::string("post works; add failed; state failed"));
+    // A locked vault: nothing is done.
+    {
+        const Reopen reopen{c.ben};
+        const int64_t other = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, "{}");
+        c.ben.vault->lock();
+        CHECK(!again(c.ben, other, later * 1000));
+        CHECK(rowAt(c.ben, other).state == GroupOut::State::Failed);
+    }
+
+    // Where the group cannot be written to, the next look says why once more.
+    Circle closed;
+    const int64_t gone = say(closed.ben, closed.group, chat("late"), kNow * 1000);
+    closed.group.draft.closed = true;
+    closed.publish(kCreated + 2 * kHour);
+    goOn({&closed.ben, &closed.dave}, kNow);
+    CHECK_EQ(outbox(closed.ben, closed.address()), std::string("chat failed closed"));
+    CHECK(again(closed.ben, gone, kNow * 1000));
+    CHECK_EQ(outbox(closed.ben, closed.address()), std::string("chat waits"));
+    tick(closed.ben, kNow);
+    CHECK_EQ(outbox(closed.ben, closed.address()), std::string("chat failed closed"));
 }

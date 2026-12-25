@@ -271,6 +271,8 @@ class GroupStore {
     void setOut(const GroupOut &out);
     void removeOut(int64_t row);
     bool hasJob(const std::string &id) const; // whether network_jobs has it
+    // The state of a job of network_jobs; empty when it is not there.
+    std::string jobState(const std::string &id) const;
     // Since when each tag has stood in `applied` or `held` of the group's states. noteTags() adds
     // the ones that are new with `when`, and forgets those that are not among `tags`.
     void noteTags(const std::string &group, const std::vector<group::Tag> &tags, int64_t when);

@@ -186,6 +186,13 @@ void Delivery::removeSpooled(const std::string &root, const std::string &job) {
     std::filesystem::remove(path(root + "/receipts/" + job + ".json"), ignored);
 }
 
+bool Delivery::inSpool(const std::string &root, const std::string &job) {
+    std::error_code ignored;
+    // In this order: the node writes its receipt before it takes the object away.
+    return std::filesystem::exists(path(root + "/publish/" + job + ".object"), ignored) ||
+           std::filesystem::exists(path(root + "/receipts/" + job + ".json"), ignored);
+}
+
 void Delivery::cancel(Mailbox &m, const std::string &id) {
     stop();
     for (const auto &j : m.jobs())
@@ -355,6 +362,9 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups
             if (!j.owner.empty())
                 m.setDelivery(j.owner, "failed",
                               "Relay rejected the object; retry to regenerate it");
+            // Ahead of the job: its row has to know which job it was.
+            if (j.kind == "group" && groups)
+                groups->rejected(m, j, time);
             m.removeJob(j.id);
             removeSpooled(root_, j.id);
             continue;

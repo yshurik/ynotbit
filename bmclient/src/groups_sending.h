@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace bmc {
 class Groups::Sending {
@@ -26,15 +27,29 @@ class Groups::Sending {
     std::optional<std::chrono::steady_clock::time_point> until_;
 
     bool caughtUp(const Entry &entry) const;
+    bool holdsIdentity(const Entry &entry) const; // whether the vault has its `me`
     bool due(const Entry &entry) const;
+    bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
-    // A chat or a post.
-    void message(GroupStore &store, Entry &entry, GroupOut &row);
-    void make(GroupStore &store, Entry &entry, GroupOut &row, const std::string &chan);
-    // The row's job goes, if it has one, with what the node would still send of it.
-    void endJob(GroupOut &row);
+    // What becomes of a row by itself, whatever the rows before it do.
+    void settle(GroupStore &store, Entry &entry, GroupOut &row);
+    // The chats and posts that are left, in their order: each keeps its object or gets one, while
+    // the writer's limits have room for it.
+    void queue(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows);
+    // Why what a row says cannot go into the group as it is now.
+    std::optional<GroupOut::Why> barred(const Entry &entry, const GroupOut &row) const;
+    // Whether the object that a row has still does.
+    bool stays(const GroupStore &store, const Entry &entry, const GroupOut &row) const;
+    // Whether the row waits for its next try; the next look is due then.
+    bool putOff(Entry &entry, const GroupOut &row) const;
+    // Makes the object of a row that waits, with a `sent` after `ahead` (seconds). false: the row
+    // waits on.
+    bool make(GroupStore &store, Entry &entry, GroupOut &row, const std::string &body,
+              int64_t ahead);
+    void unmake(GroupStore &store, GroupOut &row); // its object goes, and it waits again
+    void hold(GroupStore &store, GroupOut &row, GroupOut::Why why, int64_t next);
     void fail(GroupStore &store, GroupOut &row, GroupOut::Why why);
     static void wake(Entry &entry, int64_t when); // the next look is due then at the latest
-    int64_t stamp();                              // the `sent` of what is made now, in milliseconds
+    int64_t stamp(int64_t ahead) const;           // the `sent` of what is made now, in milliseconds
 };
 } // namespace bmc
