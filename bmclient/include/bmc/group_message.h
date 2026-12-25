@@ -31,6 +31,11 @@ enum class Cmd {
     State,
     Order // stays the last one: the outbox's rows are checked against it (group_store_out.cpp)
 };
+// Whether a command says who is in a group: add, remove, ban, unban and leave, which stand
+// together above.
+constexpr bool isStatement(Cmd cmd) {
+    return cmd >= Cmd::Add && cmd <= Cmd::Leave;
+}
 struct Undo {
     std::string admin;
     int64_t since = 0; // seconds

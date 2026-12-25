@@ -37,11 +37,8 @@ constexpr int64_t kKept = 35 * kDay;
 bool tried(const std::optional<int64_t> &left, int64_t expires) {
     return !left || expires <= *left + group::lifeOf(group::Cmd::Add) + 7 * kDay;
 }
-// The kinds of commands, as they stand in the order of group::Cmd. What says who is in the group:
-bool isStatement(group::Cmd cmd) {
-    return cmd >= group::Cmd::Add && cmd <= group::Cmd::Leave;
-}
-// What has a `time` that has to fit its object: a statement, a hide or an unhide.
+// What has a `time` that has to fit its object: a statement, a hide or an unhide, which stand
+// together in group::Cmd.
 bool isDated(group::Cmd cmd) {
     return cmd >= group::Cmd::Add && cmd <= group::Cmd::Unhide;
 }
@@ -266,7 +263,7 @@ void Groups::Reading::takeIn() {
     std::set<std::string> stated;
     std::set<std::pair<std::string, std::string>> leavers; // group and person
     for (const Heard &heard : heard_)
-        if (isStatement(heard.message.cmd) &&
+        if (group::isStatement(heard.message.cmd) &&
             keepStatement(store, groups_.entries_.at(heard.group), heard)) {
             stated.insert(heard.group);
             if (heard.message.cmd == group::Cmd::Leave)
@@ -460,7 +457,7 @@ bool Groups::Reading::readBack(GroupStore &store, bool statements, int &left) {
         if (!entry.ask)
             continue;
         for (const auto &[sender, cmd] : store.droppedOf(address)) {
-            if (isStatement(cmd) != statements || !may(entry, sender, cmd))
+            if (group::isStatement(cmd) != statements || !may(entry, sender, cmd))
                 continue;
             // One at a time, so that nothing is taken that is not read.
             while (left > 0 && waitingBytes_ <= most) {
@@ -478,7 +475,7 @@ bool Groups::Reading::readBack(GroupStore &store, bool statements, int &left) {
 bool Groups::Reading::statementsWait(const GroupStore &store, const Entry &entry) {
     const auto who = store.droppedOf(entry.group.address);
     return std::any_of(who.begin(), who.end(), [&entry](const auto &one) {
-        return isStatement(one.second) && may(entry, one.first, one.second);
+        return group::isStatement(one.second) && may(entry, one.first, one.second);
     });
 }
 

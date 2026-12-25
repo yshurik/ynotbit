@@ -195,7 +195,7 @@ void GroupStore::migrate(sqlite3 *db) {
           "INTEGER NOT NULL,kind INTEGER NOT NULL,person TEXT NOT NULL,time INTEGER NOT NULL,"
           "state INTEGER NOT NULL,why INTEGER NOT NULL,next INTEGER NOT NULL,chan TEXT NOT NULL,"
           "message BLOB NOT NULL,base BLOB NOT NULL,expires INTEGER NOT NULL,job TEXT NOT NULL,"
-          "out INTEGER NOT NULL,out_to TEXT NOT NULL,body BLOB NOT NULL)",
+          "out INTEGER NOT NULL,out_to TEXT NOT NULL,earlier INTEGER NOT NULL,body BLOB NOT NULL)",
           "CREATE INDEX IF NOT EXISTS group_outbox_group ON group_outbox(group_address)",
           // The second since when each tag has stood in the states (noteTags()).
           "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
@@ -496,6 +496,15 @@ void GroupStore::trimLeaves(const std::string &group, const std::string &person,
     s.number(2, int(group::Cmd::Leave));
     s.text(3, person);
     s.number(4, most);
+    s.row();
+}
+
+void GroupStore::removeStatement(const std::string &group, const std::string &author,
+                                 group::Tag tag) {
+    Statement s(db_, "DELETE FROM group_statements WHERE group_address=? AND author=? AND tag=?");
+    s.text(1, group);
+    s.text(2, author);
+    s.number(3, int64_t(tag));
     s.row();
 }
 

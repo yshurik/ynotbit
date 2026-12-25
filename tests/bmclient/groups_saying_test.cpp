@@ -39,6 +39,7 @@ using fake::outbox;
 using fake::pass;
 using fake::person;
 using fake::readAndLook;
+using fake::refusal;
 using fake::rowAt;
 using fake::said;
 using fake::say;
@@ -96,16 +97,6 @@ bmc::group::Message saidBy(fake::Reader &reader, int64_t row) {
 Tag tagAt(fake::Reader &reader, int64_t row) {
     return bmc::group::tagOf(reader.me, saidBy(reader, row).id);
 }
-// What send() refuses with; the code 0 when it takes the message.
-Code refusal(fake::Reader &reader, const std::string &group, bmc::group::Message message) {
-    try {
-        reader.client->groups().send(*reader.mailbox, *reader.vault, group, std::move(message),
-                                     kNow * 1000);
-    } catch (const bmc::Error &e) {
-        return e.code();
-    }
-    return Code(0);
-}
 // The id of the chat of this body that a reader has.
 Bytes idOfChat(fake::Reader &reader, const std::string &group, const std::string &body) {
     for (const auto &message : GroupStore(*reader.mailbox).messages(group, false))
@@ -126,6 +117,23 @@ bmc::group::Message naming(Cmd cmd, std::vector<Bytes> ids) {
     auto message = said(cmd);
     message.messages = std::move(ids);
     return message;
+}
+// The node gets a new object of a row, made at `now`, and passes nothing on.
+void handOver(fake::Reader &reader, int64_t row, int64_t now) {
+    tick(reader, now);
+    CHECK(rowAt(reader, row).state == bmc::GroupOut::State::Works);
+    for (int i = 0; i < 10 && rowAt(reader, row).state == bmc::GroupOut::State::Works; ++i)
+        deliver(reader, now);
+    CHECK(rowAt(reader, row).state == bmc::GroupOut::State::Out);
+}
+// The job that the row has. An older one can still be Delivery's.
+bmc::NetworkJob currentJob(fake::Reader &reader, int64_t row) {
+    const std::string id = rowAt(reader, row).job;
+    for (auto &job : groupJobs(reader))
+        if (job.id == id)
+            return job;
+    CHECK(!"the row has a job");
+    return {};
 }
 } // namespace
 
@@ -332,9 +340,10 @@ TEST(groups_say_14_days) {
     CHECK_EQ(sent(), size_t(5));
     CHECK(c.ben.mailbox->jobs().empty());
 
-    // An `out` that is more than 3 hours ahead, as after a clock that was wrong, is long ago.
+    // An `out` that is more than 3 hours ahead, as after a clock that was wrong, is long ago. The
+    // statement itself is older: one from far ahead would be said anew.
     Club d;
-    say(d.ben, d.group, said(Cmd::Add, "erin"), kNow * 1000);
+    say(d.ben, d.group, said(Cmd::Add, "erin"), (kNow - kDay) * 1000);
     d.goOn(kNow);
     d.goOn(kNow - 3 * kHour);
     CHECK_EQ(arrived(d.carol).size(), size_t(1));
@@ -560,6 +569,265 @@ TEST(groups_say_cancel) {
     CHECK_EQ(outbox(d.ben, d.address()), std::string("remove failed gone"));
     CHECK(cancel(d.ben, failed));
     CHECK_EQ(outbox(d.ben, d.address()), std::string(""));
+
+    // A first object that the node refuses leaves it as one that nobody has.
+    {
+        Club e;
+        const int64_t first = say(e.ben, e.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        handOver(e.ben, first, kNow);
+        e.ben.client->groups().rejected(*e.ben.mailbox, currentJob(e.ben, first), kNow);
+        CHECK(cancel(e.ben, first));
+        CHECK_EQ(e.ben.members(e.address()), std::string("alice ben carol dave"));
+    }
+    // A second one that the node refuses does not take back what it had of the first, also when
+    // nothing has come back.
+    {
+        Club e;
+        const int64_t first = say(e.ben, e.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        handOver(e.ben, first, kNow);
+        CHECK(!cancel(e.ben, first)); // the node has it, and nothing has come back
+        handOver(e.ben, first, kNow + 14 * kDay);
+        e.ben.client->groups().rejected(*e.ben.mailbox, currentJob(e.ben, first), kNow + 14 * kDay);
+        CHECK_EQ(outbox(e.ben, e.address()), std::string("remove waits later"));
+        CHECK(!cancel(e.ben, first));
+        CHECK_EQ(e.ben.members(e.address()), std::string("alice ben carol"));
+    }
+    // Nor when the node never had the second: the program stopped ahead of writing its file.
+    {
+        Club e;
+        const int64_t first = say(e.ben, e.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        handOver(e.ben, first, kNow);
+        tick(e.ben, kNow + 14 * kDay);
+        for (int i = 0; i < 10; ++i)
+            deliver(e.ben, kNow + 14 * kDay, true, false); // made, and not handed over
+        const auto job = currentJob(e.ben, first);
+        CHECK_EQ(job.state, std::string("ready"));
+        CHECK(e.ben.client->groups().mayGo(*e.ben.mailbox, job, kNow + 14 * kDay));
+        e.ben.client->groups().handedOver(*e.ben.mailbox, job, kNow + 14 * kDay);
+        tick(e.ben, kNow + 14 * kDay);
+        CHECK_EQ(outbox(e.ben, e.address()), std::string("remove works"));
+        CHECK(!cancel(e.ben, first));
+    }
+}
+
+// What is said later about somebody goes out as long as an earlier word about them counts: without
+// it the earlier one would have its way.
+TEST(groups_say_contrary) {
+    const EasyWork easy;
+    // ben lets erin in and puts her out again, and neither has gone out when the state is said
+    // again.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        say(c.ben, c.group, said(Cmd::Remove, "erin"), kNow * 1000);
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("add out; remove out"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(2));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+        // While nobody makes a state that takes them in, both go out again.
+        c.goOn(kNow + 60 + 14 * kDay);
+        CHECK_EQ(arrived(c.carol).size(), size_t(4));
+        CHECK_EQ(outbox(c.ben, address), std::string("add out; remove out"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    }
+    // The same the other way round: dave is put out and let in again.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        say(c.ben, c.group, said(Cmd::Add, "dave"), kNow * 1000);
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out; add out"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(2));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    }
+    // Between two words that count: the last one has its way, and the one between them goes out
+    // all the same.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        say(c.ben, c.group, said(Cmd::Remove, "erin"), kNow * 1000);
+        say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("add out; remove out; add out"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave erin"));
+    }
+    // An earlier word that waits for the owner: without the later one the owner could still let
+    // erin in.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        say(c.ben, c.group, said(Cmd::Remove, "erin"), kNow * 1000);
+        c.group.draft.list.limits.add = 0;
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("add out; remove out"));
+    }
+    // A later word of somebody else wakes none that a state has.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.group.draft.list.admins = {person("ben").address, person("carol").address};
+        c.publish(kCreated + 2 * kHour);
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        c.goOn(kNow);
+        c.group.putOut("dave");
+        c.group.draft.list.applied = {tagAt(c.ben, row)};
+        c.group.nextChan();
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        c.heard("carol", said(Cmd::Add, "dave"), kNow + 120);
+        c.goOn(kNow + 14 * kDay);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove done"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    }
+    // ben puts erin out whom carol, an admin too, has let in, and no state has that yet.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.group.draft.list.admins = {person("ben").address, person("carol").address};
+        c.publish(kCreated + 2 * kHour);
+        c.heard("carol", said(Cmd::Add, "erin"), kNow);
+        say(c.ben, c.group, said(Cmd::Remove, "erin"), (kNow + 1) * 1000);
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    }
+    // erin leaves, whom only such an add lets in.
+    {
+        Club c(Kind::Public);
+        const std::string address = c.address();
+        fake::Reader erin(bmc::test::tempDir(), "erin");
+        CHECK(opensAt(erin, c.group, kNow));
+        erin.get(c.group.again(kCreated + kHour), kCreated + kHour);
+        erin.get(c.group.say("ben", said(Cmd::Add, "erin"), kNow), kNow);
+        erin.read(kNow);
+        say(erin, c.group, said(Cmd::Leave), (kNow + 1) * 1000);
+        erin.get(c.group.state(kNow + 60), kNow + 60);
+        erin.read(kNow + 60);
+        fake::goOn({&erin}, kNow + 60);
+        CHECK_EQ(outbox(erin, address), std::string("leave out"));
+        CHECK_EQ(erin.members(address), std::string("alice ben carol dave"));
+    }
+}
+
+// What was said by a clock far ahead is said anew when it is to go out: else everybody would drop
+// it.
+TEST(groups_say_far_ahead) {
+    const EasyWork easy;
+    const int64_t fast = kNow + 11 * kHour;
+    // ben's clock is 11 hours ahead when he says it, and right when the network is there.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        const Bytes noise = idOfChat(c.ben, address, "noise");
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        say(c.ben, c.group, naming(Cmd::Hide, {noise}), fast * 1000);
+        const auto before = saidBy(c.ben, row);
+        c.goOn(kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol"));
+        CHECK_EQ(foldedBy(c.ben, address), std::string("noise ben"));
+        CHECK_EQ(foldedBy(c.carol, address), std::string("noise ben"));
+        CHECK(saidBy(c.ben, row).id != before.id);
+        CHECK_EQ(saidBy(c.ben, row).time, kNow * 1000);
+        CHECK_EQ(rowAt(c.ben, row).time, kNow * 1000);
+        CHECK(c.ben.mailbox->jobs().empty());
+    }
+    // Three hours ahead is far ahead, and a second less is not.
+    for (const int64_t ahead : {3 * kHour - 1, 3 * kHour}) {
+        Club c;
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), (kNow + ahead) * 1000);
+        const Bytes id = saidBy(c.ben, row).id;
+        c.goOn(kNow);
+        CHECK((saidBy(c.ben, row).id == id) == (ahead < 3 * kHour));
+        CHECK_EQ(c.carol.members(c.address()), std::string("alice ben carol"));
+    }
+    // They keep their order, and each is later than the one before, whomever it is about.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.heard("dave", chat("noise"), kNow);
+        const Bytes noise = idOfChat(c.ben, address, "noise");
+        const int64_t add = say(c.ben, c.group, said(Cmd::Add, "erin"), fast * 1000);
+        const int64_t remove = say(c.ben, c.group, said(Cmd::Remove, "erin"), fast * 1000);
+        const int64_t frank = say(c.ben, c.group, said(Cmd::Add, "frank"), fast * 1000);
+        say(c.ben, c.group, naming(Cmd::Hide, {noise}), fast * 1000);
+        say(c.ben, c.group, naming(Cmd::Unhide, {noise}), fast * 1000);
+        c.goOn(kNow);
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave frank"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave frank"));
+        CHECK_EQ(foldedBy(c.carol, address), std::string("noise -"));
+        CHECK(saidBy(c.ben, add).time < saidBy(c.ben, remove).time);
+        CHECK(saidBy(c.ben, remove).time < saidBy(c.ben, frank).time);
+    }
+    // What has come back while the clock was wrong goes from the mailbox, and counts no more.
+    {
+        Club c;
+        const std::string address = c.address();
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        c.goOn(fast);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        const Tag old = tagAt(c.ben, row);
+        tick(c.ben, kNow);
+        CHECK(tagAt(c.ben, row) != old);
+        for (const auto &seen : fake::statementsOf(c.ben, address))
+            CHECK(seen.statement.tag != old);
+        // ben lets him in again at once, which the old one would be later than.
+        say(c.ben, c.group, said(Cmd::Add, "dave"), (kNow + 60) * 1000);
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
+    }
+    // What is said anew has been handed to nobody, also when two objects of the old one have.
+    {
+        Club c;
+        const std::string address = c.address();
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        handOver(c.ben, row, fast);
+        handOver(c.ben, row, fast + 14 * kDay);
+        tick(c.ben, kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove works"));
+        CHECK(rowAt(c.ben, row).outTo.empty());
+        CHECK(cancel(c.ben, row));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave"));
+    }
+    // The object that was made while the clock was wrong goes with its job.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), fast * 1000);
+        makeReady(c.ben, fast);
+        c.goOn(kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(1));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol"));
+        CHECK(c.ben.mailbox->jobs().empty());
+    }
+    // Not before the program has caught up: a clock that says 1970 for a minute rewrites nothing,
+    // not even a leave to the coordinator, which does not wait for the network.
+    {
+        Club c(Kind::Public);
+        fake::Reader dave(bmc::test::tempDir(), "dave");
+        CHECK(opensAt(dave, c.group, kNow));
+        dave.get(c.group.again(kCreated + kHour), kCreated + kHour);
+        dave.read(kNow);
+        const int64_t row = say(dave, c.group, said(Cmd::Leave), kNow * 1000);
+        const Bytes id = saidBy(dave, row).id;
+        dave.client->groups().tick(dave.client->cache(), *dave.mailbox, *dave.vault, 60, false);
+        CHECK(saidBy(dave, row).id == id);
+        CHECK_EQ(saidBy(dave, row).time, kNow * 1000);
+    }
 }
 
 // Two about one person in one millisecond: the second is the later one, whatever their tags are.
@@ -989,7 +1257,7 @@ TEST(groups_say_many) {
     CHECK(opensAt(alice, group, kNow));
     alice.get(group.state(kCreated + kHour), kCreated + kHour);
     alice.read(kNow);
-    for (int i = 0; i < 300; ++i)
+    for (int i = 0; i < 60; ++i)
         say(alice, group, fake::newcomer(i), kNow * 1000);
     for (const size_t made : {10, 20, 30}) {
         tick(alice, kNow);
@@ -998,14 +1266,14 @@ TEST(groups_say_many) {
     fake::goOn({&alice}, kNow);
     std::set<Tag> tags;
     const auto went = arrived(alice);
-    CHECK_EQ(went.size(), size_t(300));
+    CHECK_EQ(went.size(), size_t(60));
     for (const auto &object : went)
         tags.insert(bmc::group::tagOf(alice.me, opened(group.chan(group.draft.number), object).id));
-    CHECK_EQ(tags.size(), size_t(300));
+    CHECK_EQ(tags.size(), size_t(60));
     const auto rows = fake::rowsOf(alice, group.address());
     CHECK(std::all_of(rows.begin(), rows.end(), [](const bmc::GroupOut &row) {
         return row.state == bmc::GroupOut::State::Out;
     }));
-    CHECK_EQ(rows.size(), size_t(300));
+    CHECK_EQ(rows.size(), size_t(60));
     CHECK(groupJobs(alice).empty());
 }

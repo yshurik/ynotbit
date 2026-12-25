@@ -20,7 +20,6 @@
 
 namespace bmc {
 namespace {
-constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
 // How many objects one tick makes at most, over all groups. A count and no time, so that every
 // computer does the same.
 constexpr int kMaking = 10;
@@ -111,7 +110,7 @@ bool Groups::Sending::isMessage(const GroupOut &row) {
 }
 
 bool Groups::Sending::isStatement(const GroupOut &row) {
-    return row.cmd && *row.cmd >= group::Cmd::Add && *row.cmd <= group::Cmd::Leave;
+    return row.cmd && group::isStatement(*row.cmd);
 }
 
 bool Groups::Sending::isFolding(const GroupOut &row) {
@@ -263,6 +262,8 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return;
     row->state = GroupOut::State::Out;
     row->why = GroupOut::Why::None;
+    // The node has had an object of it before: a refusal of this one does not take that back.
+    row->earlier = row->earlier || row->out != 0;
     row->out = now;
     row->outTo = row->chan;
     row->body.clear(); // setOut() keeps the one that is stored
@@ -335,10 +336,11 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
         recover(store, row);
     }
     // The statements by themselves first: what becomes of them says who is on the list.
+    const Standing standing = standingOf(entry);
     bool changed = false;
     for (GroupOut &row : rows)
         if (isStatement(row))
-            changed = statement(store, entry, row) || changed;
+            changed = statement(store, entry, row, standing) || changed;
     // A look that has changed nothing settles nothing anew: that would mark the group, and the
     // looks would never end.
     if (changed) {
@@ -524,6 +526,9 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
 
 void Groups::Sending::queueSaid(GroupStore &store, Entry &entry, GroupOut &row,
                                 const std::vector<GroupOut> &rows) {
+    // statement() has done this for a statement.
+    if (isFolding(row))
+        sayAnew(store, entry, row);
     if (row.state == GroupOut::State::Works) {
         if (stays(store, entry, row)) {
             wake(entry, madeAt(row) + kDay); // it is a day old then

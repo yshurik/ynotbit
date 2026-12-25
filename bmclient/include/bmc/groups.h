@@ -86,9 +86,11 @@ class Groups {
     // for what no program would take.
     int64_t send(Mailbox &mailbox, const Vault &vault, const std::string &group,
                  group::Message message, int64_t nowMs);
-    // What is to go out, by row, with the bodies. What has come back is in the chat and not here.
+    // What is to go out, by row, with the bodies. What has come back is in the chat and not here,
+    // but for a statement, which stays until a state has it.
     std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
-    // Takes back what was not handed to the node yet, or removes what has failed. false: too late.
+    // Takes back what was not handed to the node yet, or removes what has failed. false: it is too
+    // late, or it is a statement and the vault is locked.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
@@ -192,6 +194,10 @@ class Groups {
     void load(Mailbox &mailbox);
     // The group anew from its rows.
     void remake(const GroupStore &store, Entry &entry);
+    // The newest of these states, and the newest of those whose list is known; null where there is
+    // none. Both point into `states`.
+    static std::pair<const GroupStore::StateRow *, const GroupStore::StateRow *>
+    newestRows(const std::vector<GroupStore::StateRow> &states);
     // Its statements from their rows, and the list that follows with them. Nothing without a state.
     static void resettle(const GroupStore &store, Entry &entry);
     // Whether this sender may say this, by the list as it is (docs/groups.md, "What a program

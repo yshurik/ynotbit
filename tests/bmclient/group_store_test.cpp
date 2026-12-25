@@ -214,7 +214,8 @@ std::string show(const bmc::GroupOut &out) {
            " why=" + std::to_string(int(out.why)) + " next=" + std::to_string(out.next) +
            " chan=" + out.chan + " message=" + bmc::hex(out.message) +
            " base=" + bmc::hex(out.base) + " expires=" + std::to_string(out.expires) +
-           " job=" + out.job + " out=" + std::to_string(out.out) + " outTo=" + out.outTo + "\n";
+           " job=" + out.job + " out=" + std::to_string(out.out) + " outTo=" + out.outTo +
+           " earlier=" + std::to_string(out.earlier) + "\n";
 }
 std::string showAll(const bmc::GroupOut &out) {
     return show(out) + "body=" + out.body + "\n";
@@ -252,6 +253,7 @@ bmc::GroupOut anOut(const std::string &group, int i) {
     out.job = "job-" + std::to_string(i);
     out.out = 7000000000 + i;
     out.outTo = "BM-to-" + std::to_string(i);
+    out.earlier = i % 2 != 0;
     return out;
 }
 } // namespace

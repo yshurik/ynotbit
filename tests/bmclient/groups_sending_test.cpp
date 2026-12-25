@@ -39,6 +39,7 @@ using fake::opensAt;
 using fake::outbox;
 using fake::pass;
 using fake::readAndLook;
+using fake::refusal;
 using fake::Reopen;
 using fake::rowAt;
 using fake::rowsOf;
@@ -81,16 +82,6 @@ struct Circle {
     }
 };
 
-// What send() refuses with; the code 0 when it takes the message.
-Code refusal(fake::Reader &reader, const std::string &group, bmc::group::Message message) {
-    try {
-        reader.client->groups().send(*reader.mailbox, *reader.vault, group, std::move(message),
-                                     kNow * 1000);
-    } catch (const bmc::Error &e) {
-        return e.code();
-    }
-    return Code(0);
-}
 // The chat of a group that a reader has, by time: "one two".
 std::string chatOf(fake::Reader &reader, const std::string &group) {
     std::string all;

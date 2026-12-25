@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bmc/client.h>
 #include <bmc/delivery.h>
+#include <bmc/error.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_lines.h>
@@ -510,6 +511,16 @@ inline int64_t say(Reader &reader, const HandmadeGroup &group, bmc::group::Messa
 }
 inline bool cancel(Reader &reader, int64_t row) {
     return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
+}
+// What send() refuses with; the code 0 when it takes the message.
+inline bmc::Code refusal(Reader &reader, const std::string &group, bmc::group::Message message) {
+    try {
+        reader.client->groups().send(*reader.mailbox, *reader.vault, group, std::move(message),
+                                     kNow * 1000);
+    } catch (const bmc::Error &e) {
+        return e.code();
+    }
+    return bmc::Code(0);
 }
 // The groups' turn alone, told that the program has caught up.
 inline void tick(Reader &reader, int64_t now) {

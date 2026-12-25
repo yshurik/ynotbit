@@ -5,14 +5,17 @@
 #pragma once
 #include <bmc/groups.h>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bmc {
+constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
+
 class Groups::Sending {
   public:
-    static constexpr int64_t kDay = 86400, kHour = 3600; // in seconds
     // A clock can be wrong by this much and still be taken.
     static constexpr int64_t kAhead = 3 * kHour;
 
@@ -41,8 +44,9 @@ class Groups::Sending {
     // The statements of the outbox into the book, behind those of the mailbox, for
     // Groups::resettle(): what is said here counts here at once.
     static void addSaid(const GroupStore &store, Entry &entry);
-    // Whether others have what a statement's row says: an object of it was handed to the node, or
-    // it has come back from the chan. `said` is what the row's body says.
+    // Whether others have what a statement's row says: an object of it, the last one or one
+    // before, was handed to the node, or it has come back from the chan. `said` is what the row's
+    // body says.
     static bool others(const Entry &entry, const GroupOut &row,
                        const std::optional<group::Message> &said);
     // The `time` of a statement, a hide or an unhide that is said at `nowMs`: later than
@@ -51,6 +55,16 @@ class Groups::Sending {
                           const group::Message &message, int64_t nowMs, int64_t lastSent);
 
   private:
+    // What statement() asks of the book, from one pass over it as a look begins: the statements
+    // of `me` by their tags, each with what has become of it, and for each person the earliest
+    // statement that counts or waits. They point into the book, which stays as it is until the
+    // look has gone over all the rows.
+    struct Standing {
+        std::map<group::Tag, std::pair<group::Fate, const group::Statement *>> own;
+        std::map<std::string, const group::Statement *> earliest;
+    };
+    static Standing standingOf(const Entry &entry);
+
     Groups &groups_;
     Mailbox &mailbox_;
     const Vault &vault_;
@@ -68,9 +82,14 @@ class Groups::Sending {
     void recover(GroupStore &store, GroupOut &row);
     // What becomes of a chat, a post, a hide or an unhide by itself, whatever those before it do.
     void settle(GroupStore &store, Entry &entry, GroupOut &row);
-    // The same for a statement. true: it has failed or its row is gone, so the list is another
-    // one now. What is to be sent is left waiting or working.
-    bool statement(GroupStore &store, Entry &entry, GroupOut &row);
+    // The same for a statement. true: it has failed, its row is gone or it has been said anew, so
+    // the list is another one now. What is to be sent is left waiting or working.
+    bool statement(GroupStore &store, Entry &entry, GroupOut &row, const Standing &standing);
+    // A statement, a hide or an unhide whose time lies kAhead ahead or more was said by a wrong
+    // clock, and nobody takes it. While caught up it is said anew: with a new id and the time of
+    // now, as a row that waits and has never been handed over. What has come back of a statement
+    // goes from the mailbox. Whether it was said anew.
+    bool sayAnew(GroupStore &store, Entry &entry, GroupOut &row);
     // What waits for the network says so, unless it waits for a time.
     void waitForNetwork(GroupStore &store, Entry &entry, GroupOut &row);
     // Those that are left, in their order: each keeps its object or gets one. A chat or a post

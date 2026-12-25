@@ -98,6 +98,9 @@ struct GroupOut {
     // When an object of it was last handed to the node (0: never), and where that went:
     int64_t out = 0;
     std::string outTo;
+    // Whether an object before that one was handed over too: the node then had what the row says,
+    // also when it refuses the last one.
+    bool earlier = false;
 };
 
 // What the mailbox keeps of groups: rows, and no rules.
@@ -161,6 +164,8 @@ class GroupStore {
     // Of the `leave`s of this person only the `most` latest stay, by group::later().
     void trimLeaves(const std::string &group, const std::string &person, int most);
     std::vector<group::SeenStatement> statements(const std::string &group) const; // as they came
+    // Every copy of one statement: those of this author with this tag.
+    void removeStatement(const std::string &group, const std::string &author, group::Tag tag);
     void forgetStatements(const std::string &group, int64_t before); // by their time, milliseconds
     // The public encryption key of somebody, 33 bytes. Written only when it is another one.
     void setKey(const std::string &group, const std::string &person, ByteView encryption);

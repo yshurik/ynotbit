@@ -15,7 +15,7 @@ constexpr int64_t kNone = -1;
 // which `body` says how to read.
 std::string selectOuts(const char *body, const char *where) {
     return std::string("SELECT id,group_address,cmd,kind,person,time,state,why,next,chan,message,"
-                       "base,expires,job,out,out_to,") +
+                       "base,expires,job,out,out_to,earlier,") +
            body + " FROM group_outbox " + where;
 }
 // The row of a selectOuts(). nullopt for one with a number that no enum has, as only a damaged
@@ -48,11 +48,12 @@ std::optional<GroupOut> outFrom(const Statement &row) {
     out.job = row.text(13);
     out.out = row.number(14);
     out.outTo = row.text(15);
+    out.earlier = row.number(16) != 0;
     // A blob, and not text: what is signed has to come back byte for byte.
-    out.body = stringOf(row.blob(16));
+    out.body = stringOf(row.blob(17));
     return out;
 }
-// Binds what setOut() writes to the parameters 1 to 14.
+// Binds what setOut() writes to the parameters 1 to 15.
 void bindWritten(Statement &s, const GroupOut &out) {
     s.number(1, out.kind ? int64_t(*out.kind) : kNone);
     s.text(2, out.person);
@@ -67,17 +68,18 @@ void bindWritten(Statement &s, const GroupOut &out) {
     s.text(11, out.job);
     s.number(12, out.out);
     s.text(13, out.outTo);
-    s.blob(14, view(out.body));
+    s.number(14, out.earlier);
+    s.blob(15, view(out.body));
 }
 } // namespace
 
 int64_t GroupStore::addOut(const GroupOut &out) {
     Statement s(db_, "INSERT INTO group_outbox(kind,person,time,state,why,next,chan,message,base,"
-                     "expires,job,out,out_to,body,group_address,cmd) "
-                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                     "expires,job,out,out_to,earlier,body,group_address,cmd) "
+                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     bindWritten(s, out);
-    s.text(15, out.group);
-    s.number(16, out.cmd ? int64_t(*out.cmd) : kNone);
+    s.text(16, out.group);
+    s.number(17, out.cmd ? int64_t(*out.cmd) : kNone);
     s.row();
     return sqlite3_last_insert_rowid(db_);
 }
@@ -110,10 +112,10 @@ std::optional<GroupOut> GroupStore::outAt(int64_t row) const {
 void GroupStore::setOut(const GroupOut &out) {
     // In a SET every right side still sees the row as it was.
     Statement s(db_, "UPDATE group_outbox SET kind=?1,person=?2,time=?3,state=?4,why=?5,next=?6,"
-                     "chan=?7,message=?8,base=?9,expires=?10,job=?11,out=?12,out_to=?13,body=CASE "
-                     "WHEN ?14=X'' THEN body ELSE ?14 END WHERE id=?15");
+                     "chan=?7,message=?8,base=?9,expires=?10,job=?11,out=?12,out_to=?13,"
+                     "earlier=?14,body=CASE WHEN ?15=X'' THEN body ELSE ?15 END WHERE id=?16");
     bindWritten(s, out);
-    s.number(15, out.row);
+    s.number(16, out.row);
     s.row();
 }
 

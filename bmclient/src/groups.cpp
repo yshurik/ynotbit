@@ -168,6 +168,18 @@ void Groups::load(Mailbox &mailbox) {
     loaded_ = mailbox.timesOpened();
 }
 
+std::pair<const GroupStore::StateRow *, const GroupStore::StateRow *>
+Groups::newestRows(const std::vector<GroupStore::StateRow> &states) {
+    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
+    for (const auto &row : states) {
+        if (!newest || group::newer(row.seen.version, newest->seen.version))
+            newest = &row;
+        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
+            listed = &row;
+    }
+    return {newest, listed};
+}
+
 void Groups::remake(const GroupStore &store, Entry &entry) {
     Group &shown = entry.group;
     shown.state.reset();
@@ -177,13 +189,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     entry.added.clear();
     entry.back.clear();
     const auto rows = store.states(shown.address);
-    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
-    for (const auto &row : rows) {
-        if (!newest || group::newer(row.seen.version, newest->seen.version))
-            newest = &row;
-        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
-            listed = &row;
-    }
+    const auto [newest, listed] = newestRows(rows);
     // Without a state that can be read the group is as if none had come.
     if (listed)
         shown.state = stateOf(shown.address, *listed, store.stateObject(listed->id));

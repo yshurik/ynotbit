@@ -1,7 +1,7 @@
 // Statements: what an owner and an admin say about the list of a group, and a member who leaves,
 // and how they and the hides are said (groups.h). A statement counts here at once, goes out again
 // every 14 days and in every new chan until a state has taken it in, and keeps its id and its
-// time, so that it stays one statement.
+// time, so that it stays one statement. Only one that was said by a clock far ahead is said anew.
 #include "groups_sending.h"
 #include <algorithm>
 #include <bmc/error.h>
@@ -13,20 +13,15 @@
 
 namespace bmc {
 namespace {
-constexpr int64_t kDay = 86400; // in seconds
 // A statement that was handed over less than this ago does not go out again.
 constexpr int64_t kAgain = 14 * kDay;
 // How long after the group has left its private chan a statement of that time still goes there.
 constexpr int64_t kNotice = 7 * kDay;
 
-// The fate of the statement of `me` with this tag, as the book has it. nullopt when the book has
-// none.
-std::optional<group::Fate> fateOf(const group::Book &book, const group::Settled &settled,
-                                  const std::string &me, group::Tag tag) {
-    for (size_t i = 0; i < book.statements.size() && i < settled.fates.size(); ++i)
-        if (book.statements[i].statement.author == me && book.statements[i].statement.tag == tag)
-            return settled.fates[i];
-    return {};
+// The id of a statement, a hide or an unhide: of this message alone.
+void giveId(group::Message &message) {
+    message.id.assign(8, 0);
+    randomBytes(message.id.data(), message.id.size());
 }
 // Whether the two name one message.
 bool share(const std::vector<Bytes> &a, const std::vector<Bytes> &b) {
@@ -111,7 +106,8 @@ void Groups::Sending::addSaid(const GroupStore &store, Entry &entry) {
 
 bool Groups::Sending::others(const Entry &entry, const GroupOut &row,
                              const std::optional<group::Message> &said) {
-    return row.out || (said && entry.back.count(group::tagOf(entry.group.me, said->id)));
+    return row.out || row.earlier ||
+           (said && entry.back.count(group::tagOf(entry.group.me, said->id)));
 }
 
 int64_t Groups::Sending::timeOf(const GroupStore &store, const Entry &entry,
@@ -149,7 +145,25 @@ int64_t Groups::Sending::timeOf(const GroupStore &store, const Entry &entry,
     return time;
 }
 
-bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row) {
+Groups::Sending::Standing Groups::Sending::standingOf(const Entry &entry) {
+    const group::Book &book = entry.group.book;
+    const std::vector<group::Fate> &fates = entry.group.settled.fates;
+    Standing standing;
+    for (size_t i = 0; i < book.statements.size() && i < fates.size(); ++i) {
+        const group::Statement &said = book.statements[i].statement;
+        if (said.author == entry.group.me)
+            standing.own.try_emplace(said.tag, fates[i], &said);
+        if (fates[i] != group::Fate::Counts && fates[i] != group::Fate::Waits)
+            continue;
+        const auto [found, fresh] = standing.earliest.try_emplace(said.address, &said);
+        if (!fresh && group::later(*found->second, said))
+            found->second = &said;
+    }
+    return standing;
+}
+
+bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
+                                const Standing &standing) {
     using State = GroupOut::State;
     using Why = GroupOut::Why;
     using group::Fate;
@@ -175,10 +189,21 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row) 
         return true;
     }
     const group::Tag tag = said ? group::tagOf(shown.me, said->id) : group::Tag();
-    const auto fate = said ? fateOf(shown.book, shown.settled, shown.me, tag) : std::nullopt;
-    // A state has it: done, refused, held back, or a leave of who is not on it any more.
+    // What has become of it, and whether an earlier statement about the same person counts or
+    // waits.
+    std::optional<Fate> fate;
+    bool earlierCounts = false;
+    if (const auto own = standing.own.find(tag); said && own != standing.own.end()) {
+        fate = own->second.first;
+        const group::Statement &mine = *own->second.second;
+        const auto found = standing.earliest.find(mine.address);
+        earlierCounts = found != standing.earliest.end() && group::later(mine, *found->second);
+    }
+    // A state has it: done, refused, held back, or a leave of who is not on it any more. But one
+    // that is done while an earlier word about the same person counts or waits has to go out:
+    // without it that word would have its way, here and with everybody else.
     const auto &held = shown.book.state.held;
-    const bool had = fate == Fate::Done || fate == Fate::Refused ||
+    const bool had = (fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
                      (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
                      (row.cmd == group::Cmd::Leave && fate == Fate::Ignored);
     if (had) {
@@ -211,6 +236,9 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row) 
         stayOut(store, row); // others have it
         return false;
     }
+    // It was said by a wrong clock, and nobody has taken it.
+    if (sayAnew(store, entry, row))
+        return true;
     if (row.out && row.out - now_ <= kAhead && now_ - row.out < kAgain && row.outTo == *to) {
         stayOut(store, row);
         wake(entry, row.out + kAgain);
@@ -230,16 +258,39 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row) 
     return false;
 }
 
+bool Groups::Sending::sayAnew(GroupStore &store, Entry &entry, GroupOut &row) {
+    // Not before: a computer that starts with its clock in 1970 must not rewrite anything.
+    if (!caughtUp(entry))
+        return false;
+    auto said = group::readMessage(row.body);
+    if (!said || said->time - now_ * 1000 < kAhead * 1000)
+        return false;
+    if (isStatement(row))
+        store.removeStatement(entry.group.address, entry.group.me,
+                              group::tagOf(entry.group.me, said->id));
+    // The job of one that has gone out is Delivery's.
+    if (row.state == GroupOut::State::Works)
+        endJob(mailbox_, groups_.root_, row);
+    row.job.clear();
+    giveId(*said);
+    said->time = timeOf(store, entry, *said, now_ * 1000, groups_.lastSent_);
+    groups_.lastSent_ = said->time;
+    row.body = group::writeMessage(*said);
+    row.time = now_ * 1000;
+    row.state = GroupOut::State::Waits;
+    row.why = GroupOut::Why::None;
+    row.next = 0;
+    row.out = 0;
+    row.outTo.clear();
+    row.earlier = false;
+    store.setOut(row);
+    return true;
+}
+
 std::optional<PublicIdentity> Groups::Sending::coordinatorOf(const GroupStore &store,
                                                              const Entry &entry) {
     const auto rows = store.states(entry.group.address);
-    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
-    for (const auto &row : rows) {
-        if (!newest || group::newer(row.seen.version, newest->seen.version))
-            newest = &row;
-        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
-            listed = &row;
-    }
+    const auto [newest, listed] = newestRows(rows);
     // The newest state keeps its broadcast, and so does the newest listed one.
     for (const GroupStore::StateRow *row : {newest, listed}) {
         if (!row)
@@ -298,9 +349,8 @@ int64_t Groups::say(Mailbox &mailbox, Entry &entry, group::Message message, int6
                 if (store.authorOf(shown.address, id) == owner)
                     throw Error(Code::State, "only the owner hides what the owner wrote");
     }
-    // The id is of this message alone. It keeps it and its time however often it goes out.
-    message.id.assign(8, 0);
-    randomBytes(message.id.data(), message.id.size());
+    // It keeps its id and its time however often it goes out.
+    giveId(message);
     message.time = Sending::timeOf(store, entry, message, nowMs, lastSent_);
     GroupOut out;
     out.group = shown.address;
