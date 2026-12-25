@@ -686,16 +686,28 @@ TEST(groups_run_stopped)     // stopped after every step of groups_run_order: ev
 ### Task 7: From private to public and back
 
 **Files:**
-- Modify: `bmclient/src/groups_sending.cpp`, `bmclient/src/groups_running.cpp`, `bmclient/src/groups_sending.h`, `bmclient/include/bmc/groups.h`, `bmclient/src/groups.cpp`, `bmclient/src/delivery.cpp`, `bmclient/include/bmc/delivery.h`, `tests/bmclient/CMakeLists.txt`
+- Modify: `bmclient/src/groups_running.cpp`, `bmclient/src/groups_sending.cpp`, `bmclient/src/groups_sending.h`, `bmclient/src/groups_saying.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/include/bmc/groups.h`, `bmclient/include/bmc/group_store.h`, `bmclient/src/group_store_out.cpp`, `bmclient/src/delivery.cpp`, `tests/bmclient/CMakeLists.txt`
 - Test: `tests/bmclient/groups_kinds_test.cpp` (new)
 
 **Interfaces:**
 - Consumes: Tasks 2, 3, 4 and 6; `Planned::keyless`; `Mailbox::publicKey`, `Wire::getPubkey`, `Wire::decodePubkey`, `Delivery::rereadKept`.
-- Produces, for `Delivery`: `const std::set<std::string> &Groups::wanted() const` (whose keys are looked for) and `void Groups::found(const std::string &address)` (their key is in the mailbox now).
+- Produces, in `Groups::Reading` for `Delivery`: `const std::set<std::string> &wanted()` (whose public keys the groups look for; read from the mailbox when a scan meets its first public key) and `void found(const std::string &address)` (that key is in the mailbox now: the groups that wait for it are looked at).
 
-**Who has no key** when a group becomes private (`Planned::keyless`) gets a row, made together with the state that leaves them out: an `add` with their address in `person`, no body and the kind private, which waits for `Key`. It is no statement yet and does not count in the book. While it waits, a `getpubkey` for the person goes out once a day (life 1 day, a job of the kind `getpubkey` without an owner). The scan and `catchUpBroadcasts` keep a public key that comes for one of `wanted()`, and `rereadKept` looks through what the node has already. When the mailbox has the key, or the person is an identity of this vault, the row gets its body with the time of now and is an `add` like any other. The row goes when the person is on the list of the private group or banned, and when the group is public with no state on its way that makes it private.
+**Whose key is known.** A private group holds nobody without a key, and the state of a public one has none in it. `GroupStore::people()` has the keys from every `add` and of every member who has written. For those it lacks, the coordinator's part asks the vault (the person may be another identity of the owner) and then `Mailbox::publicKey(address, 0)`: an address is the hash of its keys, so one that has expired is as good. It does so ahead of `planNext`: always for the admins, for whom a public group wraps its box too, and for all members while an order that is not done says private.
 
-- [ ] **Step 1: Write the failing tests**
+**Who has none even so** (`Planned::keyless`) gets a row in the commit that makes the state without them, unless there is one: an `add` with their address in `person`, no body, the kind private, `time` now, which waits for `Key`. With it `Delivery::rereadKept` looks through what the node has. The row is no statement yet: it does not count in the book, and nothing that asks for the statements of the outbox takes it for one. `cancel()` just removes it.
+
+The coordinator's part looks at such a row after the orders:
+
+1. It goes: without the coordinator's keys and when a server runs the group; when the group is public and no state row is left; when the group is closed; when the person is on the list or banned; and when they would be out by now if the newest state had them, because they have left or an admin has put them out. That is what `settle()` says of the book with the people of these rows on the list of its state. (No comparison of times: what was said before the switch may come after it.)
+2. While the group is still public it does nothing more.
+3. When the vault or the mailbox has the keys and there are fewer than 200 members, it becomes the `add` of the owner: with an id, the `time` that any statement of now gets, and both keys. The list is settled anew with its line. From then on it is a statement like any other.
+4. While the program is caught up: 28 days after it was made it has failed, `Key`. Until then a `getpubkey` goes out once a day, the first an hour after the row was made, because the node often has the key: a job of the kind `getpubkey` without an owner that lives a day.
+
+The scan and `catchUpBroadcasts` save a public key that comes for one of `wanted()` for 28 days from now, as they do with that of a sender.
+
+- [ ] **Step 1: Split `coordinate()`** in `groups_running.cpp` into its steps, functions of their own, in a commit ahead (`refactor(core): the coordinator's part of a look in its steps`). No behaviour and no test changes.
+- [ ] **Step 2: Write the failing tests**
 
 ```cpp
 TEST(groups_kind_nothing_leaks) // ben's chat, post, hide and remove of dave wait when alice makes the group
@@ -708,19 +720,30 @@ TEST(groups_kind_seven_days)    // ben is off for 8 days: Public; for 6: into th
 TEST(groups_kind_leave)         // carol's leave waits, private: it goes to the coordinator, and nobody but alice
                                 // can read it
 TEST(groups_kind_back)          // public, then private again while ben was off: his chat goes into the new chan
-TEST(groups_kind_to_private)    // 5 members, of one no key is known: 4 are in the private state, one getpubkey a
-                                // day goes out; her key comes: an add, and a day later she can open the state
-TEST(groups_kind_key_is_here)   // the node has her key already: found without a request
-TEST(groups_kind_key_too_late)  // she is banned, or the group is public again, before her key comes: no add
+TEST(groups_kind_number)        // both ways the number goes up by one and the address stays
 TEST(groups_kind_too_many)      // the order was given with 200 members and there are 201 when it is carried out:
                                 // Crowd, and another order still comes in
-TEST(groups_kind_number)        // both ways the number goes up by one and the address stays
+TEST(groups_kind_to_private)    // 5 members, of one no key is known: 4 are in the private state and can open it;
+                                // no request in the first hour, then one a day; her key comes: an add with a
+                                // line, no more requests, and a day later she can open the state
+TEST(groups_kind_key_known)     // one has written a letter to alice a year ago, one is another identity of alice's:
+                                // both are in the private state, and nothing is asked for. The same for an admin of a
+                                // public group: he opens the box of the next state
+TEST(groups_kind_key_is_here)   // the node has her key already: found without a request
+TEST(groups_kind_key_too_late)  // before her key comes she is banned; ben, whose program knows her key, adds her;
+                                // the group is public again; it is closed: the row goes, no add of alice's
+TEST(groups_kind_key_left)      // she left before she heard of the switch; ben had removed her: no add. His remove
+                                // was refused by alice: she comes in
+TEST(groups_kind_key_never)     // 28 days without an answer: failed, Key, and no request any more; cancel()
+TEST(groups_kind_key_cancel)    // the order is taken back while its state is worked on: the row goes with it.
+                                // cancel() of the row alone, also while a state is out
+TEST(groups_kind_key_stopped)   // stopped after every step of groups_kind_to_private: one row, one add
 ```
 
-- [ ] **Step 2: Run them** and see them fail.
-- [ ] **Step 3: Write the code.**
-- [ ] **Step 4: Run the tests of `groups_`**, then all. Expected: 0 failed.
-- [ ] **Step 5: Commit** as `feat(core): a group becomes public or private, and nothing private gets out`
+- [ ] **Step 3: Run them** and see them fail.
+- [ ] **Step 4: Write the code.**
+- [ ] **Step 5: Run the tests of `groups_`**, then all. Expected: 0 failed.
+- [ ] **Step 6: Commit** as `feat(core): a group becomes public or private, and nothing private gets out`
 
 ### Task 8: Several programs together
 
