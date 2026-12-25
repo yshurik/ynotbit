@@ -568,7 +568,9 @@ void Groups::Sending::waitForKeys(GroupStore &store, Entry &entry,
         GroupOut row;
         row.group = entry.group.address;
         row.cmd = group::Cmd::Add;
-        row.kind = group::Kind::Private;
+        // Their place on the list is from the public time: nothing of the private one is in the
+        // add, so it goes into a public chan too, whenever the key comes.
+        row.kind = group::Kind::Public;
         row.person = person;
         row.time = now_ * 1000;
         row.why = GroupOut::Why::Key;

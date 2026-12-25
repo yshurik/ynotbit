@@ -451,7 +451,7 @@ TEST(groups_kind_to_private) {
     const auto rows = keyRows(s.alice, address);
     CHECK_EQ(rows.size(), size_t(1));
     CHECK_EQ(rows.at(0).person, person("carol").address);
-    CHECK(rows.at(0).kind == Kind::Private);
+    CHECK(rows.at(0).kind == Kind::Public); // her place on the list is from the public time
     CHECK_EQ(rows.at(0).time, kNow * 1000);
     // The four of them are in the private state and can open it.
     CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
@@ -612,23 +612,51 @@ TEST(groups_kind_key_too_late) {
     }
 }
 // Public again before her key has come: she is not on the public list either, so her row waits on,
-// and with her key she is a member again.
+// and with her key she is a member again, however late it comes.
 TEST(groups_kind_key_round_trip) {
     const EasyWork easy;
+    for (const int days : {2, 8, 20}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        s.switchTo(Kind::Private, kNow);
+        s.switchTo(Kind::Public, kNow + 10);
+        CHECK(newestState(s.ben, address).list.kind == Kind::Public);
+        CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
+        CHECK_EQ(outbox(s.alice, address), std::string("order done; add waits key; order done"));
+        s.go(kNow + kHour);
+        CHECK_EQ(requestsFor(s.alice, "carol"), 1);
+        const int64_t then = kNow + days * kDay;
+        for (int64_t at = kNow + kDay; at < then; at += kDay)
+            s.go(at);
+        s.alice.get(pubkeyOf("carol", then - kHour), then);
+        s.go(then);
+        CHECK_EQ(addedBy(s.alice, address, "carol"), std::string("alice"));
+        s.go(then + kDay + kHour);
+        CHECK(newestState(s.ben, address).list.kind == Kind::Public);
+        CHECK(newestState(s.ben, address).list.members.count(person("carol").address));
+        CHECK_EQ(s.alice.members(address), std::string("alice ben carol dave erin"));
+    }
+    // Her key comes in the private time, and the add has not gone out when alice's other computer
+    // makes the group public. More than 7 days after that it still goes out.
     Square s;
     s.start();
     const std::string address = s.address();
     s.switchTo(Kind::Private, kNow);
-    s.switchTo(Kind::Public, kNow + 10);
-    CHECK(newestState(s.ben, address).list.kind == Kind::Public);
-    CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
-    CHECK_EQ(outbox(s.alice, address), std::string("order done; add waits key; order done"));
-    s.go(kNow + kHour);
-    CHECK_EQ(requestsFor(s.alice, "carol"), 1);
-    s.alice.get(pubkeyOf("carol", kNow + kHour), kNow + 2 * kHour);
-    s.go(kNow + 2 * kHour);
-    CHECK_EQ(addedBy(s.alice, address, "carol"), std::string("alice"));
-    s.go(kNow + 2 * kDay);
+    s.alice.get(pubkeyOf("carol", kNow + kHour), kNow + kHour);
+    readAndLook(s.alice, kNow + kHour); // her row is the add now,
+    tick(s.alice, kNow + kHour);        // and it has an object that is not handed over
+    CHECK_EQ(outbox(s.alice, address), std::string("order done; add works"));
+    const auto &had = newestState(s.alice, address);
+    s.group.draft.list = had.list;
+    s.group.draft.rev = had.rev;
+    s.group.draft.number = had.number;
+    s.group.draft.list.kind = Kind::Public;
+    s.group.nextChan();
+    const auto other = s.group.state(kNow + kDay);
+    for (Reader *one : {&s.alice, &s.ben, &s.dave, &s.erin})
+        one->get(other, kNow + kDay);
+    s.go(kNow + 9 * kDay); // alice's computer was off until now
     CHECK(newestState(s.ben, address).list.kind == Kind::Public);
     CHECK(newestState(s.ben, address).list.members.count(person("carol").address));
     CHECK_EQ(s.alice.members(address), std::string("alice ben carol dave erin"));

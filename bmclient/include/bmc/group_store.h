@@ -82,7 +82,8 @@ struct GroupOut {
     int64_t row = 0;
     std::string group;
     std::optional<group::Cmd> cmd; // nullopt: a state
-    // Of the group when it was written; nullopt: it had no state yet.
+    // Of the group when it was written; nullopt: it had no state yet. Public for a row that waits
+    // for a key, and for the add that it becomes: its person is on the list from the public time.
     std::optional<group::Kind> kind;
     std::string person; // whom an add, a remove, a ban or an unban is about
     std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
