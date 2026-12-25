@@ -209,7 +209,7 @@ void limit(Circle &c, int64_t at, bmc::group::Limits::Part chats) {
 bool cancel(fake::Reader &reader, int64_t row) {
     return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
 }
-bool again(fake::Reader &reader, int64_t row, int64_t nowMs) {
+int64_t again(fake::Reader &reader, int64_t row, int64_t nowMs) {
     return reader.client->groups().again(*reader.mailbox, *reader.vault, row, nowMs);
 }
 // The identity of a reader is taken out of its vault, which other tests share, and put back
@@ -1048,13 +1048,12 @@ TEST(groups_send_fails) {
     // The identity is back: that is something that changes too.
     tick(c.ben, kNow);
     CHECK_EQ(outbox(c.ben, address), std::string("chat failed gone; chat failed gone; chat works"));
-    // Sent again, what was written first goes first, also ahead of what is ready already: that is
-    // made anew. The second decides, so this is a second later.
+    // Sent again they are said now, behind what is there already.
     limit(c, kCreated + 3 * kHour, {120, 1000, 100, 4096});
     CHECK(again(c.ben, one, (kNow + 1) * 1000));
     CHECK(again(c.ben, two, (kNow + 1) * 1000));
     goOn({&c.ben, &c.dave}, kNow + 1);
-    CHECK_EQ(chatOf(c.dave, address), std::string("one two three"));
+    CHECK_EQ(chatOf(c.dave, address), std::string("three one two"));
 }
 
 // The limits of the group hold for what this program writes as they do for what it reads: a chat
@@ -1190,18 +1189,48 @@ TEST(groups_send_limits) {
         tick(c.ben, at);
         CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat works"));
     }
-    // A row that is to be made counts all that is in work, also what stands behind it.
+    // What is in work behind a row does not count for it: a chat that is made anew takes the room
+    // of a later one, which gives up its object and waits. What was said first goes first.
+    {
+        Circle c;
+        const std::string address = c.address();
+        limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
+        const int64_t early = kNow + 30 * 60; // 00:30
+        say(c.ben, c.group, chat("first"), early * 1000);
+        makeReady(c.ben, early);
+        // The second is made in the next day, while the first is still good.
+        const int64_t next = kNow + kDay + 10 * 60; // 00:10
+        say(c.ben, c.group, chat("second"), next * 1000);
+        makeReady(c.ben, next);
+        // Later in that hour the first is a day old.
+        const int64_t then = next + 25 * 60;
+        tick(c.ben, then);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat waits room"));
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay + kHour);
+        goOn({&c.ben, &c.dave}, then);
+        CHECK_EQ(chatOf(c.dave, address), std::string("first"));
+        goOn({&c.ben, &c.dave}, kNow + kDay + kHour);
+        CHECK_EQ(chatOf(c.dave, address), std::string("first second"));
+    }
+    // What is out counts wherever it stands, also behind the row that is to be made.
     {
         Circle c;
         const std::string address = c.address();
         limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
         const int64_t first =
-            addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, chatBody(address, "first"));
+            addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits, "{}"); // cannot be made
         say(c.ben, c.group, chat("second"), at * 1000);
-        makeReady(c.ben, at);
-        CHECK(again(c.ben, first, at * 1000));
+        c.ben.client->step(at, true, true);
+        c.ben.client->step(at, true, true);
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits later; chat out"));
+        auto row = rowAt(c.ben, first);
+        row.body = chatBody(address, "first");
+        row.why = GroupOut::Why::None;
+        row.next = 0;
+        setRow(c.ben, row);
+        c.ben.client->groups().forget();
         tick(c.ben, at);
-        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat works"));
+        CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat out"));
     }
     // Where the group takes none, nothing is taken at all. A first week of none only waits.
     {
@@ -1711,8 +1740,8 @@ TEST(groups_send_was_private) {
         CHECK_EQ(outbox(c.ben, address), std::string("chat failed public"));
         CHECK(arrived(c.dave).empty());
         CHECK(c.ben.mailbox->jobs().empty());
-        CHECK(again(c.ben, row, kNow * 1000));
-        CHECK(rowAt(c.ben, row).kind == Kind::Public);
+        const int64_t added = again(c.ben, row, kNow * 1000);
+        CHECK(rowAt(c.ben, added).kind == Kind::Public);
         goOn({&c.ben, &c.dave}, kNow);
         CHECK_EQ(chatOf(c.dave, address), std::string("between us"));
         CHECK_EQ(arrived(c.dave).size(), size_t(1));
@@ -1743,7 +1772,8 @@ TEST(groups_send_was_private) {
     }
 }
 
-// again() is for a chat or a post that has failed: it is as one that is written now.
+// again() is for a chat or a post that has failed: the same text is said now, in a new row behind
+// all others.
 TEST(groups_send_again) {
     const EasyWork easy;
     Circle c;
@@ -1751,41 +1781,54 @@ TEST(groups_send_again) {
     const int64_t row = say(c.ben, c.group, post("News", "x"), kNow * 1000);
     c.ben.client->step(kNow, true, true);
     c.ben.client->step(kNow, true, true);
-    CHECK(!again(c.ben, row, kNow * 1000)); // it is out
+    CHECK_EQ(again(c.ben, row, kNow * 1000), int64_t(0)); // it is out
     c.ben.client->step(kNow + kHour, true, true);
     CHECK_EQ(outbox(c.ben, address), std::string("post failed lost"));
     const auto before = rowAt(c.ben, row);
     CHECK(!before.chan.empty() && !before.message.empty() && !before.outTo.empty());
     CHECK(before.expires && before.out);
     const int64_t later = kNow + 2 * kHour;
-    CHECK(again(c.ben, row, later * 1000));
-    const auto fresh = rowAt(c.ben, row);
-    CHECK(fresh.state == GroupOut::State::Waits && fresh.why == GroupOut::Why::None);
+    const int64_t added = again(c.ben, row, later * 1000);
+    CHECK(added > row);
+    CHECK_EQ(outbox(c.ben, address), std::string("post waits"));
+    const auto fresh = rowAt(c.ben, added);
     CHECK(fresh.chan.empty() && fresh.message.empty() && fresh.job.empty() && fresh.outTo.empty());
     CHECK_EQ(fresh.expires, int64_t(0));
     CHECK_EQ(fresh.out, int64_t(0));
     CHECK_EQ(fresh.next, int64_t(0));
     CHECK_EQ(fresh.time, later * 1000);
-    CHECK(fresh.kind == Kind::Private);
+    CHECK(fresh.cmd == Cmd::Post && fresh.kind == Kind::Private);
     CHECK_EQ(fresh.body, before.body);
-    CHECK(!again(c.ben, row, later * 1000)); // it waits
-    tick(c.ben, kNow + kHour);               // it is looked at in the next tick
+    CHECK_EQ(again(c.ben, row, later * 1000), int64_t(0));   // it is gone
+    CHECK_EQ(again(c.ben, added, later * 1000), int64_t(0)); // it waits
+    tick(c.ben, kNow + kHour);                               // it is looked at in the next tick
     CHECK_EQ(outbox(c.ben, address), std::string("post works"));
-    CHECK(!again(c.ben, row, later * 1000)); // it works
-    CHECK(!again(c.ben, 1000000, later * 1000));
+    CHECK_EQ(again(c.ben, added, later * 1000), int64_t(0)); // it works
+    CHECK_EQ(again(c.ben, 1000000, later * 1000), int64_t(0));
     const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Failed, "{}");
     const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "{}");
-    CHECK(!again(c.ben, statement, later * 1000));
-    CHECK(!again(c.ben, state, later * 1000));
+    CHECK_EQ(again(c.ben, statement, later * 1000), int64_t(0));
+    CHECK_EQ(again(c.ben, state, later * 1000), int64_t(0));
     CHECK_EQ(outbox(c.ben, address), std::string("post works; add failed; state failed"));
     // A locked vault: nothing is done.
     {
         const Reopen reopen{c.ben};
         const int64_t other = addRow(c.ben, address, Cmd::Chat, GroupOut::State::Failed, "{}");
         c.ben.vault->lock();
-        CHECK(!again(c.ben, other, later * 1000));
+        CHECK_EQ(again(c.ben, other, later * 1000), int64_t(0));
         CHECK(rowAt(c.ben, other).state == GroupOut::State::Failed);
     }
+
+    // The first of three is said again while the others wait: it goes out last.
+    Circle d;
+    const std::string there = d.address();
+    const int64_t first =
+        addRow(d.ben, there, Cmd::Chat, GroupOut::State::Failed, chatBody(there, "first"));
+    say(d.ben, d.group, chat("second"), kNow * 1000);
+    say(d.ben, d.group, chat("third"), kNow * 1000);
+    CHECK(again(d.ben, first, kNow * 1000));
+    goOn({&d.ben, &d.dave}, kNow);
+    CHECK_EQ(chatOf(d.dave, there), std::string("second third first"));
 
     // Where the group cannot be written to, the next look says why once more.
     Circle closed;

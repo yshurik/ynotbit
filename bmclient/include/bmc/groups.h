@@ -90,8 +90,10 @@ class Groups {
     std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
     // Takes back what was not handed to the node yet, or removes what has failed. false: too late.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
-    // Sends a chat or a post that has failed as if it were written now. false: it is none.
-    bool again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
+    // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
+    // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
+    // vault is locked.
+    int64_t again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
     // One turn of what goes out. `caughtUp`: with the network, and the node's store is read to
     // the end.
     void tick(Cache &cache, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp);

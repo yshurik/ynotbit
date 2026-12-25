@@ -50,9 +50,9 @@ void endJob(Mailbox &mailbox, const std::string &root, GroupOut &row) {
 struct Tally {
     std::map<std::pair<group::Cmd, int64_t>, int64_t> hours, days;
 
-    void add(group::Cmd cmd, int64_t moment, int64_t count = 1) {
-        hours[{cmd, moment / kHour}] += count;
-        days[{cmd, moment / kDay}] += count;
+    void add(group::Cmd cmd, int64_t moment) {
+        ++hours[{cmd, moment / kHour}];
+        ++days[{cmd, moment / kDay}];
     }
     void addTo(group::Taken &taken, group::Cmd cmd, int64_t moment) const {
         if (const auto found = hours.find({cmd, moment / kHour}); found != hours.end())
@@ -182,25 +182,28 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &, int64_t row) {
     return true;
 }
 
-bool Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs) {
+int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs) {
     GroupStore store(mailbox);
     const auto failed = store.outAt(row);
     if (!failed || !isMessage(*failed) || failed->state != GroupOut::State::Failed)
-        return false;
+        return 0;
     const Group *shown = find(mailbox, vault, failed->group);
     if (!shown)
-        return false; // the vault is locked
-    // Nothing of the former object stays: the user says it now, to the group as it is now.
+        return 0;
+    // The user says the same text now, to the group as it is now: in a row of its own, so that its
+    // place in the order is that of what is said now.
     GroupOut fresh;
-    fresh.row = row;
     fresh.group = failed->group;
     fresh.cmd = failed->cmd;
     fresh.kind = shown->settled.list.kind;
-    fresh.person = failed->person;
+    fresh.body = failed->body;
     fresh.time = nowMs;
-    store.setOut(fresh); // with no body the stored one stays
+    Mailbox::Batch batch(mailbox);
+    store.removeOut(row);
+    const int64_t added = store.addOut(fresh);
+    batch.commit();
     mark(failed->group);
-    return true;
+    return added;
 }
 
 void Groups::tick(Cache &, Mailbox &mailbox, const Vault &vault, int64_t now, bool caughtUp) {
@@ -392,15 +395,14 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
     using State = GroupOut::State;
     using Why = GroupOut::Why;
     const Group &shown = entry.group;
-    // What counts against the writer's limits beside what has come back: their rows that are out or
-    // in work ahead of the one at hand, and those that are in work behind it.
-    Tally ahead, behind;
+    // What counts against the writer's limits beside what has come back: their rows that are out,
+    // wherever they stand, and those that are in work ahead of the one at hand. What is in work
+    // behind it does not, so that what was said first goes first.
+    Tally counted;
     const auto moment = [this](const GroupOut &row) { return std::min(madeAt(row), now_); };
     for (const GroupOut &row : rows)
         if (isMessage(row) && row.state == State::Out)
-            ahead.add(*row.cmd, moment(row));
-        else if (isMessage(row) && row.state == State::Works)
-            behind.add(*row.cmd, moment(row));
+            counted.add(*row.cmd, moment(row));
     int64_t latest[2] = {}; // the latest `sent` ahead, of chats and of posts, in seconds
     std::optional<group::Place> place;
     // By their numbers, so that what was said first goes first.
@@ -420,9 +422,9 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
         }
         const std::string body = store.outAt(row.row).value().body;
         const auto message = group::readMessage(body);
-        // Line 7 of a row with `sent`, with what is in work behind it or without. A body that no
-        // program takes is not counted: no object can be made of it.
-        const auto full = [&](int64_t sent, bool withBehind) -> std::optional<int64_t> {
+        // Line 7 of a row with `sent`. A body that no program takes is not counted: no object can
+        // be made of it.
+        const auto full = [&](int64_t sent) -> std::optional<int64_t> {
             if (!message)
                 return {};
             if (!place)
@@ -432,17 +434,14 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
             return fullUntil(*message, shown.me, sent, now_, *place, [&](int64_t at) {
                 group::Taken taken =
                     store.taken(shown.address, shown.me, row.cmd == group::Cmd::Post, at);
-                ahead.addTo(taken, *row.cmd, at);
-                if (withBehind)
-                    behind.addTo(taken, *row.cmd, at);
+                counted.addTo(taken, *row.cmd, at);
                 return taken;
             });
         };
         if (row.state == State::Works) {
-            behind.add(*row.cmd, moment(row), -1);
             // It keeps its object only in its order, and only while the others would take it.
-            if (madeAt(row) >= last && !full(madeAt(row), false)) {
-                ahead.add(*row.cmd, moment(row));
+            if (madeAt(row) >= last && !full(madeAt(row))) {
+                counted.add(*row.cmd, moment(row));
                 follow();
                 wake(entry, madeAt(row) + kDay); // it is a day old then
                 continue;
@@ -451,7 +450,7 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
         }
         if (putOff(entry, row))
             continue;
-        if (const auto until = full(now_, true)) {
+        if (const auto until = full(now_)) {
             if (*until == 0) {
                 fail(store, row, Why::Long);
             } else {
@@ -461,7 +460,7 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
             continue;
         }
         if (make(store, entry, row, body, last)) {
-            ahead.add(*row.cmd, moment(row));
+            counted.add(*row.cmd, moment(row));
             follow();
         }
     }
