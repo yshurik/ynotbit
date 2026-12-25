@@ -267,10 +267,12 @@ class Groups {
         int settle();
         // A slice of what the scan had passed before a group or a key came. It settles at the end.
         int catchUp(int budgetMs = 50);
-        // Whose public keys the groups look for, in rows that wait for one. Read from the mailbox
-        // when a scan meets its first public key.
-        const std::set<std::string> &wanted();
-        // That key is in the mailbox now: the groups that wait for it are looked at.
+        // Which of the persons that rows wait for may own this public key object: its tag, or
+        // for an address of an older version the hash of the keys that it shows, says so before
+        // it is opened. nullptr: none of them.
+        const std::string *wanted(ByteView object);
+        // That key is in the mailbox now: the groups that wait for it are looked at. Nothing
+        // happens for a person whom none waits for.
         void found(const std::string &address);
 
       private:
@@ -295,9 +297,13 @@ class Groups {
         // By group, the list as it was before its first change that no line tells of yet. nullopt
         // for a group that had no list then: nothing is said about it.
         std::map<std::string, std::optional<group::Settled>> before_;
-        // Whose key is waited for, and by which group; nullopt until wanted() has read it.
+        // Whose key is waited for, and by which group; nullopt until it is asked for.
         std::optional<std::vector<std::pair<std::string, std::string>>> awaited_;
-        std::set<std::string> wanted_; // the persons of `awaited_`
+        // The persons of `awaited_` by what marks their public key objects (Wire), worked out
+        // when a scan meets its first such object. `old_`: one of them has no tag.
+        std::optional<std::map<Bytes, std::string>> marks_;
+        bool old_ = false;
+        const std::vector<std::pair<std::string, std::string>> &awaited();
 
         // Notes the list of a group that is about to change, unless it is noted already.
         void remember(const Entry &entry);

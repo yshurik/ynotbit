@@ -5,6 +5,7 @@
 #include "group_world.h"
 #include <algorithm>
 #include <bmc/delivery.h>
+#include <bmc/protocol.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -152,6 +153,24 @@ int linesOf(Reader &reader, const std::string &group, Change change, const std::
 // Whether this identity opens the message in the object.
 bool opensWith(const bmc::Identity &identity, const Bytes &object) {
     return bmc::Wire::decodeMessage(object, identity).has_value();
+}
+// A letter that waits in the outbox for the recipient's key. queueDraft() looks at the time of
+// day, so the row of the outbox is written here.
+std::string waitingLetter(Reader &reader, const std::string &to) {
+    const auto letter =
+        reader.mailbox->saveDraft({}, reader.me, person(to).address, "hello", "a letter");
+    damage(reader, "INSERT INTO outbox(id,kind,state,expires) VALUES('" + letter +
+                       "','direct','queued'," + std::to_string(kNow + 20 * kDay) +
+                       "); UPDATE messages SET folder='Outbox' WHERE hash='" + letter + "'");
+    return letter;
+}
+// Somebody whose address is of version 3: their public key object shows no tag.
+void makeOld(const std::string &name) {
+    if (people().count(name))
+        return;
+    auto made = bmc::Protocol::channel("person " + name, name, 3);
+    made.chan = false;
+    people().emplace(name, std::move(made));
 }
 // A public group of alice's with 200 members: of carol alice's program has no key, so the private
 // group that it becomes has 199, and there is room for one more.
@@ -904,25 +923,54 @@ TEST(groups_kind_key_two_groups) {
         CHECK_EQ(alice.members(group->address()), std::string("alice carol"));
     }
 }
-
-// A letter waits for her key too: both get it.
+// A key that a letter waits for and a group too serves both, and one that only a letter waits for
+// serves the letter as before.
 TEST(groups_kind_key_with_a_letter) {
     const EasyWork easy;
     Square s;
     s.start();
     const std::string address = s.address();
-    // queueDraft() looks at the time of day, so the row of the outbox is written here.
-    const auto letter =
-        s.alice.mailbox->saveDraft({}, s.alice.me, person("carol").address, "hello", "a letter");
-    damage(s.alice, "INSERT INTO outbox(id,kind,state,expires) VALUES('" + letter +
-                        "','direct','queued'," + std::to_string(kNow + 20 * kDay) +
-                        "); UPDATE messages SET folder='Outbox' WHERE hash='" + letter + "'");
+    const auto hers = waitingLetter(s.alice, "carol"), his = waitingLetter(s.alice, "frank");
     s.switchTo(Kind::Private, kNow);
     CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+    for (const auto &letter : {hers, his})
+        CHECK_EQ(s.alice.mailbox->outgoing(letter).state, std::string("awaiting_pubkey"));
     s.alice.get(pubkeyOf("carol", kNow), kNow + 60);
+    s.alice.get(pubkeyOf("frank", kNow), kNow + 60);
     s.go(kNow + 60);
     CHECK(keyRows(s.alice, address).empty());
-    CHECK(s.alice.mailbox->outgoing(letter).state != "awaiting_pubkey");
+    for (const auto &letter : {hers, his})
+        CHECK(s.alice.mailbox->outgoing(letter).state != "awaiting_pubkey");
+}
+// Her key also comes with what she sends: a letter, and a post of hers that alice listens for,
+// read as it comes or read again. The row does not wait for its next turn then.
+TEST(groups_kind_key_from_her) {
+    const EasyWork easy;
+    for (const int what : {0, 1, 2}) {
+        Square s;
+        s.start();
+        const std::string address = s.address();
+        const auto post =
+            bmc::Wire::encodeBroadcast(person("carol"), "news", "from carol", kNow + 2 * kDay);
+        if (what == 1)
+            s.alice.mailbox->subscribe(person("carol").address, "carol");
+        if (what == 2) // in the node before alice listens for her
+            s.alice.get(post, kNow - 10);
+        s.switchTo(Kind::Private, kNow);
+        CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+        if (what == 0)
+            s.alice.get(bmc::Wire::encodeMessage(person("carol"),
+                                                 bmc::Wire::publicIdentity(person("alice")),
+                                                 "hello", "a letter", kNow + 2 * kDay),
+                        kNow + 60);
+        else if (what == 1)
+            s.alice.get(post, kNow + 60);
+        else
+            s.alice.mailbox->subscribe(person("carol").address, "carol");
+        s.go(kNow + 60);
+        CHECK(keyRows(s.alice, address).empty());
+        CHECK_EQ(s.alice.members(address), std::string("alice ben carol dave erin"));
+    }
 }
 
 // A row that has failed goes when the group is public again, and the next switch makes a new one.
@@ -1232,4 +1280,22 @@ TEST(groups_kind_key_once) {
     give(s.alice, s.group, std::move(wishes), kNow + 30);
     goOn({&s.alice, &s.dave, &s.erin}, kNow + 30);
     CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+}
+// Somebody with an address of version 3 is left out like anybody: their public key object has no
+// tag, and is known by the keys that it shows.
+TEST(groups_kind_key_old_address) {
+    const EasyWork easy;
+    makeOld("olga");
+    Square s;
+    s.group.letIn("olga", kDayMade);
+    s.start();
+    const std::string address = s.address();
+    s.switchTo(Kind::Private, kNow);
+    CHECK_EQ(keyRows(s.alice, address).size(), size_t(2)); // carol and olga
+    s.go(kNow + kHour);
+    CHECK_EQ(requestsFor(s.alice, "olga"), 1);
+    s.alice.get(pubkeyOf("olga", kNow + kHour), kNow + 2 * kHour);
+    s.go(kNow + 2 * kHour);
+    CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+    CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin olga"));
 }

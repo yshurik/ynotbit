@@ -106,21 +106,36 @@ Groups::Reading::~Reading() {
         groups_.forget();
 }
 
-const std::set<std::string> &Groups::Reading::wanted() {
+const std::vector<std::pair<std::string, std::string>> &Groups::Reading::awaited() {
     if (!awaited_) {
         awaited_.emplace();
         // A mailbox without a group has no rows to read.
         if (!groups_.entries_.empty())
             *awaited_ = GroupStore(mailbox_).awaited();
-        for (const auto &[person, group] : *awaited_)
-            wanted_.insert(person);
     }
-    return wanted_;
+    return *awaited_;
+}
+
+const std::string *Groups::Reading::wanted(ByteView object) {
+    if (!marks_) {
+        marks_.emplace();
+        for (const auto &[person, group] : awaited()) {
+            const Bytes mark = Wire::pubkeyMarkOf(person);
+            old_ = old_ || mark.size() < 32; // a tag is longer than the hash of an older one
+            marks_->emplace(mark, person);
+        }
+    }
+    // The hash of the keys of an older object is worked out only while somebody without a tag is
+    // waited for.
+    const auto header = Wire::header(object);
+    if (marks_->empty() || !header || (header->version < 4 && !old_))
+        return nullptr;
+    const auto found = marks_->find(Wire::pubkeyMark(object));
+    return found == marks_->end() ? nullptr : &found->second;
 }
 
 void Groups::Reading::found(const std::string &address) {
-    wanted();
-    for (const auto &[person, group] : *awaited_)
+    for (const auto &[person, group] : awaited())
         if (person == address)
             groups_.mark(group);
 }

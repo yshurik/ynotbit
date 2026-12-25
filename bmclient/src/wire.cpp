@@ -301,6 +301,12 @@ struct Derived {
         return publicBytes(k.get());
     }
 };
+// What an address of an older version and the public key object of one have in common.
+Bytes markOf(const ntb_address &a) {
+    Bytes mark{a.version};
+    append(mark, ByteView(a.ripe, 20));
+    return mark;
+}
 Bytes identityFields(const PublicIdentity &i, const ntb_address &a, bool includeVersion) {
     Bytes b;
     if (includeVersion) {
@@ -627,6 +633,33 @@ std::optional<Bytes> Wire::tagOfAddress(std::string_view subscribed) {
     }
 }
 
+Bytes Wire::pubkeyMarkOf(std::string_view text) {
+    try {
+        const auto a = address(text);
+        return a.version == 4 ? Derived(a, true).tag : markOf(a);
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+Bytes Wire::pubkeyMark(ByteView object) {
+    try {
+        Reader r{object};
+        const auto h = parseHeader(r);
+        check(h.type == 1);
+        if (h.version == 4)
+            return bytesOf(r.take(32));
+        check(h.version == 2 || h.version == 3);
+        r.take(4); // the behaviors
+        const auto signing = r.take(64);
+        const auto encryption = r.take(64);
+        ntb_address a{};
+        ntb_address_from_network_keys(&a, int(h.version), int(h.stream), signing.data(),
+                                      encryption.data());
+        return markOf(a);
+    } catch (const std::exception &) {
+        return {};
+    }
+}
 Bytes Wire::tagOfBroadcast(ByteView object) {
     const auto h = header(object);
     if (!h || h->type != 3 || h->version != 5 || object.size() < size_t(h->headerSize) + 32)

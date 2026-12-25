@@ -70,10 +70,10 @@ void takeKey(Mailbox &m, ByteView object, int64_t expires, int64_t time, Groups:
                 saveKey(m, *key, expires);
     if (!reading)
         return;
-    for (const auto &address : reading->wanted())
-        if (auto key = Wire::decodePubkey(object, address)) {
+    if (const std::string *address = reading->wanted(object))
+        if (auto key = Wire::decodePubkey(object, *address)) {
             saveKey(m, *key, time + 28 * 86400);
-            reading->found(address);
+            reading->found(*address);
         }
 }
 // QString::toLongLong(): a number, or zero when the text is not one.
@@ -518,6 +518,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
             if (auto decoded = decodeBroadcast(data, watch_, publisher, nullptr, &chanBroadcast)) {
                 const auto &d = *decoded;
                 saveKey(m, d.sender, time + 28 * 86400);
+                if (reading)
+                    reading->found(d.sender.address); // a group may wait for this key
                 noteRelease(m, d, publisher);
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
                 m.store(o.hash, d.message.from, d.message.to, d.message.subject, d.message.body, -1,
@@ -647,6 +649,8 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
             append(material, ackToken);
             const auto id = ackToken.empty() ? o.hash : hex(hash(Digest::Sha256, material));
             saveKey(m, d.sender, time + 28 * 86400);
+            if (reading)
+                reading->found(d.sender.address); // a group may wait for this key
             // Persist ACK job first: retrying this object after a crash remains idempotent.
             // Never for a chan: everyone who has joined it reads the message, and whoever sent it
             // could see whose nodes publish the acknowledgment. PyBitmessage does the same.
