@@ -101,15 +101,18 @@ ntb_catch_up_judge(struct ntb_catch_up *c, uint64_t now, int left)
  * the outgoing peers that have told what they have, as for the rest. What was
  * counted stays for when the clock is right again. */
 
-/* Further apart than this, either way, and this clock is wrong. */
-#define NTB_CLOCK_WRONG_SECONDS 3600
+/* Further apart than this, either way, and this clock is wrong. Not an hour: a
+ * computer whose time zone is wrong is most often out by just that, and would be
+ * right and wrong in turn. The programs of a group allow three hours. */
+#define NTB_CLOCK_WRONG_SECONDS 5400
 /* A peer can send any number as its time. From 0 to this no sum or difference
  * with it can overflow. */
 #define NTB_PEER_TIME_MAX (INT64_C(1) << 40)
 
 /* What the clock of a peer would show when the monotonic clock is at 0, from the
- * time in its version. Kept like that, what this computer's clock does later
- * shows at once. */
+ * time in its version. Kept like that, a clock that is set back while the node
+ * runs shows at once. One set forward by more than a minute looks like a sleep:
+ * all connections are made anew, and the new ones tell. */
 static inline int64_t
 ntb_peer_clock(int64_t timestamp, uint64_t now_us)
 {
@@ -153,7 +156,7 @@ ntb_clock_off(int64_t *clocks, unsigned n, uint64_t now_us, int64_t wall_now)
         return most < 0 ? most : 0;
 }
 
-/* Whether that is more than an hour, either way. */
+/* Whether that is more than an hour and a half, either way. */
 static inline bool
 ntb_clock_wrong(int64_t off)
 {

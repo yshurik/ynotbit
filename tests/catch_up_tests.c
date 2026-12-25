@@ -132,21 +132,24 @@ int main(void) {
     CHECK(OFF(-2, -7200, -1, -7000) == -2);
     CHECK(OFF(5, -7200, 7200, -5) == 0);
 
-    /* More than an hour is wrong, either way. */
+    /* More than an hour and a half is wrong, either way. A time zone that is one hour out is
+     * not. */
     CHECK(!ntb_clock_wrong(0));
-    CHECK(!ntb_clock_wrong(3600) && ntb_clock_wrong(3601));
-    CHECK(!ntb_clock_wrong(-3600) && ntb_clock_wrong(-3601));
-    CHECK(!ntb_clock_wrong(OFF(3600)) && ntb_clock_wrong(OFF(3601)));
-    CHECK(!ntb_clock_wrong(OFF(-3600)) && ntb_clock_wrong(OFF(-3601)));
+    CHECK(!ntb_clock_wrong(3601) && !ntb_clock_wrong(-3601));
+    CHECK(!ntb_clock_wrong(5400) && ntb_clock_wrong(5401));
+    CHECK(!ntb_clock_wrong(-5400) && ntb_clock_wrong(-5401));
+    CHECK(!ntb_clock_wrong(OFF(5400)) && ntb_clock_wrong(OFF(5401)));
+    CHECK(!ntb_clock_wrong(OFF(-5400)) && ntb_clock_wrong(OFF(-5401)));
 
-    /* A peer's clock is kept against the monotonic one, so what this one does later shows:
-     * ten minutes on it is as far as it was, and after it was set, as far as that. */
+    /* A peer's clock is kept against the monotonic one, so a clock that is set back shows at
+     * once: ten minutes on it is as far from theirs as it was, and set two hours back it is two
+     * hours behind. One set forward by more than a minute looks like a sleep, and all
+     * connections are made anew. */
     {
         int64_t clocks[3];
         for (i = 0; i < 3; i++)
             clocks[i] = ntb_peer_clock(WALL, NOW);
         CHECK(ntb_clock_off(clocks, 3, NOW + S(600), WALL + 600) == 0);
-        CHECK(ntb_clock_off(clocks, 3, NOW + S(600), WALL + 600 + 7200) == 7200);
         CHECK(ntb_clock_off(clocks, 3, NOW + S(600), WALL + 600 - 7200) == -7200);
     }
 

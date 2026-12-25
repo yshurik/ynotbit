@@ -291,10 +291,9 @@ struct ntb_network {
         /* The hashes it waits for, those of them that have not come yet */
         struct ntb_buffer awaited;
         /* How far this computer's clock was ahead of those of the counted peers
-         * at the last ntb_network_every_second, and whether the log last said
-         * that it is wrong */
+         * the last time there were any (ntb_network_every_second), 0 before.
+         * Whether it is wrong, for the status and the log, follows from this. */
         int64_t clock_off;
-        bool clock_wrong;
         /* How a sleep is noticed (ntb_network_every_second): the wall clock at
          * the last call, 0 before the first, and the gap that is one. Until
          * grace_end_wall a failed connection is not held against its address */
@@ -1210,10 +1209,16 @@ handle_version(struct ntb_network *nw,
                 nw->n_unconnected_addrs--;
         }
 
+        /* The first version alone says when this peer came and what its clock
+         * shows. Another one would be a second say about the clock, and would
+         * put off the time from which its silence counts (ntb_peer_told). */
+        if (!peer->received_version) {
+                peer->connected_us = ntb_main_context_get_monotonic_clock(NULL);
+                peer->clock = ntb_peer_clock(event->timestamp,
+                                             peer->connected_us);
+        }
         peer->received_version = true;
         peer->services = event->services;
-        peer->connected_us = ntb_main_context_get_monotonic_clock(NULL);
-        peer->clock = ntb_peer_clock(event->timestamp, peer->connected_us);
         ntb_connection_send_verack(peer->connection);
 
         switch (peer->state) {
@@ -2623,24 +2628,20 @@ notice_sleep(struct ntb_network *nw, int64_t wall_now)
 }
 
 /* One line in the log when this computer's clock turns out to be wrong, and one
- * when it is right again. While nobody has told there is nothing to say: having
- * no connection does not make it right. */
+ * when it is right again. */
 static void
-note_clock(struct ntb_network *nw, unsigned told)
+note_clock(const struct ntb_network *nw, bool was_wrong)
 {
-        bool wrong = ntb_clock_wrong(nw->clock_off);
-
-        if (told == 0 || wrong == nw->clock_wrong)
+        if (ntb_clock_wrong(nw->clock_off) == was_wrong)
                 return;
-        nw->clock_wrong = wrong;
 
-        if (wrong)
+        if (was_wrong)
+                ntb_log("The clock of this computer is right again");
+        else
                 ntb_log("The clock of this computer is %" PRIi64 " seconds %s "
                         "the others: not caught up",
                         nw->clock_off < 0 ? -nw->clock_off : nw->clock_off,
                         nw->clock_off < 0 ? "behind" : "ahead of");
-        else
-                ntb_log("The clock of this computer is right again");
 }
 
 /* Desktop bridge: once a second, before any count is taken for the status.
@@ -2672,8 +2673,14 @@ ntb_network_every_second(struct ntb_network *nw, int64_t wall_now)
                         clocks[told++] = peer->clock;
         }
 
-        nw->clock_off = ntb_clock_off(clocks, told, now, wall_now);
-        note_clock(nw, told);
+        /* While nobody tells anything, it stays as it was: a wrong clock is not
+         * right because the peers that said so are gone. */
+        if (told > 0) {
+                bool was_wrong = ntb_clock_wrong(nw->clock_off);
+
+                nw->clock_off = ntb_clock_off(clocks, told, now, wall_now);
+                note_clock(nw, was_wrong);
+        }
 
         if (!connected) {
                 ntb_catch_up_reset(&nw->catch_up);

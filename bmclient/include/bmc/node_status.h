@@ -44,7 +44,8 @@ struct NodeStatus {
     int lists = 0;
     bool caughtUp = false;
     // How far this computer's clock is ahead of those of the peers, in seconds (negative:
-    // behind), 0 while nobody has told. More than an hour either way, and caughtUp is false.
+    // behind), 0 until somebody has told. More than an hour and a half either way, and
+    // caughtUp is false.
     int64_t clockOff = 0;
 
     // Nothing when the text is no object, or has no "objects" member at all: that is the app's

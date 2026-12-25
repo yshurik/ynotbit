@@ -1,13 +1,14 @@
 """Whether the node says that it has caught up with the network; loopback only."""
 import asyncio
 import hashlib
+import json
 import re
 import sqlite3
 import struct
 import time
 import unittest
 
-from node_harness import NodeCase, inv_payload
+from node_harness import NodeCase, inv_payload, peer_version
 from peer_probe import frame  # node_harness puts it on the path
 
 WRONG = r'The clock of this computer is (\d+) seconds (ahead of|behind) the others'
@@ -276,12 +277,13 @@ class Clock(NodeCase):
                          or abs(self.status().get('clock_off', 7200) - 7200) > 5, 7)
         self.assert_said_wrong_once(log, 'ahead of')
 
-        # With nobody connected nobody says anything, so the clock is not found right either.
+        # With nobody connected nobody says anything, so what was so stays.
         for port in ports:
             await self.lose(port)
         await self.until(lambda: self.status().get('lists') == 0
-                         and self.status().get('clock_off') == 0, 10)
-        await self.never(lambda: self.logged(log, RIGHT), 1)
+                         and self.status().get('peers') == 0, 10)
+        await self.never(lambda: self.logged(log, RIGHT)
+                         or abs(self.status().get('clock_off', 7200) - 7200) > 5, 1)
         for port in ports:
             await self.serve_on(port, inv=[])
         await self.until(lambda: self.status().get('caught_up') is True, 30)
@@ -307,6 +309,57 @@ class Clock(NodeCase):
         await self.until(lambda: self.status().get('caught_up') is True, 10)
         self.assertEqual(self.status()['lists'], 3)
         self.assertLessEqual(abs(self.status()['clock_off']), 5)
+
+    # That the peers that told are gone does not make a wrong clock right, and one that is left
+    # and has told nothing says nothing about it.
+    async def test_a_wrong_clock_stays_wrong_while_nobody_tells(self):
+        log = self.root / 'node.log'
+        told = await self.listeners(3, inv=[], ahead=-7200)
+        (wrong,) = await self.listeners(1, ahead=-7200)  # says nothing of its own accord
+        (right,) = await self.listeners(1)  # nor does this one
+        await self.start([*told, wrong, right], extra=['-l', str(log)])
+        await self.until(lambda: self.status().get('peers') == 5
+                         and self.status().get('lists') == 3, 10)
+
+        def tell(port):
+            next(w for w in self.writers
+                 if w.get_extra_info('sockname')[1] == port).write(frame('inv', inv_payload([])))
+
+        for port in told:
+            await self.lose(port)
+        await self.until(lambda: self.status().get('peers') == 2, 10)
+        kept = self.status()['clock_off']
+        self.assertAlmostEqual(kept, 7200, delta=5)
+        await self.never(lambda: self.status().get('caught_up')
+                         or self.status().get('clock_off', kept) != kept, 3)
+        self.assertEqual(self.status()['lists'], 3)  # the count did not start again
+        tell(wrong)
+        await self.until(lambda: self.status().get('lists') == 4, 10)
+        self.assertIs(self.status()['caught_up'], False)
+        self.assertEqual(self.logged(log, RIGHT), [])
+        self.assert_said_wrong_once(log, 'ahead of')  # not once more
+        tell(right)
+        await self.until(lambda: self.status().get('caught_up') is True, 10)
+        self.assertLessEqual(abs(self.status()['clock_off']), 5)
+        await self.until(lambda: self.logged(log, RIGHT), 5)
+        self.assert_said_wrong_once(log, 'ahead of')
+
+    # What a peer's clock shows, and since when it is there, is in its first version: another
+    # one would be a second say about the clock, and two more minutes before silence counts.
+    # One peer that has told is enough to say that this clock is wrong.
+    async def test_a_second_version_changes_nothing(self):
+        log = self.root / 'node.log'
+        (port,) = await self.listeners(1, inv=[], ahead=-7200)
+        await self.start([port], extra=['-l', str(log)])
+        await self.until(lambda: self.status().get('lists') == 1, 10)
+        await asyncio.sleep(3)  # so that how long it has been there can show it
+        self.writers[0].write(frame('version', peer_version(port)))  # now with the right time
+        await self.writers[0].drain()
+        await self.never(lambda: abs(self.status().get('clock_off', 7200) - 7200) > 5, 3)
+        self.assert_said_wrong_once(log, 'ahead of')
+        self.assertEqual(self.logged(log, RIGHT), [])
+        (peer,) = json.loads((self.root / 'peers.json').read_text())
+        self.assertGreaterEqual(peer['seconds'], 5)  # from the first one
 
     # Only peers that have told what they have say anything about the clock. What was counted
     # stays while it is wrong: the node has caught up again as soon as it is right.
