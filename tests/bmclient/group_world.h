@@ -477,16 +477,28 @@ inline void damage(Reader &reader, const std::string &sql) {
     CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
     sqlite3_close(db);
 }
+// The objects that wait for the node to take them.
+inline std::vector<bmc::Bytes> spooled(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    const auto folder = bmc::path(reader.folder + "/publish");
+    if (std::filesystem::is_directory(folder))
+        for (const auto &entry : std::filesystem::directory_iterator(folder))
+            found.push_back(bmc::test::readFile(entry.path().string()));
+    return found;
+}
 // The relay of the nodes: every object that one of these has in its folder `publish` goes into the
-// stores of all of them, with `now` as its arrival, and the receipt says that it was offered. How
-// many there were.
-inline int pass(std::initializer_list<Reader *> all, int64_t now) {
-    std::vector<std::string> stores;
-    for (const Reader *reader : all)
-        stores.push_back(reader->folder);
+// stores of all of them, with `now` as its arrival, and the receipt says that it was offered. The
+// clock of `skewed` is `skew` seconds ahead of `now`, or behind. How many there were.
+inline int pass(std::initializer_list<Reader *> all, int64_t now, const Reader *skewed = nullptr,
+                int64_t skew = 0) {
+    const auto clock = [&](const Reader *one) { return one == skewed ? now + skew : now; };
     int count = 0;
-    for (const auto &from : stores)
-        count += relay(from, stores, now, now);
+    for (Reader *from : all) {
+        for (const auto &object : spooled(*from))
+            for (Reader *to : all)
+                to->get(object, clock(to));
+        count += relay(from->folder, {}, clock(from), clock(from));
+    }
     return count;
 }
 // What a reader has in hand: how far it has read, its jobs and the rows of its outboxes.
@@ -508,12 +520,14 @@ inline bool turn(Reader &reader, int64_t now) {
     return !report.upToDate || report.working || standing(reader) != before;
 }
 // Turns all of them, each caught up, with the relay between them, until nothing moves any more.
-inline void goOn(std::initializer_list<Reader *> all, int64_t now) {
+// `skewed` and `skew` as for pass().
+inline void goOn(std::initializer_list<Reader *> all, int64_t now, const Reader *skewed = nullptr,
+                 int64_t skew = 0) {
     for (int round = 0; round < 1000; ++round) {
         bool moved = false;
         for (Reader *reader : all)
-            moved = turn(*reader, now) || moved;
-        if (!pass(all, now) && !moved)
+            moved = turn(*reader, reader == skewed ? now + skew : now) || moved;
+        if (!pass(all, now, skewed, skew) && !moved)
             return;
     }
     CHECK(!"the programs do not come to rest");
@@ -600,15 +614,6 @@ inline std::vector<bmc::NetworkJob> groupJobs(Reader &reader) {
     for (auto &job : reader.mailbox->jobs())
         if (job.kind == "group")
             found.push_back(std::move(job));
-    return found;
-}
-// The objects that wait for the node to take them.
-inline std::vector<bmc::Bytes> spooled(Reader &reader) {
-    std::vector<bmc::Bytes> found;
-    const auto folder = bmc::path(reader.folder + "/publish");
-    if (std::filesystem::is_directory(folder))
-        for (const auto &entry : std::filesystem::directory_iterator(folder))
-            found.push_back(bmc::test::readFile(entry.path().string()));
     return found;
 }
 // The broadcasts that have come to a reader's node, the states among them.

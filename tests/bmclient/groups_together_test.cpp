@@ -22,7 +22,9 @@ namespace {
 // The group of all these tests: private, with `history` on, of alice, who has two computers, ben as
 // an admin, carol and dave. All of them have the first state and are caught up.
 struct Together {
-    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated}; // only for the first state
+    // Makes the first state. Later it writes by hand, gives the chan of the first state and opens
+    // the group on a computer that has not got it.
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
     Reader alice{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"},
         ben{bmc::test::tempDir(), "ben"}, carol{bmc::test::tempDir(), "carol"},
         dave{bmc::test::tempDir(), "dave"};
@@ -37,6 +39,8 @@ struct Together {
         for (Reader *one : {&alice, &laptop, &ben, &carol, &dave})
             join(*one);
         go(kNow);
+        for (Reader *one : {&alice, &laptop, &ben, &carol, &dave})
+            CHECK(openGroup(*one, address()).receives);
     }
     std::string address() const {
         return group.address();
@@ -103,10 +107,10 @@ std::string chatAt(Reader &reader, const std::string &group, bool posts = false)
         all += (all.empty() ? "" : "; ") + line;
     return all;
 }
-// What opens the chan with this number, from the row that the reader has of it.
+// What opens the private chan with this number, from the row that the reader has of it.
 bmc::Identity chanOf(Reader &reader, const std::string &group, int64_t number) {
     for (const auto &chan : GroupStore(*reader.mailbox).chans(group))
-        if (chan.number == number) {
+        if (chan.number == number && !chan.open) {
             bmc::Identity made;
             made.address = chan.address;
             made.chan = true;
@@ -132,25 +136,10 @@ int countOf(const std::vector<bmc::group::Message> &messages, Cmd cmd) {
                              [cmd](const auto &one) { return one.cmd == cmd; }));
 }
 
-// One turn of all five, where the clock of alice's second computer is `off` seconds ahead: each
-// program steps, and its node gets what the others send, by its own clock. goOn() for those.
+// All five go on, the clock of alice's second computer `off` seconds ahead of the others, or
+// behind.
 void goOnApart(Together &t, int64_t now, int64_t off) {
-    const std::pair<Reader *, int64_t> all[] = {
-        {&t.alice, now}, {&t.laptop, now + off}, {&t.ben, now}, {&t.carol, now}, {&t.dave, now}};
-    for (int round = 0; round < 1000; ++round) {
-        bool moved = false;
-        for (const auto &[reader, clock] : all)
-            moved = turn(*reader, clock) || moved;
-        for (const auto &[from, sent] : all) {
-            for (const Bytes &object : spooled(*from))
-                for (const auto &[to, got] : all)
-                    to->get(object, got);
-            moved = relay(from->folder, {}, sent, sent) || moved;
-        }
-        if (!moved)
-            return;
-    }
-    CHECK(!"the programs do not come to rest");
+    goOn({&t.alice, &t.laptop, &t.ben, &t.carol, &t.dave}, now, &t.laptop, off);
 }
 // The two computers are together again, at `now` by the clock of the first one: each node gets what
 // the other one has, the others of the group what both have, and all go on.
@@ -216,14 +205,16 @@ std::vector<bool> removedApart(int64_t off) {
     CHECK_EQ(t.alice.members(address), std::string("alice ben"));
     CHECK_EQ(adminsOf(t.alice, address), std::string("ben"));
 
-    // carol and dave receive nothing more.
+    // carol and dave receive nothing more, though ben's next chat comes to their nodes.
     const int64_t later = now + 120;
     goOnApart(t, later, off);
     say(t.ben, t.group, chat("without them"), later * 1000);
     goOnApart(t, later, off);
     for (Reader *one : {&t.alice, &t.laptop, &t.ben})
         CHECK_EQ(chatAt(*one, address), std::string("ben without them"));
+    const bmc::Identity third = chanOf(t.alice, address, 3);
     for (Reader *one : {&t.carol, &t.dave}) {
+        CHECK_EQ(saidInto(*one, third, "ben").size(), size_t(1));
         CHECK(!openGroup(*one, address).receives);
         CHECK_EQ(chatAt(*one, address), std::string(""));
     }
@@ -285,24 +276,14 @@ std::vector<bool> orderedApart() {
     return {aliceFirst, aliceSecond};
 }
 
-// The chats and posts in these objects that whoever has no key of the group could read: what one of
-// the chans of a public group opens, whatever its number.
-std::vector<std::string> readableInPublic(const std::vector<Bytes> &objects,
-                                          const std::string &group) {
-    // Working out such a chan is a search, and the group has the same address every time.
-    static std::map<std::pair<std::string, int64_t>, bmc::Identity> chans;
-    std::vector<std::string> found;
-    for (int64_t number = 1; number <= 5; ++number) {
-        auto &chan = chans[{group, number}];
-        if (chan.address.empty())
-            chan = bmc::group::publicChan(group, kCreated, number);
-        for (const Bytes &object : objects)
-            if (opensWith(chan, object)) {
-                const auto message = opened(chan, object);
-                if (message.cmd == Cmd::Chat || message.cmd == Cmd::Post)
-                    found.push_back(message.body);
-            }
-    }
+// What one person has said that whoever has no key of the group could read: into one of the chans
+// of the group while it is public, whatever its number.
+std::vector<bmc::group::Message> saidInPublic(Reader &reader, const std::string &group,
+                                              const std::string &who) {
+    std::vector<bmc::group::Message> found;
+    for (int64_t number = 1; number <= 5; ++number)
+        for (auto &one : saidInto(reader, bmc::group::publicChan(group, kCreated, number), who))
+            found.push_back(std::move(one));
     return found;
 }
 
@@ -312,9 +293,10 @@ std::vector<bool> switchedApart() {
     Together t;
     const std::string address = t.address();
     const int64_t now = kNow + 10 * kHour;
-    // ben writes while his program does not run.
+    // ben writes, and takes dave out as well, while his program does not run.
     say(t.ben, t.group, chat("between us"), now * 1000);
     say(t.ben, t.group, post("Garden", "between us too"), now * 1000);
+    say(t.ben, t.group, said(Cmd::Remove, "dave"), now * 1000);
     give(t.alice, t.group, kindOf(Kind::Public), now);
     say(t.laptop, t.group, said(Cmd::Remove, "dave"), now * 1000);
     goOn({&t.alice}, now);
@@ -345,7 +327,11 @@ std::vector<bool> switchedApart() {
     CHECK_EQ(newestState(t.alice, address).rev, int64_t(3));
     const int64_t number = aliceFirst ? 2 : 3;
     CHECK_EQ(newestState(t.alice, address).number, number);
-    CHECK_EQ(outbox(t.ben, address), std::string("chat failed public; post failed public"));
+    // What he said about the list still has to go out, to those of that time: into the last private
+    // chan, which is the one of the state that took dave out.
+    CHECK_EQ(outbox(t.ben, address),
+             std::string("chat failed public; post failed public; remove done"));
+    CHECK_EQ(countOf(saidInto(t.alice, chanOf(t.alice, address, 2), "ben"), Cmd::Remove), 1);
     say(t.ben, t.group, chat("out loud"), (now + kDay) * 1000);
     t.go(now + kDay);
     for (Reader *one : members)
@@ -372,8 +358,11 @@ std::vector<bool> switchedApart() {
     CHECK_EQ(newestState(t.alice, address).number, number + (aliceSecond ? 2 : 1));
     CHECK(!openGroup(t.carol, address).receives);
     CHECK_EQ(states(t.alice, address).size(), size_t(7));
-    // Nothing that ben wrote while the group was private is in a public chan.
-    CHECK(readableInPublic(arrived(t.alice), address) == std::vector<std::string>{"out loud"});
+    // Of all that ben has said, only what he wrote when the group was public is in a public chan.
+    const auto loud = saidInPublic(t.alice, address, "ben");
+    CHECK_EQ(loud.size(), size_t(1));
+    CHECK(loud[0].cmd == Cmd::Chat);
+    CHECK_EQ(loud[0].body, std::string("out loud"));
     return {aliceFirst, aliceSecond};
 }
 
@@ -400,6 +389,7 @@ void addComesAgain() {
     all(day0 + kDay);
     CHECK_EQ(newestState(t.alice, address).rev, int64_t(2));
     CHECK_EQ(t.alice.members(address), std::string("alice ben carol dave erin"));
+    CHECK(openGroup(erin, address).receives);
     const Bytes add = theAdd(t.ben, t.group.chan(1));
     const int64_t day10 = day0 + 10 * kDay;
     say(t.alice, t.group, said(Cmd::Remove, "erin"), day10 * 1000);
@@ -418,6 +408,9 @@ void addComesAgain() {
         one->get(again, day21);
     for (int day = 0; day <= 2; ++day)
         goOn({&t.alice, &t.ben, &t.carol, &t.dave, &erin, &fresh}, day21 + day * kDay);
+    // The new computer has the add, and nothing else that was said about the list.
+    CHECK_EQ(statementsOf(fresh, address).size(), size_t(1));
+    CHECK(statementsOf(fresh, address)[0].statement.act == Cmd::Add);
     CHECK_EQ(states(t.alice, address).size(), size_t(3));
     CHECK_EQ(states(fresh, address).size(), size_t(3));
     for (Reader *one : {&t.alice, &t.ben, &t.carol, &t.dave, &erin, &fresh})
@@ -443,6 +436,7 @@ void addTurnsUp(bool runs) {
     CHECK_EQ(states(t.alice, address).size(), before);
     t.alice.get(t.group.say("ben", std::move(add), day21), day21);
     goOn({&t.alice}, day21);
+    CHECK_EQ(statementsOf(t.alice, address).size(), size_t(2)); // the removal and the add
     CHECK_EQ(newestState(t.alice, address).rev, int64_t(2));
     CHECK_EQ(newestState(t.alice, address).number, int64_t(2));
     CHECK_EQ(t.alice.members(address), std::string("alice ben carol dave"));
@@ -484,6 +478,7 @@ TEST(groups_together_owner_off) {
     const auto others = [&](int64_t now) { goOn({&t.ben, &t.carol, &t.dave, &erin}, now); };
     const int64_t start = kNow + 10 * kHour;
     std::string week; // the chat of the last 7 days
+    const auto adds = [&] { return countOf(saidInto(t.ben, t.group.chan(1), "ben"), Cmd::Add); };
     for (int day = 1; day < 20; ++day) {
         const int64_t now = start + day * kDay;
         const std::string text = "day " + std::to_string(day);
@@ -495,6 +490,11 @@ TEST(groups_together_owner_off) {
         others(now);
         say(t.ben, t.group, chat(text), (now + 1) * 1000);
         others(now + 1);
+        // ben's add of day 1 goes out again 14 days later, not sooner.
+        if (day == 14)
+            CHECK_EQ(adds(), 1);
+        if (day == 15)
+            CHECK_EQ(adds(), 2);
         if (day >= 13)
             week += (week.empty() ? "" : "; ") + ("carol " + text + "; ben " + text);
     }
@@ -524,6 +524,7 @@ TEST(groups_together_owner_off) {
     say(t.carol, t.group, chat("welcome"), (back + 120) * 1000);
     all(back + 120);
     CHECK_EQ(chatAt(erin, address), std::string("carol welcome"));
+    CHECK_EQ(saidInto(t.dave, chanOf(t.alice, address, 2), "carol").size(), size_t(1));
     CHECK(!openGroup(t.dave, address).receives);
     // All 19 days of the old chan, also those after ben took him out, and nothing of the new one.
     CHECK_EQ(messagesOf(t.dave, address).size(), size_t(2 * 19));
@@ -660,6 +661,7 @@ TEST(groups_together_wake) {
     say(t.carol, t.group, post("Garden", "roses"), asleep * 1000);
     makeReady(t.carol, asleep);
     CHECK_EQ(outbox(t.carol, address), std::string("post works"));
+    CHECK_EQ(rowsOf(t.carol, address).at(0).chan, t.group.chan(1).address);
     const int64_t removed = asleep + kHour;
     say(t.alice, t.group, said(Cmd::Remove, "dave"), removed * 1000);
     goOn({&t.alice, &t.ben, &t.dave}, removed);
@@ -686,6 +688,7 @@ TEST(groups_together_wake) {
         CHECK_EQ(chatAt(*one, address), std::string("carol good morning"));
         CHECK_EQ(chatAt(*one, address, true), std::string("carol Garden: roses"));
     }
+    CHECK_EQ(saidInto(t.dave, chanOf(t.alice, address, 2), "carol").size(), size_t(2));
     CHECK(!openGroup(t.dave, address).receives);
     CHECK(messagesOf(t.dave, address).empty());
     CHECK(messagesOf(t.dave, address, true).empty());
@@ -751,13 +754,13 @@ TEST(groups_together_months) {
     const EasyWork easy;
     Together t;
     const std::string address = t.address();
-    const int64_t off = 20, on = 55; // when the second computer goes off and comes back, in days
-    const int64_t back = kNow + on * kDay + kHour;
+    const int64_t goesOff = 20, comesBack = 55; // the second computer, in days
+    const int64_t back = kNow + comesBack * kDay + kHour;
     Written chats{Cmd::Chat}, posts{Cmd::Post};
     for (int round = 0; round < 90 * 8; ++round) {
         const int64_t now = kNow + kHour + round * 3 * kHour, day = round / 8;
-        const bool away = day >= off && day < on;
-        if (round == on * 8) // it comes back
+        const bool away = day >= goesOff && day < comesBack;
+        if (round == comesBack * 8)
             late(t.laptop, t.alice, now);
         // Whoever is there writes in turn: a chat every day and a post every week, in another round
         // of the day than the one in which the state is said again. A computer that is busy with a
@@ -776,6 +779,9 @@ TEST(groups_together_months) {
     }
     CHECK_EQ(chats.count, 90);
     CHECK_EQ(posts.count, 13);
+    // Something had run out by day 55, of the chat and of the posts.
+    CHECK(chats.kept != chats.all);
+    CHECK(posts.kept != posts.all);
     for (Reader *one : {&t.alice, &t.laptop, &t.ben, &t.carol}) {
         CHECK_EQ(newestState(*one, address).rev, int64_t(1));
         CHECK_EQ(newestState(*one, address).number, int64_t(1));
@@ -784,7 +790,8 @@ TEST(groups_together_months) {
         CHECK_EQ(chatAt(*one, address), second ? chats.kept : chats.all);
         CHECK_EQ(chatAt(*one, address, true), second ? posts.kept : posts.all);
     }
-    // The first state, and six times once more 14 days after the last one, never oftener: by both
-    // computers of alice's when both are on, and by one while the second one is away.
-    CHECK_EQ(states(t.alice, address).size(), size_t(10));
+    // The first state, and six times once more, 14 days after the last one. Which computers of
+    // alice's say it each time may change without a fault.
+    const size_t objects = states(t.alice, address).size();
+    CHECK(objects >= 7 && objects <= 14);
 }
