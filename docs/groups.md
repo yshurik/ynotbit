@@ -118,7 +118,7 @@ The box of a **private** group:
 | `chan` | `{"key":"...","signing":"..."}`: the chan's private encryption key and its public signing key |
 | `owner` | the owner's record |
 | `admins` | a list of addresses, without the owner |
-| `members` | 57 bytes for each: address (21), public encryption key (33), day of joining (2), place in `by` (1) |
+| `members` | 57 bytes for each: address (21), public encryption key (33; all of them 0 while the coordinator does not have it), day of joining (2), place in `by` (1) |
 | `banned` | 22 bytes for each: address (21), place in `by` (1) |
 | `by` | a list of addresses, the owner first: who let members in and who banned |
 | `history` | `true` when newcomers may read what was written before |
@@ -153,7 +153,8 @@ both. The content key is 32 random bytes, new for every state.
 - The entries stand in the order of their bytes, which says nothing about whose they are. A reader works out k once and tries
   every entry.
 
-An admin of a public group whose public key the coordinator does not have gets an entry with a later state.
+The state of a public group names no keys, so the coordinator may not have the public key of one of its admins, or of a member
+when the group becomes private. They have no entry then, and get one with a later state.
 
 The coordinator says a state again every 14 days with byte for byte the same body.
 
@@ -341,7 +342,8 @@ both.
 ## The next state
 
 The coordinator's program works out the new list with all the statements it has. The owner may then change it: appoint or dismiss
-an admin, undo what an admin did, change the kind. The next state has this list. Let *now* be its time P.
+an admin, undo what an admin did, change the kind. The next state has this list. Another kind takes nobody off it, also nobody
+whose public key the coordinator does not have. Let *now* be the time P of the next state.
 
 Statements go into its `applied` and `held` like this. Leave out those from more than 28 days before *now*, a `leave` that was
 ignored and whose author is no member of the new list, and all whose author is neither the owner nor an admin **of the new list**
@@ -369,9 +371,10 @@ and `history` is `false`, when somebody was let in and is out again before any s
 Otherwise it stays. The third of these is an `add` that counts, or that the owner has refused, about somebody who is neither a
 member of the old state nor of the new list: whoever let them in may have given them the key.
 
-**A new state is due** when the number goes up, when the members, the admins, the banned or the kind differ, or when `applied` or
-`held` gets a tag that is not there in the current state, and of course when the owner has changed something else. If none is due,
-the current one can be said again.
+**A new state is due** when the number goes up, when the members, the admins, the banned or the kind differ, when `applied` or
+`held` gets a tag that is not there in the current state, or when the coordinator has got the public key of a member who stands in
+the state of a private group without one, and of course when the owner has changed something else. If none is due, the current one
+can be said again.
 
 ## What a program takes from the chan
 

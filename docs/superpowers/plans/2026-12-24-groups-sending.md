@@ -67,9 +67,9 @@ This holds for all tasks. `GroupOut` (Task 1) is a row: a chat, a post, a `hide`
 1. It has failed: nothing.
 2. Not caught up: it waits for `Network` as above, but a `leave` to the coordinator goes on.
 3. Its time is more than 28 days before the P of the newest state (`newestOf(book).last`): if it was never handed over, it has failed: `Old`. Else the row goes.
-4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave` and its fate is `Ignored`.
+4. A state has it: its fate is `Done` or `Refused`, it waits and its tag is in `held` of the state, or it is a `leave`, its fate is `Ignored` and its author is no member.
    - It was handed over: the row is `Done`, and its job goes, but an object that the node has not taken yet still goes out. This can change again: when another state comes without it, the next lines count. They count too for one that is `Done` while an earlier statement about the same person counts or waits: without the later one the earlier would have its way, here and with everybody else.
-   - It was never handed over: one that is refused has failed, `Gone`. Any other goes out once all the same, so the next lines count, because nobody else has heard it. The state that has it can lose against one that the owner's other computer made at the same moment. And while somebody waits for their key (Task 7), only the owner's program knows that they are coming back, so what was said against them has to reach it. Where line 5 would let it fail, the row just goes: what it asks for is there.
+   - It was never handed over: one that is refused has failed, `Gone`. Any other goes out once all the same, so the next lines count, because nobody else has heard it. The state that has it can lose against one that the owner's other computer made at the same moment. Where line 5 would let it fail, the row just goes: what it asks for is there.
 5. The group is closed (`Closed`), the newest state is not listed (a `leave` that goes to the coordinator needs none), its fate is `Ignored` (but for a `leave`) or its author's identity is not in the vault (`Gone`), or it goes nowhere (`Public`): if it was never handed over, it has failed. Else its job goes and it stays out: others have it.
 6. Caught up, its time lies 3 hours ahead or more, and the clock is not itself 3 hours behind the P of the newest state: it was written with a wrong clock, and nobody has taken it. It is said anew, with a new id and the time of now, but earlier than what the rows behind it say about the same person: what was said last stays the last word. What has come back of it goes, and the lines about that person that lie so far ahead move to now.
 7. An object of it was handed over less than 14 days ago and went where it would go now: it is out. Nothing is done.
@@ -131,7 +131,6 @@ struct GroupOut {
         Network, // the program has not caught up with the network
         Room,    // the writer has reached a limit: until `next`
         Later,   // the node did not take it, or it could not be made: until `next`
-        Key,     // the public key of `person` is asked for on the network
         // It has failed:
         Public, // it was written while the group was private
         Gone,   // its writer may not say it any more
@@ -450,7 +449,6 @@ struct Planned {
     bool full = false;                // `applied` has no room for all that was said (Next::full)
     std::optional<int64_t> at;        // when it is to go out; nullopt: none is due
     std::vector<size_t> crowded;      // orders, by their place, that a private group has no room for
-    std::vector<std::string> keyless; // who is left out of a group that becomes private: no key is known
 };
 // `orders`: in the order in which they were given. `now`: the P of the next state.
 Planned planNext(const State &current, const Book &book, const std::vector<Given> &orders,
@@ -473,11 +471,11 @@ Book newBook(const State &first, const std::string &coordinator, int64_t now);
     1. Members let in by an undone admin go, but for the admins of the new list (the last `admins` of these orders, else those of the state).
     2. The ban of everybody about whom a `ban` or an `unban` is taken back follows from the last `ban` or `unban` of what is left. After a `ban` they are banned, by the owner if one of the bans since the last `unban` is the owner's, else by the author of the earliest of these. After an `unban` they are not; that of an admin has no say after a ban by the owner. With neither, a ban by an undone admin goes and any other stays as it is. With *s* more than 28 days before now, a ban of A's goes too if no `ban` of A's about the person is known.
     3. Who is not on the list now, is not banned, and has just gone or has something about them taken back may come in. They have an *old entry* if a state had them (`Book::once`) and `known.people` does not say that an undone admin let them in. With an old entry, what arrived before the first P of the newest state that had them does not belong to what is left: its maker knew it. The last `add`, `remove`, `ban` or `leave` of what is left decides. After a word against them they stay out. After an `add` they are in: with the old entry if no word against them is left, else with the day, the author and the key of the earliest `add` since the last word against them. With nothing left they are in with their old entry, if they have one and a `remove` or a `ban` about them is taken back that was said before the first P of a state without them, or at most 3 hours after it (for clocks that go wrong): who had left long before does not come back when the ban of a stranger is undone.
-    4. In a private group nobody comes in without a key. They come in the order of their addresses, while there is room.
+    4. They come in the order of their addresses, while there is room.
   - For this `settle()` the tags of what is `Done` in the whole book, and of each `leave` that is `Ignored`, are in `applied`: nothing that a state has taken in counts a second time.
   - Known, and left as it is, because no state tells it: what had no effect when a state took it in (the last words of an admin whom the owner was putting out, a `ban` of somebody who was an admin then, an `add` of somebody who was banned then) counts in a later undo like any other word. A ban by A of which no `ban` is known goes with an undo that reaches back more than 28 days, also when it is older than *s*. Whoever was put out by words that are forgotten stays out. The app shows beforehand who would come in and who would go.
   - The fates for `nextState()` are those of the whole book for what is `Done`, `Ignored` or taken back, but `Refused` for what is taken back and waits. For the others they are those of this `settle()`.
-- **`kind`** to private: everybody without a key, an admin too, is left out and named in `keyless`. If more than 200 are left, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
+- **`kind`** to private: everybody stays, also those whose key is not known (Task 7). If there are more than 200, the order that asks for it is not carried out at all: it stands in `crowded`, and everything is worked out without it. To public: nobody goes.
 - Whoever has no key on the list gets the one that `known.people` has.
 - Then `nextState()` with the state's list without the tags in `known.old` that belong to no statement and no order given here, the draft, the statements of the book with their fates and `known.dropped` as `Ignored`, and all orders that are done or carried out, the latter with the time of now: an order that has waited for weeks has to stand in `applied` too.
 - The chan moves if `Next::moves` says so or `changeKey` asks for it. `nextState()` has the rule of docs/groups.md for those whom an `add` has let in and who are out again before any state had them: they may have the key.
@@ -486,6 +484,7 @@ Book newBook(const State &first, const std::string &coordinator, int64_t now);
 
 - If the chan moves: 60 seconds after the earliest arrival of a statement that counts and because of which somebody goes (`remove`, `ban`, `leave`; also somebody whom no state had yet, but whom an `add` has let in) or, with `history` off, somebody comes (`add`). But when the group has had as many new numbers today (UTC, by `SeenState::first`, each state against the next older one) as `keyChanges` allows: when the next day begins. With `keyChanges` 0 it waits for an order, but not longer than until the state has to be said again (`kStateAgain` after its last P): a removal must not grow so old that it is forgotten.
 - If the chan stays: a day after the earliest arrival among the statements that count, wait or are refused and whose tag the state does not have.
+- If a member stands in the state of a private group without a key and `known.people` has it now: an hour after the last P of the state, unless one of the above is earlier. The number stays.
 - An arrival later than now, as after a clock that was ahead, counts as the last P of the state. If no such statement is found: a day after the last P.
 
 - [ ] **Step 1: Write the failing tests**
@@ -548,9 +547,13 @@ TEST(group_next_undo_worlds) // 2,000 random histories of some days, each told t
                              // whom the others have said opposite things, and those whom the undone have both
                              // put out and let in, or let in after a word of others against them
 TEST(group_next_to_public)   // the list, the bans and the admins stay; the number goes up
-TEST(group_next_to_private)  // keys from the list of people; who has none is left out and named; 201 with a
-                             // key: `crowded`, and the new `about` of another order still comes; private and
-                             // public again in two orders at once: nobody is left out
+TEST(group_next_to_private)  // keys from the list of people; who has none stays without one, an admin as an
+                             // admin; 201 with or without a key: `crowded`, and the new `about` of another order
+                             // still comes; private and public again in two orders at once: nothing moves
+TEST(group_next_key_found)   // carol stands in a private state without a key, and `people` has it now: an hour
+                             // after the last P, the same number, her key on the list. With a removal that is
+                             // due before that: then, with her key. Nothing is due for a key that is still
+                             // missing, in a public group, and after a closed state
 TEST(group_next_new_admin)   // eve said `remove dave` before she was an admin: with the order that makes her
                              // one its tag is in `applied`
 TEST(group_next_old_tags)    // a tag of nobody stays, and goes when it is in `old`; one of a known statement
@@ -696,21 +699,19 @@ TEST(groups_run_stopped)     // stopped after every step of groups_run_order: ev
 - Test: `tests/bmclient/groups_kinds_test.cpp` (new)
 
 **Interfaces:**
-- Consumes: Tasks 2, 3, 4 and 6; `Planned::keyless`; `Mailbox::publicKey`, `Wire::getPubkey`, `Wire::decodePubkey`, `Delivery::rereadKept`.
-- Produces, in `Groups::Reading` for `Delivery`: `const std::set<std::string> &wanted()` (whose public keys the groups look for; read from the mailbox when a scan meets its first public key) and `void found(const std::string &address)` (that key is in the mailbox now: the groups that wait for it are looked at).
+- Consumes: Tasks 2, 3, 4 and 6; `Mailbox::publicKey`, `Wire::getPubkey`, `Wire::decodePubkey`, `Delivery::rereadKept`.
+- Produces, in `Groups::Reading` for `Delivery`: `const std::string *wanted(ByteView object)` (whose public key this object is, if a group looks for it) and `void found(const std::string &address)` (that key is in the mailbox now: the groups that lack it are looked at). In `GroupStore`: the table `group_awaited`, with `awaited()` (the person and the group, of all groups), `awaited(group)` (the person, and when the next request goes out) and `await(group, person, next)` (0: no more).
 
-**Whose key is known.** A private group holds nobody without a key, and the state of a public one has none in it. `GroupStore::people()` has the keys from every `add` and of every member who has written. For those it lacks, the coordinator's part asks the vault (the person may be another identity of the owner) and then `Mailbox::publicKey(address, 0)`: an address is the hash of its keys, so one that has expired is as good. It does so ahead of `planNext`: always for the admins, for whom a public group wraps its box too, and for all members while an order that is not done says private.
+**Members whose key is not known.** A private state is sealed with the public key of every member, and the state of a public group names no keys. So when a group becomes private, the owner's program may lack some. `GroupStore::people()` has those of every `add` and of every member who has written. Ahead of `planNext` the coordinator's part asks for the others the vault (the person may be another identity of the owner) and then `Mailbox::publicKey(address, 0)`: an address is the hash of its keys, so one that has expired is as good. It does so always for the admins, for whom a public group wraps its box too, and for every member while the group is private or an order that is not done makes it so.
 
-**Who has none even so** (`Planned::keyless`) gets a row in the commit that makes the state without them: an `add` with their address in `person`, no body, the kind public, `time` now, which waits for `Key`. The kind is public because their place on the list is from the public time: nothing about them is of the private one, so the `add` can go into a public chan whenever the key comes. With it `Delivery::rereadKept` looks through what the node has. The row is no statement yet: it does not count in the book, and nothing that asks for the statements of the outbox takes it for one. `cancel()` removes it, but says `false` while the person is still on the list: until the private state is back they are a member like any other, and the owner can remove them.
+Whoever has none even so stays on the list as they were, an admin as an admin, with 33 zero bytes in place of the key and without an entry in `wraps` (docs/groups.md). Nothing else is different about them. They count for the 200. What is said about them, what they say, and what the owner takes back go by the same rules as for everybody. And every computer of the owner's sees in the state whose keys are missing, so the one that has them puts them in.
 
-The coordinator's part looks at such a row after the orders:
+1. *The next state.* When a key is there now for a member who stands in the newest state without one, a state is due an hour after the last P of that state, unless something else makes one due before (`planNext`, Task 5). The number stays. So the keys that come within an hour go into one state.
+2. *Asking.* When this program runs the group, no next state is out of reach (the program has caught up; the newest state is listed, less than 28 days old and less than 3 hours ahead), and that state is private and not closed: every member on the settled list whose key is neither there nor in `people()`, the vault or the mailbox is asked for. That is a job of the kind `getpubkey` without an owner that lives a day, the first an hour after the key was found missing, because the node often has it already, and then one a day for as long as it is so. When somebody new is among them, `Delivery::rereadKept` looks through what the node has. Who is asked for stands in `group_awaited`. Whoever is not asked for any more has no row there, also when this program does not run the group, when it is public again and when it is closed. A time of more than a day ahead is from a wrong clock, and has come.
 
-1. It goes: without the coordinator's keys and when a server runs the group; when the group is closed; when the person is banned; when they are on the list, unless the group is public and a state row is there, because then the state without them is not back yet; when an `add` about them that is later than the row is `Done`, because then an admin or the owner's other computer has let them in since, and the list says what has become of that; and when they would be out by now if the newest state had them, because they have left or an admin has put them out. This last is what `settleUndone()` says of the book with the people of these rows on the list of its state, each with the entry that `GroupStore::people()` has of them, and with all orders of the outbox: what the owner has taken back does not count, and whoever came in by an admin whose words are taken back goes with them. (No comparison of times there: what was said before the switch may come after it.)
-2. While the person is on the list it does nothing more, nor while no state could be made either: the program has not caught up, or the P of the newest state is 28 days old or 3 hours ahead or more. A row whose `time` is 3 hours ahead or more was made by a wrong clock, and is made now.
-3. When the vault or the mailbox has the keys and there is room (200 members in a private group, 1000 in a public one), it becomes the `add` of the owner: with an id, the `time` that any statement of now gets, and both keys. The list is settled anew with its line. From then on it is a statement like any other. So a group that has become public again before the key came still gets its member back. Without room the row waits for `Crowd` and asks for nothing.
-4. 28 days after it was made it has failed: `Key`, or `Crowd` when only room was missing. Until then a `getpubkey` goes out once a day while the key is not known, the first an hour after the row was made, because the node often has the key: a job of the kind `getpubkey` without an owner that lives a day.
+The scan and `catchUpBroadcasts` save a public key that comes for one of these for 28 days from now, as they do with that of a sender, and tell the group (`found`), also when it comes with a letter. What one of these writes to the group, as a request to the coordinator or a chat in the chan of the public time, has their key too: it is kept as that of any member who writes, and the group is looked at. A public key object that is for nobody here must cost next to nothing, however many are asked for: of each address the tag (or the hash, for the old ones) is worked out once for each `Reading`, and only an object that has it is opened.
 
-The scan and `catchUpBroadcasts` save a public key that comes for one of `wanted()` for 28 days from now, as they do with that of a sender, and tell the group (`found`), also when it comes with a letter. A public key object that is for nobody here must cost next to nothing, however many are waited for: of each address the tag (or the hash, for the old ones) is worked out once for each `Reading`, and only an object that has it is opened.
+A mailbox that a build of `main` has opened since 24 December has the table `group_people` without `day` and `by`. `GroupStore::migrate()` adds the two columns where they are missing.
 
 - [ ] **Step 1: Split `coordinate()`** in `groups_running.cpp` into its steps, functions of their own, in a commit ahead (`refactor(core): the coordinator's part of a look in its steps`). No behaviour and no test changes.
 - [ ] **Step 2: Write the failing tests**
@@ -729,38 +730,39 @@ TEST(groups_kind_back)          // public, then private again while ben was off:
 TEST(groups_kind_number)        // both ways the number goes up by one and the address stays
 TEST(groups_kind_too_many)      // the order was given with 200 members and there are 201 when it is carried out:
                                 // Crowd, and another order still comes in
-TEST(groups_kind_to_private)    // 5 members, of one no key is known: 4 are in the private state and can open it;
-                                // no request in the first hour, then one a day; her key comes: an add with a
-                                // line, no more requests, and a day later she can open the state
+TEST(groups_kind_to_private)    // 5 members, and of two no key is known, carol, who is an admin, and dave: the private
+                                // state has all five, carol as an admin. The others open it, these two do not. No
+                                // line about them, and nothing in the outbox
+TEST(groups_kind_key_asked)     // no request in the first hour, then one a day, also after 40 days; one after 3 days
+                                // off; none while the program has not caught up
+TEST(groups_kind_key_comes)     // carol's key comes 3 days after the switch: a state at once, with the same number. She
+                                // opens it and reads what was said in the chan since the switch, and what she says as
+                                // an admin counts. No request for her any more, and dave is still asked for. Two keys in
+                                // the first hour: one state, an hour after the switch
 TEST(groups_kind_key_known)     // one has written a letter to alice a year ago, one is another identity of alice's:
-                                // both are in the private state, and nothing is asked for. The same for an admin of a
-                                // public group: he opens the box of the next state
+                                // both can open the first private state, and nothing is asked for. The same for an
+                                // admin of a public group: he opens the box of the next state
 TEST(groups_kind_key_is_here)   // the node has her key already: found without a request
-TEST(groups_kind_key_too_late)  // before her key comes she is banned; ben, whose program knows her key, adds her;
-                                // it is closed: the row goes, no add of alice's
-TEST(groups_kind_key_round_trip) // the group is public again before her key has come: she is not on the list, her
-                                // row waits, and with her key she is a member again, 2, 8 and 20 days after the
-                                // way back. The same when her key comes in the private time and the group is
-                                // public, for longer than 7 days, before the add is handed over
-TEST(groups_kind_key_left)      // she left before she heard of the switch; ben had removed her: no add. His remove
-                                // was refused by alice: she comes in
-TEST(groups_kind_key_never)     // 28 days without an answer: failed, Key, and no request any more; cancel()
-TEST(groups_kind_key_unsent)    // ben's remove of her, and her own leave, written before the switch and not handed
-                                // over when the private state comes: alice's program gets them, and she stays out
-                                // when her key comes. The same when the group is public again by then, whichever
-                                // of the two states their program reads first, caught up or not
-TEST(groups_kind_key_unsent_nowhere) // ben's remove of dave from the private time, which the list has already, 8 days
-                                // after the group became public: the row goes, nothing is sent, nothing has failed
-TEST(groups_kind_key_let_in_since) // alice's other computer has let her in, ben's clock is an hour ahead and he has put
-                                // her out again, and a state of the other computer has both. All of it reaches
-                                // this one at once with her key: no add, and the row goes
-TEST(groups_kind_key_undone)    // ben had removed her and alice has taken that back before the switch: her row
-                                // stays, and she comes in. ben had let her in and alice takes back all he said:
-                                // her row goes
-TEST(groups_kind_key_cancel)    // the order is taken back while its state is worked on: the row goes with it.
-                                // cancel() of the row alone: false while she is on the list; after that it is gone,
-                                // and another order does not bring it back
-TEST(groups_kind_key_stopped)   // stopped after every step of groups_kind_to_private: one row, one add
+TEST(groups_kind_key_other_computer) // alice's second computer makes the group private and knows nobody's key. The first
+                                // one knows them all: an hour later its state has them, and it asks for nobody
+TEST(groups_kind_key_no_more)   // she has left (her leave goes to the coordinator); ben has removed her; she is banned; the
+                                // group is closed; it is public again; a server runs it: no request any more, and no
+                                // state when her key comes
+TEST(groups_kind_key_unsent)    // ben's remove of her and her own leave, written before the switch and not handed over
+                                // when the private state comes: alice's program gets them, and she is out
+TEST(groups_kind_key_in_add)    // ben, whose program knows her key, adds her: the next state has it
+TEST(groups_kind_key_asks)      // months later she sees that the group is private and asks to get in: her request to the
+                                // coordinator has her key, and the next state lets her in
+TEST(groups_kind_key_undone)    // ben has removed her since the switch and alice takes that back: she is a member without a
+                                // key again, is asked for, and her key lets her in
+TEST(groups_kind_key_round_trip) // public again before her key has come: she is a member all the time and writes, so her
+                                // key is known when the group becomes private once more
+TEST(groups_kind_key_stopped)   // stopped after every step of groups_kind_key_comes: one request a day, one state
+TEST(groups_say_leave_ignored)  // dave says that he leaves, and alice had closed the group before that: Closed, for he is
+                                // still on the list. The same with a clock a year ahead, and then a private state comes
+                                // that he cannot open: Gone. Who is on no list any more has nothing left to say: the row
+                                // just goes
+TEST(group_store_from_main)     // a mailbox with the tables of 24 December: opened, and a group in it works
 ```
 
 - [ ] **Step 3: Run them** and see them fail.
@@ -889,7 +891,7 @@ Done by whoever runs the plan, not by a worker.
 - [ ] **Step 3:** The tests of `group` in a build with `-fsanitize=address,undefined`.
 - [ ] **Step 4:** What an idle step costs with 0, 10 and 50 groups, and a look with 2,000 rows.
 - [ ] **Step 5:** The build with Qt and the whole of CTest; `scripts/compat-check.sh`; `scripts/update-error-catalog.py --check`; `scripts/check-third-party-licences.py`.
-- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them. A node whose clock is more than an hour and a half from that of the others has not caught up (section 12). An admin whose public key the owner's program does not know when the group becomes private comes back as a member when the key is there, and not as an admin (section 9).
+- [ ] **Step 6:** `docs/groups.md`, `bmclient/README.md` and both languages of the design say what is there now. In the design: with `keyChanges` 0 a removal goes with the state that is said again anyway; the number also goes up for somebody who was let in and is out again before a state had them. A node whose clock is more than an hour and a half from that of the others has not caught up (section 12).
 
 ## For the plans after this one
 
@@ -908,6 +910,6 @@ The app (step 5):
 - *Undo* needs a function that lists what an admin has done since a day, the messages they hid among it, and what would change: the list of `planNext()` with the order against the one without it. Two things the undo cannot know, and the app says them beforehand: whom the admin had put out and let in again, with a state in between, goes, and a ban from more than 28 days ago does not come back after an `unban`. The order `undo` is about people only; for the messages that the owner leaves in the list the app sends `unhide`, up to 100 in one.
 - `applied` is full when it has 2,000 tags: the owner is told. With `keyChanges` 0 a removal waits for *Change key*: the owner is told that too.
 - The name of a new group is registered from the coordinator's address, once the first state is out.
-- Before a group becomes private the owner is shown who has no known key and who is too many.
+- Before a group becomes private the owner is shown who has no known key and who is too many. In the list of a private group it stands with a member whose key is not known that they cannot read yet.
 
 A coordinator on a server (step 7): the orders are messages to the coordinator then, with the rules of a `leave` to it.

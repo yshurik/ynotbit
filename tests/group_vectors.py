@@ -506,8 +506,8 @@ def state_parts(state):
     if private:
         box = {"chan": state["chan"], "owner": state["owner"], "admins": state["admins"],
                "members": b64(b"".join(
-                   address_bytes(m["address"]) + unb64(m["encryption"]) + be(m["day"], 2) + place(m)
-                   for m in members)),
+                   address_bytes(m["address"]) + (unb64(m["encryption"]) or bytes(33)) +
+                   be(m["day"], 2) + place(m) for m in members)),
                **bans, "history": state["history"], **lists}
         if not state["name"]:
             box.update(words)
@@ -522,10 +522,10 @@ def state_parts(state):
 
 
 def readers_of(state, coordinator):
-    """The public encryption keys of all who may open the box."""
+    """The public encryption keys of all who may open the box, as far as they are known."""
     bosses = [state["owner"]["address"], *state["admins"]]
-    return [unb64(m["encryption"]) for m in state["members"]
-            if state["kind"] == "private" or m["address"] in bosses] + [coordinator.encryption_key]
+    return [unb64(m["encryption"]) for m in state["members"] if m["encryption"] and
+            (state["kind"] == "private" or m["address"] in bosses)] + [coordinator.encryption_key]
 
 
 def seal_state(clear, box, readers, coordinator, dice):
@@ -586,7 +586,8 @@ def read_state(body, coordinator, secret=None):
     if private:
         state.update({"history": box["history"], "chan": known(box["chan"], "key", "signing"),
                       "members": [
-                          {"address": address_text(m[0], m[1:21]), "encryption": b64(m[21:54]),
+                          {"address": address_text(m[0], m[1:21]),
+                           "encryption": b64(m[21:54]) if any(m[21:54]) else "",
                            "day": int.from_bytes(m[54:56], "big"), "by": box["by"][m[56]]}
                           for m in records(box["members"], 57)]})
     else:
@@ -921,7 +922,8 @@ def format_vectors():
     created = 1797552000
     vectors = {
         "about": "Test vectors for docs/groups.md, made by tests/group_vectors.py. Bytes are in "
-                 "hexadecimal, or in base64 where the format has them so.",
+                 "hexadecimal, or in base64 where the format has them so. An `encryption` of a member "
+                 "that is empty is a key that the coordinator does not have.",
         "unicode": {"version": UNICODE_VERSION, "sha256": UNICODE_DIGEST},
         "titles": [], "badTitles": [{"title": t, "fault": f} for t, f in BAD_TITLES],
         "people": {name: keys_of(p) for name, p in people.items()},
@@ -1012,6 +1014,8 @@ def state_vectors(dice, people, friends, created):
     private = {**common, "kind": "private", "history": True,
                "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}
     public = {**common, "kind": "public"}
+    # It has been public, and so the coordinator does not have everybody's key.
+    next_chan, _ = private_chan(friends, created, 9, [m["address"] for m in everybody])
     chan, _ = private_chan(friends, created, 1, [alice.address])
     cases = [
         ("a private group with a name", "carol",
@@ -1030,6 +1034,12 @@ def state_vectors(dice, people, friends, created):
         ("the first state of a group", "alice",
          {**private, "rev": 1, "number": 1, "name": "", "admins": [], "members": everybody[:1],
           "banned": [], "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}),
+        ("a private group that was public, with an admin and a member whose keys nobody knows yet",
+         "erin", {**private, "rev": 18, "number": 9,
+                  "members": [{**m, "encryption": ""} if m["address"] in
+                              (ben.address, people["carol"].address) else m for m in everybody],
+                  "chan": {"key": b64(next_chan.encryption),
+                           "signing": b64(next_chan.signing_key)}}),
     ]
     good = []
     for about, reader, state in cases:
@@ -1040,6 +1050,9 @@ def state_vectors(dice, people, friends, created):
         assert opened == read_state(body, friends.address, friends.encryption)
         assert closed == read_state(body, friends.address, dave.encryption)
         assert opened["opened"] and not closed["opened"]
+        for m in state["members"] if state["kind"] == "private" else []:
+            theirs = next(p for p in people.values() if p.address == m["address"]).encryption
+            assert read_state(body, friends.address, theirs)["opened"] == bool(m["encryption"])
         good.append({"about": about, "reader": reader, "body": body, "drawn": drawn,
                      "sha256": sha256(body.encode()).hex(), "opened": opened, "closed": closed})
     vectors = {"states": good, "otherStates": [],
