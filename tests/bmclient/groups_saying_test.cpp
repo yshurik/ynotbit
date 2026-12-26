@@ -1260,6 +1260,56 @@ TEST(groups_say_leave) {
     }
 }
 
+// A leave that settle() does not take says nothing of its author, who is still on the list: where
+// it cannot go out, the row has failed. Who is on no list any more has nothing left to say.
+TEST(groups_say_leave_ignored) {
+    const EasyWork easy;
+    // alice has closed the group, and dave says that he leaves before he has heard of it.
+    {
+        Club c;
+        const std::string address = c.address();
+        fake::Reader dave(bmc::test::tempDir(), "dave");
+        CHECK(opensAt(dave, c.group, kNow));
+        dave.get(c.group.again(kCreated + kHour), kCreated + kHour);
+        dave.read(kNow);
+        say(dave, c.group, said(Cmd::Leave), (kNow + 100) * 1000);
+        c.group.draft.closed = true;
+        dave.get(c.group.state(kNow + 10), kNow + 10);
+        readAndLook(dave, kNow + 100);
+        CHECK_EQ(outbox(dave, address), std::string("leave failed closed"));
+    }
+    // The same with a clock a year ahead, and then a private state comes that he cannot open.
+    {
+        Club c;
+        const std::string address = c.address();
+        fake::Reader dave(bmc::test::tempDir(), "dave");
+        CHECK(opensAt(dave, c.group, kNow));
+        dave.get(c.group.again(kCreated + kHour), kCreated + kHour);
+        dave.read(kNow);
+        say(dave, c.group, said(Cmd::Leave), (kNow + 365 * kDay) * 1000);
+        c.group.draft.list.members.at(person("dave").address).key.clear();
+        dave.get(c.group.state(kNow + 10), kNow + 10);
+        readAndLook(dave, kNow + 100);
+        CHECK(!dave.group(address)->receives);
+        CHECK_EQ(outbox(dave, address), std::string("leave failed gone"));
+    }
+    // He is on the list no more, and the group is closed.
+    {
+        Club c(Kind::Public);
+        const std::string address = c.address();
+        fake::Reader dave(bmc::test::tempDir(), "dave");
+        CHECK(opensAt(dave, c.group, kNow));
+        dave.get(c.group.again(kCreated + kHour), kCreated + kHour);
+        dave.read(kNow);
+        say(dave, c.group, said(Cmd::Leave), (kNow + 100) * 1000);
+        c.group.putOut("dave");
+        c.group.draft.closed = true;
+        dave.get(c.group.state(kNow + 10), kNow + 10);
+        readAndLook(dave, kNow + 100);
+        CHECK_EQ(outbox(dave, address), std::string(""));
+    }
+}
+
 // What was written while the group was private goes into the chan that it had then, for 7 days.
 TEST(groups_say_was_private) {
     const EasyWork easy;

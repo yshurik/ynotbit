@@ -221,7 +221,8 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
     const auto &held = shown.book.state.held;
     const bool had = (fate == Fate::Done && !earlierCounts) || fate == Fate::Refused ||
                      (fate == Fate::Waits && std::count(held.begin(), held.end(), tag)) ||
-                     (row.cmd == group::Cmd::Leave && fate == Fate::Ignored);
+                     (row.cmd == group::Cmd::Leave && fate == Fate::Ignored &&
+                      !shown.settled.list.members.count(shown.me));
     if (had && handed) {
         done(store, row);
         return false;
