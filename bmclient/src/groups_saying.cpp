@@ -231,9 +231,7 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         return true;
     }
     // Any other goes out once all the same, for nobody else has heard it. The state that has it
-    // can lose against one that the owner's other computer made at the same moment. And while
-    // somebody waits for their key, only the owner's program knows that they are coming back, so
-    // what is said against them has to reach it.
+    // can lose against one that the owner's other computer made at the same moment.
     std::optional<Why> why;
     if (shown.settled.closed)
         why = Why::Closed;

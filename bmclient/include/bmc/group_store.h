@@ -65,7 +65,6 @@ struct GroupOut {
         Network, // the program has not caught up with the network
         Room,    // the writer has reached a limit: until `next`
         Later,   // the node did not take it, or it could not be made: until `next`
-        Key,     // the public key of `person` is asked for on the network
         // It has failed:
         Public, // it was written while the group was private
         Gone,   // its writer may not say it any more
@@ -73,8 +72,7 @@ struct GroupOut {
         Long,   // longer than the group allows now
         Old,    // a statement that found no way out for 28 days
         Lost,   // the node had it, and it never came back
-        Crowd,  // an order: the group has more members than a private one holds. An add that
-                // waits for a key (awaitsKey()) waits for this too, while the group is full
+        Crowd,  // an order: the group has more members than a private one holds
         Exists  // a new group: there is one with this title
         // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
@@ -82,8 +80,7 @@ struct GroupOut {
     int64_t row = 0;
     std::string group;
     std::optional<group::Cmd> cmd; // nullopt: a state
-    // Of the group when it was written; nullopt: it had no state yet. Public for a row that waits
-    // for a key, and for the add that it becomes: its person is on the list from the public time.
+    // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
     std::string person; // whom an add, a remove, a ban or an unban is about
     std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
@@ -103,13 +100,6 @@ struct GroupOut {
     // Whether an object before that one was handed over too: the node then had what the row says,
     // also when it refuses the last one.
     bool earlier = false;
-
-    // An `add` without a body waits for the public key of `person` (Why::Key), or with it for
-    // room in the group (Why::Crowd). It is no statement yet: it does not count for the list, and
-    // nothing that asks for statements takes it for one.
-    bool awaitsKey() const {
-        return cmd == group::Cmd::Add && body.empty();
-    }
 };
 
 // What the mailbox keeps of groups: rows, and no rules.
@@ -281,8 +271,12 @@ class GroupStore {
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.
     int64_t addOut(const GroupOut &out); // gives its row
-    // Whose public keys rows that wait are for (GroupOut::awaitsKey()): the person and the group.
+    // Whose public keys the groups ask for: the person and the group.
     std::vector<std::pair<std::string, std::string>> awaited() const;
+    // Those of one group, each with when the next request for the key goes out.
+    std::map<std::string, int64_t> awaited(const std::string &group) const;
+    // Sets that time; 0: the key is asked for no more.
+    void await(const std::string &group, const std::string &person, int64_t next);
     // By row. `body` is empty in those of a chat, a post and a state: these can be long.
     std::vector<GroupOut> outs(const std::string &group) const;
     std::optional<GroupOut> outAt(int64_t row) const; // with its body

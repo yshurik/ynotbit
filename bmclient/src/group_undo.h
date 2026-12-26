@@ -1,6 +1,5 @@
 // What the `undo`s of the owner's orders make of a list (docs/groups.md, "The next state"). The
-// planning of a state asks (group_next.cpp), and so does the coordinator's part of a look for who
-// waits for a key (groups_running.cpp).
+// planning of a state asks (group_next.cpp).
 #pragma once
 #include <bmc/group_next.h>
 

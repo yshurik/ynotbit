@@ -662,6 +662,59 @@ TEST(group_state_full) {
     }
 }
 
+// A member of a private group whose public key the coordinator does not have (docs/groups.md) has
+// 33 zero bytes in its place and no entry in `wraps`: the others open the state.
+TEST(group_state_keyless) {
+    const auto alice = groupPerson("alice"), ben = groupPerson("ben"), carol = groupPerson("carol");
+    auto state = smallState(Kind::Private);
+    state.list.members[ben.address] = {20000, alice.address, publicKeys(ben).encryption};
+    state.list.members[carol.address] = {20000, alice.address, {}};
+    state.list.admins = {carol.address};
+    const auto seal = Seal::draw();
+    const auto body = writeState(state, friends(), seal);
+    // The coordinator, alice and ben: an entry of 48 bytes for each, after E.
+    CHECK_EQ(fromBase64(json::parse(body)->at("wraps")).size(), size_t(33 + 3 * 48));
+    const auto &coordinator = friends();
+    for (const bmc::Identity *who : {&coordinator, &alice, &ben}) {
+        const auto read = readWith(body, *who);
+        CHECK(read.has_value());
+        readsBack(*read, state);
+    }
+    const auto closed = readWith(body, carol);
+    CHECK(closed.has_value() && !closed->opened);
+
+    // In her place stands nothing but zeros: a key that is none is as bad as ever.
+    const auto box =
+        openBox(fromBase64(json::parse(body)->at("box")), seal.contentKey, associatedOf(body));
+    CHECK(box.has_value());
+    const auto members = valueOf(*box, "members");
+    const auto records = *bmc::unbase64(members);
+    CHECK_EQ(records.size(), size_t(3 * 57));
+    const auto noKey = [&records](size_t at) {
+        return std::all_of(records.begin() + std::ptrdiff_t(at + 21),
+                           records.begin() + std::ptrdiff_t(at + 54),
+                           [](uint8_t byte) { return !byte; });
+    };
+    size_t hers = 0;
+    while (hers < records.size() && !noKey(hers))
+        hers += 57;
+    CHECK(hers < records.size());
+    // The state with another key in her place.
+    const auto with = [&](const std::function<void(Bytes &)> &change) {
+        auto other = records;
+        change(other);
+        const auto sealed =
+            sealBox(replaced(*box, members, base64(other)), seal, associatedOf(body));
+        return replaced(body, valueOf(body, "box"), base64(sealed));
+    };
+    CHECK(readWith(with([](Bytes &) {}), coordinator).has_value());
+    CHECK(!readWith(with([hers](Bytes &all) {
+                        std::fill_n(all.begin() + std::ptrdiff_t(hers + 21), 33, uint8_t(5));
+                    }),
+                    coordinator));
+    CHECK(!readWith(with([hers](Bytes &all) { all[hers + 53] = 1; }), coordinator));
+}
+
 // 190,000 bytes are a state, and one more is none.
 TEST(group_state_size) {
     auto state = fullState(Kind::Public);
@@ -690,6 +743,9 @@ TEST(group_state_too_much) {
     };
     CHECK(refusedWith(Kind::Private, oneMore)); // 201 members
     CHECK(refusedWith(Kind::Public, oneMore));  // 1001 members
+    CHECK(refusedWith(Kind::Private, [&](State &state) { // 201, one of them without a key
+        state.list.members[another] = {20000, state.owner.address, {}};
+    }));
     CHECK(refusedWith(Kind::Public, [](State &state) {
         state.list.admins.push_back(countedAddress(500)); // an eleventh, a member
     }));
@@ -702,8 +758,12 @@ TEST(group_state_too_much) {
     CHECK(refusedWith(Kind::Private, [](State &state) { state.about += "a"; })); // 501
     CHECK(refusedWith(Kind::Private, [](State &state) { state.title = "two\nlines"; }));
     CHECK(refusedWith(Kind::Public, [](State &state) { state.title = std::string(65, 'a'); }));
+    // A key is one of 33 bytes, or none (group_state_keyless).
     CHECK(refusedWith(Kind::Private, [](State &state) {
-        state.list.members.at(state.list.admins.at(0)).key.clear();
+        state.list.members.at(state.list.admins.at(0)).key = Bytes(32, 2);
+    }));
+    CHECK(refusedWith(Kind::Private, [](State &state) {
+        state.list.members.at(state.list.admins.at(0)).key = Bytes(33, 5);
     }));
     CHECK(refusedWith(Kind::Private, [&](State &state) { state.list.admins.back() = another; }));
     CHECK(refusedWith(Kind::Private, [](State &state) {

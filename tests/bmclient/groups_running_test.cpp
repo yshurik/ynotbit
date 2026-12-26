@@ -89,15 +89,6 @@ std::string bodyOf(const Bytes &object, const std::string &address) {
 int64_t expiryOf(const Bytes &object) {
     return bmc::Wire::header(object)->expires;
 }
-// The node does not take the object of this job.
-void reject(Reader &reader, const bmc::NetworkJob &job, const Bytes &object, int64_t now) {
-    std::filesystem::create_directories(bmc::path(reader.folder + "/receipts"));
-    const auto text =
-        "{\"state\":\"rejected\",\"hash\":\"" + bmc::Protocol::inventoryHash(object) + "\"}";
-    bmc::test::writeFile(reader.folder + "/receipts/" + job.id + ".json", bmc::view(text));
-    reader.client->step(now, true, true);
-    tick(reader, now); // the look after that step
-}
 // The order row at this place of the outbox.
 int64_t orderRow(Reader &reader, const std::string &group, size_t place = 0) {
     std::vector<int64_t> rows;
@@ -1666,13 +1657,8 @@ TEST(groups_run_crowd) {
     CHECK(opensAt(alice, big, kNow));
     alice.get(big.state(kCreated + kHour), kCreated + kHour);
     alice.readAll(kNow);
-    // Their keys are known here: without one a public member is left out of a private group.
-    GroupStore store(*alice.mailbox);
-    for (int i = 0; i < 199; ++i)
-        store.setKey(big.address(), newcomer(i).address, newcomer(i).keys.encryption);
-    store.setKey(big.address(), person("erin").address,
-                 bmc::group::publicKeys(person("erin")).encryption);
-    give(alice, big, kindOf(Kind::Private), kNow); // 200 are in it
+    // 200 are in it, and they count whether their keys are known or not.
+    give(alice, big, kindOf(Kind::Private), kNow);
     // The other computer has let one more in meanwhile.
     big.letIn("erin", kDayMade);
     alice.get(big.state(kNow), kNow);

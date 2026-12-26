@@ -229,21 +229,14 @@ std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
         return old;
     return {};
 }
-// 4. Those of `who` come back that may, in the order of their addresses, while there is room. In a
-// private group nobody comes in without a key.
+// 4. Those of `who` come back that may, in the order of their addresses, while there is room.
 void letBack(List &list, const std::set<std::string> &who, const Undoing &it) {
     const size_t room = list.kind == Kind::Private ? kMaxPrivateMembers : kMaxPublicMembers;
     for (const auto &person : who) {
         if (list.members.count(person) || (list.banned && list.banned->count(person)) ||
             list.members.size() >= room)
             continue;
-        const auto member = cameBack(person, it);
-        if (!member)
-            continue;
-        const auto kept = it.known.people.find(person);
-        const bool keyed =
-            !member->key.empty() || (kept != it.known.people.end() && !kept->second.key.empty());
-        if (list.kind == Kind::Public || keyed)
+        if (const auto member = cameBack(person, it))
             list.members.emplace(person, *member);
     }
 }

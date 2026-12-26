@@ -10,6 +10,7 @@ namespace bmc::group {
 namespace {
 constexpr int64_t kDay = 86400; // in seconds
 constexpr int64_t kSoon = 60;   // the chan moves this long after somebody was put out
+constexpr int64_t kHour = 3600;
 
 // --- the orders ----------------------------------------------------------------------------------
 
@@ -30,7 +31,6 @@ struct Draft {
     bool requests = false, closed = false, changeKey = false;
     bool ordered = false;            // an order is carried out
     std::optional<size_t> kindPlace; // of the last order that says the kind
-    std::vector<std::string> keyless;
 };
 
 // `admins` are all of them. Who is no member is passed over, and the owner is none of them.
@@ -74,16 +74,12 @@ void giveKeys(List &list, const Known &known, const OwnerRecord &owner) {
             member.key = owner.keys.encryption;
     }
 }
-// A private group holds nobody without a key, an admin neither. Those left out.
-std::vector<std::string> leaveOutKeyless(List &list) {
-    std::vector<std::string> keyless;
-    for (const auto &[person, member] : list.members)
-        if (member.key.empty())
-            keyless.push_back(person);
-    for (const auto &person : keyless)
-        list.members.erase(person);
-    std::erase_if(list.admins, [&list](const auto &admin) { return !list.members.count(admin); });
-    return keyless;
+// Whether somebody who stands in the state of a private group without a key has one on the list.
+bool keyFound(const List &state, const List &list) {
+    return std::any_of(list.members.begin(), list.members.end(), [&state](const auto &one) {
+        const auto had = state.members.find(one.first);
+        return !one.second.key.empty() && had != state.members.end() && had->second.key.empty();
+    });
 }
 
 Draft draftOf(const State &current, const Book &book, const std::vector<Given> &orders,
@@ -106,8 +102,6 @@ Draft draftOf(const State &current, const Book &book, const std::vector<Given> &
     if (draft.kindPlace) // behind all the others
         draft.list.kind = *orders[*draft.kindPlace].order.kind;
     giveKeys(draft.list, known, current.owner);
-    if (draft.list.kind == Kind::Private && book.state.kind == Kind::Public)
-        draft.keyless = leaveOutKeyless(draft.list);
     return draft;
 }
 
@@ -286,7 +280,6 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
     planned.moves = next.moves || (draft.changeKey && draft.list.kind == Kind::Private);
     planned.full = next.full;
     planned.crowded.assign(crowded.begin(), crowded.end());
-    planned.keyless = draft.keyless;
     if (current.closed)
         return planned;
     if (draft.ordered)
@@ -294,6 +287,12 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
     else if (next.due)
         planned.at = planned.moves ? movingAt(book, planned.list, draft.fates, next.outAgain, now)
                                    : stayingAt(book, draft.fates, now);
+    // A key that has come is reason for a state of its own, an hour after the last.
+    if (book.state.kind == Kind::Private && planned.list.kind == Kind::Private &&
+        keyFound(book.state, planned.list)) {
+        const int64_t soon = currentOf(book).last + kHour;
+        planned.at = std::min(soon, planned.at.value_or(soon));
+    }
     return planned;
 }
 

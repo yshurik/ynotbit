@@ -393,11 +393,13 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
                 address, id,
                 group::hiddenBy(store.hidings(address, id), author,
                                 groups_.entries_.at(address).group.settled.list.owner));
-    // A key is kept of everybody on the list who writes.
+    // A key is kept of everybody on the list who writes. Who is asked for may have written.
     for (const auto &[who, key] : wrote_) {
         const auto &[address, sender] = who;
-        if (groups_.entries_.at(address).group.settled.list.members.count(sender))
+        if (groups_.entries_.at(address).group.settled.list.members.count(sender)) {
             store.setKey(address, sender, group::compressed(key));
+            found(sender);
+        }
     }
     heard_.clear();
     wrote_.clear();

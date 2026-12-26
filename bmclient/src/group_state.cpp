@@ -257,10 +257,13 @@ bool readPrivateBox(const json::Value &box, std::string_view coordinator, State 
         const auto rest = ByteView(member.rest);
         const auto memberKey = rest.first(kPublicKey);
         const size_t place = rest[kPublicKey + 2];
-        if (!isPublicKey(memberKey) || place >= by->size())
+        // 33 zeros stand for a key that the coordinator does not have.
+        const bool none =
+            std::all_of(memberKey.begin(), memberKey.end(), [](uint8_t byte) { return !byte; });
+        if ((!none && !isPublicKey(memberKey)) || place >= by->size())
             return false;
         state.list.members[member.address] = {int(getBE(rest.subspan(kPublicKey, 2))), (*by)[place],
-                                              bytesOf(memberKey)};
+                                              none ? Bytes() : bytesOf(memberKey)};
     }
     return ownerAndAdminsIn(state.list) && readBanned(box.at("banned"), *by, state.list) &&
            (!state.name.empty() || readTitleAndAbout(box, state)) && readServer(box, state);
@@ -333,9 +336,12 @@ Records recordsOf(const State &state) {
         refuseUnless(member->day >= 0 && member->day <= 0xffff, "a day of more than two bytes");
         putAddress(records.members, rank);
         if (!isPublic) {
-            refuseUnless(member->key.size() == kPublicKey,
-                         "a member of a private group without a key");
-            append(records.members, member->key);
+            refuseUnless(member->key.empty() || member->key.size() == kPublicKey,
+                         "a public key has 33 bytes");
+            if (member->key.empty())
+                records.members.resize(records.members.size() + kPublicKey); // zeros
+            else
+                append(records.members, member->key);
         }
         putBE(records.members, uint64_t(member->day), 2);
         (isPublic ? records.letIn : records.members).push_back(place(member->by));
@@ -450,7 +456,8 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     std::vector<Bytes> readers{publicKey(ByteView(coordinator.keys + 32, 32))};
     if (!isPublic) {
         for (const auto &[address, member] : list.members)
-            readers.push_back(member.key);
+            if (!member.key.empty())
+                readers.push_back(member.key);
     } else {
         readers.push_back(state.owner.keys.encryption);
         for (const auto &admin : admins) {

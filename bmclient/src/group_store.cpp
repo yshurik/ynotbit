@@ -197,6 +197,10 @@ void GroupStore::migrate(sqlite3 *db) {
           "message BLOB NOT NULL,base BLOB NOT NULL,expires INTEGER NOT NULL,job TEXT NOT NULL,"
           "out INTEGER NOT NULL,out_to TEXT NOT NULL,earlier INTEGER NOT NULL,body BLOB NOT NULL)",
           "CREATE INDEX IF NOT EXISTS group_outbox_group ON group_outbox(group_address)",
+          // Whose public keys a group asks for, and when the next request for each goes out.
+          "CREATE TABLE IF NOT EXISTS group_awaited(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,next INTEGER NOT NULL,"
+          "PRIMARY KEY(group_address,person))",
           // The second since when each tag has stood in the states (noteTags()).
           "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,tag INTEGER NOT NULL,since INTEGER NOT NULL,"

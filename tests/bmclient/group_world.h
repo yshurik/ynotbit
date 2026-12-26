@@ -539,9 +539,8 @@ inline std::string outbox(Reader &reader, const std::string &group) {
         "chat",   "post", "add",     "remove", "ban", "unban", "leave", "hide",
         "unhide", "asks", "request", "accept", "key", "owner", "state", "order"};
     static const char *const states[] = {"waits", "works", "out", "done", "failed"};
-    static const char *const reasons[] = {"",       "network", "room",   "later", "key",
-                                          "public", "gone",    "closed", "long",  "old",
-                                          "lost",   "crowd",   "exists"};
+    static const char *const reasons[] = {"",       "network", "room", "later", "public", "gone",
+                                          "closed", "long",    "old",  "lost",  "crowd",  "exists"};
     std::string all;
     for (const auto &row : bmc::GroupStore(*reader.mailbox).outs(group)) {
         all += (all.empty() ? "" : "; ") + std::string(row.cmd ? commands[int(*row.cmd)] : "state");
@@ -676,6 +675,17 @@ inline void handOut(Reader &reader, int64_t now) {
     tick(reader, now);
     for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
         deliver(reader, now);
+}
+
+// The receipt of a node that has refused the object of a job, and a step.
+inline void reject(Reader &reader, const bmc::NetworkJob &job, const bmc::Bytes &object,
+                   int64_t now) {
+    std::filesystem::create_directories(bmc::path(reader.folder + "/receipts"));
+    const auto text =
+        "{\"state\":\"rejected\",\"hash\":\"" + bmc::Protocol::inventoryHash(object) + "\"}";
+    bmc::test::writeFile(reader.folder + "/receipts/" + job.id + ".json", bmc::view(text));
+    reader.client->step(now, true, true);
+    tick(reader, now); // the look after that step
 }
 
 // The orders of the owner that more than one file of tests gives.

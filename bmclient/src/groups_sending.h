@@ -92,30 +92,20 @@ class Groups::Sending {
     bool due(const Entry &entry) const;
     bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
-    // The coordinator's part of a look, after the other rows: the state row, the orders, and the
-    // next state or the newest one once more (groups_running.cpp).
+    // The coordinator's part of a look, after the other rows: the state row, the orders, the keys
+    // that are lacked, and the next state or the newest one once more (groups_running.cpp).
     void coordinate(GroupStore &store, Entry &entry);
     struct Running;  // what its steps share
     struct Material; // what the planner is given beside the book
     void endStateRow(GroupStore &store, Entry &entry, Running &run);
     void judgeOrders(GroupStore &store, Entry &entry, Running &run);
-    // The rows that wait for a public key, after the orders.
-    void judgeKeyRows(GroupStore &store, Entry &entry, Running &run);
-    // Whether no next state can be made of what is here. The rows that wait for a key go by it
-    // too.
+    // Asks for the public keys that a private group lacks, after the orders.
+    void askForKeys(GroupStore &store, Entry &entry, const Running &run);
+    // Whether no next state can be made of what is here. No key is asked for then either.
     bool noNextState(const Entry &entry, const Running &run) const;
-    // The people of these rows who would be out by now if the newest state had them.
-    std::set<std::string> putOutSince(const GroupStore &store, const Entry &entry,
-                                      const std::vector<GroupOut> &rows) const;
-    void addKeyed(GroupStore &store, Entry &entry, GroupOut &row, const group::PublicKeys &keys);
-    void askForKey(GroupStore &store, Entry &entry, GroupOut &row, bool unknown);
-    // A row for each of these, in the commit that makes the state without them, but for those who
-    // have one among `rows`.
-    void waitForKeys(GroupStore &store, Entry &entry, const std::vector<std::string> &keyless,
-                     const std::vector<GroupOut> &rows);
     // The public keys of somebody, from the vault or the mailbox.
     std::optional<group::PublicKeys> keysOf(const std::string &person) const;
-    // The keys that the group's rows lack and the vault or the mailbox has, for these people.
+    // The keys of these people that `known` lacks and the vault or the mailbox has.
     void addKnownKeys(group::Known &known, const std::set<std::string> &people) const;
     bool hindered(GroupStore &store, Entry &entry, const Running &run); // nothing can be planned
     Material materialFor(GroupStore &store, Entry &entry, const Running &run,

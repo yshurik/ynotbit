@@ -102,7 +102,7 @@ bool Groups::Sending::isMessage(const GroupOut &row) {
 }
 
 bool Groups::Sending::isStatement(const GroupOut &row) {
-    return row.cmd && group::isStatement(*row.cmd) && !row.awaitsKey();
+    return row.cmd && group::isStatement(*row.cmd);
 }
 
 bool Groups::Sending::isFolding(const GroupOut &row) {
@@ -179,17 +179,6 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
         return false;
     if (found->cmd == group::Cmd::Order)
         return unorder(mailbox, vault, *found);
-    // It is in no state, and no job is its own: a request for the key runs out by itself. While
-    // the person is on the list, the state that leaves them out is not back: they are a member
-    // whom the owner can remove, and the row is not theirs to lose.
-    if (found->awaitsKey()) {
-        const Group *open = find(mailbox, vault, found->group);
-        if (open && open->settled.list.members.count(found->person))
-            return false;
-        store.removeOut(row);
-        mark(found->group);
-        return true;
-    }
     if (Sending::isStatement(*found))
         return unsay(mailbox, vault, *found);
     if ((!Sending::isMessage(*found) && !Sending::isFolding(*found)) ||
@@ -495,7 +484,7 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
             continue;
         }
         if (!isMessage(row))
-            continue; // an order, or a row that waits for a key
+            continue; // an order
         const bool post = row.cmd == group::Cmd::Post;
         int64_t &last = latest[post];
         bool &behind = blocked[post];

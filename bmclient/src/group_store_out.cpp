@@ -1,6 +1,6 @@
-// What a program needs for sending to a group (bmc/group_store.h): the outbox, and since when the
-// tags have stood in the states. Rows only, of tables that GroupStore::migrate() (group_store.cpp)
-// makes.
+// What a program needs for sending to a group (bmc/group_store.h): the outbox, whose keys are
+// asked for, and since when the tags have stood in the states. Rows only, of tables that
+// GroupStore::migrate() (group_store.cpp) makes.
 #include <bmc/group_store.h>
 #include <bmc/sqlite.h>
 #include <sqlcipher/sqlite3.h>
@@ -121,13 +121,30 @@ void GroupStore::setOut(const GroupOut &out) {
 
 std::vector<std::pair<std::string, std::string>> GroupStore::awaited() const {
     std::vector<std::pair<std::string, std::string>> found;
-    Statement s(db_, "SELECT person,group_address FROM group_outbox "
-                     "WHERE cmd=?1 AND state=?2 AND body=X''");
-    s.number(1, int64_t(group::Cmd::Add));
-    s.number(2, int64_t(GroupOut::State::Waits));
+    Statement s(db_, "SELECT person,group_address FROM group_awaited");
     while (s.row())
         found.emplace_back(s.text(0), s.text(1));
     return found;
+}
+
+std::map<std::string, int64_t> GroupStore::awaited(const std::string &group) const {
+    std::map<std::string, int64_t> found;
+    Statement s(db_, "SELECT person,next FROM group_awaited WHERE group_address=?");
+    s.text(1, group);
+    while (s.row())
+        found.emplace(s.text(0), s.number(1));
+    return found;
+}
+
+void GroupStore::await(const std::string &group, const std::string &person, int64_t next) {
+    Statement s(db_, next ? "INSERT INTO group_awaited(group_address,person,next) VALUES(?1,?2,?3) "
+                            "ON CONFLICT(group_address,person) DO UPDATE SET next=excluded.next"
+                          : "DELETE FROM group_awaited WHERE group_address=?1 AND person=?2");
+    s.text(1, group);
+    s.text(2, person);
+    if (next)
+        s.number(3, next);
+    s.row();
 }
 
 void GroupStore::removeOut(int64_t row) {

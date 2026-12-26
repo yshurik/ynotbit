@@ -106,7 +106,7 @@ class Groups {
     // Takes back what was not handed to the node yet, or removes what has failed. false: it is too
     // late, or it is a statement or an order and the vault is locked. An order can be taken back as
     // long as no state has gone out with it, and then the state that is worked on goes too, unless
-    // the order has failed. A row that waits for a key stays while its person is still on the list.
+    // the order has failed.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
@@ -267,7 +267,7 @@ class Groups {
         int settle();
         // A slice of what the scan had passed before a group or a key came. It settles at the end.
         int catchUp(int budgetMs = 50);
-        // Which of the persons that rows wait for may own this public key object: its tag, or
+        // Which of the persons who are asked for may own this public key object: its tag, or
         // for an address of an older version the hash of the keys that it shows, says so before
         // it is opened. nullptr: none of them.
         const std::string *wanted(ByteView object);

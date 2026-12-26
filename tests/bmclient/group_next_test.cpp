@@ -236,8 +236,7 @@ std::string describe(const Planned &planned) {
         << tagText(list.applied) << "\nheld " << tagText(list.held) << "\nname " << planned.name
         << "\nabout " << planned.about << "\nrequests " << planned.requests << " closed "
         << planned.closed << " moves " << planned.moves << " full " << planned.full << "\nat "
-        << at(planned) << "\ncrowded " << joined(crowded) << "\nkeyless "
-        << joined(planned.keyless);
+        << at(planned) << "\ncrowded " << joined(crowded);
     return out.str();
 }
 
@@ -443,6 +442,15 @@ World randomWorld(Random &random) {
     if (crowd) { // and is to become one
         w.give(becoming(Kind::Private));
         w.orders.back().made.tag = random();
+    }
+    // Some members of a private group have no key in its state, and the store has some by now.
+    if (kind == Kind::Private) {
+        for (auto &[name, member] : w.current.list.members)
+            if (name != "alice" && oneIn(random, 8)) {
+                member.key.clear();
+                w.known.people[name].key = oneIn(random, 2) ? keyOf(name) : Bytes();
+            }
+        w.update();
     }
     return w;
 }
@@ -703,7 +711,7 @@ TEST(group_next_quiet) {
     // What shows is not listed any more, what nobody knows stays, and what waits stays held.
     CHECK_EQ(tagText(planned.list.applied), "999");
     CHECK_EQ(tagText(planned.list.held), std::to_string(waiting));
-    CHECK(planned.crowded.empty() && planned.keyless.empty());
+    CHECK(planned.crowded.empty());
     CHECK_EQ(person(planned.list.members.at("dave")), "100 by alice, key of dave");
 }
 
@@ -1338,25 +1346,27 @@ TEST(group_next_undo) {
     CHECK_EQ(leos(kSince + 28 * kDay + 1, {"leo"}), "leo:ben");
     CHECK_EQ(leos(kSince + 29 * kDay, {}, true), "leo:ben");
 
-    // In a private group nobody comes in without a key. An add brings one, and so does the store.
+    // In a private group whoever has no known key comes back without one. An add brings one, and
+    // so does the store.
     World keyless = troubled();
     keyless.say(Cmd::Add, "alice", "gina", kP + 200);
     keyless.book.statements.back().statement.key.clear();
     keyless.say(Cmd::Remove, "ben", "gina", kSince + 60);
-    CHECK(!undone(keyless, {}, true).list.members.count("gina"));
+    CHECK(undone(keyless, {}, true).list.members.at("gina").key.empty());
     keyless.known.people["gina"].key = keyOf("gina");
     CHECK_EQ(person(undone(std::move(keyless), {}, true).list.members.at("gina")),
              std::to_string(kToday) + " by alice, key of gina");
 
-    // A state takes carol's removal in, and then the store loses her key: she cannot come back to a
-    // private group, to a public one she does.
+    // A state takes carol's removal in, and then the store loses her key: she comes back all the
+    // same, to a private group and to a public one.
     for (const Kind kind : {Kind::Private, Kind::Public}) {
         World w = troubled({}, kind);
         w.advance(w.plan(kSince + kHour), kSince + kHour);
         w.known.people["carol"].key.clear();
         w.give(undoing("ben", kSince));
-        CHECK_EQ(names(w.plan(kSince + 2 * kHour).list.members),
-                 kind == Kind::Private ? "alice ben carl frank" : "alice ben carl carol frank");
+        const Planned planned = w.plan(kSince + 2 * kHour);
+        CHECK_EQ(names(planned.list.members), "alice ben carl carol frank");
+        CHECK(planned.list.members.at("carol").key.empty());
     }
 }
 
@@ -2372,7 +2382,7 @@ TEST(group_next_to_public) {
     CHECK_EQ(names(planned.list.members), "alice ben carl dave");
     CHECK_EQ(joined(planned.list.admins), "ben carl");
     CHECK_EQ(bans(planned.list), "gina:ben");
-    CHECK(planned.keyless.empty() && planned.crowded.empty());
+    CHECK(planned.crowded.empty());
 }
 
 TEST(group_next_to_private) {
@@ -2384,17 +2394,21 @@ TEST(group_next_to_private) {
     CHECK_EQ(person(planned.list.members.at("ben")), "100 by alice, key of ben");
     CHECK(planned.list.members.at("erin").key.empty());
 
+    // Everybody stays, also those whose key is not known, and an admin of them stays one.
     w.give(becoming(Kind::Private));
     planned = w.plan(now);
     CHECK(planned.list.kind == Kind::Private);
     CHECK(planned.moves);
-    CHECK_EQ(names(planned.list.members), "alice ben dave frank");
-    CHECK_EQ(joined(planned.list.admins), "ben"); // carl's key is not known either
-    CHECK_EQ(joined(planned.keyless), "carl erin");
+    CHECK_EQ(at(planned), now); // the order goes out at once, whatever keys are known
+    CHECK_EQ(names(planned.list.members), "alice ben carl dave erin frank");
+    CHECK_EQ(joined(planned.list.admins), "ben carl");
+    CHECK(planned.list.members.at("carl").key.empty());
+    CHECK(planned.list.members.at("erin").key.empty());
     CHECK_EQ(person(planned.list.members.at("alice")), "100 by alice, key of alice");
     CHECK_EQ(person(planned.list.members.at("dave")), "100 by alice, key of dave");
 
-    // A public group with 201 members, a key for each: too many for a private one.
+    // A public group with 201 members: too many for a private one, whether all their keys are
+    // known or not.
     std::vector<std::string> many;
     for (int i = 0; i < 198; ++i)
         many.push_back("m" + std::to_string(i));
@@ -2407,20 +2421,21 @@ TEST(group_next_to_private) {
             big.known.people["m0"].key.clear();
         return big;
     };
-    World big = crowd();
-    big.give(describing("kept"));
-    Order order = becoming(Kind::Private);
-    order.about = "not this one";
-    big.give(order);
-    planned = big.plan(now);
-    CHECK_EQ(planned.crowded.size(), size_t(1));
-    CHECK_EQ(planned.crowded[0], size_t(1));
-    CHECK(planned.list.kind == Kind::Public);
-    CHECK_EQ(planned.about, "kept");
-    CHECK(!planned.moves);
-    CHECK(planned.keyless.empty());
-    CHECK_EQ(tagText(planned.list.applied), "1000"); // not the crowded one's
-    CHECK_EQ(at(planned), now);
+    for (const size_t keyless : {0, 1}) {
+        World big = crowd(keyless);
+        big.give(describing("kept"));
+        Order order = becoming(Kind::Private);
+        order.about = "not this one";
+        big.give(order);
+        planned = big.plan(now);
+        CHECK_EQ(planned.crowded.size(), size_t(1));
+        CHECK_EQ(planned.crowded[0], size_t(1));
+        CHECK(planned.list.kind == Kind::Public);
+        CHECK_EQ(planned.about, "kept");
+        CHECK(!planned.moves);
+        CHECK_EQ(tagText(planned.list.applied), "1000"); // not the crowded one's
+        CHECK_EQ(at(planned), now);
+    }
     // Alone it is no reason for a state.
     World alone = crowd();
     alone.give(becoming(Kind::Private));
@@ -2428,21 +2443,12 @@ TEST(group_next_to_private) {
     CHECK_EQ(at(planned), -1);
     CHECK_EQ(planned.crowded.size(), size_t(1));
 
-    // 200 are left when one has no key.
-    World less = crowd(1);
-    less.give(becoming(Kind::Private));
-    planned = less.plan(now);
-    CHECK(planned.list.kind == Kind::Private);
-    CHECK_EQ(planned.list.members.size(), size_t(200));
-    CHECK_EQ(joined(planned.keyless), "m0");
-    CHECK(planned.crowded.empty());
-
     // Of two orders only the one whose `kind` counts is carried out or crowded.
     World public2 = crowd();
     public2.give(becoming(Kind::Private));
     public2.give(becoming(Kind::Public));
     planned = public2.plan(now);
-    CHECK(planned.crowded.empty() && planned.keyless.empty());
+    CHECK(planned.crowded.empty());
     CHECK_EQ(planned.list.members.size(), size_t(201));
     World private2 = crowd();
     private2.give(becoming(Kind::Public));
@@ -2457,7 +2463,7 @@ TEST(group_next_to_private) {
     CHECK(planned.crowded == (std::vector<size_t>{0, 1}));
     CHECK(planned.list.kind == Kind::Public);
 
-    // Private and public again in two orders at once: nobody is left out.
+    // Private and public again in two orders at once: nothing moves.
     World back = w;
     back.orders.clear();
     back.give(becoming(Kind::Private));
@@ -2465,8 +2471,77 @@ TEST(group_next_to_private) {
     planned = back.plan(now);
     CHECK(planned.list.kind == Kind::Public);
     CHECK_EQ(names(planned.list.members), "alice ben carl dave erin frank");
-    CHECK(planned.keyless.empty());
+    CHECK_EQ(joined(planned.list.admins), "ben carl");
     CHECK(!planned.moves);
+}
+
+// A member of a private group stands in its state without a key: a state is due an hour after that
+// one when the store has the key.
+TEST(group_next_key_found) {
+    World w({"carol", "dave"});
+    w.current.list.members["carol"].key.clear();
+    w.restart();
+    const int64_t hour = kP + kHour, midnight = (kP / kDay + 1) * kDay;
+    CHECK_EQ(at(w.plan(kP + 2 * kDay)), -1); // her key is still missing
+
+    w.known.people["carol"].key = keyOf("carol");
+    for (const int64_t now : {kP + 100, kP + 2 * kDay}) {
+        const Planned planned = w.plan(now);
+        CHECK_EQ(at(planned), hour);
+        CHECK(!planned.moves);
+        CHECK_EQ(person(planned.list.members.at("carol")), "100 by alice, key of carol");
+    }
+    World after = w;
+    after.advance(after.plan(hour), hour);
+    CHECK_EQ(after.current.number, w.current.number);
+    CHECK_EQ(at(after.plan(hour + 100)), -1);
+
+    // A removal that is due before that goes out then, with her key.
+    World removal = w;
+    removal.say(Cmd::Remove, "ben", "dave", kP + 10);
+    Planned planned = removal.plan(kP + 20);
+    CHECK_EQ(at(planned), kP + 70);
+    CHECK(planned.moves);
+    CHECK(!planned.list.members.at("carol").key.empty());
+
+    // One that `keyChanges` holds back until tomorrow goes with it.
+    World held = w;
+    held.current.list.limits.keyChanges = 1;
+    held.next(kP + 5, held.current.number + 1);
+    held.say(Cmd::Remove, "ben", "dave", kP + 10);
+    planned = held.plan(kP + 20);
+    CHECK_EQ(at(planned), kP + 5 + kHour);
+    CHECK(planned.moves);
+    held.known.people["carol"].key.clear();
+    CHECK_EQ(at(held.plan(kP + 20)), midnight);
+
+    // Nothing is due for the key of somebody who is on the list no more.
+    World gone = w;
+    gone.current.list.limits.keyChanges = 1;
+    gone.next(kP + 5, gone.current.number + 1);
+    gone.say(Cmd::Remove, "ben", "carol", kP + 10);
+    CHECK_EQ(at(gone.plan(kP + 20)), midnight);
+
+    // Nor for the key that somebody new brings: their add makes a state due as any add does.
+    World added = w;
+    added.known.people["carol"].key.clear();
+    added.say(Cmd::Add, "ben", "zoe", kP + 10);
+    CHECK_EQ(at(added.plan(kP + 20)), kP + 10 + kDay);
+
+    // An order goes out at once, as ever.
+    World ordered = w;
+    ordered.give(describing("new"));
+    CHECK_EQ(at(ordered.plan(kP + 100)), kP + 100);
+
+    // Nothing is due in a public group, or after the group is closed.
+    World open({"carol"}, Kind::Public);
+    open.known.people["carol"].key = keyOf("carol");
+    CHECK_EQ(at(open.plan(kP + 2 * kDay)), -1);
+    World closed = w;
+    closed.current.closed = true;
+    closed.restart();
+    closed.known.people["carol"].key = keyOf("carol");
+    CHECK_EQ(at(closed.plan(kP + 2 * kDay)), -1);
 }
 
 TEST(group_next_crowded_answers) {

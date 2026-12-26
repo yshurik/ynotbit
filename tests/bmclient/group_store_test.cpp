@@ -244,7 +244,7 @@ bmc::GroupOut anOut(const std::string &group, int i) {
     out.body = "body " + std::to_string(i);
     out.time = 1800000000000 + i; // the numbers are all beyond 32 bits
     out.state = bmc::GroupOut::State(i % 5);
-    out.why = bmc::GroupOut::Why(i % 13);
+    out.why = bmc::GroupOut::Why(i % 12);
     out.next = 5000000000 + i;
     out.chan = "BM-chan-" + std::to_string(i);
     out.message = Bytes(32, uint8_t(i + 1));
@@ -616,6 +616,32 @@ TEST(group_store_keys) {
     CHECK_EQ(sqlOn(box.path, "SELECT count(*) FROM writes"), std::string("1 "));
     CHECK_EQ(sqlOn(box.path, keys),
              "alice 1 " + bmc::hex(Bytes(33, 4)) + " bob 0 " + bmc::hex(Bytes(33, 3)) + " ");
+}
+
+// The persons whose keys a group asks for, and when the next request for each goes out.
+TEST(group_store_awaited) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 1, {}, {}}));
+    CHECK(store.awaited().empty());
+    store.await("BM-a", "bob", 100);
+    store.await("BM-a", "carol", 200);
+    store.await("BM-b", "bob", 300);
+    store.await("BM-a", "bob", 400); // another time for the same
+    using Awaited = std::map<std::string, int64_t>;
+    CHECK(store.awaited("BM-a") == (Awaited{{"bob", 400}, {"carol", 200}}));
+    CHECK(store.awaited("BM-b") == (Awaited{{"bob", 300}}));
+    auto all = store.awaited();
+    std::sort(all.begin(), all.end());
+    CHECK(all == (std::vector<std::pair<std::string, std::string>>{
+                     {"bob", "BM-a"}, {"bob", "BM-b"}, {"carol", "BM-a"}}));
+    store.await("BM-a", "bob", 0); // no more
+    store.await("BM-a", "erin", 0);
+    CHECK(store.awaited("BM-a") == (Awaited{{"carol", 200}}));
+    CHECK(store.awaited("BM-b") == (Awaited{{"bob", 300}}));
+    box.reopen();
+    CHECK(GroupStore(box.mailbox).awaited("BM-a") == (Awaited{{"carol", 200}}));
 }
 
 TEST(group_store_dropped) {
@@ -1086,7 +1112,7 @@ TEST(group_store_outbox) {
     // A number that no enum has, as only a damaged mailbox has it: the row is left out.
     box.mailbox.close();
     const char *const damage[] = {"cmd=16",  "cmd=-2",   "kind=2", "kind=-2",
-                                  "state=5", "state=-1", "why=13", "why=-1"};
+                                  "state=5", "state=-1", "why=12", "why=-1"};
     for (size_t k = 0; k < std::size(damage); ++k)
         sqlOn(box.path, ("UPDATE group_outbox SET " + std::string(damage[k]) +
                          " WHERE id=" + std::to_string(others[k].row))

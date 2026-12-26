@@ -44,7 +44,6 @@ struct Planned {
     bool full = false;           // `applied` has no room for all that was said (Next::full)
     std::optional<int64_t> at;   // when it is to go out; nullopt: none is due
     std::vector<size_t> crowded; // orders, by their place, that a private group has no room for
-    std::vector<std::string> keyless; // left out of a group that becomes private: no key is known
 };
 // `orders`: in the order in which they were given. `now`: the P of the next state.
 Planned planNext(const State &current, const Book &book, const std::vector<Given> &orders,
