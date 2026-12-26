@@ -618,6 +618,41 @@ TEST(group_store_keys) {
              "alice 1 " + bmc::hex(Bytes(33, 4)) + " bob 0 " + bmc::hex(Bytes(33, 3)) + " ");
 }
 
+// A build of main has made the tables of a mailbox without the day of joining and by whom, and none
+// for what is sent. Opened, the group in it works.
+TEST(group_store_from_main) {
+    Box box;
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), named({"alice"}), bmc::view("one")));
+        store.setKey("BM-a", "alice", Bytes(33, 2));
+    }
+    box.mailbox.close();
+    sqlOn(box.path,
+          "CREATE TABLE old(group_address TEXT NOT NULL REFERENCES group_list(address) ON DELETE "
+          "CASCADE,person TEXT NOT NULL,state INTEGER NOT NULL,encryption BLOB NOT NULL DEFAULT "
+          "X'',PRIMARY KEY(group_address,person)); INSERT INTO old SELECT "
+          "group_address,person,state,encryption FROM group_people; DROP TABLE group_people; ALTER "
+          "TABLE old RENAME TO group_people; DROP TABLE group_outbox; DROP TABLE group_tags; DROP "
+          "TABLE IF EXISTS group_awaited");
+    box.reopen();
+    GroupStore store(box.mailbox);
+    const std::string key = bmc::hex(Bytes(33, 2));
+    CHECK_EQ(peopleIn(store, "BM-a"), "alice 0  " + key + "; ");
+    Members members;
+    members["alice"] = {20000, "alice", {}};
+    members["bob"] = {20001, "alice", {}};
+    CHECK(store.addState("BM-a", aState(1, 2, 2, 200), members, bmc::view("two")));
+    CHECK_EQ(peopleIn(store, "BM-a"), "alice 20000 alice " + key + "; bob 20001 alice ; ");
+    store.await("BM-a", "bob", 300);
+    CHECK_EQ(store.awaited("BM-a").at("bob"), int64_t(300));
+    CHECK(store.addOut(anOut("BM-a", 1)) > 0);
+    box.reopen();
+    GroupStore again(box.mailbox);
+    CHECK_EQ(peopleIn(again, "BM-a"), "alice 20000 alice " + key + "; bob 20001 alice ; ");
+}
+
 // The persons whose keys a group asks for, and when the next request for each goes out.
 TEST(group_store_awaited) {
     Box box;

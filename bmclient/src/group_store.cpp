@@ -208,6 +208,17 @@ void GroupStore::migrate(sqlite3 *db) {
         Statement s(db, table);
         s.row();
     }
+    // A build of main has made group_people without these two.
+    for (const auto &[column, add] :
+         {std::pair{"day", "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
+          std::pair{"by", "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"}}) {
+        Statement has(db, "SELECT 1 FROM pragma_table_info('group_people') WHERE name=?");
+        has.text(1, column);
+        if (!has.row()) {
+            Statement s(db, add);
+            s.row();
+        }
+    }
 }
 
 void GroupStore::openMissedPasses(sqlite3 *db) {
