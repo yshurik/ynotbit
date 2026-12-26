@@ -1261,6 +1261,67 @@ TEST(groups_kind_key_unsent_nowhere) {
     CHECK_EQ(outbox(s.ben, address), std::string(""));
     CHECK(spooled(s.ben).empty());
 }
+// alice's other computer has let her in, and ben, whose clock is ahead, has put her out again, and
+// a state of that computer lists both. All of it reaches this one at once with her key: she is not
+// added a second time, against ben's word.
+TEST(groups_kind_key_let_in_since) {
+    const EasyWork easy;
+    Square s;
+    s.start();
+    const std::string address = s.address();
+    Reader other{bmc::test::tempDir(), "alice"};
+    CHECK(opensAt(other, s.group, kNow));
+    other.get(s.first, kCreated + kHour);
+    s.switchTo(Kind::Private, kNow);
+    CHECK_EQ(keyRows(s.alice, address).size(), size_t(1));
+    const auto rest = [&](int64_t now) { goOn({&other, &s.ben, &s.dave, &s.erin}, now); };
+    other.get(broadcasts(s.alice), kNow + kHour);
+    other.get(pubkeyOf("carol", kNow + kHour), kNow + kHour);
+    rest(kNow + kHour);
+    say(other, s.group, said(Cmd::Add, "carol"), (kNow + kHour) * 1000);
+    rest(kNow + kHour);
+    rest(kNow + 2 * kHour); // the state with her
+    CHECK(newestState(s.ben, address).list.members.count(person("carol").address));
+    say(s.ben, s.group, said(Cmd::Remove, "carol"), (kNow + 3 * kHour + kHour / 2) * 1000);
+    rest(kNow + 2 * kHour);
+    rest(kNow + 2 * kHour + 120); // and the one without her
+    CHECK(!newestState(s.ben, address).list.members.count(person("carol").address));
+    const int64_t then = kNow + 3 * kHour;
+    s.alice.get(broadcasts(s.ben), then);
+    s.alice.get(arrived(s.ben), then);
+    s.alice.get(pubkeyOf("carol", then), then);
+    s.go(then);
+    CHECK(keyRows(s.alice, address).empty());
+    CHECK(addRows(s.alice, address).empty());
+    CHECK_EQ(addedBy(s.alice, address, "carol"), std::string("alice")); // the other computer's
+    s.go(then + kDay);
+    CHECK_EQ(s.alice.members(address), std::string("alice ben dave erin"));
+
+    // An add of before the switch does not count for that, and neither does a removal that a state
+    // lists, which the owner may have refused: her row stays.
+    Square t;
+    t.start();
+    auto addition = said(Cmd::Add, "carol"), removal = said(Cmd::Remove, "carol");
+    addition.id = newId();
+    removal.id = newId();
+    const Tag added = bmc::group::tagOf(person("ben").address, addition.id);
+    t.group.draft.list.applied = {added, bmc::group::tagOf(person("ben").address, removal.id)};
+    const auto early = t.group.say("ben", std::move(addition), kNow - kHour);
+    const auto ahead = t.group.say("ben", std::move(removal), kNow + kHour);
+    const auto state = t.group.state(kNow - kHour / 2);
+    for (Reader *one : {&t.alice, &t.ben, &t.dave, &t.erin})
+        one->get(state, kNow - kHour / 2);
+    t.switchTo(Kind::Private, kNow);
+    CHECK_EQ(keyRows(t.alice, address).size(), size_t(1));
+    const auto &applied = newestState(t.alice, address).list.applied;
+    CHECK(std::count(applied.begin(), applied.end(), added) == 1);
+    t.alice.get(early, kNow + 10);
+    t.alice.get(ahead, kNow + 10);
+    t.alice.get(pubkeyOf("carol", kNow + 10), kNow + 10);
+    t.go(kNow + 10);
+    CHECK_EQ(addedBy(t.alice, address, "carol"), std::string("ben alice"));
+    CHECK_EQ(t.alice.members(address), std::string("alice ben carol dave erin"));
+}
 // The owner's `undo` counts for who waits as for anybody: whom it brings back waits on, and whom
 // an admin had let in goes with that admin's words.
 TEST(groups_kind_key_undone) {

@@ -14,6 +14,7 @@
 #include <bmc/mailbox.h>
 #include <bmc/vault.h>
 #include <exception>
+#include <map>
 #include <set>
 #include <tuple>
 
@@ -55,6 +56,25 @@ void tellWaiting(GroupStore &store, const std::vector<GroupOut *> &waiting, Grou
                  int64_t next) {
     for (GroupOut *order : waiting)
         put(store, *order, GroupOut::State::Waits, why, next);
+}
+// Who of these rows has been let in since their row was made: a state has an `add` of them that is
+// later, by an admin or by the owner's other computer, and the list says what has become of that.
+// Only an `add` tells it: of a removal that a state lists nobody can tell whether it counted or the
+// owner refused it.
+std::set<std::string> letInSince(const group::Book &book, const std::vector<group::Fate> &fates,
+                                 const std::vector<GroupOut> &rows) {
+    std::map<std::string, int64_t> made; // when the row of each person was made
+    for (const GroupOut &row : rows)
+        made.emplace(row.person, row.time);
+    std::set<std::string> since;
+    for (size_t i = 0; i < book.statements.size() && i < fates.size(); ++i) {
+        const group::Statement &said = book.statements[i].statement;
+        if (said.act != group::Cmd::Add || fates[i] != group::Fate::Done)
+            continue;
+        if (const auto row = made.find(said.address); row != made.end() && said.time > row->second)
+            since.insert(said.address);
+    }
+    return since;
 }
 } // namespace
 
@@ -431,10 +451,11 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
 
 // The rows that wait for a public key. One goes when there is no reason to ask any more: without
 // the coordinator's keys or with a server that runs the group, when it is closed, and when the
-// person is banned, on the list, or out by now. While the group is still public and a state is on
-// its way, that state has not left them out yet, and a row whose person is on the list waits for
-// it. Else the key makes it the owner's add, or a request for it goes out; and where no next state
-// could be made, nothing happens to the rows either.
+// person is banned, on the list, let in since the row was made (letInSince()), or out by now.
+// While the group is still public and a state is on its way, that state has not left them out yet,
+// and a row whose person is on the list waits for it. Else the key makes it the owner's add, or a
+// request for it goes out; and where no next state could be made, nothing happens to the rows
+// either.
 void Groups::Sending::judgeKeyRows(GroupStore &store, Entry &entry, Running &run) {
     // Without a state nothing can be told of them, as only a damaged mailbox has a row then.
     if (run.keyRows.empty() || !entry.group.state)
@@ -443,12 +464,13 @@ void Groups::Sending::judgeKeyRows(GroupStore &store, Entry &entry, Running &run
     const bool notBack = shown.book.state.kind == group::Kind::Public && run.state;
     const bool gone = !run.runs || shown.settled.closed;
     const auto out = gone ? std::set<std::string>() : putOutSince(store, entry, run.keyRows);
+    const auto since = letInSince(shown.book, shown.settled.fates, run.keyRows);
     std::vector<GroupOut> kept;
     for (GroupOut &row : run.keyRows) {
         const group::List &list = shown.settled.list;
         const bool banned = list.banned && list.banned->count(row.person);
         const bool isIn = !notBack && list.members.count(row.person);
-        if (gone || banned || isIn || out.count(row.person))
+        if (gone || banned || isIn || since.count(row.person) || out.count(row.person))
             remove(store, row);
         else
             kept.push_back(std::move(row));
