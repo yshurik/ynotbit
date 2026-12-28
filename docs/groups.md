@@ -299,14 +299,19 @@ The first line that fits:
 7. **Counts**.
 
 *The owner has refused it* and *has allowed it* are the answers to what waits. Only the coordinator's program knows them, until
-the next state.
+the next state. An answer names a tag. *Allowed* is only what had arrived by the second in which the owner said so: an admin can
+use one id for many people, and what comes with it later needs an answer of its own.
 
 **Limits of an admin.** They hold for each admin and each day on which statements arrived. An admin may let in `limits.admin.add`
 people, and may put out (`remove` and `ban` together) the higher of `removeMin` and `removePercent` % of the number of members in
-the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done (lines 3 and 5) or would
-count; one that waits because its tag is in `held` takes no place. Put the done ones first, then the one that arrived first, and
-among those that arrived together the earlier one. Number the people they are about, each only once. A statement about somebody
-beyond the limit waits, if it is not done.
+the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done (lines 3 and 5), too old
+(line 2) or would count; one that waits because its tag is in `held` takes no place. Put the done and the old ones first, then the
+one that arrived first, and among those that arrived together the earlier one. Number the people they are about, each only once. A
+statement about somebody beyond the limit waits, if it would count.
+
+The old ones have a place because a state may have taken them in a minute ago. Without that, an admin who gives their words a time
+of 28 days before P would have the whole limit again with every state. So a program remembers a statement at least until the day on
+which it arrived is over, however old it says that it is.
 
 **An admin whom the owner is putting out** has no more say. If the owner's last `add`, `remove` or `ban` about an admin that is
 done or counts is a `remove` or a `ban` that counts, then all of that admin's statements that would count or wait are ignored,
@@ -429,6 +434,10 @@ what was taken counts.
 - `first`: in place of `day`, if it is lower, for every moment up to the end of the 6th day after the day of joining, also for one
   before that day. It does not hold for the owner and the admins.
 - `bytes`: the size of the `body` in UTF-8, for a post of `subject` and `body` together.
+
+A program does not send what the others would fold. It cannot know their clocks: a reader whose clock is some minutes slow takes
+the first messages of an hour or a day for the one before, and folds them if that was full. So in the first ten minutes of an hour
+or a day the writer's program counts what it sends for the one before too.
 
 ## Test vectors
 

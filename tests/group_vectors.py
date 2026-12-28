@@ -673,14 +673,19 @@ class Group:
 OUT = ("remove", "ban", "leave")
 
 
-def fates_of(state, published, statements, allow=(), refuse=()):
-    """What becomes of each statement: ignored, done, refused, waits or counts."""
+def fates_of(state, published, statements, allow=None, refuse=()):
+    """What becomes of each statement: ignored, done, refused, waits or counts. `allow` has the tags
+    that the owner has allowed, each with the second when that was."""
+    allow = allow or {}
     first = {}
     for s in sorted(statements, key=lambda s: s.arrived):
         first.setdefault(s.says, s)
     if len(first) < len(statements):  # a copy is no other statement
         fates = fates_of(state, published, list(first.values()), allow, refuse)
         return {s: fates[first[s.says]] for s in statements}
+
+    def allowed(s):
+        return s.tag in allow and s.arrived <= allow[s.tag]
 
     bosses = [state.owner, *state.admins]
     named = {s.address for s in statements if s.act == "add" and s.author in bosses}
@@ -698,13 +703,13 @@ def fates_of(state, published, statements, allow=(), refuse=()):
         elif s.made <= published and state.shows(s):
             fates[s] = "done"
         elif s.author in state.admins and s.act in ("add", "remove", "ban") \
-                and s.tag in state.held and s.tag not in allow:
+                and s.tag in state.held and not allowed(s):
             fates[s] = "waits"
         else:
             fates[s] = "counts"
 
-    # What one admin may do in a day. What the state has taken in keeps its place, and what it holds
-    # has none.
+    # What one admin may do in a day. What the state has taken in keeps its place, and so does what
+    # is too old, as it may have counted before. What the state holds has none.
     limits = state.limits["admin"]
     for admin in state.admins:
         for acts, most in ((("add",), limits["add"]),
@@ -712,14 +717,15 @@ def fates_of(state, published, statements, allow=(), refuse=()):
                                                    * limits["removePercent"] // 100))):
             days = {}
             for s in statements:
-                if s.author == admin and s.act in acts and fates[s] in ("done", "counts"):
+                if s.author == admin and s.act in acts and \
+                        fates[s] in ("ignored", "done", "counts"):
                     days.setdefault(s.arrived // DAY, []).append(s)
             for of_day in days.values():
                 people = []
-                for s in sorted(of_day, key=lambda s: (fates[s] != "done", s.arrived, s.order)):
+                for s in sorted(of_day, key=lambda s: (fates[s] == "counts", s.arrived, s.order)):
                     if s.address not in people:
                         people.append(s.address)
-                    if fates[s] == "counts" and s.tag not in allow and \
+                    if fates[s] == "counts" and not allowed(s) and \
                             people.index(s.address) >= most:
                         fates[s] = "waits"
 
@@ -735,7 +741,7 @@ def fates_of(state, published, statements, allow=(), refuse=()):
     return fates
 
 
-def after(state, published, statements, allow=(), refuse=()):
+def after(state, published, statements, allow=None, refuse=()):
     """The state with the statements that count, and what became of each."""
     fates = fates_of(state, published, statements, allow, refuse)
     out = state.copy()
@@ -1353,9 +1359,10 @@ class Teller:
                 {self.name[a]: self.name[by] for a, by in
                  sorted(group.banned.items(), key=lambda b: self.name[b[0]])}}
 
-    def case(self, about, state, statements, published, now=NOW, allow=(), refuse=(), draft=None,
+    def case(self, about, state, statements, published, now=NOW, allow=None, refuse=(), draft=None,
              orders=()):
         """One case with its result. `draft` changes the list as the owner's app does."""
+        allow = allow or {}
         after_, fates = after(state, published, statements, allow, refuse)
         assert after(state, published, statements[::-1], allow, refuse)[0].lists() == after_.lists()
         next_ = after_.copy()
@@ -1367,7 +1374,8 @@ class Teller:
                 "held": [t.hex() for t in state.held], "published": published,
                 "statements": [[s.act, self.name[s.author], s.id.hex(), s.time, s.arrived,
                                 self.name[s.address]] for s in statements],
-                "allow": [t.hex() for t in allow], "refuse": [t.hex() for t in refuse],
+                "allow": [[t.hex(), given] for t, given in allow.items()],
+                "refuse": [t.hex() for t in refuse],
                 "after": self.lists(after_), "fates": [fates[s] for s in statements]}
         if draft:
             case["draft"] = {"kind": next_.kind, **self.lists(next_)}
@@ -1395,7 +1403,8 @@ def rule_vectors():
                      "tests/group_vectors.py. People are called by their names. `cases` is about "
                      "the list: a statement is [what it asks for, author, id, its time in ms, "
                      "arrival in s, whom it is about], a member is a name with the day of joining "
-                     "and who let them in, a ban a name with who made it. `chans` is about what an "
+                     "and who let them in, a ban a name with who made it, and `allow` has each tag "
+                     "with the second when the owner allowed it. `chans` is about what an "
                      "app takes from a chan: a message is [command, sender, its time in ms, expiry "
                      "in s, arrival in s, bytes, result]. `admins` are those on the list there, "
                      "`stateAdmins` those of the newest state, `former` says when somebody went "
@@ -1504,6 +1513,17 @@ def list_cases(teller):
     yield "earlier dates give no more room", group(limits=tight), [
         say("add", "ben", "frank", t, arrived=t), say("add", "ben", "gina", t, arrived=t + 1),
         say("add", "ben", "henry", t - 5 * DAY, arrived=t + 2)]
+    old = NOW - DAY - LIFE - 1  # too old for a state of yesterday, and not for the one before it
+    yield "what is too old by now has a place in the day on which it came", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t), say("add", "ben", "gina", old, arrived=t + 1),
+        say("add", "ben", "henry", t + 2), say("remove", "ben", "dave", t + 3)]
+    yield "and the same person has no second one", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t), say("add", "ben", "frank", t + 1),
+        say("add", "ben", "gina", t + 2), say("add", "ben", "henry", t + 3)]
+    yield "but none in another day, and none of another admin's", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t - DAY),
+        say("add", "ben", "gina", old, arrived=t - DAY), say("add", "carol", "gina", old, arrived=t),
+        say("add", "carol", "erin", old, arrived=t), say("add", "ben", "henry", t)]
     yield "what the state has taken in keeps its place", group(limits=tight), [
         say("add", "ben", "frank", t, arrived=t),
         say("add", "ben", "dave", t - 100, arrived=t + 50),
@@ -1522,7 +1542,7 @@ def list_cases(teller):
     waiting = group(limits=tight, held=[three[0].tag, three[2].tag])
     yield "what the state holds waits, also with room", waiting, three
     yield "the owner allows one and refuses the other", waiting, three, {
-        "allow": [three[0].tag], "refuse": [three[2].tag]}
+        "allow": {three[0].tag: NOW}, "refuse": [three[2].tag]}
     others = [say("unban", "ben", "gina", t), say("leave", "dave", "dave", t),
               say("add", "alice", "frank", t)]
     yield "only what an admin adds, removes or bans can wait", \
@@ -1585,8 +1605,19 @@ def list_cases(teller):
     held = [say("add", "ben", x, t + i) for i, x in enumerate(("frank", "gina", "henry"))]
     holding = group(limits={"add": 1}, held=[held[0].tag])
     yield "one a day: what the state holds takes no place", holding, held
-    yield "one a day: what the owner allows takes a place", holding, held, {"allow": [held[0].tag]}
-    yield "one a day: the owner allows one more", holding, held, {"allow": [held[2].tag]}
+    yield "one a day: what the owner allows takes a place", holding, held, {
+        "allow": {held[0].tag: NOW}}
+    yield "one a day: the owner allows one more", holding, held, {"allow": {held[2].tag: NOW}}
+    one = say("add", "ben", "frank", t)
+    same = Statement("add", one.author, one.id, one.time + 60000, one.arrived + 60, A["gina"])
+    yield "what the owner allows is what had come by then, not what comes later with its id", \
+        group(limits={"add": 0}), [one, same], {"allow": {one.tag: t + 59}}
+    yield "and what comes in the same second had come by then", group(limits={"add": 0}), [
+        one, same], {"allow": {one.tag: t + 60}}
+    yield "the same where the state holds the id", group(held=[one.tag]), [one, same], {
+        "allow": {one.tag: t + 59}}
+    yield "a later copy of what the owner has allowed is no other statement", \
+        group(limits={"add": 0}), [one.again(t + 90), one], {"allow": {one.tag: t}}
 
     old = say("remove", "alice", "frank", NOW - 2 * DAY)
     yield "an admission from before a removal that is done has no say, in nothing", \
@@ -1748,8 +1779,9 @@ def random_cases(teller, count):
             statements.append(copy.again(min(copy.arrived + dice.below(2 * DAY), NOW)))
         state.applied = [t for t in tags if dice.chance(15)]
         state.held = [t for t in tags if t not in state.applied and dice.chance(10)]
-        allow = [t for t in tags if t not in state.applied and dice.chance(10)]
-        refuse = [t for t in tags if t not in state.applied + allow and dice.chance(10)]
+        allow = {s.tag: dice.pick((NOW, s.arrived, s.arrived - 1)) for s in statements
+                 if s.tag not in state.applied and dice.chance(10)}
+        refuse = [t for t in tags if t not in state.applied and t not in allow and dice.chance(10)]
         cases.append(teller.case(f"at random, {i + 1}", state, statements, published, allow=allow,
                                  refuse=refuse))
     return cases
