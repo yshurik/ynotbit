@@ -176,6 +176,26 @@ void noteRelease(Mailbox &m, const DecodedEnvelope &d, const std::string &publis
             if (updates::compareVersions(*version, m.setting(updates::kLatestSetting, "0")) > 0)
                 m.setSetting(updates::kLatestSetting, *version);
 }
+// The letters here with the words of this one that do not say what their sender signed, because an
+// older version stored them or they were imported: each is read again from its own object, which
+// says it. So the mailbox can tell whether this one is a copy. Without the object it cannot, and
+// keeps both.
+void learnSignedIds(Cache &cache, Mailbox &m, const Vault &v, const DecodedEnvelope &like) {
+    for (const auto &letter : m.unsignedLetters(like.message)) {
+        const auto object = cache.object(letter.objectHash);
+        if (!object)
+            continue;
+        std::optional<DecodedEnvelope> read;
+        if (like.broadcast)
+            read = Wire::decodeBroadcast(object->payload, like.message.from);
+        else
+            for (const auto &i : v.identities())
+                if (i.address == like.message.to)
+                    read = Wire::decodeMessage(object->payload, i);
+        if (read)
+            m.setSignedId(letter.id, hex(read->id));
+    }
+}
 const std::string kSubscriptionsSetting = "scan:subscriptions"; // the set last scanned for
 const std::string kCatchUpFrom = "scan:catchup-from", kCatchUpTo = "scan:catchup-to";
 } // namespace
@@ -494,8 +514,9 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
                 saveKey(m, d.sender, time + 28 * 86400);
                 noteRelease(m, d, publisher);
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
+                learnSignedIds(cache, m, v, d);
                 m.store(o.hash, d.message.from, d.message.to, d.message.subject, d.message.body, -1,
-                        "Broadcasts");
+                        "Broadcasts", o.hash, hex(d.id));
                 if (ownPost(v, d.message.from))
                     m.markRead(o.hash); // the user wrote it: not news
                 ++count;
@@ -640,8 +661,9 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                 service ? "Service"
                         : (chanBroadcast ? "Channels"
                                          : (d.broadcast ? "Broadcasts" : d.message.folder));
+            learnSignedIds(cache, m, v, d);
             m.storeRouted(id, d.message.from, d.message.to, d.message.subject, d.message.body,
-                          o.sequence, folder, h->expires, o.hash);
+                          o.sequence, folder, h->expires, o.hash, hex(d.id));
             // A post of the user's own comes back from the node's store like anyone's, when its
             // identity is subscribed to; the user wrote it, so it is read. (A letter to oneself is
             // a letter, and stays unread in the Inbox.)

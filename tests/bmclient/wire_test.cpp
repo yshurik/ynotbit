@@ -280,8 +280,26 @@ TEST(wire_message_id) {
     CHECK(Wire::decodeMessage(reworded, recipient)->id != decoded->id);
     const auto later = Wire::encodeMessage(sender, to, "Hello", "Body", 1700000001);
     CHECK(Wire::decodeMessage(later, recipient)->id != decoded->id);
-    const auto cast = Wire::encodeBroadcast(sender, "Hello", "Body", 1700000000);
-    const auto post = Wire::decodeBroadcast(cast, sender.address);
-    CHECK(post.has_value());
-    CHECK(post->id.empty());
+}
+
+TEST(wire_post_id) {
+    // Both kinds of a post: with a tag, and without one (an address of version 3).
+    for (const int version : {4, 3}) {
+        const auto sender = fixed(1, 2, version);
+        const auto read = [&](const bmc::Bytes &object) {
+            const auto post = Wire::decodeBroadcast(object, sender.address);
+            CHECK(post.has_value());
+            CHECK_EQ(post->id.size(), size_t(32));
+            return *post;
+        };
+        const auto object = Wire::encodeBroadcast(sender, "Hello", "Body", 1700000000);
+        const auto post = read(object);
+        // With another nonce it is another object and the same post, as with a message.
+        auto renonced = object;
+        renonced[7] ^= 1;
+        CHECK(read(renonced).message.hash != post.message.hash);
+        CHECK_EQ(read(renonced).id, post.id);
+        CHECK(read(Wire::encodeBroadcast(sender, "Hello", "Body.", 1700000000)).id != post.id);
+        CHECK(read(Wire::encodeBroadcast(sender, "Hello", "Body", 1700000001)).id != post.id);
+    }
 }
