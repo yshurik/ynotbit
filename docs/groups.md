@@ -5,8 +5,10 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has all of this in its core (`bmclient/include/bmc/group_*.h`) and reads what comes from a group (`bmc/groups.h`). It does
-not send any of it yet, and no window shows it.
+ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`). There it also reads what comes from a group,
+sends chats, posts, statements and hides, and is the coordinator of the groups of its own identities (`bmc/groups.h`). It does not
+send yet what lets somebody in or restores a group (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
+`group-recover`), and no window shows a group.
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).

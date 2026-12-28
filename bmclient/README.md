@@ -15,11 +15,14 @@ SIGKILL), with the relay bridge in `src/relay_bridge.cpp` — the ciphertext-onl
 boundary, the status, the spool and the receipts. `bmnode/` builds them without Qt. `bmc::pybm`
 reads a PyBitmessage data folder (`keys.dat`, `messages.dat`) without writing to it, and its
 `Importer` brings that into a vault and a mailbox a slice of work at a time (see
-`docs/pybitmessage-import.md`). Group chats (`docs/groups.md`) are read here and not yet sent by
-anything: `bmc::group` has the format and the rules (`group_*.h`, pure functions), `bmc::GroupStore`
-keeps their rows in the mailbox and knows no rules, and `bmc::Groups` stands between them and the
-incoming scan. It opens what came from the groups of the mailbox, works out who is in, and keeps the
-chat, the posts, the lines about who came and who went, and who asks to get in. The Qt app
+`docs/pybitmessage-import.md`). Group chats (`docs/groups.md`) are here too, and nothing uses them
+yet: `bmc::group` has the format and the rules (`group_*.h`, pure functions), `bmc::GroupStore`
+keeps their rows in the mailbox and knows no rules, and `bmc::Groups` stands between them, the
+incoming scan and the outbox. It opens what came from the groups of the mailbox, works out who is
+in, and keeps the chat, the posts, the lines about who came and who went, and who asks to get in.
+What the user says to a group waits in an outbox until the program has caught up with the network
+(the last argument of `bmc::Client::step`), and for a group of one's own `bmc::Groups` is the
+coordinator: it works out the next state and sends it. The Qt app
 reaches it through thin wrappers in `src/`; the bot library `bmbot` (a later
 slice) is built on it. Design:
 `docs/superpowers/specs/2026-10-15-qt-free-core-and-bot-platform-design.md`.
