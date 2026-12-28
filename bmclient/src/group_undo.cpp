@@ -3,6 +3,7 @@
 // that has done to the list of the state is taken back here.
 #include "group_undo.h"
 #include <algorithm>
+#include <limits>
 
 namespace bmc::group {
 namespace {
@@ -90,6 +91,15 @@ Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &un
     }
     return words;
 }
+// The last add, remove, ban or leave among these words that had arrived before `before`; nullptr:
+// there is none.
+const Statement *lastInOrOut(const std::vector<Word> &words,
+                             int64_t before = std::numeric_limits<int64_t>::max()) {
+    const auto last = std::find_if(words.rbegin(), words.rend(), [before](const Word &word) {
+        return word.statement->act != Cmd::Unban && word.arrived < before;
+    });
+    return last == words.rend() ? nullptr : last->statement;
+}
 
 // --- the list of the state -----------------------------------------------------------------------
 
@@ -120,6 +130,24 @@ std::set<std::string> putOutLetIn(List &list, const Takings &fresh,
     for (const auto &person : gone)
         list.members.erase(person);
     return gone;
+}
+// 1, the rest. Who had left and is on the list only because of an `add` that is taken back goes as
+// well, but for the admins of the new list: of what is left about them their `leave` is the last
+// word, and that `add` is later. Nothing brings them back, as a `leave` is the last word about
+// them.
+void putOutLeft(List &list, const Undoing &it, const std::vector<std::string> &admins) {
+    for (const SeenStatement &seen : it.book.statements) {
+        const Statement &add = seen.statement;
+        if (add.act != Cmd::Add || !takes(it.fresh, add) || add.address == list.owner ||
+            std::count(admins.begin(), admins.end(), add.address))
+            continue;
+        const auto words = it.left.find(add.address);
+        if (words == it.left.end())
+            continue;
+        const Statement *last = lastInOrOut(words->second);
+        if (last && last->act == Cmd::Leave && later(add, *last))
+            list.members.erase(add.address);
+    }
 }
 // Whether a ban that this admin said about the person is known.
 bool knownBan(const Book &book, const std::string &admin, const std::string &person) {
@@ -202,10 +230,8 @@ bool goneByWord(const std::string &person, const SeenState &had, const Undoing &
 // its first P. Not when the last add, remove, ban or leave among that is against them: then another
 // computer of the owner may have made that state without having heard of it.
 bool makerHeard(const SeenState &had, const std::vector<Word> &words) {
-    const auto last = std::find_if(words.rbegin(), words.rend(), [&had](const Word &word) {
-        return word.statement->act != Cmd::Unban && word.arrived < had.first;
-    });
-    return last == words.rend() || last->statement->act == Cmd::Add;
+    const Statement *last = lastInOrOut(words, had.first);
+    return !last || last->act == Cmd::Add;
 }
 // 3. Somebody who is not on the list as they come back; nullopt: they stay out.
 std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
@@ -258,6 +284,7 @@ void letBack(List &list, const std::set<std::string> &who, const Undoing &it) {
 void changeList(List &list, const Undoing &it, const std::vector<std::string> &admins,
                 int64_t now) {
     std::set<std::string> gone = putOutLetIn(list, it.fresh, admins);
+    putOutLeft(list, it, admins);
     // About whom they take something back that is no `add`, and whose bans are looked at: of an
     // `unban` that is taken back, and of a `ban` where the state bans them. Where another computer
     // of the owner has undone more already, an older word bans nobody again and lets nobody in.

@@ -1554,6 +1554,74 @@ TEST(group_next_undo_left) {
         old.give(undoing("ben", kSince));
         CHECK(!old.plan(kSince + 29 * kDay).list.members.count("carol"));
     }
+
+    // Who had left and is on the list only because of an add of ben's goes with it: dave left, and
+    // before a state had taken that in, ben added them again, so they stayed.
+    const std::string daveOut = "alice ben carl carol frank",
+                      daveIn = "alice ben carl carol dave frank";
+    const auto back = [] {
+        World w = story();
+        w.leaves("dave", kSince + 10);
+        w.say(Cmd::Add, "ben", "dave", kSince + 20);
+        return w;
+    };
+    for (const bool taken : {false, true}) {
+        const auto after = [taken](World w, std::vector<std::string> except = {}) {
+            return names(undone(std::move(w), std::move(except), taken).list.members);
+        };
+        CHECK_EQ(after(back()), daveOut);
+        // ben has dated the add ahead: the leave is said after it, and is still the earlier one.
+        World ahead = story();
+        ahead.say(Cmd::Add, "ben", "dave", kSince + 3 * kHour - 60, kSince + 10);
+        ahead.leaves("dave", kSince + 20);
+        CHECK_EQ(after(std::move(ahead)), daveOut);
+        // A state had taken the leave in before ben's add.
+        World gone = story();
+        gone.leaves("dave", kSince + 10);
+        gone.advance(gone.plan(kSince + 15), kSince + 15);
+        gone.say(Cmd::Add, "ben", "dave", kSince + 20);
+        CHECK_EQ(after(std::move(gone)), daveOut);
+        // carl has added them after ben, or ben's add is left out of the undo: they stay.
+        World carls = back();
+        carls.say(Cmd::Add, "carl", "dave", kSince + 30);
+        CHECK_EQ(after(std::move(carls)), daveIn);
+        CHECK_EQ(after(back(), {"dave"}), daveIn);
+        // Who has not left stays, although ben has added them after carl.
+        World added = story();
+        added.say(Cmd::Add, "carl", "dave", kSince + 10);
+        added.say(Cmd::Add, "ben", "dave", kSince + 20);
+        CHECK_EQ(after(std::move(added)), daveIn);
+    }
+    // The admins of the new list stay.
+    World boss = back();
+    boss.advance(boss.plan(kSince + kHour), kSince + kHour);
+    boss.give(appointing({"ben", "carl", "dave"}));
+    boss.give(undoing("ben", kSince));
+    CHECK_EQ(names(boss.plan(kSince + 2 * kHour).list.members), daveIn);
+
+    // A state that has taken a leave in and still has who left. An add of ben's that is later than
+    // the leave is why, and they go. Not when the add is earlier, or when an undo has taken it back
+    // already. And the owner stays whatever has been said.
+    const auto kept = [](const std::string &who, int64_t added, bool done) {
+        World w = story();
+        w.current.list.applied = {w.leaves(who, kSince + 10), w.say(Cmd::Add, "ben", who, added)};
+        w.next(kSince + 30, 1);
+        if (done)
+            w.orders.push_back({{(kSince + 40) * 1000, Tag(1000)}, undoing("ben", kSince), true});
+        w.give(undoing(done ? "carl" : "ben", kSince));
+        return names(w.plan(kSince + 2 * kHour).list.members);
+    };
+    CHECK_EQ(kept("dave", kSince + 20, false), daveOut);
+    CHECK_EQ(kept("dave", kSince + 5, false), daveIn);
+    CHECK_EQ(kept("dave", kSince + 20, true), daveIn);
+    CHECK_EQ(kept("alice", kSince + 20, false), daveIn);
+    // It is an add of ben's that counts for this, no other word of ben's.
+    World removed = story();
+    removed.current.list.applied = {removed.leaves("dave", kSince + 10),
+                                    removed.say(Cmd::Remove, "ben", "dave", kSince + 20)};
+    removed.next(kSince + 30, 1);
+    removed.give(undoing("ben", kSince));
+    CHECK_EQ(names(removed.plan(kSince + 2 * kHour).list.members), daveIn);
 }
 
 // The words of an admin whom the owner puts out are ignored, and they stay so in the settle() of
@@ -1742,6 +1810,16 @@ TEST(group_next_undo_race) {
     CHECK(!carls(kP - 1));
     CHECK(!carls(kP + 5 * kDay, kP + 14 * kDay));
     CHECK(!carls(kP + 5, kP, true));
+    // What came after that state says nothing about what its maker had heard. carl has added her
+    // again since: the removal still counts as unheard, and she comes back with that add.
+    World since = story();
+    since.say(Cmd::Remove, "carl", "carol", kP - 1);
+    since.say(Cmd::Add, "carl", "carol", kP + 5);
+    since.say(Cmd::Remove, "ben", "carol", kP + 10);
+    since.advance(since.plan(kP + kHour), kP + kHour);
+    since.give(undoing("ben", kP - kDay));
+    CHECK_EQ(person(since.plan(kP + 2 * kHour).list.members.at("carol")),
+             std::to_string(kToday) + " by carl, key of carol");
 
     // So it is with a leave of theirs from before that state.
     World left = story({"pat"}, Kind::Private, kP - kDay);
@@ -2460,7 +2538,7 @@ TEST(group_next_undo_worlds) {
                                 ": somebody kept the key at " + std::to_string(lost - h.start));
 
         // Not compared: people about whom the others have said opposite things, and those whom the
-        // undone have both put out and let in, or let in after a word of others against them.
+        // undone have both put out and let in.
         const auto out = [](Cmd act) {
             return act == Cmd::Remove || act == Cmd::Ban || act == Cmd::Leave;
         };
@@ -2474,16 +2552,12 @@ TEST(group_next_undo_worlds) {
                     bans |= s.act == Cmd::Ban;
                     unbans |= s.act == Cmd::Unban;
                 }
-            bool theirAdd = false, theirOut = false, lateAdd = false;
+            bool theirAdd = false, theirOut = false;
             for (const Statement &s : h.said)
                 if (s.address == name && takenBack(h, s)) {
                     undone.insert(name);
                     theirAdd |= s.act == Cmd::Add;
                     theirOut |= out(s.act);
-                    lateAdd |= s.act == Cmd::Add &&
-                               std::any_of(clean.begin(), clean.end(), [&](const Statement &o) {
-                                   return o.address == name && out(o.act) && later(s, o);
-                               });
                 }
             // Where statements grow old: a ban whose words are forgotten cannot come back when
             // the `unban` is undone; of a ban of an undone admin that is too old nobody can tell
@@ -2499,7 +2573,7 @@ TEST(group_next_undo_worlds) {
                     oldBan |= s.time / 1000 < h.end - 29 * kDay;
                     tooOld |= among(h.bad, s.author) && s.time / 1000 < h.end - 26 * kDay;
                 }
-            if ((adds && outs) || (bans && unbans) || (theirAdd && theirOut) || lateAdd ||
+            if ((adds && outs) || (bans && unbans) || (theirAdd && theirOut) ||
                 (theirBan && oldBan) || tooOld || forgotten)
                 leftOut.insert(name);
         }
