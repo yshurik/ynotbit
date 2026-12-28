@@ -79,7 +79,7 @@ While it is silent, nothing goes into the chan: chats, posts, statements, hides 
 
 **Files:**
 - Create: `bmclient/src/groups_people.cpp`, `bmclient/src/group_store_people.cpp`, `tests/bmclient/groups_letters_test.cpp`
-- Modify: `bmclient/include/bmc/records.h`, `bmclient/include/bmc/mailbox.h`, `bmclient/src/mailbox.cpp`, `bmclient/include/bmc/group_store.h`, `bmclient/src/group_store.cpp`, `bmclient/include/bmc/groups.h`, `bmclient/src/groups_sending.cpp` (`mayGo`), `bmclient/src/delivery.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
+- Modify: `bmclient/include/bmc/records.h`, `bmclient/include/bmc/mailbox.h`, `bmclient/src/mailbox.cpp`, `bmclient/include/bmc/group_store.h`, `bmclient/src/group_store.cpp`, `bmclient/include/bmc/groups.h`, `bmclient/src/groups_sending.cpp` (`mayGo`, `look`), `bmclient/src/delivery.cpp`, `tests/bmclient/group_world.h`, both `CMakeLists.txt`
 
 **Interfaces:**
 - Produces:
@@ -107,9 +107,6 @@ void renewLetter(const std::string &id, int64_t expires);
 // Groups. Whether this program shows groups. Only then are invites, and what people tell each other
 // about a group, taken out of the mail. false when it starts.
 void takeLetters(bool takes);
-// Private: the delivery of a letter ends, with its jobs and what the node would still send of it.
-// Nothing for one that is over.
-void endLetter(Mailbox &mailbox, const std::string &id);
 
 // Groups::Reading. A message that an identity of the vault has opened, and no chan. true: it is
 // about a group, so it is no mail. It also works in a mailbox without groups.
@@ -119,6 +116,7 @@ bool letter(const DecodedEnvelope &read, const CachedObject &object, const Objec
 `OutboxItem` gets `bool group = false`. The functions of `Mailbox` that tell a chat by its id (`outgoing`, `setDelivery`, `setAck`, `setObjectHash`, `acknowledge`, `cancel`, `recordMilestone`) know the third kind, by one helper that names the table of an id.
 
 - `Delivery::plan()` and `takeKey()` go through these letters as well. When the four days are over, `plan()` renews one that was renewed less than three times, by the time that it was given, and else sets it to `expired`. One that has failed (the node refused the object, the identity is not in the vault) is renewed at the end of its four days too: nobody is there to press *Retry*. What `groupLetters()` gives of a `key` holds a content key, so `plan()` wipes it.
+- A look at a group forgets the letters whose last try ended 30 days ago (`forgetLetters()`).
 - `processJobs()` ends a job whose letter is gone, and asks `Groups::mayGo()` before the object of such a letter is written for the node; without `groups` none goes. `mayGo()` is true here for an `invite` and an `accept` of a group that is open here, and for a `key` also only while the program has caught up. Task 3 adds the rest.
 - The hook stands in `Delivery::scan()` behind the job of the acknowledgment and `noteRelease()`, for what no chan was sent and what no service address gets. It notes the object while its body is read, as `hear()` does, and an object that ended the program once is nobody's. In this task it says what is no mail and does nothing with it.
 - The rows go with their group (`ON DELETE CASCADE`), as those of all new tables that name an open group. New columns of tables that are there come with a look at `pragma_table_info`, as in `GroupStore::migrate()` now.
@@ -132,8 +130,8 @@ TEST(groups_letters_goes)    // alice's program writes to dave, whose key it doe
 TEST(groups_letters_again)   // nobody answers: another object after 4, 8 and 12 days, each with an end 4 days later,
                              // on day 16 `expired`. The checkpoint never goes back
 TEST(groups_letters_refused) // the node refuses the first object: another one when the four days are over
-TEST(groups_letters_ends)    // endLetter() while it is mined, while it waits for the node and after it went out: no
-                             // object of it goes out later, and nothing is left in `publish`
+TEST(groups_letters_gone)    // the row of a letter is deleted while it is mined, and while it waits for the node: its job
+                             // ends, nothing is left in `publish`, and other letters and chats go on
 TEST(groups_letters_taken)   // with takeLetters(true): an accept, a key, an owner, a chat sent to a person, an accept
                              // about a group that nobody knows, an invite: no letter, no unread, no pending
                              // subscription, and what asked for an acknowledgment got one
@@ -193,6 +191,9 @@ void invite(Mailbox &mailbox, const Vault &vault, const std::string &group,
 std::vector<GroupInvited> invited(Mailbox &mailbox, const Vault &vault, const std::string &group,
                                   int64_t now); // the latest first
 void uninvite(Mailbox &mailbox, const std::string &group, const std::string &person);
+// Private: the delivery of a letter ends, with its jobs and what the node would still send of it.
+// Nothing for one that is over.
+void endLetter(Mailbox &mailbox, const std::string &id);
 
 // The newest first.
 std::vector<GroupInvitation> invitations(Mailbox &mailbox, const Vault &vault, int64_t now);
@@ -223,6 +224,9 @@ TEST(groups_inviting_letter)    // alice invites dave: the letter has the subjec
                                 // back as the group, its title, name, kind and token. invited(): dave, until day 14,
                                 // `received` once he has acknowledged it. On the list, or on day 15: nobody
 TEST(groups_inviting_refused)   // every case of the text above, also by a plain member
+TEST(groups_inviting_taken_back) // uninvite() while a letter waits for dave's key, while it is mined, while it waits for the
+                                // node and after it went out: no object of it goes out later, nothing is left in
+                                // `publish`, and invited() has nobody
 TEST(groups_inviting_waits)     // dave sees one invitation with all that it says; no letter, no contact, no pending
                                 // subscription. The same letter in another object, and all objects read again from the
                                 // first one: still one. A second invite by alice with other words: one, the newer
@@ -235,8 +239,8 @@ TEST(groups_inviting_strangers) // 50 of strangers wait: the 51st is not taken, 
                                 // the next stranger's is taken. What has run out does not count
 TEST(groups_inviting_follower)  // dave reads a public group; he joins by an invite: the same group with him, and what
                                 // it had is still there. With another identity of his on the list: State
-TEST(groups_inviting_private_again) // dave was put out of a private group, is invited and joins: the states that the node
-                                // has kept are read again with his key
+TEST(groups_inviting_private)   // dave has opened a private group by its address, as nobody. A state comes that has him, and
+                                // it is closed. He joins by an invite: it is read again with his key, and opens
 TEST(groups_inviting_wrong)     // an invite to a member, by oneself, about an address that is no coordinator's, with an
                                 // end 28 days ahead: what the text says, and nothing throws
 TEST(groups_inviting_stopped)   // stopped after every step of a join: one group, one accept, one row
@@ -255,7 +259,7 @@ TEST(groups_inviting_stopped)   // stopped after every step of a join: one group
 
 **Interfaces:**
 - Consumes: Tasks 1 and 2, `Groups::say`, `group::wentOutAt`, `GroupStore::StateRow::content`.
-- Produces: `bool Groups::letIn(Mailbox &mailbox, Entry &entry, const std::string &person, const group::PublicKeys &keys, int64_t nowMs)`: says the `add`; false when the list does not let it be done. Task 4 uses it.
+- Produces: `bool Groups::letIn(Mailbox &mailbox, Entry &entry, const std::string &person, const group::PublicKeys &keys, int64_t nowMs)`: says the `add`; false when the list does not let it be done. Task 4 uses it. And one function that says whether a group is silent, as *The owner's program while the group is silent* has it: Tasks 4, 5 and 7 use it.
 
 **An `accept`** is noted with its invite as it comes: the sender's two public keys and the end of its object. It counts only from the person whose token it is, and the first one stays. A look carries it out, once caught up and not silent, ahead of the rows, so that the `add` goes out in the same look. The first line that fits:
 
@@ -285,8 +289,8 @@ TEST(groups_letting_token)    // mallory sends an accept with erin's token, erin
                               // right one twice: one add, for erin
 TEST(groups_letting_removed)  // ben invites erin, alice bans her or removes her, erin joins: nothing. Removed before the
                               // invite: she gets in
-TEST(groups_letting_limit)    // ben has let in his 50 today: the add waits for alice and no key goes; alice allows it:
-                              // the key goes at once
+TEST(groups_letting_limit)    // ben has let in his 50 today: the add waits for alice, and no key goes. alice allows it: the
+                              // next state has erin, and again no key goes
 TEST(groups_letting_moves)    // the number changes before a state has erin: ben's add goes out again, and a key for the
                               // new state with it; the former key ends if it has not gone out
 TEST(groups_letting_gone)     // erin is put out while the key waits for her public key: it never goes
@@ -468,8 +472,8 @@ TEST(groups_giving_back_once)   // the same question again in a new scan, a seco
 TEST(groups_giving_back_silent) // carol's answer waits; the coordinator names that state in another question, or its next
                                 // state comes: the row goes and nothing goes out
 TEST(groups_giving_back_again)  // nobody hears it: on day 4 and day 8 once more, on day 12 the row is gone
-TEST(groups_giving_back_owners) // both computers of alice's ask, one knows `rev` 17 and the other one 20: the first gets 20
-                                // from the second within an hour, also when carol, who has 20 too, stays silent
+TEST(groups_giving_back_owners) // alice's own program has 20 and hears a question about 17: its answer goes out within the
+                                // hour, also when a question about 20 comes behind the first
 TEST(groups_giving_back_late)   // the program was off for 20 days: the question is answered then; not caught up: it waits
 TEST(groups_giving_back_unasked) // the group has gone on from `rev` 17 and carol has 20: she sends it once, also when the
                                 // new state does not have her. With 17, with 16 and with another state that has the same
@@ -536,6 +540,8 @@ TEST(groups_asking_members_day) // the program is closed before the question is 
                                 // out then, and the day counts from there
 TEST(groups_asking_members_newer) // carol gives back a newer one after an hour: the list is that one's, `sentBy` carol, the
                                 // question goes out again with its number, and the day still counts from the first one
+TEST(groups_asking_members_owners) // both computers of alice's ask, one knows `rev` 17 and the other one 20, and no member is
+                                // on: the first gets 20 from the second, and in the end both have the same state
 TEST(groups_asking_members_live) // what carol gives back is not 28 days old: the question goes, and the next state is
                                 // one higher, without `restored`
 TEST(groups_asking_members_go_on) // *Go on* after ten minutes: the state at once. With the hash of the state before: Gone, and
