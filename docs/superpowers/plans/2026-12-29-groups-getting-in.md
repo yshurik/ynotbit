@@ -206,7 +206,7 @@ void join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &invitatio
 void decline(Mailbox &mailbox, const GroupInvitation &invitation);
 ```
 
-**The sender's side.** Each invite has a new token and a row with the person, the moment and its letter. An earlier one to the same person stays good, as either letter may be the one that is answered. An invite can be answered for 14 days, and `invited()` has each person once until then, unless they are on the list. `uninvite()` ends the letters and makes the tokens unknown. Rows go 30 days after they were written.
+**The sender's side.** Each invite has a new token and a row with the person, the moment and its letter. An earlier one to the same person stays good, as either letter may be the one that is answered. An invite can be answered for 14 days, and `invited()` has each person once until then, unless they are on the list. `uninvite()` ends the letters and makes the tokens unknown. Rows go 30 days after they were written. A look at the group ends the letters of invites to whoever is on the list or banned by now, and all of them once the group is closed.
 
 **The reader's side.** One row for each identity, group and inviter, with what the letter says. `until` is 14 days after the earlier of its arrival and its signed end less 4 days.
 
@@ -215,7 +215,7 @@ void decline(Mailbox &mailbox, const GroupInvitation &invitation);
 3. While 50 invites wait whose inviters are not in the address book, no more of such inviters are taken.
 4. Otherwise the row is written, in place of an earlier one of the same inviter, and waits.
 
-`invitations()` leaves out what has run out, what was declined, and what is about a group in which the identity is on the list by now. A row that was joined goes 16 days after its end, any other with its end.
+`invitations()` leaves out what has run out, what was declined, and what is about a group in which the identity is on the list by now. A row that was joined goes 16 days after its end, any other with its end. The `accept` ends once the identity is on the list.
 
 `join()` writes in one commit: the group, opened with the identity (or the identity is set where the group is only read or where the one that is set is not on the list), the `accept` with the token, and that the row is joined. The title of the letter is the inviter's word: the group has none until a state tells it. The part that sets the identity is a function of its own, `takePart()`, that Tasks 4 and 5 use: it opens the passes over the broadcasts and over what was sent to the coordinator again, so that every state that the node has is read with the new key.
 
@@ -229,6 +229,9 @@ TEST(groups_inviting_refused)   // every case of the text above, also by a plain
 TEST(groups_inviting_taken_back) // uninvite() while a letter waits for dave's key, while it is mined, while it waits for the
                                 // node and after it went out: no object of it goes out later, nothing is left in
                                 // `publish`, and invited() has nobody
+TEST(groups_inviting_over)      // three letters nobody has acknowledged: dave is let in by ben, erin is banned, the group is
+                                // closed: each ends, and nothing of it goes out again. So does the accept of whoever is
+                                // on the list
 TEST(groups_inviting_waits)     // dave sees one invitation with all that it says; no letter, no contact, no pending
                                 // subscription. The same letter in another object, and all objects read again from the
                                 // first one: still one. A second invite by alice with other words: one, the newer
@@ -271,7 +274,7 @@ TEST(groups_inviting_stopped)   // stopped after every step of a join: one group
 
 The 30 days are the 14 for the answer and the 16 in which a letter is sent again. The token is used up by 1, 2 and 3 alike.
 
-**The `key`.** One rule for all who were let in from here, whether by an invite, by *Allow* or by an `add` that goes out again: at the end of a look, once caught up, in a private group that is not closed and has `history`, whose newest state is listed, for everybody whom a statement `add` of this identity is about that counts or is done, who is on the list, and whom the newest state does not have as a member: one `key` with the content key of this state. One, that is, for each state and person: `letters()` knows them. Any other `key` that is not over ends, as when the person has been put out, or a newer state has come. `mayGo()` asks the same once more. While the `add` waits for the owner, and without `history`, there is no `key`: the next state lets the person in.
+**The `key`.** One rule for all who were let in from here, whether by an invite, by *Allow* or by an `add` that goes out again: at the end of a look, once caught up, in a private group that is neither closed nor silent and has `history`, whose newest state is listed, for everybody whom a statement `add` of this identity is about that counts or is done, who is on the list, and whom the newest state does not have as a member: one `key` with the content key of this state. One, that is, for each state and person: `letters()` knows them. Any other `key` that is not over ends, as when the person has been put out, or a newer state has come. `mayGo()` asks the same once more. While the `add` waits for the owner, and without `history`, there is no `key`: the next state lets the person in.
 
 **A `key` that comes** is for a group that is open here with the identity that it was sent to, else it is nothing. If the state that it names is here and listed, it is nothing either. When that state is here with a closed box and still has its object, the content key is tried on it at once; when it has given that up to a newer state, the `key` is nothing. When the state is not here yet, the `key` waits for it with its sender, at most 20 for each group, and the oldest goes; it is tried when the state comes, and goes then. It counts only when it opens the box and its sender is the owner or an admin of the state that it opens. Then the state is taken in with its list and its chan, as if the identity had opened it. If the box opens and the sender has no right, the state stays closed, and the invitation that this sender wrote says `NoRight`.
 
@@ -389,8 +392,8 @@ TEST(groups_asking_stopped)   // stopped after every step: one request, one asks
 
 ```cpp
 // Opens a group of this identity by its title, on a computer that does not have it, and gives its
-// address. What the node has is looked through. In a group that is here already the identity takes
-// part from now on, if it did not. Throws Error(Argument) for a title with a fault, and for an
+// address. What the node has is looked through. In a group that is here already the owner takes part
+// from now on, whoever did before. Throws Error(Argument) for a title with a fault, and for an
 // identity that the vault does not have or that is a chan.
 std::string restore(Mailbox &mailbox, const Vault &vault, const std::string &owner,
                     const std::string &title, int64_t now);
@@ -401,7 +404,7 @@ void remove(Mailbox &mailbox, const std::string &group);
 
 **The `owner` message** tells the owner's other computers of the group. The program that runs a group says it when it takes letters (`takeLetters()`; otherwise it would stand in the owner's own Inbox), once caught up, while the group has a state, is neither closed nor silent, and none has been heard for 14 days. *Heard* is what counts, and the mailbox keeps the P of the latest (its end less 28 days, but not after now): the own one comes back through the node, and that of another computer counts too. The object is signed by the coordinator, for the owner's address, without an acknowledgment.
 
-**When one comes** to an identity of the vault that is no chan, it counts if its sender is the group that it names, and that is the coordinator of this identity and this title. If the group is here, the P is kept, and where it was only read, the identity takes part from now on. If it is not here, and the user has not removed it, it is opened with the identity as the owner and the title, with both passes. A reading is at work at that moment and points into memory, so the group comes in when that is through.
+**When one comes** to an identity of the vault that is no chan, it counts if its sender is the group that it names, and that is the coordinator of this identity and this title. If the group is here, the P is kept, and the owner takes part from now on, whoever did before: a group of one's own has to be run. If it is not here, and the user has not removed it, it is opened with the identity as the owner and the title, with both passes. A reading is at work at that moment and points into memory, so the group comes in when that is through.
 
 **Removing.** The jobs of its rows and letters end, with what the node would still send of them. All rows of the group go, its waiting invitations count as declined, and its address is noted. `create()`, `restore()`, `open()` and `join()` take the note away.
 
@@ -422,6 +425,8 @@ TEST(groups_restoring_forged)  // an owner message by somebody else, with anothe
 TEST(groups_restoring_title)   // the state is on the network and the owner message is not: restore() with the title in
                                // capitals gives the address, and the group opens. Twice: the same address. A bad title,
                                // a stranger's identity, a chan: Argument
+TEST(groups_restoring_other)   // alice's vault has a second identity, which has joined the group on this computer: the owner
+                               // message comes, and the program runs the group. The same by restore()
 TEST(groups_restoring_scan)    // several owner messages in one scan, of two groups and in both orders with their
                                // states: both are there, with their lists
 TEST(groups_removing)          // a group with rows in every table, a chat that is mined and an invite on its way:
@@ -609,7 +614,7 @@ A sent state can be taken over only when it comes from the base: both have the s
 
 **It is over with a sent state** when the order is done, and when a state comes that taking over would leave as it is (`sayTheSame(takenOver(sent, base, it), it)`): the owner's other computer has done it then, or there never was a difference. The sent state becomes the base, so that a still newer one of the same branch can be taken over in its turn, and `sentBack()` has nothing. `keepList()` leaves both and marks the sent one as answered. A newer one waits again.
 
-**`takenOver()`**: for each person (member, banned or neither) and for each of kind, limits, name, about, requests, history and closed: what `current` has if it differs from `base`, else what `sent` has. A member keeps the day, the `by` and the key of the state that they come from. Who is an admin goes in the same way, person by person; who is no member is none, and beyond 10 admins and 500 bans those of `sent` stay out. `applied` and `held` have the tags of both, those of `sent` first, no tag twice. `created`, `title`, `owner` and `rev` are those of `current`, and so is `server`. The number is the higher one of the two, and the next state takes the one after it if the group is private or the two differ. With more members than its kind has room for there is no such state: the order has failed, `Crowd`. If the result is closed, the next state is the last one.
+**`takenOver()`**: for each person (member, banned or neither) and for each of kind, limits, name, about, requests, history and closed: what `current` has if it differs from `base`, else what `sent` has. A member keeps the day, the `by` and the key of the state that they come from. Who is an admin goes in the same way, person by person; who is no member is none, and beyond 10 admins and 500 bans those of `sent` stay out. `applied` and `held` have the tags of both, those of `sent` first, no tag twice. `created`, `title`, `owner` and `rev` are those of `current`, and so is `server`. The number is the higher one of the two, and the next state takes the one after it if the group is private or if the two differ in number or kind. With more members than its kind has room for there is no such state: the order has failed, `Crowd`. If the result is closed, the next state is the last one.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -730,6 +735,6 @@ Done by whoever runs the plan, not by a worker.
 
 ## For the plans after this one
 
-The app (step 5): calls `takeLetters(true)`; invitations from people who are not in the address book go to *Requests*, without a notification; says while the group is silent since when the members are asked, whose list it is and of which day, and offers *Go on* (an order `takeOver` with the SHA-256 of `Group::state`); shows the coordinator's address when a group is restored; offers *Take it over* only when `canTakeOver` is true; warns before `remove()` of a group that this program runs. When a joined group does not open, `GroupInvitation` says whether the inviter has the answer.
+The app (step 5): calls `takeLetters(true)`; invitations from people who are not in the address book go to *Requests*, without a notification; says while the group is silent since when the members are asked, whose list it is and of which day, and offers *Go on* (an order `takeOver` with the SHA-256 of `Group::state`); shows the coordinator's address when a group is restored; offers *Take it over* only when `canTakeOver` is true; warns before `remove()` of a group that this program runs; says, when nobody has given anything back for weeks, that the group can be removed and made anew with the same title. When a joined group does not open, `GroupInvitation` says whether the inviter has the answer.
 
 A coordinator on a server (step 7): says the `owner` message, but cannot see it come back, so it goes by the time when it has said it. The owner's program does not ask the members while the newest state names a server; *Run it here* has to go on from a state that has run out.
