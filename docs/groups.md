@@ -108,7 +108,7 @@ in [The list](#the-list)). Its body is:
 | `requests` | `true` when strangers may ask to get in |
 | `name` | the group's nickname, `"+friends"`; left out when it has none |
 | `title`, `about` | the title, and a text about the group. A private group without a name has them in the box instead |
-| `restored` | optional: `{"rev":17,"sha256":"...","next":1018}`, see [Which state is newer](#which-state-is-newer) |
+| `restored` | optional: `{"rev":18,"sha256":"...","next":1018}`, see [Which state is newer](#which-state-is-newer) |
 | `owner`, `admins`, `members`, `limits`, `applied`, `held` | public groups only; a private one has them in the box |
 | `wraps` | the content key, wrapped for everybody who may open the box |
 | `box` | JSON, sealed with the content key |
