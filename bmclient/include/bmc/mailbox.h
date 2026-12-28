@@ -42,6 +42,11 @@ struct ImportedChat {
     int64_t received = 0;
     bool unread = false;
 };
+// A letter without a signed id (Mailbox::store), and the network object that can tell it.
+struct UnsignedLetter {
+    std::string id;         // the letter's id here (messages.hash)
+    std::string objectHash; // lower-case hex
+};
 struct ImportCounts {
     int added = 0;
     int present = 0; // the id or the network object was here already
@@ -118,15 +123,24 @@ class Mailbox {
     };
     // objectHash: the network object the letter was read from. One object is stored once, whatever
     // id it comes with (a letter with an acknowledgment is keyed by what it says, not by its hash).
+    // signedId: what its sender signed (DecodedEnvelope::id), lower-case hex. Anybody can mine an
+    // object again, and it is another object then; what was signed is stored once.
     void store(const std::string &hash, const std::string &from, const std::string &to,
                const std::string &subject, const std::string &body, int64_t checkpoint,
-               const std::string &folder = "Inbox", const std::string &objectHash = {});
+               const std::string &folder = "Inbox", const std::string &objectHash = {},
+               const std::string &signedId = {});
+    // The letters with the sender, the recipient, the subject and the body of this one that have no
+    // signed id: an older version stored them, or they were imported.
+    std::vector<UnsignedLetter> unsignedLetters(const Message &like) const;
+    // Gives a letter its signed id. If another letter has it, the two are one and the same, and
+    // nothing changes: neither goes away.
+    void setSignedId(const std::string &id, const std::string &signedId);
     std::string queueChat(const std::string &local, const std::string &peer,
                           const std::string &body, int64_t expires);
     void storeRouted(const std::string &id, const std::string &sender, const std::string &recipient,
                      const std::string &subject, const std::string &body, int64_t checkpoint,
-                     const std::string &folder, int64_t expires,
-                     const std::string &objectHash = {});
+                     const std::string &folder, int64_t expires, const std::string &objectHash = {},
+                     const std::string &signedId = {});
     // Letters brought in from another client: each with its own date, read state and folder. They
     // are no arrivals (no notification) and the scan checkpoint stays where it is. A letter whose
     // id or network object is here already is passed over. One transaction, or the one it is part
