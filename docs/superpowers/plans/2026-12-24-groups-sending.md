@@ -750,7 +750,6 @@ TEST(groups_kind_key_no_more)   // she has left (her leave goes to the coordinat
                                 // state when her key comes
 TEST(groups_kind_key_unsent)    // ben's remove of her and her own leave, written before the switch and not handed over
                                 // when the private state comes: alice's program gets them, and she is out
-TEST(groups_kind_key_in_add)    // ben, whose program knows her key, adds her: the next state has it
 TEST(groups_kind_key_asks)      // months later she sees that the group is private and asks to get in: her request to the
                                 // coordinator has her key, and the next state lets her in
 TEST(groups_kind_key_undone)    // ben has removed her since the switch and alice takes that back: she is a member without a
