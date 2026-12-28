@@ -55,8 +55,10 @@ bool earlier(const Word &a, const Word &b) {
 }
 // "What is left": the statements that are not taken back and that a settle() of the whole book
 // finds done, or ignores although they are the person's own leave, were said by an admin then, or
-// have grown old. What the owner has refused had no say, whatever has become of it since. No state
-// tells which words had no effect when it took them in: they count like the others.
+// have grown old. What the owner has refused had no say, whatever has become of it since. Nor had a
+// word other than a leave that was more than 28 days old already when it came: it has never counted
+// and nobody has seen it, and an admin could plant such words for an undo to go by. No state tells
+// which words had no effect when it took them in: they count like the others.
 Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos,
              const std::set<Tag> &refused) {
     const List &state = book.state;
@@ -69,9 +71,10 @@ Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &un
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
         const bool old = s.time / 1000 < published - kLife;
-        const bool stands =
-            whole[i] == Fate::Done ||
-            (whole[i] == Fate::Ignored && (s.act == Cmd::Leave || !mayAsk(s.author) || old));
+        const bool late = s.time / 1000 < s.arrived - kLife;
+        const bool stands = whole[i] == Fate::Done ||
+                            (whole[i] == Fate::Ignored &&
+                             (s.act == Cmd::Leave || (!late && (!mayAsk(s.author) || old))));
         if (stands && !takes(undos, s) && !refused.count(s.tag))
             words[s.address].push_back({&s, s.arrived});
     }

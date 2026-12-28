@@ -539,7 +539,8 @@ struct History {
     std::map<std::string, int> days; // of the members at the start, but for alice and the admins
     std::vector<std::string> bad;    // the admins whose words are undone
     std::map<std::string, std::vector<std::string>> except;
-    std::vector<Statement> said; // the earliest first
+    std::vector<Statement> said;    // the earliest first
+    std::vector<Statement> planted; // words that never counted
 };
 
 bool among(const std::vector<std::string> &all, const std::string &one) {
@@ -591,6 +592,23 @@ History historyOf(Random &random, bool far) {
             for (const auto &name : kFolk)
                 if (oneIn(random, 10))
                     h.except[admin].push_back(name);
+    // An admin who is undone may also send words that are dated back past the 28 days: they are
+    // older than that when they come, at whatever time of the history, so they never count.
+    if (oneIn(random, 3))
+        for (size_t i = 0, planted = 1 + below(random, 3); i < planted; ++i) {
+            const Cmd act = acts[below(random, 6)];
+            const std::string about = kFolk[below(random, kFolk.size())];
+            const int64_t age = below(random, size_t(oneIn(random, 2) ? kDay : 400 * kDay));
+            const int64_t time = h.start - 28 * kDay - 1 - age;
+            const int64_t arrived =
+                h.start + 60 + int64_t(below(random, size_t(h.end - h.start - 120)));
+            Statement said{
+                act, h.bad[below(random, h.bad.size())], about, Tag(500 + i), time * 1000, arrived,
+                {}};
+            if (act == Cmd::Add)
+                said.key = keyOf(about);
+            h.planted.push_back(std::move(said));
+        }
     return h;
 }
 
@@ -686,6 +704,11 @@ std::string wordsAbout(const History &h, const std::string &name) {
         if (s.address == name)
             out += "\n    " + std::to_string(s.time / 1000 - h.start) + " " + s.author + " " +
                    std::to_string(int(s.act)) + (takenBack(h, s) ? " taken back" : "");
+    for (const Statement &s : h.planted)
+        if (s.address == name)
+            out += "\n    " + std::to_string(s.time / 1000 - h.start) + " " + s.author + " " +
+                   std::to_string(int(s.act)) + " planted, came at " +
+                   std::to_string(s.arrived - h.start);
     return out;
 }
 
@@ -2316,6 +2339,65 @@ TEST(group_next_undo_two) {
     CHECK_EQ(hal({"hal"}), "alice ben carl carol dave frank hal");
 }
 
+// A word that was more than 28 days old already when it arrived has never counted and nobody has
+// seen it, so the undo of a later attack must not go by one that an admin has planted: ben sends it
+// when the first state is made, long before his attack.
+TEST(group_next_undo_planted) {
+    const std::string everybody = "alice ben carl carol dave frank";
+    for (const Cmd planted : {Cmd::Remove, Cmd::Ban, Cmd::Add})
+        for (const int64_t age : {28 * kDay + 1, 32 * kDay, 40 * kDay, 400 * kDay})
+            for (const bool between : {false, true}) {
+                World w = story();
+                // The add is about gina, whom no state has had.
+                const std::string who = planted == Cmd::Add ? "gina" : "carol";
+                w.say(planted, "ben", who, kP - age, kP);
+                if (between)
+                    w.next(kP + 100, 1);
+                w.say(planted == Cmd::Ban ? Cmd::Ban : Cmd::Remove, "ben", who, kSince + 10);
+                w.say(Cmd::Remove, "ben", "dave", kSince + 20);
+                for (const bool taken : {false, true}) {
+                    const Planned after = undone(w, {}, taken);
+                    CHECK_EQ(names(after.list.members), everybody);
+                    CHECK_EQ(bans(after.list), "");
+                }
+            }
+
+    // So it is also when ben has been dismissed by then, although what somebody who was an admin
+    // has said is left otherwise.
+    World gone = story();
+    gone.say(Cmd::Remove, "ben", "carol", kP - 40 * kDay, kP);
+    gone.say(Cmd::Remove, "ben", "carol", kSince + 10);
+    gone.advance(gone.plan(kSince + kHour), kSince + kHour);
+    gone.give(appointing({"carl"}));
+    gone.advance(gone.plan(kSince + kHour + 60), kSince + kHour + 60);
+    gone.give(undoing("ben", kSince));
+    CHECK_EQ(names(gone.plan(kSince + 2 * kHour).list.members), everybody);
+
+    // What was not that old when it came stands: after a state has carried the attack out, ben's
+    // earlier removal of carol keeps them out.
+    const auto carols = [](int64_t time, int64_t arrived) {
+        World w = story();
+        w.say(Cmd::Remove, "ben", "carol", time, arrived);
+        w.say(Cmd::Remove, "ben", "carol", kSince + 10);
+        return names(undone(std::move(w), {}, true).list.members);
+    };
+    CHECK_EQ(carols(kP - 1 - 28 * kDay, kP - 1), "alice ben carl dave frank"); // 28 days exactly
+    CHECK_EQ(carols(kP - 30 * kDay, kP - 30 * kDay), "alice ben carl dave frank");
+    // And a leave stands, however old it was.
+    World left = story();
+    left.leaves("dave", kP - 40 * kDay, kP);
+    left.say(Cmd::Remove, "ben", "dave", kSince + 10);
+    CHECK_EQ(names(undone(std::move(left), {}, true).list.members), "alice ben carl carol frank");
+    // A word that a state has taken in has counted, whenever it has come here.
+    World done = story();
+    done.current.list.applied = {
+        done.say(Cmd::Remove, "carl", "carol", kSince + 110 - 28 * kDay, kSince + kHour)};
+    done.current.list.members.erase("carol");
+    done.say(Cmd::Remove, "ben", "carol", kSince + 10);
+    done.next(kSince + 100, 1);
+    CHECK_EQ(names(undone(std::move(done)).list.members), "alice ben carl dave frank");
+}
+
 TEST(group_next_undo_worlds) {
     constexpr uint64_t kSeed = 20261225;
     constexpr int kGroups = 2000, kFar = 1000; // the last ones reach back further than statements
@@ -2362,11 +2444,16 @@ TEST(group_next_undo_worlds) {
         for (const Statement &s : h.said)
             if (!takenBack(h, s))
                 clean.push_back(s);
+        // What never counted is in both, and says nothing: it is left out of what is looked at
+        // below.
+        heard.insert(heard.end(), h.planted.begin(), h.planted.end());
+        std::vector<Statement> kept = clean;
+        kept.insert(kept.end(), h.planted.begin(), h.planted.end());
 
         Random first(random()), second(random());
         int64_t lost = 0;
         const World with = told(h, heard, orders, first, lost);
-        const World without = told(h, clean, others, second, lost);
+        const World without = told(h, kept, others, second, lost);
         if (lost)
             bmc::test::fail(__FILE__, __LINE__,
                             "seed " + std::to_string(kSeed) + ", group " + std::to_string(group) +
