@@ -38,12 +38,13 @@ std::optional<group::Given> givenOf(const std::string &owner, const GroupOut &ro
     auto said = group::readMessage(row.body);
     if (!said || said->cmd != group::Cmd::Order)
         return {};
-    // When it was given is the time inside it: that of the row becomes the P of the state that
-    // carries it out.
+    // The earlier of the two times is when the owner gave it. The time inside it can be later, as
+    // it is dated after what is known. The time of its row is that moment until a state is made
+    // with it, which puts its P there; makeState() dates the order back to the moment first.
     return group::Given{{row.time, group::tagOf(owner, said->id)},
                         std::move(said->order),
                         row.state == GroupOut::State::Done,
-                        said->time / 1000};
+                        std::min(said->time, row.time) / 1000};
 }
 // Writes a row when there is news: its state, what it waits for and until when.
 void put(GroupStore &store, GroupOut &row, GroupOut::State state, GroupOut::Why why, int64_t next) {
@@ -708,6 +709,12 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
         order->state = GroupOut::State::Works;
         order->why = GroupOut::Why::None;
         order->next = 0;
+        // The row is about to lose the moment when the order was given. An order that was dated
+        // ahead of that moment is dated back to it here: an allow is for what had arrived by then.
+        if (auto said = group::readMessage(order->body); said && said->time > order->time) {
+            said->time = order->time;
+            order->body = group::writeMessage(*said);
+        }
         order->time = row.time; // its tag stands in `applied` for the 28 days after that
         store.setOut(*order);
     }

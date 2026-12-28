@@ -2249,3 +2249,89 @@ TEST(groups_run_allow_carried_later) {
         CHECK_EQ(c.inState(), size_t(39));
     }
 }
+
+namespace {
+
+// ben is over his limit with one id, and his clock is almost 3 hours ahead: alice's answer to a
+// statement of ben is dated after it, and so is all that alice says next. At kNow + 300 she allows
+// the id, and no state has that order yet.
+void allowDatedAhead(Crowd &c, const Bytes &id) {
+    std::vector<Bytes> objects;
+    for (int i = 0; i < 20; ++i)
+        objects.push_back(c.group.say("ben", removing(c.crowd[size_t(i)]), kNow));
+    objects.push_back(c.group.say("ben", removing(c.crowd[20], 0, id), kNow + 1));
+    auto add = said(Cmd::Add, "gina");
+    add.time = (kNow + 100 + 170 * 60) * 1000;
+    objects.push_back(c.group.say("ben", std::move(add), kNow + 100));
+    c.alice.get(objects, kNow + 100);
+    goOn({&c.alice}, kNow + 100);
+    goOn({&c.alice}, kNow + 161);
+    CHECK_EQ(c.inState(), size_t(41));
+    say(c.alice, c.group, said(Cmd::Ban, "gina"), (kNow + 200) * 1000);
+    goOn({&c.alice}, kNow + 200);
+    goOn({&c.alice}, kNow + 260);
+    CHECK_EQ(c.inState(), size_t(40));
+    const int64_t row = give(c.alice, c.group,
+                             allowing({bmc::group::tagOf(person("ben").address, id)}), kNow + 300);
+    CHECK(bmc::group::readMessage(rowAt(c.alice, row).body)->time > (kNow + 2 * kHour) * 1000);
+}
+
+// ben says 30 more with that id, and they are with alice at `now`.
+void sayMore(Crowd &c, const Bytes &id, int64_t now) {
+    const auto chan = c.chanNow();
+    std::vector<Bytes> objects;
+    for (int i = 21; i < 51; ++i)
+        objects.push_back(
+            c.group.send(person("ben"), chan, removing(c.crowd[size_t(i)], 0, id), now));
+    c.alice.get(objects, now);
+}
+
+} // namespace
+
+// An allow is for what had arrived when it was given, also when the order had to be dated ahead.
+TEST(groups_run_allow_not_ahead) {
+    const EasyWork easy;
+    // Whether a state has carried the order out when ben says more, and whether alice's program has
+    // started again by then.
+    for (const auto &[carried, restart] : {std::pair(true, false), std::pair(true, true),
+                                           std::pair(false, false), std::pair(false, true)}) {
+        Crowd c(58);
+        const Bytes id = bmc::bytesOf("SAME-ID!");
+        allowDatedAhead(c, id);
+        if (carried) {
+            goOn({&c.alice}, kNow + 300);
+            goOn({&c.alice}, kNow + 360);
+            CHECK_EQ(c.inState(), size_t(39));
+        }
+        if (restart)
+            c.alice.restart();
+        sayMore(c, id, kNow + 3800);
+        c.alice.read(kNow + 3800);
+        CHECK_EQ(openGroup(c.alice, c.group.address()).settled.list.members.size(), size_t(39));
+        // Also after the state that carries the order out.
+        for (const int64_t at : {kNow + 3800, kNow + 3860, kNow + 3920}) {
+            goOn({&c.alice}, at);
+            CHECK_EQ(c.inState(), size_t(39));
+        }
+    }
+}
+
+// The node did not take the first state with the order, so a second one is made an hour later. The
+// order still goes by the moment when it was given.
+TEST(groups_run_allow_made_again) {
+    const EasyWork easy;
+    Crowd c(58);
+    const Bytes id = bmc::bytesOf("SAME-ID!");
+    allowDatedAhead(c, id);
+    sayMore(c, id, kNow + 3800);
+    handOut(c.alice, kNow + 3800);
+    CHECK_EQ(outbox(c.alice, c.group.address()), std::string("ban done; order out; state out"));
+    reject(c.alice, groupJobs(c.alice).at(0), spooled(c.alice).at(0), kNow + 3860);
+    CHECK_EQ(outbox(c.alice, c.group.address()),
+             std::string("ban done; order waits later; state waits later"));
+    const int64_t later = kNow + 3860 + kHour;
+    for (const int64_t at : {later, later + 60, later + 120}) {
+        goOn({&c.alice}, at);
+        CHECK_EQ(c.inState(), size_t(39));
+    }
+}
