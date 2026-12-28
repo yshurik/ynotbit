@@ -224,13 +224,15 @@ void banAgain(List &list, const Undoing &it, std::set<std::string> about, int64_
     }
 }
 // Whether the states without them may go by a removal or a ban that is taken back: one said before
-// the first of these states, or at most 3 hours after it, for clocks that go wrong.
+// the first of these states, or at most 3 hours after it, for clocks that go wrong. Not when they
+// went so long ago that the word because of which they did is forgotten: who is undone can have
+// said since, with a time before that, that it was them.
 bool goneByWord(const std::string &person, const SeenState &had, const Undoing &it) {
     std::optional<int64_t> went; // the first P of a state without them
     for (const SeenState &state : it.book.states)
         if (newer(state.version, had.version))
             went = std::min(state.first, went.value_or(state.first));
-    return went &&
+    return went && *went >= currentOf(it.book).last - kKept &&
            std::any_of(it.book.statements.begin(), it.book.statements.end(), [&](const auto &seen) {
                const Statement &s = seen.statement;
                return s.address == person && (s.act == Cmd::Remove || s.act == Cmd::Ban) &&

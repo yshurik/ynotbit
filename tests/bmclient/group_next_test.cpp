@@ -632,7 +632,7 @@ World startOf(const History &h) {
 }
 // Tells a history: what arrives is kept when its author may still ask then, and states are made
 // when they are due or some time later. A statement is forgotten when its time and its arrival are
-// both 35 days old. `orders`: what the owner gives, and when. `lost`: the first time at which
+// both kKept old. `orders`: what the owner gives, and when. `lost`: the first time at which
 // somebody kept the key.
 World told(const History &h, const std::vector<Statement> &said,
            const std::vector<std::pair<int64_t, Order>> &orders, Random &random, int64_t &lost) {
@@ -643,8 +643,8 @@ World told(const History &h, const std::vector<Statement> &said,
             lost = when;
         w.advance(planned, when);
         std::erase_if(w.book.statements, [when](const auto &seen) {
-            return seen.statement.time / 1000 < when - 35 * kDay &&
-                   seen.statement.arrived < when - 35 * kDay;
+            return seen.statement.time / 1000 < when - kKept &&
+                   seen.statement.arrived < when - kKept;
         });
     };
     // Makes the next state before `until` if one is due by then.
@@ -1952,6 +1952,48 @@ TEST(group_next_undo_after_undo) {
                                    lifted.say(Cmd::Unban, "ben", "gina", kSince + 100)};
     lifted.next(kSince + 200, 1);
     CHECK_EQ(bans(undone(lifted).list), "gina:carl");
+}
+
+// alice removes carol, or carol leaves. Ten days later ben says that he removes her, with a time
+// before that, which has no effect. When the word because of which she went is more than 35 days
+// old the store forgets it, but not ben's, which came later. The undo of ben must not take his
+// word for the reason why she is out.
+TEST(group_next_undo_long_gone) {
+    for (const bool leaves : {false, true})
+        for (const int64_t days : {12, 34, 36, 44}) {
+            World w = story();
+            if (leaves)
+                w.leaves("carol", kP + 100);
+            else
+                w.say(Cmd::Remove, "alice", "carol", kP + 100);
+            w.advance(w.plan(kP + 200), kP + 200);
+            const int64_t later = kP + 10 * kDay, now = kP + days * kDay;
+            w.say(Cmd::Remove, "ben", "carol", kP + 150, later);
+            w.advance(w.plan(later + 100), later + 100);
+            w.advance(w.plan(now), now);
+            std::erase_if(w.book.statements, [before = now - kKept](const auto &seen) {
+                return seen.statement.time / 1000 < before && seen.statement.arrived < before;
+            });
+            w.give(undoing("ben", kP + 150), now + kHour);
+            CHECK(!w.plan(now + kHour).list.members.count("carol"));
+        }
+
+    // Who was put out by ben's word alone comes back, up to 35 days after they went: until the last
+    // P of the newest state, which may have been said again since it was made.
+    const auto bens = [](int64_t after, int64_t again = 0) {
+        World w = story();
+        w.say(Cmd::Remove, "ben", "carol", kP + 100);
+        w.advance(w.plan(kP + 200), kP + 200);
+        const int64_t made = kP + 200 + after, now = made + again + kHour;
+        w.advance(w.plan(made), made);
+        w.book.states.back().last = made + again;
+        w.give(undoing("ben", kP + 100), now);
+        return w.plan(now).list.members.count("carol") != 0;
+    };
+    CHECK(bens(34 * kDay));
+    CHECK(bens(35 * kDay));
+    CHECK(!bens(35 * kDay + 1));
+    CHECK(!bens(34 * kDay, kDay + 1));
 }
 
 TEST(group_next_undo_late) {

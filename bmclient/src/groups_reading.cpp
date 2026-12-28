@@ -28,11 +28,6 @@ constexpr int kPassStep = 256;
 constexpr int kReadBack = 256;
 // How many `leave`s of one person are kept (docs/groups.md).
 constexpr int kKeptLeaves = 100;
-// A statement is forgotten when both its time and its arrival are longer than this before the P of
-// the newest listed state. The list passes it over from 28 days after its time on (docs/groups.md,
-// "The list"), but it keeps its place in the limits of the day on which it arrived, and the owner
-// can still undo it. The 7 days over 28 are a margin.
-constexpr int64_t kKept = 35 * kDay;
 
 // Whether the key of a chan is tried on an object that expires then: while the group has not left
 // the chan, and for what expires at most the longest life of a message and 7 days after it did.
@@ -538,7 +533,7 @@ void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
 }
 
 void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
-    const int64_t before = group::currentOf(entry.group.book).last - kKept;
+    const int64_t before = group::currentOf(entry.group.book).last - group::kKept;
     const auto &statements = entry.group.book.statements;
     if (std::none_of(statements.begin(), statements.end(), [before](const auto &seen) {
             return seen.statement.time < before * 1000 && seen.statement.arrived < before;
