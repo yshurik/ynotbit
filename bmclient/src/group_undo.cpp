@@ -58,8 +58,10 @@ bool earlier(const Word &a, const Word &b) {
 // finds done, or ignores although they are the person's own leave, were said by an admin then, or
 // have grown old. What the owner has refused had no say, whatever has become of it since. Nor had a
 // word other than a leave that was more than 28 days old already when it came: it has never counted
-// and nobody has seen it, and an admin could plant such words for an undo to go by. No state tells
-// which words had no effect when it took them in: they count like the others.
+// and nobody has seen it, and an admin could plant such words for an undo to go by. Nor has an add
+// or an unban that is older than what the store keeps: the word that has taken its force may be
+// forgotten by now. No state tells which words had no effect when it took them in: they count like
+// the others.
 Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &undos,
              const std::set<Tag> &refused) {
     const List &state = book.state;
@@ -73,10 +75,12 @@ Words leftOf(const Book &book, const std::vector<Fate> &whole, const Takings &un
         const Statement &s = book.statements[i].statement;
         const bool old = s.time / 1000 < published - kLife;
         const bool late = s.time / 1000 < s.arrived - kLife;
+        const bool stale = (s.act == Cmd::Add || s.act == Cmd::Unban) &&
+                           s.time / 1000 < published - kKept; // it lets somebody in
         const bool stands = whole[i] == Fate::Done ||
                             (whole[i] == Fate::Ignored &&
                              (s.act == Cmd::Leave || (!late && (!mayAsk(s.author) || old))));
-        if (stands && !takes(undos, s) && !refused.count(s.tag))
+        if (stands && !stale && !takes(undos, s) && !refused.count(s.tag))
             words[s.address].push_back({&s, s.arrived});
     }
     for (auto &[person, said] : words) {

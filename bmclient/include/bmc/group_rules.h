@@ -19,8 +19,9 @@ namespace bmc::group {
 // A statement is forgotten when both its time and its arrival are longer than this before the P of
 // the newest listed state. The list passes it over from 28 days after its time on (docs/groups.md,
 // "The list"), but it keeps its place in the limits of the day on which it arrived, and the owner
-// can still undo it. The 7 days over 28 are a margin. An undo counts on this as well: whoever went
-// longer ago than this stays out, for the word because of which they went is forgotten.
+// can still undo it. The 7 days over 28 are a margin. An undo counts on this as well: an add or an
+// unban older than this has no say in it, and whoever went longer ago does not come back by a
+// removal that is taken back, for the word because of which they went is forgotten.
 constexpr int64_t kKept = 35 * 86400; // in seconds
 // What an owner, an admin or somebody who leaves says about the list.
 struct Statement {

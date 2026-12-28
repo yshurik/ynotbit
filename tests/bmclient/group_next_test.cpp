@@ -245,6 +245,13 @@ std::string describe(const Planned &planned) {
 
 constexpr int64_t kSince = kP + kDay; // 08:00 of the day after the first state
 
+// What the store forgets once the newest listed state has this P.
+void forget(World &w, int64_t published) {
+    std::erase_if(w.book.statements, [before = published - kKept](const auto &seen) {
+        return seen.statement.time / 1000 < before && seen.statement.arrived < before;
+    });
+}
+
 // alice's group with carol, dave and frank. carol has been in it since day 50.
 World story(std::vector<std::string> more = {}, Kind kind = Kind::Private, int64_t published = kP) {
     std::vector<std::string> others{"carol", "dave", "frank"};
@@ -642,10 +649,7 @@ World told(const History &h, const std::vector<Statement> &said,
         if (!lost && !keyGoes(w, planned))
             lost = when;
         w.advance(planned, when);
-        std::erase_if(w.book.statements, [when](const auto &seen) {
-            return seen.statement.time / 1000 < when - kKept &&
-                   seen.statement.arrived < when - kKept;
-        });
+        forget(w, when);
     };
     // Makes the next state before `until` if one is due by then.
     const auto next = [&w, &now, &random, &make](int64_t until) {
@@ -1971,9 +1975,7 @@ TEST(group_next_undo_long_gone) {
             w.say(Cmd::Remove, "ben", "carol", kP + 150, later);
             w.advance(w.plan(later + 100), later + 100);
             w.advance(w.plan(now), now);
-            std::erase_if(w.book.statements, [before = now - kKept](const auto &seen) {
-                return seen.statement.time / 1000 < before && seen.statement.arrived < before;
-            });
+            forget(w, now);
             w.give(undoing("ben", kP + 150), now + kHour);
             CHECK(!w.plan(now + kHour).list.members.count("carol"));
         }
@@ -1994,6 +1996,89 @@ TEST(group_next_undo_long_gone) {
     CHECK(bens(35 * kDay));
     CHECK(!bens(35 * kDay + 1));
     CHECK(!bens(34 * kDay, kDay + 1));
+}
+
+// An add or an unban from longer ago than the store keeps statements lets nobody in: the word that
+// has taken its force is forgotten sooner, when the add has come later than that word.
+TEST(group_next_undo_old_word) {
+    // ben's add of carol, which he says is from before alice's removal of her, comes ten days after
+    // it and has no effect. On `day` ben removes carol, and is undone.
+    for (const int64_t day : {34, 36, 37, 44}) {
+        World w = story();
+        w.say(Cmd::Remove, "alice", "carol", kP + 100);
+        w.advance(w.plan(kP + 200), kP + 200);
+        w.say(Cmd::Add, "ben", "carol", kP + 50, kP + 10 * kDay);
+        const int64_t now = kP + day * kDay;
+        w.say(Cmd::Remove, "ben", "carol", now - 100);
+        w.advance(w.plan(now), now);
+        forget(w, now);
+        w.give(undoing("ben", now - 100), now + kHour);
+        CHECK(!w.plan(now + kHour).list.members.count("carol"));
+    }
+
+    // gina, whom no state has had: ben lets her in and alice removes her before a state is made.
+    World g = story();
+    g.say(Cmd::Add, "ben", "gina", kP + 50);
+    g.say(Cmd::Remove, "alice", "gina", kP + 100);
+    g.advance(g.plan(kP + 200), kP + 200);
+    g.say(Cmd::Add, "ben", "gina", kP + 60, kP + 10 * kDay);
+    int64_t now = kP + 37 * kDay;
+    g.say(Cmd::Remove, "ben", "gina", now - 100);
+    g.advance(g.plan(now), now);
+    forget(g, now);
+    g.give(undoing("ben", now - 100), now + kHour);
+    CHECK(!g.plan(now + kHour).list.members.count("gina"));
+
+    // So it is with an unban of hal, whom carl has banned.
+    World h = story();
+    h.say(Cmd::Ban, "carl", "hal", kP + 100);
+    h.advance(h.plan(kP + 200), kP + 200);
+    h.say(Cmd::Unban, "ben", "hal", kP + 50, kP + 10 * kDay);
+    h.say(Cmd::Ban, "ben", "hal", now - 100);
+    h.advance(h.plan(now), now);
+    forget(h, now);
+    h.give(undoing("ben", now - 100), now + kHour);
+    CHECK_EQ(bans(h.plan(now + kHour).list), "hal:carl");
+
+    // carl lets carol in again 40 days after she went, and ben removes her before a state is made:
+    // carl's add is new, and she comes back.
+    World again = story();
+    again.say(Cmd::Remove, "ben", "carol", kP + 100);
+    again.advance(again.plan(kP + 200), kP + 200);
+    now = kP + 40 * kDay;
+    again.say(Cmd::Add, "carl", "carol", now - 200);
+    again.say(Cmd::Remove, "ben", "carol", now - 100);
+    again.advance(again.plan(now), now);
+    forget(again, now);
+    again.give(undoing("ben", now - 150), now + kHour);
+    CHECK(again.plan(now + kHour).list.members.count("carol"));
+
+    // To the second: carl's add of gina and ben's removal of her are taken in together. The undo of
+    // ben lets her in by that add while it is no more than 35 days before the last P.
+    const auto gina = [](int64_t after) {
+        World w = story();
+        w.say(Cmd::Add, "carl", "gina", kP + 100);
+        w.say(Cmd::Remove, "ben", "gina", kP + 110);
+        w.advance(w.plan(kP + 200), kP + 200);
+        const int64_t made = kP + 100 + after;
+        w.advance(w.plan(made), made);
+        w.give(undoing("ben", kP + 105), made + kHour);
+        return w.plan(made + kHour).list.members.count("gina") != 0;
+    };
+    CHECK(gina(35 * kDay));
+    CHECK(!gina(35 * kDay + 1));
+
+    // A word against somebody stays left however old it is, while it is known. alice's removal of
+    // carol came late, and is kept when it is 36 days old.
+    World late = story();
+    late.say(Cmd::Remove, "alice", "carol", kP + 100, kP + 2 * kDay);
+    late.say(Cmd::Remove, "ben", "carol", kP + 200, kP + 2 * kDay);
+    late.advance(late.plan(kP + 2 * kDay + 100), kP + 2 * kDay + 100);
+    now = kP + 36 * kDay;
+    late.advance(late.plan(now), now);
+    forget(late, now);
+    late.give(undoing("ben", kP + 150), now + kHour);
+    CHECK(!late.plan(now + kHour).list.members.count("carol"));
 }
 
 TEST(group_next_undo_late) {
