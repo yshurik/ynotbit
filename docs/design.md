@@ -8,7 +8,8 @@ mailbox keys. No plaintext keys.dat or maildir is created. A locked vault has
 no retained application decryption keys. The relay continues receiving,
 validating and caching objects without access to the vault. Unlock scans cached
 objects, commits decrypted messages with a per-mailbox checkpoint, and deduplicates
-by object inventory hash. Adding identities resets the scan checkpoint. Local
+by object inventory hash and by what the sender signed (anybody can mine an object
+again, which changes its hash). Adding identities resets the scan checkpoint. Local
 retention is independent of protocol relay expiry and bounded by disk usage.
 
 Mailbox files contain private message text, identity labels, drafts and scan

@@ -73,7 +73,8 @@ std::vector<std::string> Mailbox::chatAckIds(ByteView token) const {
 void Mailbox::storeRouted(const std::string &id, const std::string &sender,
                           const std::string &recipient, const std::string &subject,
                           const std::string &body, int64_t c, const std::string &folder,
-                          int64_t expires, const std::string &objectHash) {
+                          int64_t expires, const std::string &objectHash,
+                          const std::string &signedId) {
     ChatPayload payload;
     const auto parsed =
         folder == "Inbox" ? parseChatMessage(subject, body, &payload) : ChatParseResult::Letter;
@@ -87,7 +88,7 @@ void Mailbox::storeRouted(const std::string &id, const std::string &sender,
         if (c >= 0)
             advance(c);
     } else {
-        store(id, sender, recipient, subject, body, c, folder, objectHash);
+        store(id, sender, recipient, subject, body, c, folder, objectHash, signedId);
     }
 }
 

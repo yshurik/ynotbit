@@ -298,6 +298,24 @@ TEST(the_unread_count_is_served_by_an_index_not_by_reading_the_letters) {
     CHECK(plan.find("messages_unread") != std::string::npos);
 }
 
+TEST(the_letters_without_a_signed_id_are_found_by_an_index_not_by_reading_the_letters) {
+    // They are looked for whenever a letter arrives, and a rescan reads thousands again.
+    const auto path = aNewMailbox();
+    auto key = key32();
+    {
+        Mailbox m;
+        m.create(path, "key-1", key);
+        m.store("in-1", "BM-2cA", "BM-2cB", "One", "body", -1);
+        m.close();
+    }
+    const auto plan = queryPlan(
+        path, key,
+        "EXPLAIN QUERY PLAN SELECT hash,CASE object_hash WHEN '' THEN hash ELSE object_hash END "
+        "FROM messages WHERE signed_id='' AND sender='BM-2cA' AND recipient='BM-2cB' AND "
+        "subject='One' AND body='body' ORDER BY rowid");
+    CHECK(plan.find("messages_unsigned (sender=? AND subject=?)") != std::string::npos);
+}
+
 TEST(the_newest_post_of_each_source_is_served_by_an_index_not_by_reading_the_letters) {
     // The window asks for the sources of the Subscriptions page after every change of the mailbox.
     const auto path = aNewMailbox();

@@ -615,6 +615,7 @@ std::optional<DecodedEnvelope> Wire::decodeBroadcast(ByteView object, std::strin
         readText(r, e.message);
         Wiped signedData{concat({object.subspan(8, wire.pos - 8), ByteView(plain.b).first(r.pos)})};
         verify(e.sender.signingKey, signedData.b, r);
+        e.id = hash(Digest::Sha256, signedData.b);
         fill(e, object, subscribed, "Broadcasts");
         return e;
     } catch (const std::exception &) {

@@ -83,6 +83,13 @@ and body with the letters the mailbox already has (a mailbox that took the ident
 its letters without an object hash). The scan is paused while an import goes, and the identities
 come last. Running an import again adds only what is missing.
 
+The hash of an object covers its nonce, which nobody signs, so anybody can mine an object again and
+the network takes it for a new one. The mailbox therefore also remembers what the sender of a
+letter or a post signed (`messages.signed_id`, a partial unique index too), and stores that once.
+An imported row, and a row of version 0.9.0 or older, has none at first: when a letter with the same
+sender, recipient, subject and body arrives, the row gets it from its own object, if the node still
+has that. The same words sent twice stay two letters, because the expiry is signed too.
+
 A chat message is held to its conversation instead: the chat table keeps one message per identity,
 peer, direction and number (the sender's number for it, a millisecond clock), so one that the scan
 stored under another id, one that an earlier import stored and one that the mailbox received itself

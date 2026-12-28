@@ -175,6 +175,78 @@ TEST(a_network_object_is_stored_once_whatever_id_it_comes_with) {
     CHECK_EQ(m.messages().size(), size_t(5));
 }
 
+TEST(a_mailbox_of_version_0_9_0_gets_the_signed_id_column_when_it_opens) {
+    const auto path = newPath();
+    const auto key = key32();
+    {
+        Mailbox m;
+        m.create(path, "key-1", key);
+        m.store("old-1", "BM-a", "BM-me", "s", "b", -1);
+    }
+    editMailbox(path, key,
+                "DROP INDEX messages_signed_id; DROP INDEX messages_unsigned; "
+                "ALTER TABLE messages DROP COLUMN signed_id;");
+    Mailbox m;
+    m.open(path, key);
+    CHECK_EQ(m.messages().size(), size_t(1)); // the letter it had
+    m.store("a", "BM-a", "BM-me", "s", "b", -1, "Inbox", "aa11", "5161");
+    m.store("b", "BM-a", "BM-me", "s", "b", -1, "Inbox", "bb22", "5161");
+    CHECK_EQ(m.messages().size(), size_t(2)); // and what was signed once
+    // Version 0.9.0 can go on with the file: it does not know the column.
+    editMailbox(path, key,
+                "INSERT INTO messages(hash,sender,recipient,subject,body,folder,received,"
+                "object_hash) VALUES('x','BM-a','BM-me','s','b','Inbox',1,'cc33')");
+    CHECK_EQ(m.messages().size(), size_t(3));
+}
+
+TEST(what_a_sender_signed_is_stored_once_whatever_object_it_comes_in) {
+    Mailbox m;
+    m.create(newPath(), "key-1", key32());
+    m.store("id-1", "BM-a", "BM-me", "s", "b", -1, "Inbox", "aa11", "5161");
+    m.store("id-2", "BM-a", "BM-me", "s", "b", -1, "Inbox", "bb22", "5161");
+    CHECK_EQ(m.messages().size(), size_t(1));
+    CHECK_EQ(m.messages()[0].hash, std::string("id-1"));
+    CHECK_EQ(m.incomingLetterCount(), uint64_t(1)); // and it was one arrival
+    m.store("id-3", "BM-a", "BM-me", "s", "b", -1, "Inbox", "cc33", "5162");
+    CHECK_EQ(m.messages().size(), size_t(2));
+    // The routed form passes it on.
+    m.storeRouted("id-4", "BM-a", "BM-me", "s", "b", -1, "Inbox", kNow() + 100, "dd44", "5162");
+    CHECK_EQ(m.messages().size(), size_t(2));
+    // Without it there is nothing to compare: both are kept.
+    m.store("id-5", "BM-a", "BM-me", "s", "b", -1, "Inbox", "ee55");
+    m.store("id-6", "BM-a", "BM-me", "s", "b", -1, "Inbox", "ff66");
+    CHECK_EQ(m.messages().size(), size_t(4));
+}
+
+TEST(a_letter_without_a_signed_id_is_found_by_its_words_and_gets_one) {
+    Mailbox m;
+    m.create(newPath(), "key-1", key32());
+    const auto found = [&](const char *from, const char *to, const char *subject,
+                           const char *body) {
+        std::string ids;
+        for (const auto &l : m.unsignedLetters({{}, from, to, subject, body, {}, 0}))
+            ids += l.id + ":" + l.objectHash + " ";
+        return ids;
+    };
+    m.store("aa11", "BM-a", "BM-me", "s", "b", -1);                  // its id is its object
+    m.store("id-2", "BM-a", "BM-me", "s", "b", -1, "Trash", "bb22"); // it names its object
+    m.store("id-3", "BM-a", "BM-me", "s", "b", -1, "Inbox", "cc33", "5161");
+    CHECK_EQ(found("BM-a", "BM-me", "s", "b"), std::string("aa11:aa11 id-2:bb22 "));
+    CHECK_EQ(found("BM-b", "BM-me", "s", "b"), std::string());
+    CHECK_EQ(found("BM-a", "BM-you", "s", "b"), std::string());
+    CHECK_EQ(found("BM-a", "BM-me", "S", "b"), std::string());
+    CHECK_EQ(found("BM-a", "BM-me", "s", "B"), std::string());
+
+    m.setSignedId("aa11", "5162");
+    CHECK_EQ(found("BM-a", "BM-me", "s", "b"), std::string("id-2:bb22 "));
+    m.store("id-4", "BM-a", "BM-me", "s", "b", -1, "Inbox", "dd44", "5162");
+    CHECK_EQ(m.messages().size(), size_t(3)); // it is known now
+    // Two letters that are one and the same are here already: the second stays as it is.
+    m.setSignedId("id-2", "5162");
+    CHECK_EQ(m.messages().size(), size_t(3));
+    CHECK_EQ(found("BM-a", "BM-me", "s", "b"), std::string("id-2:bb22 "));
+}
+
 TEST(imported_letters_keep_their_date_their_read_state_and_their_folder) {
     Mailbox m;
     m.create(newPath(), "key-1", key32());

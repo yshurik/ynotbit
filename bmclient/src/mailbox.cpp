@@ -197,12 +197,13 @@ void Mailbox::advance(int64_t c) {
 
 void Mailbox::store(const std::string &hash, const std::string &from, const std::string &to,
                     const std::string &subject, const std::string &body, int64_t c,
-                    const std::string &folder, const std::string &objectHash) {
+                    const std::string &folder, const std::string &objectHash,
+                    const std::string &signedId) {
     Transaction t(db_);
     bool inserted = false;
     {
         Statement s(db_, "INSERT OR IGNORE INTO messages(hash,sender,recipient,subject,body,folder,"
-                         "received,object_hash) VALUES(?,?,?,?,?,?,?,?)");
+                         "received,object_hash,signed_id) VALUES(?,?,?,?,?,?,?,?,?)");
         s.text(1, hash);
         s.text(2, from);
         s.text(3, to);
@@ -211,6 +212,7 @@ void Mailbox::store(const std::string &hash, const std::string &from, const std:
         s.text(6, folder);
         s.number(7, now());
         s.text(8, objectHash);
+        s.text(9, signedId);
         s.row();
         // A row that was actually inserted is a letter this mailbox had not seen: an INSERT OR
         // IGNORE that matched an existing hash is not.
@@ -223,6 +225,27 @@ void Mailbox::store(const std::string &hash, const std::string &from, const std:
         ++incomingLetters_;
         noteArrival(from);
     }
+}
+
+std::vector<UnsignedLetter> Mailbox::unsignedLetters(const Message &like) const {
+    Statement s(db_, "SELECT hash,CASE object_hash WHEN '' THEN hash ELSE object_hash END FROM "
+                     "messages WHERE signed_id='' AND sender=? AND recipient=? AND subject=? AND "
+                     "body=? ORDER BY rowid");
+    s.text(1, like.from);
+    s.text(2, like.to);
+    s.text(3, like.subject);
+    s.text(4, like.body);
+    std::vector<UnsignedLetter> letters;
+    while (s.row())
+        letters.push_back({s.text(0), s.text(1)});
+    return letters;
+}
+
+void Mailbox::setSignedId(const std::string &id, const std::string &signedId) {
+    Statement s(db_, "UPDATE OR IGNORE messages SET signed_id=? WHERE hash=?");
+    s.text(1, signedId);
+    s.text(2, id);
+    s.row();
 }
 
 void Mailbox::noteArrival(const std::string &sender) {
@@ -490,6 +513,18 @@ void Mailbox::migrate() {
         sql("ALTER TABLE messages ADD COLUMN object_hash TEXT NOT NULL DEFAULT ''");
     sql("CREATE UNIQUE INDEX IF NOT EXISTS messages_object_hash ON messages(object_hash) "
         "WHERE object_hash<>''");
+    // What the sender of a letter signed (DecodedEnvelope::id). Nobody signs the nonce of an
+    // object, so anybody can mine it again: that is another object, and the letter in it is the
+    // same. The rows of an older version and of an import have none; they get it when a letter with
+    // the same words arrives (Delivery::scan).
+    if (!column(db_, "messages", "signed_id"))
+        sql("ALTER TABLE messages ADD COLUMN signed_id TEXT NOT NULL DEFAULT ''");
+    sql("CREATE UNIQUE INDEX IF NOT EXISTS messages_signed_id ON messages(signed_id) "
+        "WHERE signed_id<>''");
+    // Only the rows without one, which are looked for whenever a letter arrives; with the subject,
+    // because all that is posted under the address of a chan has one sender.
+    sql("CREATE INDEX IF NOT EXISTS messages_unsigned ON messages(sender,subject) "
+        "WHERE signed_id=''");
     if (!column(db_, "messages", "previous_folder"))
         sql("ALTER TABLE messages ADD COLUMN previous_folder TEXT NOT NULL DEFAULT 'Inbox'");
     sql("CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY REFERENCES messages(hash) ON DELETE "
