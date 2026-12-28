@@ -101,7 +101,8 @@ void forgetLetters(int64_t now); // those whose last try ended 30 days ago
 
 // Mailbox, for Delivery: those whose delivery is not over, in the form of outbox().
 std::vector<OutboxItem> groupLetters() const;
-// Another try: until `expires`, with another acknowledgment. The scan does not start again.
+// Another try: until `expires`, with another acknowledgment object of the same token, as retry()
+// does it. The scan does not start again.
 void renewLetter(const std::string &id, int64_t expires);
 
 // Groups. Whether this program shows groups. Only then are invites, and what people tell each other
@@ -118,7 +119,7 @@ bool letter(const DecodedEnvelope &read, const CachedObject &object, const Objec
 - `Delivery::plan()` and `takeKey()` go through these letters as well. When the four days are over, `plan()` renews one that was renewed less than three times, by the time that it was given, and else sets it to `expired`. One that has failed (the node refused the object, the identity is not in the vault) is renewed at the end of its four days too: nobody is there to press *Retry*. What `groupLetters()` gives of a `key` holds a content key, so `plan()` wipes it.
 - A look at a group forgets the letters whose last try ended 30 days ago (`forgetLetters()`).
 - `processJobs()` ends a job whose letter is gone, and asks `Groups::mayGo()` before the object of such a letter is written for the node; without `groups` none goes. `mayGo()` is true here for an `invite` and an `accept` of a group that is open here, and for a `key` also only while the program has caught up. Task 3 adds the rest.
-- The hook stands in `Delivery::scan()` behind the job of the acknowledgment and `noteRelease()`, for what no chan was sent and what no service address gets. It notes the object while its body is read, as `hear()` does, and an object that ended the program once is nobody's. In this task it says what is no mail and does nothing with it.
+- The hook stands in `Delivery::scan()` behind the job of the acknowledgment and `noteRelease()`, for what no chan was sent and what no service address gets. It notes the object while its body is read, as `hear()` does. One that ended the program once is not read again: it stays the letter that it is today, so nothing is lost. In this task the hook says what is no mail and does nothing with it.
 - The rows go with their group (`ON DELETE CASCADE`), as those of all new tables that name an open group. New columns of tables that are there come with a look at `pragma_table_info`, as in `GroupStore::migrate()` now.
 
 - [ ] **Step 1: Write the failing tests**
@@ -138,6 +139,7 @@ TEST(groups_letters_taken)   // with takeLetters(true): an accept, a key, an own
 TEST(groups_letters_mail)    // with takeLetters(true) these stay letters: an accept with a subject, a letter with an
                              // invite in the middle, one with a damaged invite, a chat between people, a message to a
                              // chan of the vault, a service's answer
+TEST(groups_letters_skipped) // the program ended while it read such a letter: after the next start it is in the Inbox
 TEST(groups_letters_off)     // without takeLetters() all of groups_letters_taken are letters in the Inbox
 TEST(groups_letters_gates)   // without groups in Delivery::tick nothing of them is handed over; a key waits for the
                              // network, an invite and an accept do not
