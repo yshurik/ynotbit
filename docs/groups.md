@@ -304,14 +304,20 @@ use one id for many people, and what comes with it later needs an answer of its 
 
 **Limits of an admin.** They hold for each admin and each day on which statements arrived. An admin may let in `limits.admin.add`
 people, and may put out (`remove` and `ban` together) the higher of `removeMin` and `removePercent` % of the number of members in
-the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done (lines 3 and 5), too old
-(line 2) or would count; one that waits because its tag is in `held` takes no place. Put the done and the old ones first, then the
-one that arrived first, and among those that arrived together the earlier one. Number the people they are about, each only once. A
-statement about somebody beyond the limit waits, if it would count.
+the state, rounded down. Put the statements of one admin, one day and one of the two kinds in this order:
+
+1. what the state has *taken in*: the done ones (lines 3 and 5), and of the old and the refused ones (lines 2 and 4) those that ask
+   for what the state's list shows;
+2. the other old ones, and those that would count.
+
+Within both, the one that arrived first goes first, and among those that arrived together the earlier one. What else is refused has
+no place, nor has what waits because its tag is in `held`. Number the people they are about, each only once. A statement about
+somebody beyond the limit waits, if it would count.
 
 The old ones have a place because a state may have taken them in a minute ago. Without that, an admin who gives their words a time
 of 28 days before P would have the whole limit again with every state. So a program remembers a statement at least until the day on
-which it arrived is over, however old it says that it is.
+which it arrived is over, however old it says that it is. What was taken in goes first because the others may have waited until
+they were too old: they arrived earlier, and with their places one more could go out (or come in) for each of them.
 
 **An admin whom the owner is putting out** has no more say. If the owner's last `add`, `remove` or `ban` about an admin that is
 done or counts is a `remove` or a `ban` that counts, then all of that admin's statements that would count or wait are ignored,

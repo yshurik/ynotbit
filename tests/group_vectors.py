@@ -708,8 +708,12 @@ def fates_of(state, published, statements, allow=None, refuse=()):
         else:
             fates[s] = "counts"
 
-    # What one admin may do in a day. What the state has taken in keeps its place, and so does what
-    # is too old, as it may have counted before. What the state holds has none.
+    # What one admin may do in a day. What the state has taken in keeps its place, also when it is
+    # too old by now or was refused since. What else is too old has one behind it. What the state
+    # holds has none.
+    def taken_in(s):
+        return fates[s] == "done" or fates[s] in ("ignored", "refused") and state.shows(s)
+
     limits = state.limits["admin"]
     for admin in state.admins:
         for acts, most in ((("add",), limits["add"]),
@@ -718,11 +722,11 @@ def fates_of(state, published, statements, allow=None, refuse=()):
             days = {}
             for s in statements:
                 if s.author == admin and s.act in acts and \
-                        fates[s] in ("ignored", "done", "counts"):
+                        (fates[s] in ("ignored", "counts") or taken_in(s)):
                     days.setdefault(s.arrived // DAY, []).append(s)
             for of_day in days.values():
                 people = []
-                for s in sorted(of_day, key=lambda s: (fates[s] == "counts", s.arrived, s.order)):
+                for s in sorted(of_day, key=lambda s: (not taken_in(s), s.arrived, s.order)):
                     if s.address not in people:
                         people.append(s.address)
                     if fates[s] == "counts" and not allowed(s) and \
@@ -1520,6 +1524,13 @@ def list_cases(teller):
     yield "and the same person has no second one", group(limits=tight), [
         say("add", "ben", "frank", old, arrived=t), say("add", "ben", "frank", t + 1),
         say("add", "ben", "gina", t + 2), say("add", "ben", "henry", t + 3)]
+    both = ("dave", "erin", "frank", "gina")
+    yield "what was taken in goes before what was not", group(members=both, limits=tight), [
+        say("add", "ben", "henry", old, arrived=t), say("add", "ben", "frank", old, arrived=t + 1),
+        say("add", "ben", "gina", old, arrived=t + 2), say("add", "ben", "henry", t + 3)]
+    done = [say("add", "ben", x, t + i) for i, x in enumerate(("frank", "gina"))]
+    yield "also when the owner has refused it since", group(members=both, limits=tight), [
+        *done, say("add", "ben", "henry", t + 2)], {"refuse": [s.tag for s in done]}
     yield "but none in another day, and none of another admin's", group(limits=tight), [
         say("add", "ben", "frank", old, arrived=t - DAY),
         say("add", "ben", "gina", old, arrived=t - DAY), say("add", "carol", "gina", old, arrived=t),
