@@ -1021,20 +1021,26 @@ TEST(groups_send_limits) {
         goOn({&c.ben, &c.dave}, at);
         CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3"));
         CHECK_EQ(outbox(c.ben, address), std::string("chat waits room; chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + 11 * kHour);
-        goOn({&c.ben, &c.dave}, kNow + 11 * kHour - 1);
-        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3"));
+        // Ten minutes into the next hour: not at its turn, when a slow reader still counts them in
+        // this one.
+        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + 11 * kHour + 600);
+        for (const int64_t now : {kNow + 11 * kHour, kNow + 11 * kHour + 599}) {
+            goOn({&c.ben, &c.dave}, now);
+            CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3"));
+        }
         // The new hour takes one more, and then the day is full.
-        tick(c.ben, kNow + 11 * kHour);
+        tick(c.ben, kNow + 11 * kHour + 600);
         CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay);
-        goOn({&c.ben, &c.dave}, kNow + 11 * kHour);
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay + 600);
+        goOn({&c.ben, &c.dave}, kNow + 11 * kHour + 600);
         CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4"));
         CHECK_EQ(outbox(c.ben, address), std::string("chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + kDay);
-        goOn({&c.ben, &c.dave}, kNow + kDay - 1);
-        CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4"));
-        goOn({&c.ben, &c.dave}, kNow + kDay);
+        CHECK_EQ(rowsOf(c.ben, address)[0].next, kNow + kDay + 600);
+        for (const int64_t now : {kNow + kDay, kNow + kDay + 599}) {
+            goOn({&c.ben, &c.dave}, now);
+            CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4"));
+        }
+        goOn({&c.ben, &c.dave}, kNow + kDay + 600);
         CHECK_EQ(chatOf(c.dave, address), std::string("1 2 3 4 5"));
         CHECK_EQ(outbox(c.ben, address), std::string(""));
         CHECK(GroupStore(*c.dave.mailbox).folds(address).empty());
@@ -1059,8 +1065,10 @@ TEST(groups_send_limits) {
         CHECK_EQ(outbox(c.ben, address), std::string("chat waits room"));
         CHECK_EQ(outbox(c.dave, address),
                  std::string("chat waits room; chat waits room; chat waits room"));
-        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + 4 * kDay);
+        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + 4 * kDay + 600);
         goOn({&c.ben, &c.dave}, kNow + 4 * kDay);
+        CHECK_EQ(chatBy(c.dave, address, c.dave.me), std::string("d1 d2"));
+        goOn({&c.ben, &c.dave}, kNow + 4 * kDay + 600);
         CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("1 2 3 4 5"));
         CHECK_EQ(chatBy(c.dave, address, c.dave.me), std::string("d1 d2 d3 d4 d5"));
         CHECK(GroupStore(*c.ben.mailbox).folds(address).empty());
@@ -1151,10 +1159,12 @@ TEST(groups_send_limits) {
         const int64_t then = next + 25 * 60;
         tick(c.ben, then);
         CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay + kHour);
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kDay + kHour + 600);
         goOn({&c.ben, &c.dave}, then);
         CHECK_EQ(chatOf(c.dave, address), std::string("first"));
         goOn({&c.ben, &c.dave}, kNow + kDay + kHour);
+        CHECK_EQ(chatOf(c.dave, address), std::string("first"));
+        goOn({&c.ben, &c.dave}, kNow + kDay + kHour + 600);
         CHECK_EQ(chatOf(c.dave, address), std::string("first second"));
     }
     // What is out counts wherever it stands, also behind the row that is to be made.
@@ -1197,8 +1207,56 @@ TEST(groups_send_limits) {
         CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("from ben"));
         CHECK_EQ(outbox(c.ben, address), std::string("post waits room"));
         CHECK_EQ(outbox(c.dave, address), std::string("chat waits room"));
-        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + kDay);
+        CHECK_EQ(rowsOf(c.dave, address)[0].next, kNow + kDay + 600);
     }
+}
+
+// A reader whose clock is five minutes slow takes what is said in the first minutes of an hour, or
+// of a day, for the one before. What waits for room goes late enough for that reader too: dave has
+// the text of everything and folds nothing.
+TEST(groups_send_slow_reader) {
+    const EasyWork easy;
+    constexpr int64_t slow = -5 * 60;
+    const int64_t at = kNow + 10 * kHour + 20 * 60; // 10:20 (UTC)
+    for (const bool posts : {false, true})
+        for (const bool day : {false, true}) {
+            Circle c;
+            const std::string address = c.address();
+            auto &limits = posts ? c.group.draft.list.limits.post : c.group.draft.list.limits.chat;
+            limits = {day ? 1000 : 3, day ? 3 : 1000, 1000, 4096};
+            c.publish(kCreated + 2 * kHour);
+            for (const char *body : {"1", "2", "3", "4", "5"})
+                say(c.ben, c.group, posts ? post(body, "x") : chat(body), at * 1000);
+            const int64_t turn = day ? kNow + kDay : kNow + 11 * kHour;
+            for (const int64_t now : {at, turn, turn + 600})
+                goOn({&c.ben, &c.dave}, now, &c.dave, slow);
+            CHECK_EQ(GroupStore(*c.dave.mailbox).messages(address, posts).size(), size_t(5));
+            CHECK(GroupStore(*c.dave.mailbox).folds(address).empty());
+            CHECK_EQ(outbox(c.ben, address), std::string(""));
+        }
+}
+
+// In the first ten minutes of an hour a slow reader counts what is said now in the hour before, so
+// ben says as many as that hour has left, and no more. After ten minutes the rest goes.
+TEST(groups_send_first_minutes) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    limit(c, kCreated + 2 * kHour, {3, 1000, 1000, 4096});
+    const int64_t hour = kNow + 11 * kHour;
+    say(c.ben, c.group, chat("before"), (hour - 60) * 1000);
+    goOn({&c.ben, &c.dave}, hour - 60);
+    for (const char *body : {"1", "2", "3"})
+        say(c.ben, c.group, chat(body), (hour + 60) * 1000);
+    tick(c.ben, hour + 60);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat works; chat waits room"));
+    CHECK_EQ(rowsOf(c.ben, address)[2].next, hour + 600);
+    for (const int64_t now : {hour + 60, hour + 599}) {
+        goOn({&c.ben, &c.dave}, now);
+        CHECK_EQ(chatOf(c.dave, address), std::string("before 1 2"));
+    }
+    goOn({&c.ben, &c.dave}, hour + 600);
+    CHECK_EQ(chatOf(c.dave, address), std::string("before 1 2 3"));
 }
 
 // The owner changes a limit while chats wait for room, or are ready: the look asks again.
@@ -1233,7 +1291,7 @@ TEST(groups_send_new_limit) {
         limit(d, kCreated + 3 * kHour, {2, 1000, 1000, 4096});
         tick(d.ben, at);
         CHECK_EQ(outbox(d.ben, there), std::string("chat works; chat works; chat waits room"));
-        CHECK_EQ(rowsOf(d.ben, there)[2].next, kNow + 11 * kHour);
+        CHECK_EQ(rowsOf(d.ben, there)[2].next, kNow + 11 * kHour + 600);
         const auto after = groupJobs(d.ben);
         CHECK_EQ(after.size(), size_t(2));
         CHECK_EQ(after[0].id == before[0].id && after[1].id == before[1].id, !moved);
@@ -1324,6 +1382,8 @@ TEST(groups_send_order) {
     CHECK_EQ(jobOf(e.ben, other).id, made.id); // chats hold no post back
     goOn({&e.ben, &e.dave}, today);
     goOn({&e.ben, &e.dave}, kNow + 3 * kDay);
+    CHECK_EQ(chatBy(e.dave, room, e.ben.me), std::string("there1 there2"));
+    goOn({&e.ben, &e.dave}, kNow + 3 * kDay + 600);
     CHECK_EQ(chatBy(e.dave, room, e.ben.me), std::string("there1 there2 first second"));
 
     // The first is made anew, but the tick has made its ten before it: ten posts of the day before
@@ -1473,7 +1533,7 @@ TEST(groups_send_clock) {
         say(c.ben, c.group, chat("two"), (then - 10) * 1000);
         tick(c.ben, then - 10);
         CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour);
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour + 600);
     }
     // A row is judged by the time of its object, and not by the one when it was written: that one
     // can be from a clock that was ahead.
@@ -1483,13 +1543,14 @@ TEST(groups_send_clock) {
         limit(c, kCreated + 2 * kHour, {1, 1000, 1000, 4096});
         say(c.ben, c.group, chat("one"), (kNow + kHour) * 1000);
         makeReady(c.ben, kNow);
-        const int64_t two = say(c.ben, c.group, chat("two"), (kNow + kHour) * 1000);
-        makeReady(c.ben, kNow + kHour);
+        const int64_t then = kNow + kHour + 600; // no reader is in the hour of the first any more
+        const int64_t two = say(c.ben, c.group, chat("two"), then * 1000);
+        makeReady(c.ben, then);
         // The second alone is handed over, as a delivery does it.
         const auto job = jobOf(c.ben, two);
-        c.ben.client->groups().handedOver(*c.ben.mailbox, job, kNow + kHour);
+        c.ben.client->groups().handedOver(*c.ben.mailbox, job, then);
         c.ben.mailbox->updateJob(job.id, "submitted");
-        tick(c.ben, kNow + kHour);
+        tick(c.ben, then);
         CHECK_EQ(outbox(c.ben, address), std::string("chat works; chat out"));
     }
     // What is ahead with a later time counts for the order when it is less than 3 hours ahead.
@@ -1531,13 +1592,14 @@ TEST(groups_send_clock) {
         tick(c.ben, kNow);
         CHECK_EQ(outbox(c.ben, address),
                  std::string("chat works; chat waits room; chat waits room"));
-        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour);
+        CHECK_EQ(rowsOf(c.ben, address)[1].next, kNow + kHour + 600);
     }
-    // The same while caught up, and from where on a `next` counts as come: more than a day ahead.
+    // The same while caught up, and from where on a `next` counts as come: more than a day and 3
+    // hours ahead. A row waits for a day and ten minutes at the most.
     {
         Circle c;
         const std::string address = c.address();
-        for (const int64_t ahead : {kDay, kDay + 1}) {
+        for (const int64_t ahead : {kDay + 3 * kHour, kDay + 3 * kHour + 1}) {
             auto row = rowAt(c.ben, addRow(c.ben, address, Cmd::Chat, GroupOut::State::Waits,
                                            chatBody(address, "x")));
             row.why = GroupOut::Why::Later;

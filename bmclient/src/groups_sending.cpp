@@ -41,28 +41,47 @@ struct Tally {
     }
 };
 
+// The clock of a reader may be this much behind that of the writer.
+constexpr int64_t kSlow = 600;
+
 // What the others would do with a chat or a post whose object has `sent` (seconds). judge() says
-// it, so that no rule of the limits is written a second time. nullopt: they take it. 0: it is
-// longer than the group takes. Else the hour or the day is full, until then.
+// it, so that no rule of the limits is written a second time. It is asked twice: for a reader whose
+// clock is right, for whom the object arrives now at the earliest, and for one whose clock is slow,
+// who takes it for the hour before in the first minutes of an hour, together with all that has been
+// said since. nullopt: both take it. 0: it is longer than the group takes. Else the hour or the day
+// is full for one of them, until then.
 std::optional<int64_t> fullUntil(const group::Message &message, const std::string &author,
                                  int64_t sent, int64_t now, const group::Place &place,
                                  const std::function<group::Taken(int64_t moment)> &taken) {
     const int64_t expires = sent + group::lifeOf(message.cmd);
-    // It arrives now at the earliest.
-    group::Arrival arrival = group::arrivalOf(message, author, expires, now);
-    arrival.sent = sent * 1000;
-    const int64_t moment = group::momentOf(message.cmd, arrival.sent, expires, now);
-    const auto verdict = [&](group::Taken counted) {
-        return group::judge(arrival, place, [counted](int64_t) { return counted; });
-    };
-    // With less than nothing taken only the length can be against it, also where a limit is 0.
-    if (verdict({-1, -1}) == group::Verdict::Over)
-        return 0;
-    const group::Taken counted = taken(moment);
-    if (verdict(counted) == group::Verdict::Take)
-        return {};
-    const int64_t span = verdict({-1, counted.day}) == group::Verdict::Over ? kDay : kHour;
-    return (moment / span + 1) * span;
+    std::optional<int64_t> prompt; // the moment for a reader whose clock is right
+    for (const int64_t arrived : {now, now - kSlow}) {
+        group::Arrival arrival = group::arrivalOf(message, author, expires, arrived);
+        arrival.sent = sent * 1000;
+        const int64_t moment = group::momentOf(message.cmd, arrival.sent, expires, arrived);
+        if (prompt && moment / kHour == *prompt / kHour)
+            break; // the same answer
+        const auto verdict = [&](group::Taken counted) {
+            return group::judge(arrival, place, [counted](int64_t) { return counted; });
+        };
+        // With less than nothing taken only the length can be against it, also where a limit is 0.
+        if (verdict({-1, -1}) == group::Verdict::Over)
+            return 0;
+        group::Taken counted = taken(moment);
+        // For the slow reader what has been said in the later hour, or day, counts in this one too.
+        if (prompt) {
+            const group::Taken since = taken(*prompt);
+            counted.hour += since.hour;
+            if (moment / kDay != *prompt / kDay)
+                counted.day += since.day;
+        }
+        if (verdict(counted) != group::Verdict::Take) {
+            const int64_t span = verdict({-1, counted.day}) == group::Verdict::Over ? kDay : kHour;
+            return (moment / span + 1) * span + kSlow;
+        }
+        prompt = moment;
+    }
+    return {};
 }
 
 struct Made {
@@ -336,8 +355,10 @@ bool Groups::Sending::due(const Entry &entry) const {
 }
 
 bool Groups::Sending::pending(int64_t next) const {
-    // One more than a day ahead is from a wrong clock, and has come.
-    return next > now_ && next - now_ <= kDay;
+    // One more than a day and kAhead ahead is from a wrong clock, and has come. A row waits for a
+    // day and ten minutes at the most, a clock can step back a little, and a key request goes out
+    // again after a day.
+    return next > now_ && next - now_ <= kDay + kAhead;
 }
 
 void Groups::Sending::look(GroupStore &store, Entry &entry) {

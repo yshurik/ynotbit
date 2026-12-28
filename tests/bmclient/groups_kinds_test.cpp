@@ -447,6 +447,8 @@ TEST(groups_kind_key_asked) {
     CHECK_EQ(requestsFor(s.alice, "carol"), 0);
     s.go(kNow + kHour);
     CHECK_EQ(requestsFor(s.alice, "carol"), 1);
+    s.go(kNow + kHour - 5); // a clock that steps back by some seconds sends no second one
+    CHECK_EQ(requestsFor(s.alice, "carol"), 1);
     s.alice.restart(); // once a day lasts over a stop
     s.go(kNow + kHour + kDay - 1);
     CHECK_EQ(requestsFor(s.alice, "carol"), 1);

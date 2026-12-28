@@ -714,13 +714,16 @@ TEST(groups_together_limits) {
     say(t.carol, t.group, chat("five"), (hour + 800) * 1000);
     t.go(hour + 800);
     CHECK_EQ(outbox(t.carol, address), std::string("chat waits room"));
-    CHECK_EQ(rowsOf(t.carol, address).at(0).next, hour + kHour);
+    // Ten minutes into the next hour: at its turn a slow reader still counts it in this one.
+    CHECK_EQ(rowsOf(t.carol, address).at(0).next, hour + kHour + 600);
     const std::string upToFour = "carol one; carol two; carol three; carol four";
     for (Reader *one : all)
         CHECK_EQ(chatAt(*one, address), upToFour);
-    t.go(hour + kHour - 1);
-    CHECK_EQ(outbox(t.carol, address), std::string("chat waits room"));
-    t.go(hour + kHour);
+    for (const int64_t now : {hour + kHour, hour + kHour + 599}) {
+        t.go(now);
+        CHECK_EQ(outbox(t.carol, address), std::string("chat waits room"));
+    }
+    t.go(hour + kHour + 600);
     CHECK_EQ(outbox(t.carol, address), std::string(""));
     for (Reader *one : all) {
         CHECK_EQ(chatAt(*one, address), upToFour + "; carol five");
