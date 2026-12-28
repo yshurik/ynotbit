@@ -23,8 +23,10 @@ namespace {
 // Groups::Reading has forgotten what had arrived by then. As long as a statement is known, what the
 // owner has refused and undone about it has to be known too.
 constexpr int64_t kOrderKept = 36 * kDay;
-// An order that no state has carried out for this long is not carried out any more.
-constexpr int64_t kOrderOld = 28 * kDay;
+// An order that the newest state lacks has failed when the first P of that state is more than this
+// after it was given: another computer of the owner has made that state without it, and the owner
+// may have decided otherwise there.
+constexpr int64_t kOrderOld = 2 * kDay;
 // Of the statements that were dropped, the newest that the planner is given.
 constexpr size_t kDroppedRead = 2000;
 
@@ -382,12 +384,12 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
         const auto said = group::readMessage(order.body);
         const bool valid = said && said->cmd == group::Cmd::Order;
         const auto &applied = shown.book.state.applied;
-        // Done: the newest state has it, or had it. It waits again only when a state that was made
-        // at the same time has won.
+        // Done: the newest state has it, or had it. A done one stays done when that state may have
+        // dropped its tag: after 28 days, or because `applied` is full.
         if (valid && run.newest &&
             (std::count(applied.begin(), applied.end(), group::tagOf(shown.me, said->id)) ||
              (order.state == State::Done &&
-              (run.newest->seen.first > order.time / 1000 + 2 * kDay ||
+              (run.newest->seen.first > order.time / 1000 + group::kStateLife ||
                applied.size() >= group::kMaxApplied)))) {
             if (run.newest->seen.last - order.time / 1000 > kOrderKept) {
                 remove(store, order);
@@ -408,9 +410,15 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
             }
         } else if (run.newest && run.newest->seen.closed) {
             why = Why::Closed;
-        } else if (valid && run.newest && run.newest->seen.last - now_ < kAhead &&
-                   run.newest->seen.last - said->time / 1000 > kOrderOld) {
-            why = Why::Old; // not by a P far ahead: there one of two clocks is wrong
+        } else if (valid && run.newest && run.newest->seen.first - now_ < kAhead &&
+                   run.newest->seen.first - said->time / 1000 > kOrderOld) {
+            // Lost when a state had it. The first P, so that a state that is only said again is no
+            // newer word; not a P far ahead, where one of two clocks is wrong.
+            why = order.state == State::Done ? Why::Lost : Why::Old;
+        } else if (valid && order.kind == group::Kind::Private &&
+                   shown.book.state.kind == group::Kind::Public && !said->order.kind &&
+                   (said->order.about || said->order.name)) {
+            why = Why::Public; // nothing of the private time goes into a public state
         } else if (!valid) {
             why = Why::Gone;
         }

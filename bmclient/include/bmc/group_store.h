@@ -70,10 +70,12 @@ struct GroupOut {
         Gone,   // its writer may not say it any more
         Closed, // the group is closed
         Long,   // longer than the group allows now
-        Old,    // a statement that found no way out for 28 days
-        Lost,   // the node had it, and it never came back
-        Crowd,  // an order: the group has more members than a private one holds
-        Exists  // a new group: there is one with this title
+        Old,   // a statement that found no way out for 28 days. An order: the other computer of the
+               // owner has made a state without it, more than 2 days after it was given
+        Lost,  // the node had it, and it never came back. An order: it was carried out, and then
+               // such a state of the other computer took the place of ours
+        Crowd, // an order: the group has more members than a private one holds
+        Exists // a new group: there is one with this title
         // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
     };

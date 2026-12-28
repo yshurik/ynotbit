@@ -569,47 +569,56 @@ TEST(groups_run_order_room) {
 // computer that was made at the same moment and has won brings it on top again.
 TEST(groups_run_order_once) {
     const EasyWork easy;
-    Run r;
-    r.group.draft.list.admins.clear();
-    r.start();
-    const std::string address = r.address();
-    const int64_t first = give(r.alice, r.group, admins({"ben"}), kNow);
-    r.go(kNow);
-    CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
-    const int64_t second = give(r.alice, r.group, admins({}), kNow + kHour);
-    r.go(kNow + kHour);
-    CHECK_EQ(adminsOf(r.alice, address), std::string(""));
-    CHECK_EQ(broadcasts(r.alice).size(), size_t(3));
-    // The other computer, on day 3, without the two orders: nothing changes.
-    r.group.draft.rev = newestState(r.alice, address).rev;
-    const auto other = r.group.state(kNow + 3 * kDay);
-    for (Reader *one : {&r.alice, &r.ben, &r.dave})
-        one->get(other, kNow + 3 * kDay);
-    r.go(kNow + 3 * kDay);
-    CHECK_EQ(broadcasts(r.alice).size(), size_t(4));
-    CHECK_EQ(outbox(r.alice, address), std::string("order done; order done"));
-    CHECK_EQ(adminsOf(r.alice, address), std::string(""));
-    // 40 days with a state now and then.
-    for (const int day : {17, 31}) {
-        r.go(kNow + day * kDay);
+    // The other computer makes a state on day 3. Without the two orders, both have failed then, and
+    // the outbox says that they were lost. A real program's state has their tags.
+    for (const bool carried : {false, true}) {
+        Run r;
+        r.group.draft.list.admins.clear();
+        r.start();
+        const std::string address = r.address();
+        const int64_t first = give(r.alice, r.group, admins({"ben"}), kNow);
+        r.go(kNow);
+        CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
+        const int64_t second = give(r.alice, r.group, admins({}), kNow + kHour);
+        r.go(kNow + kHour);
+        CHECK_EQ(adminsOf(r.alice, address), std::string(""));
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(3));
+        r.group.draft.rev = newestState(r.alice, address).rev;
+        if (carried)
+            r.group.draft.list.applied = newestState(r.alice, address).list.applied;
+        const auto other = r.group.state(kNow + 3 * kDay);
+        for (Reader *one : {&r.alice, &r.ben, &r.dave})
+            one->get(other, kNow + 3 * kDay);
+        r.go(kNow + 3 * kDay);
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(4));
+        CHECK_EQ(adminsOf(r.alice, address), std::string(""));
+        if (!carried) {
+            CHECK_EQ(outbox(r.alice, address), std::string("order failed lost; order failed lost"));
+            continue;
+        }
+        CHECK_EQ(outbox(r.alice, address), std::string("order done; order done"));
+        // 40 days with a state now and then.
+        for (const int day : {17, 31}) {
+            r.go(kNow + day * kDay);
+            CHECK_EQ(adminsOf(r.alice, address), std::string(""));
+            CHECK_EQ(adminsOf(r.ben, address), std::string(""));
+        }
+        give(r.alice, r.group, about("day 35"), kNow + 35 * kDay);
+        r.go(kNow + 35 * kDay);
+        CHECK_EQ(adminsOf(r.alice, address), std::string(""));
+        CHECK_EQ(outbox(r.alice, address), std::string("order done; order done; order done"));
+        CHECK(GroupStore(*r.alice.mailbox).outAt(first));
+        give(r.alice, r.group, about("day 36"), kNow + 36 * kDay);
+        r.go(kNow + 36 * kDay);
+        CHECK(GroupStore(*r.alice.mailbox).outAt(first)); // 36 days are not more than 36
+        give(r.alice, r.group, about("day 37"), kNow + 37 * kDay);
+        r.go(kNow + 37 * kDay);
+        CHECK(!GroupStore(*r.alice.mailbox).outAt(first));
+        CHECK(!GroupStore(*r.alice.mailbox).outAt(second));
+        CHECK_EQ(outbox(r.alice, address), std::string("order done; order done; order done"));
         CHECK_EQ(adminsOf(r.alice, address), std::string(""));
         CHECK_EQ(adminsOf(r.ben, address), std::string(""));
     }
-    give(r.alice, r.group, about("day 35"), kNow + 35 * kDay);
-    r.go(kNow + 35 * kDay);
-    CHECK_EQ(adminsOf(r.alice, address), std::string(""));
-    CHECK_EQ(outbox(r.alice, address), std::string("order done; order done; order done"));
-    CHECK(GroupStore(*r.alice.mailbox).outAt(first));
-    give(r.alice, r.group, about("day 36"), kNow + 36 * kDay);
-    r.go(kNow + 36 * kDay);
-    CHECK(GroupStore(*r.alice.mailbox).outAt(first)); // 36 days are not more than 36
-    give(r.alice, r.group, about("day 37"), kNow + 37 * kDay);
-    r.go(kNow + 37 * kDay);
-    CHECK(!GroupStore(*r.alice.mailbox).outAt(first));
-    CHECK(!GroupStore(*r.alice.mailbox).outAt(second));
-    CHECK_EQ(outbox(r.alice, address), std::string("order done; order done; order done"));
-    CHECK_EQ(adminsOf(r.alice, address), std::string(""));
-    CHECK_EQ(adminsOf(r.ben, address), std::string(""));
 
     // The other computer made a state without the order, and it has won. So it is while the first
     // P of that state is not more than two days after the order.
@@ -629,11 +638,13 @@ TEST(groups_run_order_once) {
         CHECK_EQ(adminsOf(s.alice, s.address()), std::string(again ? "ben" : ""));
         CHECK_EQ(adminsOf(s.ben, s.address()), std::string(again ? "ben" : ""));
         CHECK_EQ(newestState(s.alice, s.address()).rev, int64_t(again ? 4 : 3));
-        CHECK_EQ(outbox(s.alice, s.address()), std::string("order done"));
+        CHECK_EQ(outbox(s.alice, s.address()),
+                 std::string(again ? "order done" : "order failed lost"));
     }
 }
 
-// An order that could not be taken into a state for 28 days.
+// An order that no state has carried out, while the other computer has made a new one more than 2
+// days after it was given.
 TEST(groups_run_order_old) {
     const EasyWork easy;
     for (const int64_t over : {int64_t(0), int64_t(1), kDay}) {
@@ -642,13 +653,13 @@ TEST(groups_run_order_old) {
         give(r.alice, r.group, about("late"), kNow);
         r.alice.client->step(kNow, false);
         CHECK_EQ(outbox(r.alice, r.address()), std::string("order waits network"));
-        // The network is back, and the other computer has said the state again meanwhile.
-        const int64_t published = kNow + 28 * kDay + over;
-        r.alice.get(r.group.again(published), published);
+        // The network is back, and the other computer has made a state meanwhile.
+        const int64_t published = kNow + 2 * kDay + over;
+        r.alice.get(r.group.state(published), published);
         goOn({&r.alice}, published + 60);
         if (over) {
             CHECK_EQ(outbox(r.alice, r.address()), std::string("order failed old"));
-            CHECK_EQ(broadcasts(r.alice).size(), size_t(2)); // the first, and said again
+            CHECK_EQ(broadcasts(r.alice).size(), size_t(2)); // the first, and that of the other
             CHECK(r.alice.mailbox->jobs().empty());
             CHECK(newestState(r.alice, r.address()).about.empty());
             // What has failed is removed, and the state in work for another order stays.
@@ -663,6 +674,16 @@ TEST(groups_run_order_old) {
             CHECK_EQ(newestState(r.alice, r.address()).about, std::string("late"));
         }
     }
+    // A state that is only said again is no newer word, however late it is said.
+    Run s;
+    s.start();
+    give(s.alice, s.group, about("late"), kNow);
+    s.alice.client->step(kNow, false);
+    const int64_t late = kNow + 40 * kDay;
+    s.alice.get(s.group.again(late), late);
+    goOn({&s.alice}, late + 60);
+    CHECK_EQ(outbox(s.alice, s.address()), std::string("order done"));
+    CHECK_EQ(newestState(s.alice, s.address()).about, std::string("late"));
 }
 
 // The other computer has made a state while this one worked on its own.
@@ -1757,28 +1778,32 @@ TEST(groups_run_order_time) {
     CHECK_EQ(outbox(r.alice, address), std::string("order works; order works; state works"));
 }
 
-// The two days that let a done order wait again count from the state that carried it out. From
-// when it was given, an order of three days ago would be lost to a state of the other computer that
-// was made at the same time as ours, and the outbox would say that it is done.
+// The two days count from when the order was given, also for a done one that another state has not
+// taken up: one that was given three days before the state that carried it out is lost at once to a
+// state of the other computer that was made at the same time, and the outbox says so. One that was
+// given a day before that is carried out on top.
 TEST(groups_run_order_lost) {
     const EasyWork easy;
-    Run r;
-    r.group.draft.list.admins.clear();
-    r.start();
-    const std::string address = r.address();
-    give(r.alice, r.group, admins({"ben"}), kNow);
-    readAndLook(r.alice, kNow); // a state is worked on, and then the computer sleeps
-    const int64_t made = kNow + 3 * kDay;
-    r.go(made);
-    CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
-    r.group.draft.rev = newestState(r.alice, address).rev;
-    const auto won = r.group.state(made + 30);
-    for (Reader *one : {&r.alice, &r.ben, &r.dave})
-        one->get(won, made + 30);
-    r.go(made + 60);
-    CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
-    CHECK_EQ(adminsOf(r.ben, address), std::string("ben"));
-    CHECK_EQ(outbox(r.alice, address), std::string("order done"));
+    for (const int64_t before : {3 * kDay, kDay}) {
+        Run r;
+        r.group.draft.list.admins.clear();
+        r.start();
+        const std::string address = r.address();
+        const int64_t made = kNow + 3 * kDay;
+        give(r.alice, r.group, admins({"ben"}), made - before);
+        readAndLook(r.alice, made - before); // a state is worked on, and then the computer sleeps
+        r.go(made);
+        CHECK_EQ(adminsOf(r.alice, address), std::string("ben"));
+        r.group.draft.rev = newestState(r.alice, address).rev;
+        const auto won = r.group.state(made + 30);
+        for (Reader *one : {&r.alice, &r.ben, &r.dave})
+            one->get(won, made + 30);
+        r.go(made + 60);
+        const bool again = before == kDay;
+        CHECK_EQ(adminsOf(r.alice, address), std::string(again ? "ben" : ""));
+        CHECK_EQ(adminsOf(r.ben, address), std::string(again ? "ben" : ""));
+        CHECK_EQ(outbox(r.alice, address), std::string(again ? "order done" : "order failed lost"));
+    }
 }
 
 // An undo reaches to the time of the state that carried it out: a removal that the admin has made
@@ -1821,12 +1846,12 @@ TEST(groups_run_order_old_ahead) {
     give(r.alice, r.group, about("x"), kNow);
     readAndLook(r.alice, kNow);
     CHECK_EQ(outbox(r.alice, r.address()), std::string("order waits network"));
-    // The same three hours ahead, and a second less, with an order of 29 days ago.
+    // The same three hours ahead, and a second less, with an order of two days ago.
     Run s;
     s.start();
     give(s.alice, s.group, about("x"), kNow);
     s.alice.client->step(kNow, false);
-    const int64_t later = kNow + 29 * kDay;
+    const int64_t later = kNow + 2 * kDay;
     s.alice.get(s.group.state(later + 3 * kHour), later);
     readAndLook(s.alice, later);
     CHECK_EQ(outbox(s.alice, s.address()), std::string("order waits network"));
@@ -2062,4 +2087,91 @@ TEST(groups_run_allow_same_id) {
     // Twenty days later, on a day of its own, the day's limit lets 20 through and no more.
     about30(28, kNow + 20 * kDay);
     CHECK_EQ(c.inState(), size_t(19));
+}
+
+// --- an order that another computer has overtaken ------------------------------------------------
+
+namespace {
+struct Overtaken {
+    bmc::group::List list;     // of the newest state at the end
+    std::string about, outbox; // and what the first computer's outbox says
+};
+// The owner's two computers: `order` waits on the first, which is off, while the second carries out
+// `other`, `wait` later. Then the first is back and hears that before anything else.
+Overtaken overtaken(const Order &order, const Order &other, int64_t wait) {
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"};
+    group.letIn("carol", kDayMade);
+    admit(group, {});
+    const Bytes first = group.state(kCreated + kHour);
+    for (Reader *one : {&alice, &laptop}) {
+        CHECK(opensAt(*one, group, kNow));
+        one->get(first, kCreated + kHour);
+    }
+    goOn({&alice, &laptop}, kNow);
+    give(alice, group, order, kNow + 10);
+    give(laptop, group, other, kNow + wait);
+    goOn({&laptop}, kNow + wait);
+    alice.get(broadcasts(laptop), kNow + wait + kDay);
+    goOn({&alice, &laptop}, kNow + wait + kDay);
+    const auto &state = newestState(laptop, group.address());
+    return {state.list, state.about, outbox(alice, group.address())};
+}
+} // namespace
+
+// An order that has waited while the owner decided otherwise on the other computer takes nothing
+// back: an admin who was dismissed there stays dismissed.
+TEST(groups_run_order_overtaken) {
+    const EasyWork easy;
+    const auto end = overtaken(admins({"ben", "carol"}), admins({}), 5 * kDay);
+    CHECK(end.list.admins.empty());
+    CHECK_EQ(end.outbox, std::string("order failed old"));
+}
+
+// Nothing of the private time goes into a public state. An order that was written while the group
+// was private, and names no kind, fails when the group is public now.
+TEST(groups_run_order_public) {
+    const EasyWork easy;
+    const auto text = overtaken(about("we meet at 12 Elm Street"), kindOf(Kind::Public), kDay);
+    CHECK(text.list.kind == Kind::Public);
+    CHECK_EQ(text.about, std::string(""));
+    CHECK_EQ(text.outbox, std::string("order failed public"));
+    const auto name = overtaken(named("+elm"), kindOf(Kind::Public), kDay);
+    CHECK_EQ(name.outbox, std::string("order failed public"));
+    // One that makes the group public itself says what is for everybody.
+    Order both = about("walls and falls");
+    both.kind = Kind::Public;
+    const auto meant = overtaken(both, kindOf(Kind::Public), kDay);
+    CHECK_EQ(meant.about, std::string("walls and falls"));
+    CHECK_EQ(meant.outbox, std::string("order done"));
+    Order fewer;
+    fewer.limits = bmc::group::Limits();
+    fewer.limits->add = 3;
+    const auto other = overtaken(fewer, kindOf(Kind::Public), kDay);
+    CHECK_EQ(other.list.limits.add, int64_t(3));
+    CHECK_EQ(other.outbox, std::string("order done"));
+}
+
+// An answer counts at home at once. When its order fails as old, whoever it had put out is on the
+// list again in the same look, and a line says so.
+TEST(groups_run_order_allow_old) {
+    const EasyWork easy;
+    Run r;
+    r.group.draft.list.limits.removeMin = 0;
+    r.group.draft.list.limits.removePercent = 0;
+    r.start();
+    const std::string address = r.address();
+    const Tag removal = tagAt(r.ben, say(r.ben, r.group, said(Cmd::Remove, "dave"), kNow * 1000));
+    r.go(kNow);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave"));
+    give(r.alice, r.group, allowing({removal}), kNow);
+    r.alice.client->step(kNow, false);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben"));
+    const std::string before = linesAt(r.alice, address);
+    const int64_t published = kNow + 2 * kDay + 1;
+    r.alice.get(r.group.state(published), published);
+    readAndLook(r.alice, published);
+    CHECK_EQ(outbox(r.alice, address), std::string("order failed old; state works"));
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave"));
+    CHECK_EQ(linesAt(r.alice, address), before + "; added dave by alice 172801");
 }
