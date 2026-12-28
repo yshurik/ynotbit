@@ -39,8 +39,8 @@ std::optional<group::Given> givenOf(const std::string &owner, const GroupOut &ro
     if (!said || said->cmd != group::Cmd::Order)
         return {};
     // The earlier of the two times is when the owner gave it. The time inside it can be later, as
-    // it is dated after what is known. The time of its row is that moment until a state is made
-    // with it, which puts its P there; makeState() dates the order back to the moment first.
+    // it is dated after what is known, until makeState() dates it back. The time of its row is that
+    // moment until a state is made with it, and not before it from then on.
     return group::Given{{row.time, group::tagOf(owner, said->id)},
                         std::move(said->order),
                         row.state == GroupOut::State::Done,
@@ -711,11 +711,17 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
         order->next = 0;
         // The row is about to lose the moment when the order was given. An order that was dated
         // ahead of that moment is dated back to it here: an allow is for what had arrived by then.
-        if (auto said = group::readMessage(order->body); said && said->time > order->time) {
-            said->time = order->time;
-            order->body = group::writeMessage(*said);
+        int64_t given = order->time;
+        if (auto said = group::readMessage(order->body)) {
+            given = std::min(said->time, order->time);
+            if (said->time != given) {
+                said->time = given;
+                order->body = group::writeMessage(*said);
+            }
         }
-        order->time = row.time; // its tag stands in `applied` for the 28 days after that
+        // Its tag stands in `applied` for the 28 days after this time. Not before the moment of
+        // giving, also with a clock that has stepped back: that moment is lost otherwise.
+        order->time = std::max(row.time, given);
         store.setOut(*order);
     }
 }

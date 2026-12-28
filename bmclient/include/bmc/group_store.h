@@ -86,7 +86,9 @@ struct GroupOut {
     std::optional<group::Kind> kind;
     std::string person; // whom an add, a remove, a ban or an unban is about
     std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
-    int64_t time = 0;   // milliseconds: when it was written; of an order the P of the state with it
+    // Milliseconds: when it was written. Of an order the P of the state with it, but never before
+    // it was given.
+    int64_t time = 0;
     State state = State::Waits;
     Why why = Why::None;
     int64_t next = 0; // seconds: nothing is made of it before

@@ -2335,3 +2335,29 @@ TEST(groups_run_allow_made_again) {
         CHECK_EQ(c.inState(), size_t(39));
     }
 }
+
+// The clock of alice's computer steps back by ten minutes between an allow and the state with it,
+// and the node refuses that state. The order still goes by the moment when it was given.
+TEST(groups_run_allow_clock_back) {
+    const EasyWork easy;
+    Run r;
+    r.group.draft.list.limits.removeMin = 0;
+    r.group.draft.list.limits.removePercent = 0;
+    r.start();
+    const std::string address = r.address();
+    const int64_t removed = say(r.ben, r.group, said(Cmd::Remove, "dave"), (kNow + 100) * 1000);
+    const Tag removal = tagAt(r.ben, removed);
+    r.go(kNow + 100);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave"));
+    const int64_t given = kNow + 200, back = given - 600;
+    const int64_t row = give(r.alice, r.group, allowing({removal}), given);
+    handOut(r.alice, back);
+    CHECK_EQ(outbox(r.alice, address), std::string("order out; state out"));
+    // The row of the order takes no time before that moment.
+    CHECK_EQ(rowAt(r.alice, row).time, given * 1000);
+    reject(r.alice, groupJobs(r.alice).at(0), spooled(r.alice).at(0), back + 10);
+    CHECK_EQ(outbox(r.alice, address), std::string("order waits later; state waits later"));
+    goOn({&r.alice}, back + 10 + kHour);
+    CHECK_EQ(outbox(r.alice, address), std::string("order done"));
+    CHECK(!newestState(r.alice, address).list.members.count(person("dave").address));
+}
