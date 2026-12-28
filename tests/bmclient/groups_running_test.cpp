@@ -98,6 +98,27 @@ int64_t orderRow(Reader &reader, const std::string &group, size_t place = 0) {
     CHECK(place < rows.size());
     return rows[place];
 }
+// The reader's node has the object no more.
+void forgetObject(Reader &reader, const Bytes &object) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(sqlite3_open_v2((reader.folder + "/" NTB_OBJECT_DB_FILE).c_str(), &db,
+                             SQLITE_OPEN_READWRITE, nullptr),
+             SQLITE_OK);
+    const auto sql =
+        "DELETE FROM objects WHERE hash=x'" + bmc::Protocol::inventoryHash(object) + "'";
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    CHECK_EQ(sqlite3_changes(db), 1);
+    sqlite3_close(db);
+}
+// An identity that a test puts into a vault, which other tests share, is taken out again however
+// the test ends.
+struct Gone {
+    bmc::Vault &vault;
+    std::string address;
+    ~Gone() {
+        vault.deleteIdentity(address);
+    }
+};
 } // namespace
 
 // A new group: its address is that of the coordinator's keys, nothing goes out before the network
@@ -166,13 +187,7 @@ TEST(groups_create) {
     CHECK(createRefusal(alice, "nobody", "Half Dome", {}) == Code::Argument);
     {
         const std::string chan = alice.vault->addChannel("groups running", "");
-        struct Gone {
-            bmc::Vault &vault;
-            std::string address;
-            ~Gone() {
-                vault.deleteIdentity(address);
-            }
-        } gone{*alice.vault, chan};
+        const Gone gone{*alice.vault, chan};
         CHECK(createRefusal(alice, chan, "Half Dome", {}) == Code::Argument);
     }
     std::vector<Order> wished{
@@ -192,6 +207,7 @@ TEST(groups_create) {
     // Nor where another identity of the vault has opened the group.
     const auto other = person("ben");
     alice.vault->addIdentity(other);
+    const Gone added{*alice.vault, other.address};
     const std::string there = bmc::group::coordinatorOf(person("alice"), "Cathedral").address;
     CHECK(alice.client->groups().open(*alice.mailbox, there, other.address, kNow));
     CHECK(createRefusal(alice, alice.me, "Cathedral", {}) == Code::State);
@@ -213,6 +229,8 @@ TEST(groups_create_exists) {
         const int64_t row = orderRow(alice, address);
         goOn({&alice}, kNow);
         CHECK_EQ(outbox(alice, address), std::string("order failed exists"));
+        CHECK_EQ(openGroup(alice, address).title, std::string("Yosemite"));
+        alice.restart(); // it is stored so
         CHECK_EQ(openGroup(alice, address).title, std::string("Yosemite"));
         CHECK(alice.mailbox->jobs().empty());
         CHECK(spooled(alice).empty());
@@ -1121,14 +1139,25 @@ TEST(groups_run_new_admin) {
     goOn({&r.alice, &r.ben, &r.dave, &eve}, kNow);
     const std::string address = r.address();
     // And frank, who stays what they are.
-    const auto wrote = r.group.say("eve", said(Cmd::Remove, "dave"), kNow);
+    auto heard = said(Cmd::Remove, "dave");
+    heard.id = newId();
+    const Tag eves = bmc::group::tagOf(person("eve").address, heard.id);
+    // Two more of eve's come first, of which the owner's program will not be able to read what it
+    // has dropped: the node has one no more, and the row of the other leads to an object that no
+    // chan opens, as only a damaged mailbox has it. They are about somebody who is no member.
+    const auto gone = r.group.say("eve", said(Cmd::Remove, "zoe"), kNow);
+    const auto elsewhere = r.group.say("eve", said(Cmd::Unban, "zoe"), kNow);
+    const auto wrote = r.group.say("eve", std::move(heard), kNow);
     const auto too = r.group.say("frank", std::move(removal), kNow);
-    for (Reader *one : {&r.alice, &r.ben, &r.dave, &eve}) {
-        one->get(wrote, kNow);
-        one->get(too, kNow);
-    }
+    for (Reader *one : {&r.alice, &r.ben, &r.dave, &eve})
+        for (const auto &object : {gone, elsewhere, wrote, too})
+            one->get(object, kNow);
     goOn({&r.alice, &r.ben, &r.dave, &eve}, kNow);
-    CHECK_EQ(droppedIn(r.alice, address), list({"eve remove", "frank remove"}));
+    CHECK_EQ(droppedIn(r.alice, address),
+             list({"eve remove", "eve remove", "eve unban", "frank remove"}));
+    forgetObject(r.alice, gone);
+    damage(r.alice, "UPDATE group_dropped SET object='" + bmc::Protocol::inventoryHash(r.first) +
+                        "' WHERE object='" + bmc::Protocol::inventoryHash(elsewhere) + "'");
     give(r.alice, r.group, admins({"ben", "eve"}), kNow + 10);
     for (const int64_t at : {kNow + 10, kNow + 100, kNow + 2 * kDay}) {
         goOn({&r.alice, &r.ben, &r.dave, &eve}, at);
@@ -1138,6 +1167,7 @@ TEST(groups_run_new_admin) {
     CHECK_EQ(adminsOf(r.alice, address), std::string("ben eve"));
     // Nothing of frank's was read for the plan, so their tag is one the program knows nothing of.
     CHECK(has(newestState(r.alice, address).list.applied, franks));
+    CHECK(has(newestState(r.alice, address).list.applied, eves)); // what could be read was heard
 }
 
 // The owner undoes what an admin has done: every program has the list of before.
@@ -1481,6 +1511,7 @@ TEST(groups_run_unmakeable) {
     tick(r.alice, kNow + kHour);
     CHECK_EQ(outbox(r.alice, address), std::string("order waits later; state waits later"));
     CHECK_EQ(rowsOf(r.alice, address).back().next, kNow + 2 * kHour);
+    CHECK_EQ(rowsOf(r.alice, address).front().next, kNow + 2 * kHour); // the order's too
     // The owner refuses the word, and the state can be made.
     give(r.alice, r.group, refusing({bad}), kNow + 2 * kHour);
     goOn({&r.alice}, kNow + 2 * kHour);
@@ -1692,6 +1723,21 @@ TEST(groups_run_crowd) {
     readAndLook(alice, kNow + 1);
     CHECK_EQ(outbox(alice, big.address()), std::string("order failed crowd"));
     CHECK(alice.mailbox->jobs().empty());
+
+    // Another order that waits with it is carried out all the same.
+    HandmadeGroup more{"alice", "Bigger", Kind::Public, kCreated};
+    addCrowd(more, 0, 199);
+    Reader again{bmc::test::tempDir(), "alice"};
+    CHECK(opensAt(again, more, kNow));
+    again.get(more.state(kCreated + kHour), kCreated + kHour);
+    again.readAll(kNow);
+    give(again, more, kindOf(Kind::Private), kNow);
+    give(again, more, about("x"), kNow);
+    more.letIn("erin", kDayMade);
+    again.get(more.state(kNow), kNow);
+    readAndLook(again, kNow);
+    CHECK_EQ(outbox(again, more.address()),
+             std::string("order failed crowd; order works; state works"));
 }
 
 // What an order that does not fit allows counts no more either.
@@ -2174,4 +2220,32 @@ TEST(groups_run_order_allow_old) {
     CHECK_EQ(outbox(r.alice, address), std::string("order failed old; state works"));
     CHECK_EQ(r.alice.members(address), std::string("alice ben dave"));
     CHECK_EQ(linesAt(r.alice, address), before + "; added dave by alice 172801");
+}
+
+// An answer is for what had arrived when it was given, also once a state has taken it up, which can
+// be a while later.
+TEST(groups_run_allow_carried_later) {
+    const EasyWork easy;
+    Crowd c(58);
+    const Bytes id = bmc::bytesOf("SAME-ID!");
+    std::vector<Bytes> objects;
+    for (int i = 0; i < 20; ++i)
+        objects.push_back(c.group.say("ben", removing(c.crowd[size_t(i)]), kNow));
+    objects.push_back(c.group.say("ben", removing(c.crowd[20], 0, id), kNow + 1));
+    c.alice.get(objects, kNow + 1);
+    goOn({&c.alice}, kNow + 1);
+    goOn({&c.alice}, kNow + 61);
+    CHECK_EQ(c.inState(), size_t(40));
+    give(c.alice, c.group, allowing({bmc::group::tagOf(person("ben").address, id)}), kNow + 100);
+    // ben says 30 more with that id, and they are here before a state carries the answer out.
+    const auto chan = c.chanNow();
+    objects.clear();
+    for (int i = 21; i < 51; ++i)
+        objects.push_back(
+            c.group.send(person("ben"), chan, removing(c.crowd[size_t(i)], 0, id), kNow + 200));
+    c.alice.get(objects, kNow + 200);
+    for (const int64_t at : {kNow + 200, kNow + 260, kNow + 320}) {
+        goOn({&c.alice}, at);
+        CHECK_EQ(c.inState(), size_t(39));
+    }
 }

@@ -600,6 +600,14 @@ TEST(groups_send_may_go) {
     CHECK(!mayGo(State::Works, chan));
     tick(c.ben, kNow);
     CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(1000000), kNow)); // no such row
+    // Nor one of a group that memory does not have, whose rows were written past Groups.
+    const std::string elsewhere = fake::person("zoe").address;
+    CHECK(GroupStore(*c.ben.mailbox).add({elsewhere, c.ben.me, "", kNow, {}, {}}));
+    auto stray = rowAt(c.ben, addRow(c.ben, elsewhere, Cmd::Chat, State::Works, "{}"));
+    stray.chan = chan;
+    stray.job = "job";
+    setRow(c.ben, stray);
+    CHECK(!c.ben.client->groups().mayGo(*c.ben.mailbox, jobFor(stray.row), kNow));
     // A job that is not the row's is no reason to do anything.
     const int64_t row = rowWith(State::Works, chan);
     const auto other = jobFor(row, "another");

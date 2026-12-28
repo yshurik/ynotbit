@@ -40,9 +40,11 @@ using fake::pass;
 using fake::person;
 using fake::readAndLook;
 using fake::refusal;
+using fake::reject;
 using fake::rowAt;
 using fake::said;
 using fake::say;
+using fake::setRow;
 using fake::spooled;
 using fake::tick;
 using fake::Without;
@@ -134,6 +136,23 @@ bmc::NetworkJob currentJob(fake::Reader &reader, int64_t row) {
             return job;
     CHECK(!"the row has a job");
     return {};
+}
+// The group has come to rest: a chat that is written past Groups is not noticed by the next steps.
+void unnoticed(fake::Reader &reader, const std::string &group, int64_t now, bool online) {
+    const std::string before = outbox(reader, group);
+    auto message = chat("behind its back");
+    message.group = group;
+    message.time = now * 1000;
+    bmc::GroupOut out;
+    out.group = group;
+    out.cmd = Cmd::Chat;
+    out.kind = Kind::Private;
+    out.body = bmc::group::writeMessage(message);
+    out.time = now * 1000;
+    GroupStore(*reader.mailbox).addOut(out);
+    for (int i = 0; i < 10; ++i)
+        reader.client->step(now, online, true);
+    CHECK_EQ(outbox(reader, group), before + "; chat waits");
 }
 } // namespace
 
@@ -1486,4 +1505,137 @@ TEST(groups_say_many) {
     }));
     CHECK_EQ(rows.size(), size_t(60));
     CHECK(groupJobs(alice).empty());
+}
+
+// A statement in the outbox that no program can read, as only a damaged mailbox has it, stops
+// nothing else.
+TEST(groups_say_damaged) {
+    const EasyWork easy;
+    Club c;
+    const std::string address = c.address();
+    const int64_t broken = say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+    auto row = rowAt(c.ben, broken);
+    row.body = "junk";
+    setRow(c.ben, row);
+    say(c.ben, c.group, said(Cmd::Add, "frank"), kNow * 1000);
+    c.ben.restart();
+    // The word behind it counts here at once all the same.
+    CHECK_EQ(c.ben.members(address), std::string("alice ben carol dave frank"));
+    c.goOn(kNow);
+    CHECK_EQ(outbox(c.ben, address), std::string("add waits later; add out"));
+    CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave frank"));
+}
+
+// Of two words about a person that count, the one that came later can be the earlier one. A word of
+// one's own that a state has, and that lies between them, is held against that one and goes out
+// again.
+TEST(groups_say_came_later) {
+    const EasyWork easy;
+    Club c;
+    const std::string address = c.address();
+    c.group.letIn("erin", kDayMade);
+    c.group.nextChan();
+    c.group.draft.list.admins = {person("ben").address, person("carol").address};
+    c.group.draft.list.limits.add = 0; // what lets somebody in waits for the owner
+    c.publish(kCreated + 2 * kHour);
+    const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "erin"), (kNow + 10) * 1000);
+    c.goOn(kNow + 10);
+    // carol's words come now: one from after ben's, and then one from before it.
+    c.heard("carol", said(Cmd::Add, "erin"), kNow + 20);
+    auto early = said(Cmd::Add, "erin");
+    early.time = kNow * 1000;
+    c.heard("carol", std::move(early), kNow + 30);
+    c.group.putOut("erin");
+    c.group.draft.list.applied = {tagAt(c.ben, row)};
+    c.group.nextChan();
+    c.publish(kNow + 60, kNow + 60);
+    c.goOn(kNow + 60);
+    CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+    CHECK_EQ(arrived(c.carol).size(), size_t(4));
+}
+
+// A look that has changed nothing settles nothing anew. Whatever has become of its statements, a
+// group comes to rest.
+TEST(groups_say_at_rest) {
+    const EasyWork easy;
+    // One that has failed, one that is done and one that is out.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        c.group.draft.list.admins.clear();
+        c.publish(kNow + 10, kNow + 10);
+        c.goOn(kNow + 10);
+        c.group.draft.list.admins = {person("ben").address};
+        c.publish(kNow + 20, kNow + 20);
+        c.goOn(kNow + 20);
+        const int64_t erin = say(c.ben, c.group, said(Cmd::Add, "erin"), (kNow + 30) * 1000);
+        say(c.ben, c.group, said(Cmd::Add, "frank"), (kNow + 30) * 1000);
+        c.goOn(kNow + 30);
+        c.group.letIn("erin", kDayMade);
+        c.group.draft.list.applied = {tagAt(c.ben, erin)};
+        c.group.nextChan();
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove failed gone; add done; add out"));
+        unnoticed(c.ben, address, kNow + 60, true);
+    }
+    // Out, and its author may say it no more: others have it, so it stays out.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        c.goOn(kNow);
+        c.group.draft.list.admins.clear();
+        c.publish(kNow + 60, kNow + 60);
+        c.goOn(kNow + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        unnoticed(c.ben, address, kNow + 60, true);
+    }
+    // It waits for the network.
+    {
+        Club c;
+        say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        c.ben.read(kNow);
+        CHECK_EQ(outbox(c.ben, c.address()), std::string("add waits network"));
+        unnoticed(c.ben, c.address(), kNow, false);
+    }
+    // It waits for a later time, as the node did not take it.
+    {
+        Club c;
+        const std::string address = c.address();
+        const int64_t row = say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        handOver(c.ben, row, kNow);
+        reject(c.ben, currentJob(c.ben, row), spooled(c.ben).at(0), kNow);
+        CHECK_EQ(outbox(c.ben, address), std::string("add waits later"));
+        unnoticed(c.ben, address, kNow, true);
+    }
+}
+
+// A statement that is being said again, whose object is still worked on, when a state comes that
+// has it, or one that puts its author out: the job of that object is gone.
+TEST(groups_say_again_overtaken) {
+    const EasyWork easy;
+    for (const bool putOut : {false, true}) {
+        Club c;
+        const std::string address = c.address();
+        const int64_t row = say(c.ben, c.group, said(Cmd::Add, "erin"), kNow * 1000);
+        c.goOn(kNow);
+        const int64_t later = kNow + 14 * kDay;
+        tick(c.ben, later); // it is said again
+        CHECK(rowAt(c.ben, row).state == bmc::GroupOut::State::Works);
+        CHECK_EQ(groupJobs(c.ben).size(), size_t(1));
+        if (putOut) {
+            c.group.putOut("ben");
+        } else {
+            c.group.letIn("erin", kDayMade);
+            c.group.draft.list.applied = {tagAt(c.ben, row)};
+        }
+        c.group.nextChan();
+        c.publish(later, later);
+        c.goOn(later);
+        CHECK_EQ(outbox(c.ben, address), std::string(putOut ? "add out" : "add done"));
+        CHECK(groupJobs(c.ben).empty());
+        CHECK_EQ(arrived(c.carol).size(), size_t(1)); // the new object never went
+    }
 }

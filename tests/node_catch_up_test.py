@@ -265,6 +265,16 @@ class Clock(NodeCase):
         self.assertEqual(said, way)
         self.assertAlmostEqual(int(seconds), 7200, delta=5)
 
+    def peers(self):
+        """The list that the node writes by replacing it. Windows refuses to open it at the moment
+        of the replacement; the next try reads the new one."""
+        for _ in range(200):
+            try:
+                return json.loads((self.root / 'peers.json').read_text())
+            except PermissionError:
+                time.sleep(.01)
+        return json.loads((self.root / 'peers.json').read_text())
+
     async def test_two_hours_ahead_of_the_others_is_not_caught_up(self):
         log = self.root / 'node.log'
         ports = await self.listeners(3, inv=[], ahead=-7200)
@@ -358,7 +368,7 @@ class Clock(NodeCase):
         await self.never(lambda: abs(self.status().get('clock_off', 7200) - 7200) > 5, 3)
         self.assert_said_wrong_once(log, 'ahead of')
         self.assertEqual(self.logged(log, RIGHT), [])
-        (peer,) = json.loads((self.root / 'peers.json').read_text())
+        (peer,) = self.peers()
         self.assertGreaterEqual(peer['seconds'], 5)  # from the first one
 
     # Only peers that have told what they have say anything about the clock. What was counted

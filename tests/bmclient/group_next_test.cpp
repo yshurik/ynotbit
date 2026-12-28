@@ -1742,6 +1742,18 @@ TEST(group_next_undo_race) {
     again.next(kP, 1);
     again.give(undoing("ben", kP - kDay));
     CHECK_EQ(person(again.plan(kSince + kHour).list.members.at("pat")), "100 by alice, key of pat");
+
+    // An `unban` says nothing about that. Behind one the `add` shows that the maker had heard, so
+    // it does not count a second time and pat stays out.
+    World back = story({"pat"});
+    back.current.list.applied = {back.say(Cmd::Add, "carl", "pat", kP - 2 * kDay),
+                                 back.say(Cmd::Unban, "carl", "pat", kP - kDay)};
+    back.restart();
+    back.current.list.members.erase("pat"); // the owner has taken them out
+    back.next(kP + 200, 1);
+    back.say(Cmd::Ban, "ben", "pat", kSince + 10);
+    back.give(undoing("ben", kP - kDay));
+    CHECK(!back.plan(kSince + kHour).list.members.count("pat"));
 }
 
 // Where another computer of the owner has undone more already, an older word of ben's bans nobody
@@ -1974,11 +1986,13 @@ TEST(group_next_undo_bans) {
     };
     CHECK_EQ(ned({}), "ned:carl");
     CHECK_EQ(ned({"ned"}), "ned:ben");
-    // One that is known, said before that second, stays.
+    // Of two bans of ben's in the list, the one that is known, said before that second, stays. The
+    // one of which no ban is known goes, also where an older removal of theirs is.
     World known = banning();
-    known.current.list.banned = std::map<std::string, std::string>{{"ned", "ben"}};
+    known.current.list.banned = std::map<std::string, std::string>{{"leo", "ben"}, {"ned", "ben"}};
     known.update();
     known.say(Cmd::Ban, "ben", "ned", kSince - 31 * kDay);
+    known.say(Cmd::Remove, "ben", "leo", kSince - 31 * kDay);
     known.give(undoing("ben", kSince - 30 * kDay));
     CHECK_EQ(bans(known.plan(kSince + kHour).list), "ned:ben");
 
