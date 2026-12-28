@@ -1624,6 +1624,71 @@ TEST(group_next_undo_left) {
     CHECK_EQ(names(removed.plan(kSince + 2 * kHour).list.members), daveIn);
 }
 
+// ben removed carol and, before a state had taken that in, added her again, so she stayed. Without
+// that add the removal is the last word about her again, and she goes. A removal by somebody else
+// has lost no force by ben's add: who is on the list against one is there because the owner has
+// refused it.
+TEST(group_next_undo_removed) {
+    const std::string carolOut = "alice ben carl dave frank",
+                      carolIn = "alice ben carl carol dave frank";
+    for (const bool taken : {false, true}) {
+        World w = story();
+        w.say(Cmd::Remove, "ben", "carol", kSince - 100);
+        w.say(Cmd::Add, "ben", "carol", kSince + 10);
+        CHECK_EQ(names(undone(std::move(w), {}, taken).list.members), carolOut);
+    }
+    // A state between the two: she went then, and ben let her in again.
+    World between = story();
+    between.say(Cmd::Remove, "ben", "carol", kSince - 100);
+    between.advance(between.plan(kSince), kSince);
+    CHECK(!between.current.list.members.count("carol"));
+    between.say(Cmd::Add, "ben", "carol", kSince + 10);
+    CHECK_EQ(names(undone(std::move(between), {}, true).list.members), carolOut);
+
+    // carl's removal, which the owner has refused: on the computer that refused it, and on the
+    // other one of the owner, where it looks done as its tag is in `applied`.
+    World here = story();
+    Order no;
+    no.refuse = {here.say(Cmd::Remove, "carl", "carol", kSince - 100)};
+    here.give(no);
+    here.say(Cmd::Add, "ben", "carol", kSince + 10);
+    CHECK_EQ(names(undone(std::move(here), {}, true).list.members), carolIn);
+    World there = story();
+    there.current.list.applied = {there.say(Cmd::Remove, "carl", "carol", kSince - 100)};
+    there.next(kSince, 1);
+    there.say(Cmd::Add, "ben", "carol", kSince + 10);
+    CHECK_EQ(names(undone(std::move(there), {}, true).list.members), carolIn);
+
+    // Two undos, one after the other, where carl has added her too. At the undo of ben carl's add
+    // is the last word about her. The one of carl finds ben's removal behind it, and ben's add
+    // counts as taken back, although an earlier undo took it.
+    World two = story();
+    two.say(Cmd::Remove, "ben", "carol", kSince - 100);
+    two.say(Cmd::Add, "ben", "carol", kSince + 10);
+    two.say(Cmd::Add, "carl", "carol", kSince + 20);
+    two.advance(two.plan(kSince + kHour), kSince + kHour);
+    two.give(undoing("ben", kSince));
+    two.advance(two.plan(kSince + 2 * kHour), kSince + 2 * kHour);
+    CHECK(two.current.list.members.count("carol"));
+    two.give(undoing("carl", kSince));
+    CHECK_EQ(names(two.plan(kSince + 3 * kHour).list.members), carolOut);
+
+    // Nor need the undo that looks at somebody take an add back. dave left, ben added them again,
+    // and carl removed them, but the owner put carl out before a state had taken any of it in. The
+    // undo of carl takes the removal back, and dave has left.
+    World late = story();
+    late.leaves("dave", kSince + 10);
+    late.say(Cmd::Add, "ben", "dave", kSince + 20);
+    late.say(Cmd::Remove, "carl", "dave", kSince + 30);
+    late.say(Cmd::Remove, "alice", "carl", kSince + 40);
+    late.advance(late.plan(kSince + kHour), kSince + kHour);
+    late.give(undoing("ben", kSince));
+    late.advance(late.plan(kSince + 2 * kHour), kSince + 2 * kHour);
+    CHECK(late.current.list.members.count("dave"));
+    late.give(undoing("carl", kSince));
+    CHECK_EQ(names(late.plan(kSince + 3 * kHour).list.members), "alice ben carol frank");
+}
+
 // The words of an admin whom the owner puts out are ignored, and they stay so in the settle() of
 // the rest: an undo that takes nothing of theirs back changes nothing about them.
 TEST(group_next_undo_putting_out) {

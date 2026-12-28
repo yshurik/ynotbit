@@ -131,21 +131,30 @@ std::set<std::string> putOutLetIn(List &list, const Takings &fresh,
         list.members.erase(person);
     return gone;
 }
-// 1, the rest. Who had left and is on the list only because of an `add` that is taken back goes as
-// well, but for the admins of the new list: of what is left about them their `leave` is the last
-// word, and that `add` is later. Nothing brings them back, as a `leave` is the last word about
-// them.
-void putOutLeft(List &list, const Undoing &it, const std::vector<std::string> &admins) {
+// 1, the rest. Who is on the list only because of an `add` that is taken back goes as well, but for
+// the admins of the new list: the last word that is left about them is their own `leave` or a
+// `remove` by the author of that `add`, and the `add` is later. A `remove` by somebody else has
+// lost no force by that `add`: who is in against one is in because the owner has refused it.
+// Nothing brings these back, as a word against them is the last one.
+void putOutAddedBack(List &list, const Undoing &it, const std::vector<std::string> &admins) {
+    // The undos that are not done alone say who is looked at: those about whom they take a word
+    // back.
+    std::set<std::string> looked;
+    for (const SeenStatement &seen : it.book.statements)
+        if (takes(it.fresh, seen.statement))
+            looked.insert(seen.statement.address);
     for (const SeenStatement &seen : it.book.statements) {
         const Statement &add = seen.statement;
-        if (add.act != Cmd::Add || !takes(it.fresh, add) || add.address == list.owner ||
-            std::count(admins.begin(), admins.end(), add.address))
+        // The `add` in question can be one that an earlier undo has taken back.
+        if (add.act != Cmd::Add || !takes(it.all, add) || !looked.count(add.address) ||
+            add.address == list.owner || std::count(admins.begin(), admins.end(), add.address))
             continue;
         const auto words = it.left.find(add.address);
         if (words == it.left.end())
             continue;
         const Statement *last = lastInOrOut(words->second);
-        if (last && last->act == Cmd::Leave && later(add, *last))
+        if (last && later(add, *last) &&
+            (last->act == Cmd::Leave || (last->act == Cmd::Remove && last->author == add.author)))
             list.members.erase(add.address);
     }
 }
@@ -284,7 +293,7 @@ void letBack(List &list, const std::set<std::string> &who, const Undoing &it) {
 void changeList(List &list, const Undoing &it, const std::vector<std::string> &admins,
                 int64_t now) {
     std::set<std::string> gone = putOutLetIn(list, it.fresh, admins);
-    putOutLeft(list, it, admins);
+    putOutAddedBack(list, it, admins);
     // About whom they take something back that is no `add`, and whose bans are looked at: of an
     // `unban` that is taken back, and of a `ban` where the state bans them. Where another computer
     // of the owner has undone more already, an older word bans nobody again and lets nobody in.
