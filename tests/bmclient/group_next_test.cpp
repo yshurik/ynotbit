@@ -2539,6 +2539,27 @@ TEST(group_next_undo_planted) {
     done.say(Cmd::Remove, "ben", "carol", kSince + 10);
     done.next(kSince + 100, 1);
     CHECK_EQ(names(undone(std::move(done)).list.members), "alice ben carl dave frank");
+
+    // Nor does a planted ban pass for the known reason of a ban. The other computer of the owner
+    // has taken a ban of carol by ben in, which has never come here: an undo that reaches back more
+    // than 28 days lifts it, whether or not ben has planted one.
+    for (const bool planted : {false, true}) {
+        World w = story();
+        if (planted)
+            w.say(Cmd::Ban, "ben", "carol", kP - 400 * kDay, kP);
+        w.current.list.members.erase("carol");
+        (*w.current.list.banned)["carol"] = "ben";
+        w.next(kSince + 100, 2);
+        w.say(Cmd::Remove, "ben", "dave", kSince + 200);
+        w.give(undoing("ben", kSince - 29 * kDay), kSince + kHour);
+        CHECK_EQ(bans(w.plan(kSince + kHour).list), "");
+    }
+    // A ban of ben's from before `since` that a state has had keeps the ban.
+    World had = story({}, Kind::Private, kP - 31 * kDay);
+    had.say(Cmd::Ban, "ben", "carol", kP - 30 * kDay);
+    had.advance(had.plan(kP - 30 * kDay + kHour), kP - 30 * kDay + kHour);
+    had.give(undoing("ben", kP - 29 * kDay));
+    CHECK_EQ(bans(had.plan(kP).list), "carol:ben");
 }
 
 TEST(group_next_undo_worlds) {

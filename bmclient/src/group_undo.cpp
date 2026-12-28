@@ -158,12 +158,14 @@ void putOutAddedBack(List &list, const Undoing &it, const std::vector<std::strin
             list.members.erase(add.address);
     }
 }
-// Whether a ban that this admin said about the person is known.
-bool knownBan(const Book &book, const std::string &admin, const std::string &person) {
-    return std::any_of(book.statements.begin(), book.statements.end(), [&](const auto &seen) {
-        const Statement &s = seen.statement;
-        return s.act == Cmd::Ban && s.author == admin && s.address == person;
-    });
+// Whether a ban that this admin said about the person is known: one that is left, for a planted one
+// has never counted and says nothing about why the list has the ban.
+bool knownBan(const Words &left, const std::string &admin, const std::string &person) {
+    const auto words = left.find(person);
+    return words != left.end() &&
+           std::any_of(words->second.begin(), words->second.end(), [&admin](const Word &word) {
+               return word.statement->act == Cmd::Ban && word.statement->author == admin;
+           });
 }
 // 2. The bans of everybody about whom a `ban` or an `unban` is taken back, those in `about`,
 // follow from the last of what is left. Who is put out by one joins `gone`.
@@ -175,11 +177,11 @@ void banAgain(List &list, const Undoing &it, std::set<std::string> about, int64_
             return u.undo->admin == admin && !u.spares(person);
         });
     };
-    // Since long ago: a ban of such an admin may be older than all that is known.
+    // Since long ago: a ban of such an admin may be older than all that is left.
     for (const auto &[person, admin] : *list.banned)
         for (const Taking &u : it.fresh)
             if (u.undo->admin == admin && !u.spares(person) && u.undo->since < now - kLife &&
-                !knownBan(it.book, admin, person))
+                !knownBan(it.left, admin, person))
                 about.insert(person);
     about.erase(list.owner); // whom nobody bans
 
