@@ -20,7 +20,8 @@
 namespace bmc {
 namespace {
 // A done order goes this long after the P of the state that carried it out: a day after
-// Groups::Reading has forgotten the statements of that time.
+// Groups::Reading has forgotten what had arrived by then. As long as a statement is known, what the
+// owner has refused and undone about it has to be known too.
 constexpr int64_t kOrderKept = 36 * kDay;
 // An order that no state has carried out for this long is not carried out any more.
 constexpr int64_t kOrderOld = 28 * kDay;
@@ -35,9 +36,12 @@ std::optional<group::Given> givenOf(const std::string &owner, const GroupOut &ro
     auto said = group::readMessage(row.body);
     if (!said || said->cmd != group::Cmd::Order)
         return {};
+    // When it was given is the time inside it: that of the row becomes the P of the state that
+    // carries it out.
     return group::Given{{row.time, group::tagOf(owner, said->id)},
                         std::move(said->order),
-                        row.state == GroupOut::State::Done};
+                        row.state == GroupOut::State::Done,
+                        said->time / 1000};
 }
 // Writes a row when there is news: its state, what it waits for and until when.
 void put(GroupStore &store, GroupOut &row, GroupOut::State state, GroupOut::Why why, int64_t next) {

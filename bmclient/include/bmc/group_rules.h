@@ -8,6 +8,7 @@
 #include <bmc/group_message.h>
 #include <bmc/group_state.h>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -50,7 +51,10 @@ std::string hiddenBy(const std::vector<Hiding> &said, std::string_view author,
 enum class Fate { Ignored, Done, Refused, Waits, Counts };
 // The owner's answers to what waits. Only the coordinator's program has them.
 struct Answers {
-    std::set<Tag> allow, refuse;
+    // Each tag with the second in which the owner allowed it: allowed is what had arrived by then.
+    // An admin can use one id for many, and what comes later needs an answer of its own.
+    std::map<Tag, int64_t> allow;
+    std::set<Tag> refuse;
 };
 struct Outcome {
     List list;               // `applied` and `held` are those of the state
@@ -58,10 +62,11 @@ struct Outcome {
 };
 // The list of a state with the statements that count. `statements`: every one that judge() of
 // group_chan.h takes, at the coordinator also from what was sent to it, whatever an earlier state
-// made of them, as long as their time is not more than 28 days before `published`. That is P of
-// docs/groups.md, in seconds, and can be long ago. Every copy of a statement may be given: copies
-// (the same author, tag, time, act and address) are one statement, which arrived when the first of
-// them did, and they share its fate.
+// made of them. `published` is P of docs/groups.md, in seconds, and can be long ago. Those whose
+// time is more than 28 days before it are ignored, but they keep their places in the limits of the
+// day on which they arrived, so the ones that are still known belong here too. Every copy of a
+// statement may be given: copies (the same author, tag, time, act and address) are one statement,
+// which arrived when the first of them did, and they share its fate.
 Outcome listAfter(const List &state, int64_t published, const std::vector<Statement> &statements,
                   const Answers &answers = {});
 

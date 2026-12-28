@@ -1884,3 +1884,182 @@ TEST(groups_run_stopped) {
         CHECK_EQ(newestState(r.ben, address).name, std::string("+two"));
     }
 }
+
+// --- an admin who picks the times and the ids, and the owner's answers
+// ------------------------------
+
+namespace {
+// A removal of this address, made at `timeMs` where that is not 0, and with this id where it has
+// one.
+bmc::group::Message removing(const std::string &address, int64_t timeMs = 0, const Bytes &id = {}) {
+    auto message = said(Cmd::Remove);
+    message.address = address;
+    message.time = timeMs;
+    message.id = id;
+    return message;
+}
+// alice, ben as an admin and a crowd, in a private group that alice's program runs.
+struct Crowd {
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"};
+    std::vector<std::string> crowd;
+    explicit Crowd(int count) {
+        group.letIn("ben", kDayMade);
+        group.draft.list.admins = {person("ben").address};
+        crowd = addCrowd(group, 0, count);
+        group.nextChan();
+        CHECK(opensAt(alice, group, kNow));
+        alice.get(group.state(kCreated + kHour), kCreated + kHour);
+        goOn({&alice}, kNow);
+    }
+    // The keys of the chan that the newest state of alice's program has made.
+    bmc::Identity chanNow() {
+        const auto &state = newestState(alice, group.address());
+        std::vector<std::string> members;
+        for (const auto &[person, member] : state.list.members)
+            members.push_back(person);
+        return bmc::group::privateChan(group.coordinator, state.created, state.number, members);
+    }
+    size_t inState() {
+        return newestState(alice, group.address()).list.members.size();
+    }
+};
+} // namespace
+
+// Words that are dated back give an admin no more room: what a state has taken in keeps its place
+// in the limits of the day on which it came, however old it has grown, and is remembered while that
+// day lasts. Nine rounds of 20 within 18 minutes, each a few seconds inside the 28 days before the
+// P that is the newest then; the limit is 20 a day. The second time, that P is ten days old when
+// the first words come, so that the next P makes them 38 days older than itself.
+TEST(groups_run_limit_dated_back) {
+    const EasyWork easy;
+    for (const int64_t start : {kNow + 10, kCreated + kHour + 10 * kDay}) {
+        Crowd c(190);
+        int64_t now = start;
+        for (int round = 0; round < 9; ++round, now += 120) {
+            const auto chan = c.chanNow();
+            const int64_t p =
+                bmc::group::currentOf(openGroup(c.alice, c.group.address()).book).last;
+            std::vector<Bytes> objects;
+            for (int i = 0; i < 20; ++i)
+                objects.push_back(c.group.send(
+                    person("ben"), chan,
+                    removing(c.crowd[size_t(round * 20 + i)], (p - 28 * kDay + 5) * 1000 + i),
+                    now));
+            c.alice.get(objects, now);
+            goOn({&c.alice}, now);
+            goOn({&c.alice}, now + 60);
+        }
+        CHECK_EQ(openGroup(c.alice, c.group.address()).settled.list.members.size(), size_t(172));
+    }
+}
+
+// An undo still finds a removal that was dated back 24 days, twenty days after it came: it is
+// remembered for 35 days from its arrival, whatever its time says.
+TEST(groups_run_undo_dated_back) {
+    const EasyWork easy;
+    Run r;
+    r.group.draft.list.history = true;
+    r.start();
+    const std::string address = r.address();
+    for (int day = 1; day <= 5; ++day)
+        r.go(kNow + day * kDay);
+    const int64_t today = kNow + 5 * kDay;
+    const Bytes object =
+        r.group.say("ben", removing(person("dave").address, (today - 24 * kDay) * 1000), today);
+    for (Reader *one : {&r.alice, &r.ben, &r.dave})
+        one->get(object, today);
+    r.go(today);
+    r.go(today + 60);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben"));
+    for (int day = 1; day <= 20; ++day)
+        r.go(today + day * kDay);
+    const int64_t then = today + 20 * kDay + 100;
+    give(r.alice, r.group, undoing("ben", then - 60 * kDay), then);
+    r.go(then);
+    r.go(then + kDay);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave"));
+}
+
+// Words that have waited until they were too old give no room: they arrived before what a state has
+// taken in since, and with their places one more could go out. The limits are 2 in and 2 out a day,
+// and everything arrives on one day.
+TEST(groups_run_limit_waited) {
+    const EasyWork easy;
+    Run r;
+    r.group.draft.list.history = true;
+    r.group.draft.list.limits.add = 2;
+    r.group.draft.list.limits.removeMin = 2;
+    r.group.draft.list.limits.removePercent = 0;
+    for (const char *name : {"erin", "frank"})
+        r.group.letIn(name, kDayMade);
+    r.group.nextChan();
+    r.start();
+    const std::string address = r.address();
+    const Bytes id = bmc::bytesOf("SAME-ID!");
+    const auto heard = [&](bmc::group::Message message, int64_t now) {
+        r.alice.get(r.group.say("ben", std::move(message), now), now);
+        goOn({&r.alice}, now);
+    };
+    // Three strangers with one id: one of them waits, and the next state holds the id.
+    int part = 0;
+    for (const char *name : {"gina", "henry", "ivan"}) {
+        auto add = said(Cmd::Add, name);
+        add.id = id;
+        add.time = (kNow + 100) * 1000 + part++;
+        heard(std::move(add), kNow + 100);
+    }
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave erin frank gina henry"));
+    give(r.alice, r.group, about("x"), kNow + 110);
+    goOn({&r.alice}, kNow + 110);
+    CHECK(
+        has(newestState(r.alice, address).list.held, bmc::group::tagOf(person("ben").address, id)));
+    // dave, with that id and a time a few seconds inside the 28 days before the P of that state: it
+    // waits, as the state holds the id.
+    heard(removing(person("dave").address, (kNow + 110 - 28 * kDay + 5) * 1000, id), kNow + 120);
+    // erin and frank, with ids of their own, go: a state follows that makes the word about dave too
+    // old.
+    heard(removing(person("erin").address), kNow + 130);
+    heard(removing(person("frank").address), kNow + 130);
+    goOn({&r.alice}, kNow + 190);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave gina henry"));
+    // And dave, with the time of now: the two places of the day are taken by those that have gone.
+    heard(removing(person("dave").address), kNow + 200);
+    goOn({&r.alice}, kNow + 260);
+    CHECK_EQ(r.alice.members(address), std::string("alice ben dave gina henry"));
+}
+
+// An `allow` is for what had arrived when it was given. One of ben's removals goes over the limit,
+// and alice allows it. Then ben says its id again about 30 others, on the same day and twenty days
+// later.
+TEST(groups_run_allow_same_id) {
+    const EasyWork easy;
+    Crowd c(58);
+    const Bytes id = bmc::bytesOf("SAME-ID!");
+    std::vector<Bytes> objects;
+    for (int i = 0; i < 20; ++i)
+        objects.push_back(c.group.say("ben", removing(c.crowd[size_t(i)]), kNow));
+    objects.push_back(c.group.say("ben", removing(c.crowd[20], 0, id), kNow + 1));
+    c.alice.get(objects, kNow + 1);
+    goOn({&c.alice}, kNow + 1);
+    goOn({&c.alice}, kNow + 61);
+    CHECK_EQ(c.inState(), size_t(40));
+    give(c.alice, c.group, allowing({bmc::group::tagOf(person("ben").address, id)}), kNow + 100);
+    goOn({&c.alice}, kNow + 100);
+    CHECK_EQ(c.inState(), size_t(39));
+    const auto about30 = [&](int from, int64_t now) {
+        const auto chan = c.chanNow();
+        objects.clear();
+        for (int i = from; i < from + 30; ++i)
+            objects.push_back(
+                c.group.send(person("ben"), chan, removing(c.crowd[size_t(i)], 0, id), now));
+        c.alice.get(objects, now);
+        goOn({&c.alice}, now);
+        goOn({&c.alice}, now + 60);
+    };
+    about30(21, kNow + 200);
+    CHECK_EQ(c.inState(), size_t(39));
+    // Twenty days later, on a day of its own, the day's limit lets 20 through and no more.
+    about30(28, kNow + 20 * kDay);
+    CHECK_EQ(c.inState(), size_t(19));
+}

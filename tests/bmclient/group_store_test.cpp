@@ -583,6 +583,16 @@ TEST(group_store_statements) {
     store.forgetStatements("BM-a", 1000124);
     CHECK_EQ(statementsIn(store, "BM-a"), show(leave));
     CHECK_EQ(statementsIn(store, "BM-b"), show(said));
+    // One that came not long ago stays, however old it says that it is: its arrival has to be
+    // before that moment too. That is in seconds.
+    bmc::group::SeenStatement lately = said;
+    lately.statement.tag = 7;
+    lately.statement.arrived = 1001;
+    CHECK(store.addStatement("BM-a", Bytes(32, 3), lately));
+    store.forgetStatements("BM-a", 1001000);
+    CHECK_EQ(statementsIn(store, "BM-a"), show(leave) + show(lately));
+    store.forgetStatements("BM-a", 1002000);
+    CHECK_EQ(statementsIn(store, "BM-a"), show(leave));
 }
 
 TEST(group_store_keys) {

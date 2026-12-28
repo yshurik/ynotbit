@@ -128,9 +128,9 @@ struct World {
     Tag leaves(const std::string &name, int64_t time, int64_t arrived = 0) {
         return say(Cmd::Leave, name, name, time, arrived);
     }
-    // An order of the owner, given at kP. Its tag is 1000 and its place.
-    void give(const Order &order) {
-        orders.push_back({{kP * 1000, Tag(1000 + orders.size())}, order, false});
+    // An order of the owner, given at `given`. Its tag is 1000 and its place.
+    void give(const Order &order, int64_t given = kP) {
+        orders.push_back({{kP * 1000, Tag(1000 + orders.size())}, order, false, given});
     }
     Planned plan(int64_t now) const {
         return planNext(current, book, orders, known, now);
@@ -153,7 +153,8 @@ struct World {
                 continue;
             left.push_back(orders[i]);
             if (!left.back().done && !crowded)
-                left.back() = {{now * 1000, orders[i].made.tag}, orders[i].order, true};
+                left.back() = {
+                    {now * 1000, orders[i].made.tag}, orders[i].order, true, orders[i].given};
         }
         orders = std::move(left);
     }
@@ -437,7 +438,8 @@ World randomWorld(Random &random) {
             w.orders.back() = {
                 {(kP - int64_t(below(random, 40)) * kDay) * 1000, w.orders.back().made.tag},
                 order,
-                true};
+                true,
+                kP};
     }
     if (crowd) { // and is to become one
         w.give(becoming(Kind::Private));
@@ -611,8 +613,9 @@ World startOf(const History &h) {
     return w;
 }
 // Tells a history: what arrives is kept when its author may still ask then, and states are made
-// when they are due or some time later. A statement is forgotten after 35 days. `orders`: what the
-// owner gives, and when. `lost`: the first time at which somebody kept the key.
+// when they are due or some time later. A statement is forgotten when its time and its arrival are
+// both 35 days old. `orders`: what the owner gives, and when. `lost`: the first time at which
+// somebody kept the key.
 World told(const History &h, const std::vector<Statement> &said,
            const std::vector<std::pair<int64_t, Order>> &orders, Random &random, int64_t &lost) {
     World w = startOf(h);
@@ -622,7 +625,8 @@ World told(const History &h, const std::vector<Statement> &said,
             lost = when;
         w.advance(planned, when);
         std::erase_if(w.book.statements, [when](const auto &seen) {
-            return seen.statement.time / 1000 < when - 35 * kDay;
+            return seen.statement.time / 1000 < when - 35 * kDay &&
+                   seen.statement.arrived < when - 35 * kDay;
         });
     };
     // Makes the next state before `until` if one is due by then.
@@ -657,7 +661,7 @@ World told(const History &h, const std::vector<Statement> &said,
         bool ordered = false;
         for (const auto &[at, order] : orders)
             if (at == moment) {
-                w.give(order);
+                w.give(order, at);
                 ordered = true;
             }
         if (ordered) {
@@ -1134,7 +1138,7 @@ TEST(group_next_answers) {
         World one(many);
         one.book = w.book;
         for (const auto &order : answers)
-            one.give(order);
+            one.give(order, now);
         const Planned made = one.plan(now);
         CHECK_EQ(made.list.members.size(), left);
         CHECK(made.list.held.empty());
@@ -1155,22 +1159,36 @@ TEST(group_next_answers) {
     answer({refuse, allow}, {}, 8);
     answer({both}, over, 13); // a refusal ahead of everything
 
+    // An `allow` is for what had arrived when it was given: what came in that second had come by
+    // then, what comes later waits on.
+    World early(many);
+    early.book = w.book;
+    early.give(allow, a + 22);
+    planned = early.plan(now);
+    CHECK_EQ(planned.list.members.size(), size_t(33 - 23));
+    CHECK_EQ(tagText(planned.list.held), tagText({tags[23], tags[24]}));
+
     // The answers of a done order count too, and nothing else of it.
     World done(many);
     done.book = w.book;
     refuse.about = "old";
-    done.give(refuse);
+    done.give(refuse, now);
     done.orders.back().done = true;
     planned = done.plan(now);
     CHECK_EQ(planned.list.members.size(), size_t(13));
     CHECK_EQ(planned.about, "");
 
-    Order first, second, third;
+    // Of two orders that allow one tag the later one counts, with its time.
+    Order first, second, third, fourth;
     first.allow = {1, 2};
     second.refuse = {2, 3};
     third.allow = {3};
-    const Answers answers = answersOf({{{}, first, false}, {{}, second, true}, {{}, third, false}});
-    CHECK(answers.allow == (std::set<Tag>{1, 3}));
+    fourth.allow = {1};
+    const Answers answers = answersOf({{{}, first, false, 10},
+                                       {{}, second, true, 20},
+                                       {{}, third, false, 30},
+                                       {{}, fourth, false, 40}});
+    CHECK(answers.allow == (std::map<Tag, int64_t>{{1, 40}, {3, 30}}));
     CHECK(answers.refuse == (std::set<Tag>{2}));
 }
 
@@ -2577,7 +2595,7 @@ TEST(group_next_crowded_answers) {
     World other = world();
     order = becoming(Kind::Private);
     order.allow = {waiting};
-    other.give(order);
+    other.give(order, kP + kDay);
     planned = other.plan(kP + kDay);
     CHECK(planned.crowded.empty());
     CHECK_EQ(planned.list.members.size(), size_t(200));

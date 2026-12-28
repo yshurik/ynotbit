@@ -246,7 +246,7 @@ Answers answersOf(const std::vector<Given> &orders) {
     for (const Given &given : orders) {
         for (const Tag tag : given.order.allow) {
             answers.refuse.erase(tag);
-            answers.allow.insert(tag);
+            answers.allow[tag] = given.given;
         }
         for (const Tag tag : given.order.refuse) {
             answers.allow.erase(tag);

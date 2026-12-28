@@ -79,6 +79,11 @@ bool allows(const List &list, const Addresses &admins, const Statement &s) {
     }
     return true;
 }
+// Whether the owner has allowed it: an answer is for what had arrived when it was given.
+bool allowed(const Answers &answers, const Said &one) {
+    const auto at = answers.allow.find(one.statement->tag);
+    return at != answers.allow.end() && one.arrived <= at->second;
+}
 // The lines of "What becomes of a statement". Of line 6 this is the part about `held`: the limits
 // need all of an admin's statements at once (holdOverLimits).
 void decide(std::vector<Said> &said, const List &state, const Addresses &admins, int64_t published,
@@ -93,7 +98,8 @@ void decide(std::vector<Said> &said, const List &state, const Addresses &admins,
         if (one.statement->act == Cmd::Add && mayAsk(one.statement->author))
             added.insert(one.statement->address);
 
-    const auto fateOf = [&](const Statement &s) {
+    const auto fateOf = [&](const Said &one) {
+        const Statement &s = *one.statement;
         // 1. Nobody to listen to. A leave is heard from a member, and from one an add is about.
         if (s.act == Cmd::Leave ? !state.members.count(s.author) && !added.count(s.author)
                                 : !mayAsk(s.author))
@@ -112,40 +118,54 @@ void decide(std::vector<Said> &said, const List &state, const Addresses &admins,
             return Fate::Done;
         // 6. The state holds it back.
         if (admins.count(s.author) && letsInOrPutsOut(s.act) && held.count(s.tag) &&
-            !answers.allow.count(s.tag))
+            !allowed(answers, one))
             return Fate::Waits;
         // 7.
         return Fate::Counts;
     };
     for (Said &one : said)
-        one.fate = fateOf(*one.statement);
+        one.fate = fateOf(one);
 }
 
 // "Limits of an admin": for each admin, each day on which statements arrived and each of the two
-// kinds, the people get numbers, and what is about somebody beyond the limit waits.
+// kinds, the people get numbers, and what is about somebody beyond the limit waits. Only what would
+// count can be made to wait.
 void holdOverLimits(std::vector<Said> &said, const List &state, const Addresses &admins,
                     const Answers &answers) {
+    // What the state has taken in: what is done, and of the old and the refused ones those that
+    // ask for what its list shows.
+    const auto takenIn = [&state](const Said &one) {
+        return one.fate == Fate::Done ||
+               ((one.fate == Fate::Ignored || one.fate == Fate::Refused) &&
+                shows(state, *one.statement));
+    };
     // By the admin, the day and the kind: true for letting in, false for putting out.
     std::map<std::tuple<std::string_view, int64_t, bool>, std::vector<Said *>> batches;
     for (Said &one : said) {
         const Statement &s = *one.statement;
-        if (admins.count(s.author) && letsInOrPutsOut(s.act) && doneOrCounts(one))
+        // Old ones have a place too: a state may have taken them in a minute ago, and without that
+        // an admin would have the whole limit again with every state, by dating words back. Of an
+        // admin's add, remove and ban, decide() ignores only the old ones.
+        if (admins.count(s.author) && letsInOrPutsOut(s.act) &&
+            (takenIn(one) || one.fate == Fate::Ignored || one.fate == Fate::Counts))
             batches[{s.author, one.arrived / kDay, s.act == Cmd::Add}].push_back(&one);
     }
     const int64_t share = int64_t(state.members.size()) * state.limits.removePercent / 100;
     const int64_t mayPutOut = std::max(state.limits.removeMin, share);
     for (auto &[batch, theirs] : batches) {
         const int64_t most = std::get<bool>(batch) ? state.limits.add : mayPutOut;
-        std::sort(theirs.begin(), theirs.end(), [](const Said *a, const Said *b) {
-            const bool aDone = a->fate == Fate::Done, bDone = b->fate == Fate::Done;
-            return aDone != bDone ? aDone : arrivedFirst(*a, *b); // the done ones first
+        // What was taken in goes first: the others may have waited until they were too old, and
+        // with their places one more could go out, or come in, for each of them.
+        std::sort(theirs.begin(), theirs.end(), [&takenIn](const Said *a, const Said *b) {
+            const bool aTaken = takenIn(*a), bTaken = takenIn(*b);
+            return aTaken != bTaken ? aTaken : arrivedFirst(*a, *b);
         });
         std::map<std::string_view, int64_t> numbers; // of the people, from 1
         for (Said *one : theirs) {
             const Statement &s = *one->statement;
             const auto next = int64_t(numbers.size()) + 1;
             const int64_t number = numbers.try_emplace(s.address, next).first->second;
-            if (number > most && one->fate == Fate::Counts && !answers.allow.count(s.tag))
+            if (number > most && one->fate == Fate::Counts && !allowed(answers, *one))
                 one->fate = Fate::Waits;
         }
     }

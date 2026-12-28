@@ -165,7 +165,8 @@ class GroupStore {
     std::vector<group::SeenStatement> statements(const std::string &group) const; // as they came
     // Every copy of one statement: those of this author with this tag.
     void removeStatement(const std::string &group, const std::string &author, group::Tag tag);
-    void forgetStatements(const std::string &group, int64_t before); // by their time, milliseconds
+    // Those whose time and arrival are both before `before`, in milliseconds.
+    void forgetStatements(const std::string &group, int64_t before);
     // The public encryption key of somebody, 33 bytes. Written only when it is another one.
     void setKey(const std::string &group, const std::string &person, ByteView encryption);
 

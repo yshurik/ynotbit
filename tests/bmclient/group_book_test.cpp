@@ -209,7 +209,7 @@ TEST(group_book_fates) {
     CHECK_EQ(settled.fates[stranger], Fate::Ignored);
     CHECK_EQ(members(settled.list), "ben frank owner");
     Answers answers;
-    answers.allow = {held};
+    answers.allow = {{held, 2000}}; // the second in which gina's add arrived
     const Settled allowed = settle(b.book, answers);
     CHECK_EQ(allowed.fates[waiting], Fate::Counts);
     CHECK_EQ(members(allowed.list), "ben frank gina owner");

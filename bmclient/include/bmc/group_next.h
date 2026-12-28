@@ -23,9 +23,10 @@ struct Given {
     OrderMade made; // once it is done, its time is the P of the state that carried it out
     Order order;
     bool done = false; // the newest state has carried it out
+    int64_t given = 0; // when the owner gave it, in seconds
 };
 // The owner's answers in these orders, done or not. Of two about one statement the later order
-// counts.
+// counts. An `allow` is for what had arrived when it was given.
 Answers answersOf(const std::vector<Given> &orders);
 
 // What the program knows beside the book.

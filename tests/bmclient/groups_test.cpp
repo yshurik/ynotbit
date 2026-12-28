@@ -2112,8 +2112,10 @@ TEST(groups_old_statements) {
     CHECK(openGroup(ola, friends.address()).settled.list == before);
 }
 
-// Only a state moves the day from which statements are old. One that comes after it, as old as
-// that, stays until the next state.
+// Only a state moves the day from which statements are old, and one is forgotten when both its time
+// and its arrival are more than 35 days before the P of that state. One that comes after a state,
+// as old as that, stays until the first state whose P is more than 35 days after its arrival: its
+// place in the limits of that day has to be there as long as a state may have taken it in.
 TEST(groups_old_statement_after_the_state) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
     admit(friends, {"ola"});
@@ -2125,8 +2127,14 @@ TEST(groups_old_statement_after_the_state) {
     ola.get(friends.say("ben", said(Cmd::Add, "dave"), kCreated + 2 * kHour), later);
     ola.read(later);
     CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(1));
-    ola.get(friends.state(later + 1), later + 1);
-    ola.read(later + 1);
+    for (const int64_t published : {later + 1, later + 35 * kDay}) {
+        ola.get(friends.state(published), published);
+        ola.read(published);
+        CHECK_EQ(statementsOf(ola, friends.address()).size(), size_t(1));
+    }
+    const int64_t gone = later + 35 * kDay + 1;
+    ola.get(friends.state(gone), gone);
+    ola.read(gone);
     CHECK(statementsOf(ola, friends.address()).empty());
 }
 

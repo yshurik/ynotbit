@@ -524,7 +524,9 @@ void GroupStore::removeStatement(const std::string &group, const std::string &au
 }
 
 void GroupStore::forgetStatements(const std::string &group, int64_t before) {
-    Statement s(db_, "DELETE FROM group_statements WHERE group_address=? AND time<?");
+    // The time of a statement is in milliseconds, its arrival in seconds.
+    Statement s(db_, "DELETE FROM group_statements WHERE group_address=?1 AND time<?2 "
+                     "AND arrived<?2/1000");
     s.text(1, group);
     s.number(2, before);
     s.row();
