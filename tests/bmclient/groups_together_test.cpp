@@ -795,3 +795,46 @@ TEST(groups_together_months) {
     const size_t objects = states(t.alice, address).size();
     CHECK(objects >= 7 && objects <= 14);
 }
+
+// ben removes carol, and then carol leaves, or alice removes her on her laptop, or neither. The
+// laptop hears all of it. alice's first computer has heard none of it and may make a state that
+// still has her. The laptop takes her out, and alice undoes ben there: carol stays out, for her own
+// word and alice's are not ben's to take back. When ben alone has put her out, she is back.
+TEST(groups_together_undo_after_leave) {
+    const EasyWork easy;
+    enum class Also { Leaves, Alice, Nothing };
+    const std::vector<std::pair<Also, bool>> cases{{Also::Leaves, false},
+                                                   {Also::Leaves, true},
+                                                   {Also::Alice, false},
+                                                   {Also::Alice, true},
+                                                   {Also::Nothing, true}};
+    for (const auto &[also, between] : cases) {
+        Together t;
+        const std::string address = t.address(), carol = person("carol").address;
+        say(t.ben, t.group, said(Cmd::Remove, "carol"), (kNow + 100) * 1000);
+        handOut(t.ben, kNow + 100);
+        Reader &other = also == Also::Alice ? t.laptop : t.carol;
+        if (also == Also::Leaves)
+            say(t.carol, t.group, said(Cmd::Leave), (kNow + 110) * 1000);
+        else if (also == Also::Alice)
+            say(t.laptop, t.group, said(Cmd::Remove, "carol"), (kNow + 110) * 1000);
+        handOut(other, kNow + 110);
+        pass({&t.ben, &t.carol, &t.laptop}, kNow + 120);
+        t.laptop.readAll(kNow + 120);
+        if (between) {
+            give(t.alice, t.group, about("new words"), kNow + 200);
+            goOn({&t.alice}, kNow + 200);
+            t.laptop.get(broadcasts(t.alice), kNow + 300);
+            goOn({&t.laptop}, kNow + 300);
+        }
+        goOn({&t.laptop}, kNow + kDay + 200);
+        CHECK(!newestState(t.laptop, address).list.members.count(carol));
+        bmc::group::Order order;
+        order.undo = bmc::group::Undo{person("ben").address, kNow, {}};
+        give(t.laptop, t.group, order, kNow + kDay + 300);
+        goOn({&t.laptop}, kNow + kDay + 300);
+        goOn({&t.laptop}, kNow + 2 * kDay + 400);
+        CHECK_EQ(newestState(t.laptop, address).list.members.count(carol),
+                 size_t(also == Also::Nothing));
+    }
+}

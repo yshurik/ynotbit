@@ -1299,13 +1299,15 @@ TEST(group_next_undo) {
         added.say(Cmd::Remove, "ben", "judy", kSince + 10);
         CHECK_EQ(person(after(std::move(added)).list.members.at("judy")),
                  std::to_string(kToday - 5) + " by alice, key of judy");
-        // A state in between that had her: what its maker knew has no say either.
+        // A state in between that still had her, although carl's removal had come before it:
+        // another computer may have made it without having heard of it. It counts, and she stays
+        // out once a state has been made without her. So it is also with a word that had no effect
+        // when a state took it in, which no state tells.
         World between = story({"judy"}, Kind::Private, first);
         between.current.list.applied = {between.say(Cmd::Remove, "carl", "judy", then)};
         between.next(kP, 1);
         between.say(Cmd::Remove, "ben", "judy", kSince + 10);
-        CHECK_EQ(person(after(std::move(between)).list.members.at("judy")),
-                 "100 by alice, key of judy");
+        CHECK_EQ(after(std::move(between)).list.members.count("judy"), size_t(!taken));
 
         // A ban with a statement goes and kim is back, but for whom the owner leaves out.
         const auto banning = [](std::vector<std::string> admins = {"ben", "carl"}) {
@@ -1696,8 +1698,8 @@ TEST(group_next_undo_race) {
     w.give(undoing("ben", kP - kDay));
     CHECK(w.plan(kP + 2 * kHour).list.members.count("carol"));
 
-    // What others have said speaks against her only when the maker of the state that had her did
-    // not know it yet: when it did not arrive before the first P of that state.
+    // What others have said against her counts also when it arrived before the first P of the state
+    // that had her: another computer of the owner may have made it without having heard of it.
     const auto carls = [](int64_t arrived, int64_t saidAgain = kP, bool copy = false) {
         World w = story();
         w.say(Cmd::Remove, "carl", "carol", kP - 1, arrived);
@@ -1713,19 +1715,65 @@ TEST(group_next_undo_race) {
         return w.plan(saidAgain + 2 * kHour).list.members.count("carol") != 0;
     };
     CHECK(!carls(kP + 5));
-    CHECK(!carls(kP)); // at the very P it did not come before
-    CHECK(carls(kP - 1));
-    CHECK(!carls(kP + 5 * kDay, kP + 14 * kDay)); // the first P of that state counts
-    CHECK(carls(kP + 5, kP, true));
+    CHECK(!carls(kP));
+    CHECK(!carls(kP - 1));
+    CHECK(!carls(kP + 5 * kDay, kP + 14 * kDay));
+    CHECK(!carls(kP + 5, kP, true));
 
-    // Who comes back is not put out by a leave of theirs from before the state that had them.
+    // So it is with a leave of theirs from before that state.
     World left = story({"pat"}, Kind::Private, kP - kDay);
     left.leaves("pat", kP - 2 * kDay);
     left.say(Cmd::Remove, "ben", "pat", kP - kDay + 100);
     left.current.list.members.erase("pat");
     left.next(kP, 1);
     left.give(undoing("ben", kP - kDay));
-    CHECK(left.plan(kSince + kHour).list.members.count("pat"));
+    CHECK(!left.plan(kSince + kHour).list.members.count("pat"));
+
+    // Unless an add came after it, before that state: then its maker knew what had come, and who
+    // comes back has the old entry. Of what came twice the first arrival counts.
+    World again = story({"pat"}, Kind::Private, kP - kDay);
+    again.current.list.applied = {again.leaves("pat", kP - 3 * kDay),
+                                  again.say(Cmd::Add, "carl", "pat", kP - 2 * kDay)};
+    SeenStatement copy = again.book.statements.back();
+    copy.statement.arrived = kP - 100;
+    again.book.statements.push_back(copy);
+    again.say(Cmd::Remove, "ben", "pat", kP - kDay + 100);
+    again.current.list.members.erase("pat");
+    again.next(kP, 1);
+    again.give(undoing("ben", kP - kDay));
+    CHECK_EQ(person(again.plan(kSince + kHour).list.members.at("pat")), "100 by alice, key of pat");
+}
+
+// Where another computer of the owner has undone more already, an older word of ben's bans nobody
+// again and lets nobody in again: an undo takes back and does nothing a second time.
+TEST(group_next_undo_after_undo) {
+    // ben banned dave and let erin in before kSince, and said both again after it. A state has had
+    // all of it, and an undo that reached back further has taken it back: dave is in, erin is not.
+    World w = story();
+    w.current.list.applied = {
+        w.say(Cmd::Ban, "ben", "dave", kSince - 100), w.say(Cmd::Add, "ben", "erin", kSince - 100),
+        w.say(Cmd::Ban, "ben", "dave", kSince + 100), w.say(Cmd::Add, "ben", "erin", kSince + 100)};
+    w.next(kSince + 200, 1);
+    Planned planned = undone(w);
+    CHECK_EQ(names(planned.list.members), "alice ben carl carol dave frank");
+    CHECK_EQ(bans(planned.list), "");
+
+    // Where the state bans dave by ben, the ban of before kSince stays.
+    World banned = w;
+    banned.current.list.members.erase("dave");
+    (*banned.current.list.banned)["dave"] = "ben";
+    banned.update();
+    planned = undone(banned);
+    CHECK_EQ(bans(planned.list), "dave:ben");
+    CHECK_EQ(names(planned.list.members), "alice ben carl carol frank");
+
+    // ben's unban after kSince of gina, whom carl had banned, is taken back: carl's ban is there
+    // again, although the state had none.
+    World lifted = story();
+    lifted.current.list.applied = {lifted.say(Cmd::Ban, "carl", "gina", kSince - 100),
+                                   lifted.say(Cmd::Unban, "ben", "gina", kSince + 100)};
+    lifted.next(kSince + 200, 1);
+    CHECK_EQ(bans(undone(lifted).list), "gina:carl");
 }
 
 TEST(group_next_undo_late) {

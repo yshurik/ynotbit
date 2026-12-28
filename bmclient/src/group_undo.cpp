@@ -195,6 +195,15 @@ bool goneByWord(const std::string &person, const SeenState &had, const Undoing &
                       s.time / 1000 <= *went + kClocks && takes(it.all, s);
            });
 }
+// Whether the maker of the newest state that had them had heard of what had come about them before
+// its first P. Not when the last add, remove, ban or leave among that is against them: then another
+// computer of the owner may have made that state without having heard of it.
+bool makerHeard(const SeenState &had, const std::vector<Word> &words) {
+    const auto last = std::find_if(words.rbegin(), words.rend(), [&had](const Word &word) {
+        return word.statement->act != Cmd::Unban && word.arrived < had.first;
+    });
+    return last == words.rend() || last->statement->act == Cmd::Add;
+}
 // 3. Somebody who is not on the list as they come back; nullopt: they stay out.
 std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
     // The old entry: what a state had of them, unless an undone admin let them in.
@@ -208,10 +217,11 @@ std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
         }
     const Statement *add = nullptr; // the earliest since the last word against them
     bool against = false;
-    if (const auto words = it.left.find(person); words != it.left.end())
+    if (const auto words = it.left.find(person); words != it.left.end()) {
+        const bool heard = had && makerHeard(*had, words->second);
         for (const Word &word : words->second) {
             const Statement &s = *word.statement;
-            if (s.act == Cmd::Unban || (had && word.arrived < had->first))
+            if (s.act == Cmd::Unban || (heard && word.arrived < had->first))
                 continue; // the maker of that state knew it
             if (s.act != Cmd::Add) {
                 against = true;
@@ -220,6 +230,7 @@ std::optional<Member> cameBack(const std::string &person, const Undoing &it) {
                 add = &s;
             }
         }
+    }
     if (add) {
         if (old && !against)
             return old;
@@ -244,14 +255,18 @@ void letBack(List &list, const std::set<std::string> &who, const Undoing &it) {
 void changeList(List &list, const Undoing &it, const std::vector<std::string> &admins,
                 int64_t now) {
     std::set<std::string> gone = putOutLetIn(list, it.fresh, admins);
-    // About whom they take something back, and of these a `ban` or an `unban`.
+    // About whom they take something back that is no `add`, and whose bans are looked at: of an
+    // `unban` that is taken back, and of a `ban` where the state bans them. Where another computer
+    // of the owner has undone more already, an older word bans nobody again and lets nobody in.
     std::set<std::string> spoken, bans;
     for (const SeenStatement &seen : it.book.statements) {
         const Statement &s = seen.statement;
         if (!takes(it.fresh, s))
             continue;
-        spoken.insert(s.address);
-        if (s.act == Cmd::Ban || s.act == Cmd::Unban)
+        if (s.act != Cmd::Add)
+            spoken.insert(s.address);
+        if (s.act == Cmd::Unban ||
+            (s.act == Cmd::Ban && list.banned && list.banned->count(s.address)))
             bans.insert(s.address);
     }
     if (list.banned)
