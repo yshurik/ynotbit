@@ -365,6 +365,7 @@ if(Python3_Interpreter_FOUND)
  add_test(NAME third-party-licences COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-third-party-licences.py
   ${secp256k1_SOURCE_DIR} ${miniupnpc_SOURCE_DIR})
+ set_tests_properties(translations swagger-ui-notice third-party-licences PROPERTIES LABELS checks)
 endif()
 foreach(target ynotbit desktop_tests readme_screenshots i18n_tests)
  add_dependencies(${target} ynotbit_lrelease)
@@ -384,3 +385,4 @@ add_executable(bmclient_parity_tests tests/bmclient/main.cpp ${BMC_PARITY_TESTS}
 target_link_libraries(bmclient_parity_tests PRIVATE bmclient Qt6::Core)
 add_test(NAME bmclient-parity COMMAND bmclient_parity_tests)
 set_tests_properties(bmclient-parity PROPERTIES TIMEOUT 600)
+label_tests(app)

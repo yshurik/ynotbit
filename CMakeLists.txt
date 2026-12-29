@@ -78,6 +78,17 @@ FetchContent_Declare(secp256k1
  URL https://github.com/bitcoin-core/secp256k1/archive/refs/tags/v0.6.0.tar.gz
  URL_HASH SHA256=785bb98e7d6705c51c8dfa8ac3af6aa2ccfa3774714d51c0b9e28fac1146e9f1)
 FetchContent_MakeAvailable(secp256k1)
+# The part of the project that a test is about, as a label of ctest: `ctest -L node` runs only those,
+# `ctest -LE app` leaves those out. It goes to all tests of this folder that have no label yet.
+function(label_tests label)
+ get_property(tests DIRECTORY PROPERTY TESTS)
+ foreach(test IN LISTS tests)
+  get_test_property(${test} LABELS labels)
+  if(NOT labels)
+   set_tests_properties(${test} PROPERTIES LABELS ${label})
+  endif()
+ endforeach()
+endfunction()
 add_executable(peer_policy_tests tests/peer_policy_tests.c)
 target_include_directories(peer_policy_tests PRIVATE ${NTB}/src)
 add_test(NAME peer-policy COMMAND peer_policy_tests)
@@ -177,7 +188,9 @@ if(Python3_Interpreter_FOUND)
  # without RIPEMD-160 cannot tell (77).
  add_test(NAME group-vectors COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/group_vectors.py --check)
  set_tests_properties(group-vectors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+ set_tests_properties(sdk-tags group-vectors PROPERTIES LABELS checks)
 endif()
+label_tests(node)
 if(NOT WIN32)
  # The bot library, the chat bot's engine and chat_responder, the reference bot on the library's C
  # ABI. POSIX only for now: the node supervisor and the data directory lock are.

@@ -256,10 +256,12 @@ struct HandmadeGroup {
     }
 };
 
-// The vault of a person is made once for all tests, with one mailbox key: a vault costs 150 ms.
+// The vault of a person is made once for all tests, with one mailbox key: a vault costs 150 ms. So
+// is an empty mailbox with that key, for each Reader to start from a copy of: to make one takes
+// more than most tests do with it.
 struct Home {
     std::shared_ptr<bmc::Vault> vault = std::make_shared<bmc::Vault>();
-    std::string path, password, mailboxKey;
+    std::string path, password, mailboxKey, emptyMailbox;
 };
 inline Home &homeOf(const std::string &name) {
     static std::map<std::string, Home> homes;
@@ -270,6 +272,9 @@ inline Home &homeOf(const std::string &name) {
         home.vault->create(home.path, home.password);
         home.vault->addIdentity(person(name));
         home.mailboxKey = home.vault->addMailboxKey();
+        home.emptyMailbox = bmc::test::tempDir() + "/empty.bmmail";
+        bmc::Mailbox().create(home.emptyMailbox, home.mailboxKey,
+                              home.vault->mailboxKey(home.mailboxKey));
     }
     return home;
 }
@@ -290,7 +295,8 @@ struct Reader {
         vaultPath = home.path;
         password = home.password;
         mailboxKey = home.mailboxKey;
-        mailbox->create(mailPath, mailboxKey, vault->mailboxKey(mailboxKey));
+        std::filesystem::copy_file(bmc::path(home.emptyMailbox), bmc::path(mailPath));
+        mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
         start();
     }
     void get(const bmc::Bytes &object, int64_t received) { // into the store of its node

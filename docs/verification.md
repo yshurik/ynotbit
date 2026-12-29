@@ -44,7 +44,8 @@ Tests never send messages to the public Bitmessage network. These checks are not
 an independent security audit or public-network certification.
 
 Run the complete suite with `ctest --test-dir build --output-on-failure` after
-configuring Qt and the encrypted-storage dependencies.
+configuring Qt and the encrypted-storage dependencies. CONTRIBUTING.md says how to
+run the tests of one part only.
 
 ## Widgets 0.4.0 performance check
 

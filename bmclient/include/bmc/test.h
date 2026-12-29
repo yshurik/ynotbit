@@ -1,6 +1,7 @@
 // A small test harness with no dependency: tests register themselves when the program starts and
 // tests/bmclient/main.cpp runs them.
 #pragma once
+#include <algorithm>
 #include <bmc/bytes.h>
 #include <chrono>
 #include <filesystem>
@@ -16,14 +17,20 @@ namespace bmc::test {
 struct Case {
     const char *name;
     std::function<void()> run;
+    std::string suite; // the file it stands in: "delivery" for tests/bmclient/delivery_test.cpp
 };
+inline std::string suiteOf(std::string file) {
+    file.erase(0, file.find_last_of("/\\") + 1); // npos + 1 is 0
+    file.erase(std::min(file.find('.'), file.size()));
+    return file.ends_with("_test") ? file.substr(0, file.size() - 5) : file;
+}
 inline std::vector<Case> &cases() {
     static std::vector<Case> list;
     return list;
 }
 struct Registrar {
-    Registrar(const char *name, std::function<void()> run) {
-        cases().push_back({name, std::move(run)});
+    Registrar(const char *name, std::function<void()> run, const char *file = "") {
+        cases().push_back({name, std::move(run), suiteOf(file)});
     }
 };
 struct Failure {
@@ -79,8 +86,8 @@ inline bmc::Bytes readFile(const std::string &path) {
 #define BMC_TEST_JOIN(a, b) BMC_TEST_JOIN2(a, b)
 #define TEST(name)                                                                                 \
     static void BMC_TEST_JOIN(bmc_test_, name)();                                                  \
-    static ::bmc::test::Registrar BMC_TEST_JOIN(bmc_registrar_,                                    \
-                                                name)(#name, BMC_TEST_JOIN(bmc_test_, name));      \
+    static ::bmc::test::Registrar BMC_TEST_JOIN(bmc_registrar_, name)(                             \
+        #name, BMC_TEST_JOIN(bmc_test_, name), __FILE__);                                          \
     static void BMC_TEST_JOIN(bmc_test_, name)()
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
