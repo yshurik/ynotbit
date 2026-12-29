@@ -228,16 +228,19 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE INDEX IF NOT EXISTS group_invited_group ON group_invited(group_address)",
           // The invites that have come here (GroupStore::Invitation), one for each letter. Their
           // groups are mostly not open here, so no reference to group_list. `state` is the number
-          // of Invitation::State and `accept` the id of the letter that says that it is joined.
-          // AUTOINCREMENT: the number of a removed row is not given to another one, as a program
-          // knows a row by it. `words` is last, as it can be long.
-          "CREATE TABLE IF NOT EXISTS group_invitations(id INTEGER PRIMARY KEY AUTOINCREMENT,me "
-          "TEXT NOT NULL,group_address TEXT NOT NULL,inviter TEXT NOT NULL,token BLOB NOT NULL,"
-          "title TEXT NOT NULL,name TEXT NOT NULL,kind INTEGER NOT NULL,until INTEGER NOT NULL,"
-          "state INTEGER NOT NULL,accept TEXT NOT NULL,subject TEXT NOT NULL,words TEXT NOT NULL,"
+          // of Invitation::State, `accept` the id of the letter that says that it is joined and
+          // `sha` says which letter it was. `words` is last, as it can be long.
+          // No row is removed. The node keeps objects for as long as the user has set, 90 days by
+          // default, and a new identity has them all read again: without its row an invite that
+          // was answered would come back as a new one. What is over keeps no word of the letter:
+          // a small row for each click of the user.
+          "CREATE TABLE IF NOT EXISTS group_invitations(id INTEGER PRIMARY KEY,me TEXT NOT NULL,"
+          "group_address TEXT NOT NULL,inviter TEXT NOT NULL,token BLOB NOT NULL,title TEXT NOT "
+          "NULL,name TEXT NOT NULL,kind INTEGER NOT NULL,until INTEGER NOT NULL,state INTEGER NOT "
+          "NULL,accept TEXT NOT NULL,sha BLOB NOT NULL,subject TEXT NOT NULL,words TEXT NOT NULL,"
           "UNIQUE(token,group_address,inviter,me))",
           "CREATE INDEX IF NOT EXISTS group_invitations_group ON "
-          "group_invitations(group_address,state,until)",
+          "group_invitations(group_address,state)",
           "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)"}) {
         Statement s(db, table);
         s.row();

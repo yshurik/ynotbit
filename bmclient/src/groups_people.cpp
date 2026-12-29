@@ -9,6 +9,7 @@
 #include <bmc/error.h>
 #include <bmc/group_message.h>
 #include <bmc/groups.h>
+#include <bmc/hash.h>
 #include <bmc/identity.h>
 #include <bmc/mailbox.h>
 #include <bmc/random.h>
@@ -47,6 +48,9 @@ bool mayBeInvite(std::string_view body) {
 bool isOver(const std::string &state) {
     return state == "acknowledged" || state == "published" || state == "cancelled" ||
            state == "expired";
+}
+bool isBanned(const group::List &list, const std::string &person) {
+    return list.banned && list.banned->count(person);
 }
 } // namespace
 
@@ -87,10 +91,11 @@ bool Groups::Reading::takeInvite(const group::Invite &invite, const DecodedEnvel
     if (!tag || tag->empty())
         return false;
     GroupStore store(mailbox_);
+    const Bytes sha = hash(Digest::Sha256, view(mail.subject + "\n" + mail.body));
     // The same letter in another object, or read again: nothing changes, so what was answered does
-    // not come back.
-    if (store.hasInvitation(mail.to, invite.group, mail.from, invite.token))
-        return true;
+    // not come back. With other words somebody has quoted it, and that is a letter.
+    if (const auto known = store.invitationSha(mail.to, invite.group, mail.from, invite.token))
+        return *known == sha;
     // 14 days after it came, or 14 days after the start of its object where that was sooner: one
     // try of a letter lives for 4 days.
     const int64_t until =
@@ -115,11 +120,9 @@ bool Groups::Reading::takeInvite(const group::Invite &invite, const DecodedEnvel
     row.name = invite.name;
     row.kind = invite.kind;
     row.until = until;
+    row.sha = sha;
     row.subject = mail.subject;
     row.words = splitBotTrailer(mail.body)->words; // readInvite() has read the last line so
-    // A mailbox without a group has no look that removes what was answered long ago, so what comes
-    // in does: the table does not grow past it.
-    store.forgetInvitations(now_);
     store.addInvitation(row);
     return true;
 }
@@ -148,7 +151,7 @@ void Groups::invite(Mailbox &mailbox, const Vault &vault, const std::string &gro
     const group::List &list = shown->settled.list;
     if (list.members.count(person))
         throw Error(Code::State, "they are on the list already");
-    if (list.banned && list.banned->count(person))
+    if (isBanned(list, person))
         throw Error(Code::State, "they are banned");
     if (text::isBlank(subject) && text::isBlank(words))
         throw Error(Code::Argument, "an invite says something");
@@ -188,10 +191,11 @@ std::vector<GroupInvited> Groups::invited(Mailbox &mailbox, const Vault &vault,
     if (!shown)
         return found;
     GroupStore store(mailbox);
+    const group::List &list = shown->settled.list;
     std::map<std::string, size_t> places;          // of the persons in `found`
     for (const auto &row : store.invited(group)) { // the latest first
         const int64_t until = row.made + kAnswerable;
-        if (until <= now || shown->settled.list.members.count(row.person))
+        if (until <= now || list.members.count(row.person) || isBanned(list, row.person))
             continue;
         const auto letter = store.letter(row.letter);
         const bool received = letter && letter->state == "acknowledged";
@@ -225,7 +229,7 @@ void Groups::endLetter(Mailbox &mailbox, const std::string &id) {
     mailbox.cancel(id);
 }
 
-void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now) {
+void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry) {
     const group::Settled &settled = entry.group.settled;
     const group::List &list = settled.list;
     for (const auto &letter : store.letters(entry.group.address)) {
@@ -233,20 +237,19 @@ void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry
             continue;
         using What = GroupStore::Letter::What;
         const bool invite =
-            letter.what == What::Invite && (settled.closed || list.members.count(letter.to) ||
-                                            (list.banned && list.banned->count(letter.to)));
+            letter.what == What::Invite &&
+            (settled.closed || list.members.count(letter.to) || isBanned(list, letter.to));
         const bool accept = letter.what == What::Accept && onList(entry.group.address, letter.from);
         if (invite || accept)
             endLetter(mailbox, letter.id);
     }
-    for (const auto &[row, me] :
-         store.waitingEnded(entry.group.address, now - GroupStore::kAnsweredKept))
+    for (const auto &[row, me] : store.joined(entry.group.address))
         if (onList(entry.group.address, me))
-            store.removeInvitation(row);
+            store.endInvitation(row);
 }
 
 std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &vault,
-                                                 int64_t now) {
+                                                 int64_t /*now*/) {
     std::vector<GroupInvitation> found;
     // As in find(): neither a closed mailbox nor a locked vault leaves keys or lists in memory.
     if (!mailbox.isOpen() || !vault.unlocked()) {
@@ -257,8 +260,8 @@ std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &
     GroupStore store(mailbox);
     for (auto &row : store.invitations()) {
         const bool joined = row.state == GroupStore::Invitation::State::Joined;
-        // What was joined long ago goes with the next look, so it is not told of either.
-        if (onList(row.group, row.me) || (joined && row.until + GroupStore::kAnsweredKept <= now))
+        // Joined and on the list: it is over, and the next look writes that down.
+        if (joined && onList(row.group, row.me))
             continue;
         GroupInvitation told;
         told.row = row.row;
@@ -297,6 +300,7 @@ void Groups::join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &i
         throw Error(Code::State, "this invite has run out");
     if (!identityOf(vault, row->me))
         throw Error(Code::State, "the identity that was invited is not in the vault");
+    checkPart(mailbox, vault, row->group, row->me);
     group::Message accept;
     accept.cmd = group::Cmd::Accept;
     accept.group = row->group;
@@ -308,9 +312,9 @@ void Groups::join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &i
     letter.body = group::writeMessage(accept);
     letter.what = GroupStore::Letter::What::Accept;
     Mailbox::Batch batch(mailbox);
-    takePart(mailbox, vault, row->group, row->me, now);
+    takePart(mailbox, row->group, row->me, now);
     const std::string id = store.addLetter(letter, now);
-    store.setInvitation(row->row, GroupStore::Invitation::State::Joined, id);
+    store.joinInvitation(row->row, id);
     Delivery::rereadKept(mailbox); // the inviter's key may be kept already
     batch.commit();
     forget(); // memory does not have the group as it is now
@@ -319,7 +323,12 @@ void Groups::join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &i
 void Groups::decline(Mailbox &mailbox, const GroupInvitation &invitation) {
     GroupStore store(mailbox);
     const auto row = store.invitation(invitation.row);
-    if (row && row->state == GroupStore::Invitation::State::Waits)
-        store.setInvitation(row->row, GroupStore::Invitation::State::Declined, {});
+    if (!row || row->state == GroupStore::Invitation::State::Over)
+        return;
+    Mailbox::Batch batch(mailbox);
+    if (row->state == GroupStore::Invitation::State::Joined)
+        endLetter(mailbox, row->accept);
+    store.endInvitation(row->row);
+    batch.commit();
 }
 } // namespace bmc

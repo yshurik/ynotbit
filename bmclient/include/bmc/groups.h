@@ -45,7 +45,8 @@ struct GroupInvited {
 // An invite that has come here: one for each letter.
 struct GroupInvitation {
     enum class State {
-        Waits,  // for the user, also when it has run out: then it can only be declined
+        Waits,  // for the user. When it has run out, or the identity is on the list by now, it can
+                // only be declined
         Joined, // the user has joined, and the group has not let them in yet
         NoRight // the same, and whoever invited them may not let anybody in
     };
@@ -129,15 +130,17 @@ class Groups {
                                       const std::string &group, int64_t now);
     // Ends the letters of the invites to this person, and their tokens are not known any more.
     void uninvite(Mailbox &mailbox, const std::string &group, const std::string &person);
-    // The invites that have come, the newest first, without what was declined and what is about a
-    // group in which the identity is on the list by now.
+    // The invites that have come and are not over, the newest first. One is over when it was
+    // declined, and when it was joined and the identity is on the list. What waits stays until it
+    // is declined.
     std::vector<GroupInvitation> invitations(Mailbox &mailbox, const Vault &vault, int64_t now);
     // Takes part in the group from now on as the identity that was invited, and tells the inviter.
-    // Throws Error(State) when the invite has run out or does not wait any more, and when another
-    // identity takes part in the group already.
+    // Throws Error(State) when the invite has run out or does not wait any more, when the identity
+    // is not in the vault, and while another identity of the vault is on the list, has joined, or
+    // has still to leave.
     void join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &invitation,
               int64_t nowMs);
-    // It waits no more.
+    // It is over. The answer of one that was joined is taken back, as far as it has not gone out.
     void decline(Mailbox &mailbox, const GroupInvitation &invitation);
     // The number of the current chan of a private group when its key has got out: somebody with no
     // right to it wrote into it a day ago or longer. Who is on the list, was a member under this
@@ -280,15 +283,18 @@ class Groups {
     void endLetter(Mailbox &mailbox, const std::string &id);
     // What a look does for the invites about a group. It ends the letters that nobody waits for
     // any more: the invites to whoever is on the list or banned, all of them in a closed group,
-    // and the accept of whoever is on the list. And what waits about a group in which its identity
-    // is on the list goes, kAnsweredKept after its end.
-    void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now);
-    // From now on `me`, an identity of this vault, takes part in the group, which is opened if it
-    // is not, and what the node has kept of it is read with its key. Rows only, in the commit of
-    // the caller, which then drops memory (forget()). Throws Error(State) when another identity of
-    // the vault takes part and is on the list.
-    void takePart(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                  const std::string &me, int64_t now);
+    // and the accept of whoever is on the list. What was joined by one who is on the list is over.
+    void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry);
+    // One identity of a vault takes part in a group, and `me` is to be it. Throws Error(State)
+    // while another one is on the list here, while another one has joined and waits to be let in,
+    // and while a leave of another one has not gone out: what the user has said is not dropped
+    // without a word.
+    void checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                   const std::string &me);
+    // From now on `me` takes part in the group, which is opened if it is not, and what the node
+    // has kept of it is read with its key. Rows only, in the commit of the caller, which then
+    // drops memory (forget()). It checks nothing (checkPart()).
+    void takePart(Mailbox &mailbox, const std::string &group, const std::string &me, int64_t now);
     // Another identity takes the place of `me`: what `me` has said here and is not out fails, and
     // no statement of it is said again. A row has no writer of its own, so whatever is made from
     // it later is signed by the new one, which must not speak for the old.

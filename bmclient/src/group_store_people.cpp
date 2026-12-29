@@ -31,8 +31,8 @@ std::optional<GroupStore::Letter> letterFrom(const Statement &row) {
 }
 // The columns that invitationFrom() reads.
 constexpr const char *kInvitationColumns =
-    "SELECT id,me,group_address,inviter,token,title,name,kind,until,state,accept,subject,words "
-    "FROM group_invitations ";
+    "SELECT id,me,group_address,inviter,token,title,name,kind,until,state,accept,sha,subject,"
+    "words FROM group_invitations ";
 // A row of kInvitationColumns. nullopt for a state that no invitation has, as only a damaged
 // mailbox has it.
 std::optional<GroupStore::Invitation> invitationFrom(const Statement &row) {
@@ -53,8 +53,9 @@ std::optional<GroupStore::Invitation> invitationFrom(const Statement &row) {
     invitation.until = row.number(8);
     invitation.state = State(state);
     invitation.accept = row.text(10);
-    invitation.subject = row.text(11);
-    invitation.words = row.text(12);
+    invitation.sha = row.blob(11);
+    invitation.subject = row.text(12);
+    invitation.words = row.text(13);
     return invitation;
 }
 } // namespace
@@ -137,20 +138,23 @@ void GroupStore::forgetInvited(int64_t now) {
     s.row();
 }
 
-bool GroupStore::hasInvitation(const std::string &me, const std::string &group,
-                               const std::string &inviter, ByteView token) const {
-    Statement s(db_, "SELECT 1 FROM group_invitations WHERE token=? AND group_address=? AND "
+std::optional<Bytes> GroupStore::invitationSha(const std::string &me, const std::string &group,
+                                               const std::string &inviter, ByteView token) const {
+    Statement s(db_, "SELECT sha FROM group_invitations WHERE token=? AND group_address=? AND "
                      "inviter=? AND me=?");
     s.blob(1, token);
     s.text(2, group);
     s.text(3, inviter);
     s.text(4, me);
-    return s.row();
+    if (!s.row())
+        return {};
+    return s.blob(0);
 }
 
 void GroupStore::addInvitation(const Invitation &invitation) {
     Statement s(db_, "INSERT INTO group_invitations(me,group_address,inviter,token,title,name,"
-                     "kind,until,state,accept,subject,words) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+                     "kind,until,state,accept,sha,subject,words) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,"
+                     "?)");
     s.text(1, invitation.me);
     s.text(2, invitation.group);
     s.text(3, invitation.inviter);
@@ -161,8 +165,9 @@ void GroupStore::addInvitation(const Invitation &invitation) {
     s.number(8, invitation.until);
     s.number(9, int64_t(invitation.state));
     s.text(10, invitation.accept);
-    s.text(11, invitation.subject);
-    s.text(12, invitation.words);
+    s.blob(11, invitation.sha);
+    s.text(12, invitation.subject);
+    s.text(13, invitation.words);
     s.row();
 }
 
@@ -176,7 +181,8 @@ std::optional<GroupStore::Invitation> GroupStore::invitation(int64_t row) const 
 
 std::vector<GroupStore::Invitation> GroupStore::invitations() const {
     std::vector<Invitation> found;
-    Statement s(db_, (std::string(kInvitationColumns) + "WHERE state<>1 ORDER BY id DESC").c_str());
+    Statement s(db_,
+                (std::string(kInvitationColumns) + "WHERE state IN(0,2) ORDER BY id DESC").c_str());
     while (s.row())
         if (auto invitation = invitationFrom(s))
             found.push_back(std::move(*invitation));
@@ -199,35 +205,26 @@ std::vector<std::pair<std::string, std::string>> GroupStore::strangers(int64_t n
     return found;
 }
 
-std::vector<std::pair<int64_t, std::string>> GroupStore::waitingEnded(const std::string &group,
-                                                                      int64_t end) const {
+std::vector<std::pair<int64_t, std::string>> GroupStore::joined(const std::string &group) const {
     std::vector<std::pair<int64_t, std::string>> found;
-    Statement s(db_, "SELECT id,me FROM group_invitations WHERE group_address=? AND state=0 AND "
-                     "until<=?");
+    Statement s(db_, "SELECT id,me FROM group_invitations WHERE group_address=? AND state=2");
     s.text(1, group);
-    s.number(2, end);
     while (s.row())
         found.emplace_back(s.number(0), s.text(1));
     return found;
 }
 
-void GroupStore::setInvitation(int64_t row, Invitation::State state, const std::string &accept) {
-    Statement s(db_, "UPDATE group_invitations SET state=?,accept=? WHERE id=?");
-    s.number(1, int64_t(state));
-    s.text(2, accept);
-    s.number(3, row);
+void GroupStore::joinInvitation(int64_t row, const std::string &accept) {
+    Statement s(db_, "UPDATE group_invitations SET state=2,accept=? WHERE id=?");
+    s.text(1, accept);
+    s.number(2, row);
     s.row();
 }
 
-void GroupStore::removeInvitation(int64_t row) {
-    Statement s(db_, "DELETE FROM group_invitations WHERE id=?");
+void GroupStore::endInvitation(int64_t row) {
+    Statement s(db_, "UPDATE group_invitations SET state=1,title='',name='',subject='',words='' "
+                     "WHERE id=?");
     s.number(1, row);
-    s.row();
-}
-
-void GroupStore::forgetInvitations(int64_t now) {
-    Statement s(db_, "DELETE FROM group_invitations WHERE state IN(1,2) AND until<=?");
-    s.number(1, now - kAnsweredKept);
     s.row();
 }
 } // namespace bmc

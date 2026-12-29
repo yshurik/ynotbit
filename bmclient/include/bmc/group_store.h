@@ -300,9 +300,6 @@ class GroupStore {
 
     // The row of an invite goes this long after it was made.
     static constexpr int64_t kInvitedKept = 30 * 86400;
-    // An invitation that is declined or joined, or whose identity is on the list, goes this long
-    // after its end: no object of its letter is alive then.
-    static constexpr int64_t kAnsweredKept = 16 * 86400;
     // Somebody whom this program has invited: one row for each invite.
     struct Invited {
         std::string group, person;
@@ -316,11 +313,11 @@ class GroupStore {
     void forgetInvited(int64_t now); // those made kInvitedKept ago or earlier
 
     // An invite that has come here: one row for each letter, which the identity, the group, the
-    // inviter and the token name. It keeps all that the letter says. Its group is mostly not open
-    // here.
+    // inviter and the token name. It keeps all that the letter says until it is over. Its group is
+    // mostly not open here. The row stays for good (group_store.cpp says why).
     struct Invitation {
-        // The numbers are those of the rows.
-        enum class State { Waits, Declined, Joined };
+        // The numbers are those of the rows. Over: declined, or joined and on the list.
+        enum class State { Waits, Over, Joined };
         int64_t row = 0;
         std::string me, group, inviter;
         Bytes token;
@@ -329,25 +326,25 @@ class GroupStore {
         int64_t until = 0; // seconds
         State state = State::Waits;
         std::string accept; // the id of the letter that says that it is joined
+        Bytes sha;          // SHA-256 of the letter: its subject, a line break and its whole body
         std::string subject, words;
     };
-    bool hasInvitation(const std::string &me, const std::string &group, const std::string &inviter,
-                       ByteView token) const;
+    // The sha of the letter of the row that these name. nullopt: there is no such row.
+    std::optional<Bytes> invitationSha(const std::string &me, const std::string &group,
+                                       const std::string &inviter, ByteView token) const;
     void addInvitation(const Invitation &invitation); // `row` is given to it
     std::optional<Invitation> invitation(int64_t row) const;
-    std::vector<Invitation> invitations() const; // those that are not declined, the newest first
+    std::vector<Invitation> invitations() const; // those that are not over, the newest first
     // Whether the address is in the address book.
     bool inBook(const std::string &address) const;
     // Of the invitations that wait and have not run out at `now`, those whose inviter is not in the
     // address book: the identity and the group of each.
     std::vector<std::pair<std::string, std::string>> strangers(int64_t now) const;
-    // Of those that wait about this group and ended at `end` or before: the row and the identity.
-    std::vector<std::pair<int64_t, std::string>> waitingEnded(const std::string &group,
-                                                              int64_t end) const;
-    void setInvitation(int64_t row, Invitation::State state, const std::string &accept);
-    void removeInvitation(int64_t row);
-    // Removes what is declined or joined and ended kAnsweredKept ago or earlier.
-    void forgetInvitations(int64_t now);
+    // Of the invitations about this group that are joined: the row and the identity.
+    std::vector<std::pair<int64_t, std::string>> joined(const std::string &group) const;
+    void joinInvitation(int64_t row, const std::string &accept);
+    // It is over, and keeps no word of its letter.
+    void endInvitation(int64_t row);
 
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.

@@ -48,12 +48,12 @@ HandmadeGroup friendsOfAlice() {
 
 // --- what a letter about a group says ---
 
-std::string inviteBody(const HandmadeGroup &group) {
+std::string inviteBody(const HandmadeGroup &group, uint8_t token = 7) {
     bmc::group::Invite invite;
     invite.group = group.address();
     invite.title = group.draft.title;
     invite.kind = group.draft.list.kind;
-    invite.token = bmc::Bytes(16, 7);
+    invite.token = bmc::Bytes(16, token);
     return "Come along.\n" + bmc::group::writeInvite(invite);
 }
 std::string messageBody(bmc::group::Message message, const std::string &group) {
@@ -150,9 +150,10 @@ std::vector<bmc::Bytes> aboutGroups(const HandmadeGroup &friends) {
             mailToDave("", messageBody(std::move(owner), friends.address())),
             mailToDave("", messageBody(std::move(hello), friends.address())),
             mailToDave("", acceptBody(nowhere)), mailToDave("Friends", inviteBody(friends)),
-            // With what the readers let stand before a message and behind an invite.
+            // With what the readers let stand before a message and behind an invite. With its
+            // token the second invite would be other words than the first, which is a letter.
             mailToDave("", "\xEF\xBB\xBF \r\n\t" + acceptBody(friends.address())),
-            mailToDave("Friends", inviteBody(friends) + " \r\n\n")};
+            mailToDave("Friends", inviteBody(friends, 8) + " \r\n\n")};
 }
 } // namespace
 

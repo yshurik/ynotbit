@@ -183,6 +183,27 @@ struct Added {
         reader.vault->deleteIdentity(address);
     }
 };
+using Invitation = bmc::GroupStore::Invitation;
+// The row of an invitation as the mailbox keeps it.
+Invitation rowOf(Reader &reader, int64_t row) {
+    const auto found = bmc::GroupStore(*reader.mailbox).invitation(row);
+    CHECK(found);
+    return *found;
+}
+// It is over: what names it is there, and not a word of the letter.
+void over(Reader &reader, int64_t row) {
+    const auto kept = rowOf(reader, row);
+    CHECK(kept.state == Invitation::State::Over);
+    CHECK(kept.subject.empty() && kept.words.empty() && kept.title.empty() && kept.name.empty());
+    CHECK(!kept.me.empty() && !kept.group.empty() && !kept.inviter.empty() && !kept.token.empty());
+}
+// Whether a letter with this subject and body is among the mail.
+bool among(Reader &reader, const std::string &subject, const std::string &body) {
+    for (const auto &message : reader.mailbox->messages())
+        if (message.subject == subject && message.body == body)
+            return true;
+    return false;
+}
 } // namespace
 
 // alice invites dave: the letter has her subject and words, and its last line reads back as the
@@ -258,6 +279,11 @@ TEST(groups_inviting_letter) {
     list = invitedOf(alice, group, kNow + 200);
     CHECK_EQ(list.size(), size_t(1));
     CHECK_EQ(list[0].person, person("erin").address);
+    // Nor is who is banned by now.
+    group.draft.list.banned->emplace(person("erin").address, group.owner.address);
+    alice.get(group.state(kNow + 1), kNow + 1);
+    alice.read(kNow + 1);
+    CHECK(invitedOf(alice, group, kNow + 200).empty());
 
     // The rows go 30 days after they were written.
     bmc::GroupStore store(*alice.mailbox);
@@ -520,9 +546,16 @@ TEST(groups_inviting_over) {
     CHECK_EQ(letterState(dave, accept), std::string("awaiting_ack"));
     other.letIn("dave", kDayMade);
     other.nextChan();
+    const int64_t row = invitationsOf(dave).at(0).row;
+    scanned(dave, kNow); // passes what is there before the state
     dave.get(other.state(kNow), kNow);
-    fake::readAndLook(dave, kNow);
+    // Once the identity is on the list it is over, also before a look has said so.
+    fake::settleOnce(dave);
     CHECK_EQ(dave.members(other.address()), std::string("alice dave"));
+    CHECK(invitationsOf(dave).empty());
+    CHECK(rowOf(dave, row).state == Invitation::State::Joined);
+    tick(dave, kNow);
+    over(dave, row);
     CHECK_EQ(letterState(dave, accept), std::string("cancelled"));
     CHECK(jobsOf(dave, accept).empty());
 }
@@ -591,10 +624,13 @@ TEST(groups_inviting_waits) {
 }
 
 // Declined: gone, whatever comes of the letter. Joined: the group is open with dave, an accept with
-// the token goes to alice, and it says when her program has it.
+// the token goes to alice, and it says when her program has it. Once dave is on the list that one
+// is gone too. What is over keeps its row, without a word of the letter, so that no new scan brings
+// it back.
 TEST(groups_inviting_answers) {
     const EasyWork easy;
     auto group = friendsOfAlice();
+    group.draft.name = "+friends";
     Reader alice(bmc::test::tempDir(), "alice"), dave(bmc::test::tempDir(), "dave");
     join(alice, group);
     alice.takeLetters();
@@ -603,19 +639,27 @@ TEST(groups_inviting_answers) {
     goOn({&alice, &dave}, kNow);
     auto found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(1));
+    const int64_t declined = found[0].row;
 
     declines(dave, found[0]);
     CHECK(invitationsOf(dave).empty());
+    over(dave, declined);
+    declines(dave, found[0]); // what is over stays so
+    over(dave, declined);
     dave.mailbox->bindIdentities("another set");
     scanned(dave, kNow);
     CHECK(invitationsOf(dave).empty());
-    // The last object of the letter comes on day 15.
+    // The last object of the letter comes on day 15, and on day 80 all of them are read again.
     const auto body = bodyOf(alice, lettersOf(alice, group, What::Invite).at(0).id);
     dave.get(mail(bmc::Wire::publicIdentity(person("dave")), "Friends", body, kNow + 16 * kDay),
              kNow + 15 * kDay);
     CHECK_EQ(scanned(dave, kNow + 15 * kDay), 0);
     CHECK(invitationsOf(dave, kNow + 15 * kDay).empty());
+    dave.mailbox->bindIdentities("a third set");
+    CHECK_EQ(scanned(dave, kNow + 80 * kDay), 0);
+    CHECK(invitationsOf(dave, kNow + 80 * kDay).empty());
     CHECK_EQ(lettersIn(dave, "Inbox"), 0);
+    over(dave, declined);
     // A new invite waits again.
     invite(alice, group, "dave", kNow + 100);
     goOn({&alice, &dave}, kNow + 100);
@@ -656,20 +700,29 @@ TEST(groups_inviting_answers) {
     // Joined twice, with the struct from before and with the one of now.
     CHECK_EQ(refused([&] { joins(dave, invitation, kNow + 100); }), Code::State);
     CHECK_EQ(refused([&] { joins(dave, found[0], kNow + 100); }), Code::State);
-    // What was joined is not declined.
-    declines(dave, found[0]);
-    CHECK(invitationsOf(dave, kNow + 100).at(0).state == GroupInvitation::State::Joined);
-    CHECK_EQ(lettersOf(dave, group, What::Accept).size(), size_t(1));
 
     goOn({&alice, &dave}, kNow + 100);
     CHECK_EQ(letterState(dave, accepts[0].id), std::string("acknowledged"));
     CHECK(invitationsOf(dave, kNow + 100).at(0).received);
     CHECK_EQ(lettersIn(alice, "Inbox"), 0); // the accept is no mail
-    // Without the vault there is nothing to see and nothing to answer.
-    const fake::Reopen again{dave};
-    dave.vault->lock();
-    CHECK(invitationsOf(dave).empty());
-    CHECK_EQ(refused([&] { joins(dave, found[0]); }), Code::State);
+    {
+        // Without the vault there is nothing to see and nothing to answer.
+        const fake::Reopen again{dave};
+        dave.vault->lock();
+        CHECK(invitationsOf(dave).empty());
+        CHECK_EQ(refused([&] { joins(dave, found[0]); }), Code::State);
+    }
+    // alice's program lets dave in: that one is gone too, also after a new scan on day 80.
+    group.letIn("dave", kDayMade + 3);
+    group.draft.rev = 20;
+    dave.get(group.state(kNow + 100), kNow + 100);
+    dave.read(kNow + 100);
+    CHECK(invitationsOf(dave, kNow + 100).empty());
+    over(dave, invitation.row);
+    dave.mailbox->bindIdentities("a fourth set");
+    CHECK_EQ(scanned(dave, kNow + 80 * kDay), 0);
+    CHECK(invitationsOf(dave, kNow + 80 * kDay).empty());
+    CHECK_EQ(lettersIn(dave, "Inbox"), 0);
 }
 
 // dave's program knows no groups. He answers with a letter that has the invite below a line of
@@ -706,8 +759,71 @@ TEST(groups_inviting_quoted) {
     CHECK_EQ(found[0].me, erin.me);
 }
 
+// Whoever quotes an invite below words of their own, its inviter too, has written a letter: it is
+// in the Inbox, unread, word by word, and nothing changes about the invitation, whether that waits,
+// was joined or is over.
+TEST(groups_inviting_quotes_itself) {
+    const EasyWork easy;
+    const auto group = friendsOfAlice();
+    Reader dave(bmc::test::tempDir(), "dave");
+    dave.takeLetters();
+    const Written first = written(group, 1);
+    dave.get(sent("alice", "dave", first), kNow);
+    CHECK_EQ(scanned(dave, kNow), 0);
+    const int64_t row = invitationsOf(dave).at(0).row;
+    int letters = 0;
+    // The line of the first invite below new words, or with another subject.
+    const auto writesAgain = [&](const Written &again) {
+        const auto before = rowOf(dave, row);
+        const size_t waiting = invitationsOf(dave).size();
+        dave.get(sent("alice", "dave", again), kNow);
+        CHECK_EQ(scanned(dave, kNow), 1);
+        CHECK_EQ(lettersIn(dave, "Inbox", true), ++letters);
+        CHECK(among(dave, again.subject, again.body()));
+        const auto after = rowOf(dave, row);
+        CHECK(after.state == before.state && after.until == before.until &&
+              after.accept == before.accept);
+        CHECK_EQ(after.subject, before.subject);
+        CHECK_EQ(after.words, before.words);
+        CHECK_EQ(after.title, before.title);
+        CHECK_EQ(invitationsOf(dave).size(), waiting);
+    };
+    Written more = first;
+    more.words = "Please come.";
+    writesAgain(more);
+    Written other = first;
+    other.subject = "Re: Friends";
+    writesAgain(other);
+    Written split = first; // subject and body read the same when put together without a break
+    split.subject = "Friend";
+    split.words = "sCome along.";
+    writesAgain(split);
+    Written renamed = first; // the same words, and a line that says another title
+    renamed.line.title = "Foes";
+    writesAgain(renamed);
+    // The same letter once more is not one.
+    dave.get(sent("alice", "dave", first), kNow);
+    CHECK_EQ(scanned(dave, kNow), 0);
+    CHECK_EQ(invitationsOf(dave).size(), size_t(1));
+
+    joins(dave, invitationsOf(dave).at(0));
+    more.words = "Still waiting for you.";
+    writesAgain(more);
+    declines(dave, invitationsOf(dave).at(0));
+    over(dave, row);
+    more.words = "Never mind.";
+    writesAgain(more);
+    // A new scan leaves them all as they are.
+    dave.mailbox->bindIdentities("another set");
+    scanned(dave, kNow); // counts the letters that it passes again, and stores none twice
+    CHECK_EQ(lettersIn(dave, "Inbox", true), letters);
+    CHECK(invitationsOf(dave).empty());
+    over(dave, row);
+}
+
 // An invite that has run out waits until it is declined: it cannot be joined, and it takes none of
-// the 50 places. What is declined or joined goes 16 days after its end.
+// the 50 places. One that was joined and never answered stays, however long that takes, and can be
+// declined.
 TEST(groups_inviting_runs_out) {
     const EasyWork easy;
     const auto group = friendsOfAlice();
@@ -731,38 +847,32 @@ TEST(groups_inviting_runs_out) {
     CHECK_EQ(scanned(dave, late), 0);
     CHECK_EQ(invitationsOf(dave, late).size(), size_t(51));
     declines(dave, first);
+    over(dave, first.row);
     CHECK_EQ(invitationsOf(dave, late).size(), size_t(50));
+
     const auto joined = invitationsOf(dave, late).at(0);
     CHECK_EQ(joined.until, late + 14 * kDay);
     joins(dave, joined, late); // the group is open here now, and is looked at
-
-    const auto there = [&](int64_t row) {
-        return bmc::GroupStore(*dave.mailbox).invitation(row).has_value();
-    };
-    const auto lookAt = [&](int64_t now) {
-        dave.restart();
-        tick(dave, now);
-    };
-    lookAt(end + 16 * kDay - 1);
-    CHECK(there(first.row));
-    lookAt(end + 16 * kDay);
-    CHECK(!there(first.row));
-    CHECK(there(joined.row));
-    lookAt(late + 30 * kDay - 1);
-    CHECK(there(joined.row));
-    CHECK_EQ(invitationsOf(dave, late + 30 * kDay - 1).size(), size_t(50));
-    CHECK_EQ(invitationsOf(dave, late + 30 * kDay).size(), size_t(49)); // before a look
-    lookAt(late + 30 * kDay);
-    CHECK(!there(joined.row));
+    const int64_t day60 = kNow + 60 * kDay;
+    dave.restart();
+    tick(dave, day60);
+    const auto found = invitationsOf(dave, day60);
+    CHECK_EQ(found.size(), size_t(50)); // 49 that wait, and the one that is joined
+    CHECK_EQ(found[0].row, joined.row);
+    CHECK(found[0].state == GroupInvitation::State::Joined);
+    declines(dave, found[0]);
+    over(dave, joined.row);
     // Those that wait have run out long ago, and are there all the same.
     CHECK_EQ(invitationsOf(dave, kNow + 100 * kDay).size(), size_t(49));
 }
 
 // An invite that has run out by the time it is read is the letter that it is; so is one that ends
-// this very second.
+// this very second. What was declined is not read as a new one, however late its letter comes
+// again.
 TEST(groups_inviting_late) {
     const EasyWork easy;
-    const auto group = friendsOfAlice();
+    auto group = friendsOfAlice();
+    group.draft.name = "+friends";
     Reader dave(bmc::test::tempDir(), "dave");
     dave.takeLetters();
     dave.get(sent("alice", "dave", written(group, 1)), kNow);
@@ -772,24 +882,20 @@ TEST(groups_inviting_late) {
     CHECK_EQ(scanned(dave, kNow + 14 * kDay - 1), 0);
     CHECK_EQ(invitationsOf(dave).size(), size_t(1));
 
-    // dave has no group, so nothing looks at one. What he has declined goes when the next comes.
     const auto declined = invitationsOf(dave).at(0);
     declines(dave, declined);
-    const auto there = [&] {
-        return bmc::GroupStore(*dave.mailbox).invitation(declined.row).has_value();
-    };
-    const int64_t later = declined.until + 16 * kDay;
-    dave.get(sent("alice", "dave", written(group, 3), later + 3 * kDay), later - 1);
-    scanned(dave, later - 1);
-    CHECK(there());
-    dave.get(sent("alice", "dave", written(group, 4), later + 4 * kDay), later);
-    scanned(dave, later);
-    CHECK(!there());
-    CHECK_EQ(invitationsOf(dave, later).size(), size_t(2));
+    over(dave, declined.row);
+    // 80 days on an object of the letter comes, which has run out like any other: it is that
+    // letter still.
+    const int64_t later = kNow + 80 * kDay;
+    dave.get(sent("alice", "dave", written(group, 2)), later);
+    CHECK_EQ(scanned(dave, later), 0);
+    CHECK(invitationsOf(dave, later).empty());
+    over(dave, declined.row);
 }
 
-// alice and ben both invite dave: two invitations. He joins by one of them, and once he is on the
-// list there is none.
+// alice and ben both invite dave: two invitations. He joins by one of them; once he is on the list
+// that one is over, and the other stays until he declines it.
 TEST(groups_inviting_two) {
     const EasyWork easy;
     auto group = friendsOfAlice();
@@ -821,21 +927,76 @@ TEST(groups_inviting_two) {
     dave.get(group.state(kNow), kNow);
     dave.read(kNow);
     CHECK_EQ(dave.members(group.address()), std::string("alice ben dave"));
+    // The one by which he has joined is over. The other one is there with its words, and only dave
+    // can do away with it.
+    const auto left = invitationsOf(dave, kNow + 10);
+    CHECK_EQ(left.size(), size_t(1));
+    CHECK_EQ(left[0].row, found[0].row);
+    CHECK(left[0].state == GroupInvitation::State::Waits);
+    CHECK_EQ(left[0].words, std::string("Come along."));
+    over(dave, found[1].row);
+    CHECK_EQ(refused([&] { joins(dave, left[0], kNow + 10); }), Code::State);
+    declines(dave, left[0]);
     CHECK(invitationsOf(dave, kNow + 10).empty());
-    // Both rows go 16 days after their end, the one that was never answered too.
-    const auto rows = [&] { return found[0].row + found[1].row; };
-    const auto there = [&](int64_t row) {
-        return bmc::GroupStore(*dave.mailbox).invitation(row).has_value();
-    };
-    CHECK(rows() > 0 && there(found[0].row) && there(found[1].row));
-    const int64_t end = std::max(found[0].until, found[1].until);
-    dave.restart();
-    tick(dave, std::min(found[0].until, found[1].until) + 16 * kDay - 1);
-    CHECK(there(found[0].row) && there(found[1].row));
-    dave.restart();
-    tick(dave, end + 16 * kDay);
-    CHECK(!there(found[0].row));
-    CHECK(!there(found[1].row));
+    over(dave, found[0].row);
+}
+
+// Two identities of one vault are invited to a group, and one of them takes part in it: while one
+// has joined and waits to be let in, the other cannot join. Declined, its answer does not go out
+// any more, and the other joins. The same identity joins by every invite of its own, and what an
+// identity has joined of another group is in nobody's way.
+TEST(groups_inviting_second) {
+    const EasyWork easy;
+    const auto group = friendsOfAlice();
+    const auto other = HandmadeGroup("alice", "Other", Kind::Private, kCreated);
+    Reader dave(bmc::test::tempDir(), "dave");
+    dave.takeLetters();
+    knows(dave, "alice");
+    const Added second(dave, "dave2");
+    dave.get(sent("alice", "dave", written(other, 1)), kNow);
+    dave.get(sent("alice", "dave", written(group, 2)), kNow);
+    dave.get(sent("alice", "dave2", written(group, 3)), kNow);
+    dave.get(sent("alice", "dave2", written(group, 4)), kNow);
+    CHECK_EQ(scanned(dave, kNow), 0);
+    const auto found = invitationsOf(dave); // the newest first
+    CHECK_EQ(found.size(), size_t(4));
+    const auto elsewhere = found[3], mine = found[2], theirs = found[1], another = found[0];
+    CHECK_EQ(mine.me, dave.me);
+    CHECK_EQ(theirs.me, second.address);
+    joins(dave, elsewhere);
+    joins(dave, mine);
+    CHECK_EQ(refused([&] { joins(dave, theirs); }), Code::State);
+    CHECK_EQ(openGroup(dave, group.address()).me, dave.me);
+    CHECK_EQ(lettersOf(dave, group, What::Accept).size(), size_t(1));
+
+    const std::string accept = lettersOf(dave, group, What::Accept).at(0).id;
+    given(dave, accept, kNow);
+    const std::string job = jobFor(dave, accept).id;
+    CHECK(waitsForNode(dave, job));
+    declines(dave, mine);
+    over(dave, mine.row);
+    CHECK_EQ(letterState(dave, accept), std::string("cancelled"));
+    CHECK(!waitsForNode(dave, job));
+    CHECK(jobsOf(dave, accept).empty());
+
+    joins(dave, theirs);
+    joins(dave, another);
+    CHECK_EQ(openGroup(dave, group.address()).me, second.address);
+    CHECK_EQ(lettersOf(dave, group, What::Accept).size(), size_t(3));
+    CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Joined);
+    CHECK(invitationsOf(dave).at(1).state == GroupInvitation::State::Joined);
+
+    // One that has joined and is not in the vault any more is in nobody's way.
+    Reader fresh(bmc::test::tempDir(), "dave"); // the same vault, another mailbox
+    fresh.takeLetters();
+    fresh.get(sent("alice", "dave", written(group, 5)), kNow);
+    fresh.get(sent("alice", "dave2", written(group, 6)), kNow);
+    scanned(fresh, kNow);
+    const auto both = invitationsOf(fresh);
+    joins(fresh, both.at(1));
+    const fake::Without gone(fresh, "dave");
+    joins(fresh, both.at(0));
+    CHECK_EQ(openGroup(fresh, group.address()).me, second.address);
 }
 
 // At most 50 invites of people who are not in the address book wait: more of them are letters, and
@@ -942,6 +1103,17 @@ TEST(groups_inviting_follower) {
         CHECK_EQ(openGroup(dave, square.address()).me, second.address);
         CHECK(bmc::GroupStore(*dave.mailbox).letters(square.address()).empty());
         CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Waits);
+    }
+    // Nor is one that is on the list while the group is only read.
+    {
+        Reader dave(bmc::test::tempDir(), "dave");
+        const Added second(dave, "dave2");
+        follow(dave);
+        CHECK(opens(dave, square));
+        dave.get(later, kCreated + 2 * kHour);
+        dave.readAll(kNow);
+        CHECK(openGroup(dave, square.address()).me.empty());
+        CHECK_EQ(refused([&] { joins(dave, invited(dave)); }), Code::State);
     }
     // Another identity that is not on the list gives way to the one that was invited.
     {
@@ -1086,16 +1258,18 @@ TEST(groups_inviting_wrong) {
     arrives("alice", far, kNow + 28 * kDay);
     CHECK_EQ(invitationsOf(dave).size(), size_t(1));
     CHECK_EQ(invitationsOf(dave).at(0).until, kNow + 14 * kDay);
-    // The token of an invitation that somebody else uses is his own, and what is said with it
-    // twice is said once.
+    // The token of an invitation that somebody else uses is his own. Another object of the same
+    // letter changes nothing, and with other words it is a letter.
     arrives("carol", far);
     CHECK_EQ(invitationsOf(dave).size(), size_t(2));
+    arrives("alice", far, kNow + 27 * kDay);
+    CHECK_EQ(letters(), 3);
     far.words = "Again.";
     arrives("alice", far, kNow + 27 * kDay);
     const auto found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(2));
     CHECK_EQ(found[1].words, std::string("Far."));
-    CHECK_EQ(letters(), 3);
+    CHECK_EQ(letters(), 4);
 
     // Words as long as a letter can be stay whole.
     auto longest = written(other, 5);
@@ -1156,6 +1330,15 @@ TEST(groups_inviting_stopped) {
         CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Waits);
     }
     joins(dave, invitationsOf(dave).at(0));
+    // A decline of one that is joined is one commit: the answer does not end without the row.
+    fake::damage(dave, "CREATE TRIGGER stop_here BEFORE UPDATE ON group_invitations "
+                       "BEGIN SELECT RAISE(ABORT,'stopped'); END");
+    CHECK_THROWS(declines(dave, invitationsOf(dave).at(0)));
+    fake::damage(dave, "DROP TRIGGER stop_here");
+    dave.restart();
+    CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Joined);
+    CHECK_EQ(letterState(dave, lettersOf(dave, group, What::Accept).at(0).id),
+             std::string("queued"));
     for (int round = 0; round < 40 && !invitationsOf(dave).at(0).received; ++round) {
         for (Reader *one : {&alice, &dave}) {
             scanned(*one, kNow);
@@ -1179,10 +1362,11 @@ TEST(groups_inviting_stopped) {
     CHECK_EQ(lettersIn(alice, "Inbox"), 0);
 }
 
-// dave leaves a group and is invited again with another identity: what the first one had still to
-// say is not said by the second, which would be a member that has left and would show that the two
-// are one.
-TEST(groups_inviting_replaces) {
+// dave has left a group and is invited again with another identity. While the leave has not gone
+// out that one cannot join, for what the user has said is not dropped without a word. Then it
+// joins, and what the first one had still to say is not said by the second, which would be a member
+// that has left and would show that the two are one.
+TEST(groups_inviting_left) {
     const EasyWork easy;
     // The leave waits, is out, or has been out and is about to be said again.
     for (const int left : {0, 1, 2}) {
@@ -1204,11 +1388,17 @@ TEST(groups_inviting_replaces) {
         const Added second(dave, "dave2");
         dave.get(sent("alice", "dave2", written(group, 1), at + 4 * kDay), at);
         dave.readAll(at);
+        if (!left) {
+            CHECK_EQ(refused([&] { joins(dave, invitationsOf(dave, at).at(0), at); }), Code::State);
+            CHECK_EQ(openGroup(dave, group.address()).me, dave.me);
+            CHECK(invitationsOf(dave, at).at(0).state == GroupInvitation::State::Waits);
+            fake::handOut(dave, at); // nothing was dropped: it goes out
+        }
         joins(dave, invitationsOf(dave, at).at(0), at);
         CHECK_EQ(openGroup(dave, group.address()).me, second.address);
         // What others have heard of the leave is no failure.
         for (const auto &row : fake::rowsOf(dave, group.address()))
-            CHECK(left == 0 || row.cmd != Cmd::Leave);
+            CHECK(row.cmd != Cmd::Leave);
         // alice's program lets the second identity in.
         group.letIn("dave2", kDayMade + 3);
         group.draft.rev = 20;
@@ -1225,5 +1415,86 @@ TEST(groups_inviting_replaces) {
         for (const auto &row : fake::rowsOf(dave, group.address()))
             CHECK(row.state == bmc::GroupOut::State::Failed ||
                   (row.cmd == Cmd::Chat && row.state == bmc::GroupOut::State::Out));
+    }
+}
+
+// What does not hold anybody back: their own leave that waits, which still goes out; and for the
+// other identity a chat that waits, which is not sent then, a leave that has failed and a leave of
+// an identity that the vault has no more.
+TEST(groups_inviting_left_behind) {
+    const EasyWork easy;
+    {
+        auto group = friendsOfAlice();
+        group.letIn("dave", kDayMade);
+        group.nextChan();
+        Reader dave(bmc::test::tempDir(), "dave");
+        dave.takeLetters();
+        join(dave, group);
+        fake::say(dave, group, fake::said(Cmd::Leave), kNow * 1000);
+        dave.get(sent("alice", "dave", written(group, 1)), kNow);
+        dave.readAll(kNow);
+        joins(dave, invitationsOf(dave).at(0));
+        const auto rows = fake::rowsOf(dave, group.address());
+        CHECK_EQ(rows.size(), size_t(1));
+        CHECK(rows[0].cmd == Cmd::Leave);
+        CHECK(rows[0].state == bmc::GroupOut::State::Waits);
+    }
+    {
+        auto group = friendsOfAlice();
+        group.letIn("dave", kDayMade);
+        group.nextChan();
+        Reader dave(bmc::test::tempDir(), "dave");
+        dave.takeLetters();
+        join(dave, group);
+        fake::say(dave, group, fake::chat("bye"), kNow * 1000);
+        group.putOut("dave");
+        group.nextChan();
+        dave.get(group.state(kNow), kNow);
+        const Added second(dave, "dave2");
+        dave.get(sent("alice", "dave2", written(group, 1)), kNow);
+        dave.readAll(kNow);
+        joins(dave, invitationsOf(dave).at(0));
+        CHECK_EQ(openGroup(dave, group.address()).me, second.address);
+        const auto rows = fake::rowsOf(dave, group.address());
+        CHECK_EQ(rows.size(), size_t(1));
+        CHECK(rows[0].state == bmc::GroupOut::State::Failed);
+        CHECK(rows[0].why == bmc::GroupOut::Why::Gone);
+    }
+    {
+        HandmadeGroup square("alice", "Square", Kind::Public, kCreated);
+        square.letIn("dave", kDayMade);
+        Reader dave(bmc::test::tempDir(), "dave");
+        dave.takeLetters();
+        join(dave, square);
+        fake::say(dave, square, fake::said(Cmd::Leave), kNow * 1000);
+        square.putOut("dave");
+        square.draft.rev = 20;
+        // A month on the program is on again: the leave is too old to count.
+        const int64_t month = kNow + 29 * kDay;
+        dave.get(square.state(month), month);
+        dave.readAll(month);
+        dave.restart();
+        tick(dave, month);
+        CHECK(fake::rowsOf(dave, square.address()).at(0).state == bmc::GroupOut::State::Failed);
+        const Added second(dave, "dave2");
+        dave.get(sent("alice", "dave2", written(square, 1), month + 4 * kDay), month);
+        dave.readAll(month);
+        joins(dave, invitationsOf(dave, month).at(0), month);
+        CHECK_EQ(openGroup(dave, square.address()).me, second.address);
+    }
+    {
+        auto group = friendsOfAlice();
+        group.letIn("dave", kDayMade);
+        group.nextChan();
+        Reader dave(bmc::test::tempDir(), "dave");
+        dave.takeLetters();
+        join(dave, group);
+        fake::say(dave, group, fake::said(Cmd::Leave), kNow * 1000);
+        const Added second(dave, "dave2");
+        dave.get(sent("alice", "dave2", written(group, 1)), kNow);
+        dave.readAll(kNow);
+        const fake::Without gone(dave, "dave");
+        joins(dave, invitationsOf(dave).at(0));
+        CHECK_EQ(openGroup(dave, group.address()).me, second.address);
     }
 }

@@ -53,8 +53,30 @@ bool Groups::open(Mailbox &mailbox, const std::string &address, const std::strin
     return true;
 }
 
-void Groups::takePart(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                      const std::string &me, int64_t now) {
+void Groups::checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                       const std::string &me) {
+    load(mailbox);
+    GroupStore store(mailbox);
+    for (const auto &identity : vault.identities())
+        if (identity.address != me && onList(group, identity.address))
+            throw Error(Code::State, "another identity of this vault is in the group");
+    for (const auto &[row, other] : store.joined(group))
+        if (other != me && identityOf(vault, other))
+            throw Error(Code::State, "another identity of this vault has joined the group");
+    // What is said here is signed by the identity that takes part, so it goes with it.
+    const auto found = entries_.find(group);
+    if (found == entries_.end() || found->second.group.me == me ||
+        !identityOf(vault, found->second.group.me))
+        return;
+    for (const GroupOut &row : store.outs(group))
+        if (row.cmd == group::Cmd::Leave &&
+            (row.state == GroupOut::State::Waits || row.state == GroupOut::State::Works) &&
+            !Sending::others(found->second, row, group::readMessage(row.body)))
+            throw Error(Code::State, "another identity of this vault has still to leave the group");
+}
+
+void Groups::takePart(Mailbox &mailbox, const std::string &group, const std::string &me,
+                      int64_t now) {
     load(mailbox);
     GroupStore store(mailbox);
     // What the scan has passed is read again, by the passes of the group: a state that stayed
@@ -66,11 +88,8 @@ void Groups::takePart(Mailbox &mailbox, const Vault &vault, const std::string &g
         return;
     }
     const Group &shown = found->second.group;
-    if (shown.me != me && !shown.me.empty()) {
-        if (identityOf(vault, shown.me) && onList(group, shown.me))
-            throw Error(Code::State, "another identity of this vault takes part in the group");
+    if (shown.me != me && !shown.me.empty())
         dropSaid(mailbox, store, group);
-    }
     store.setMe(group, me);
     store.setPass(group, unread);
     store.setLetters(group, unread);
