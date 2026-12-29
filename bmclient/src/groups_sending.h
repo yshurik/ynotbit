@@ -101,6 +101,10 @@ class Groups::Sending {
     // The coordinator's part of a look, after the other rows: the state row, the orders, the keys
     // that are lacked, and the next state or the newest one once more (groups_running.cpp).
     void coordinate(GroupStore &store, Entry &entry);
+    // The `owner` message of a group that this program runs, with the coordinator's `keys`; `rows`
+    // are the outbox rows of it (groups_restoring.cpp).
+    void tellOwner(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows,
+                   const Identity *keys);
     struct Running;  // what its steps share
     struct Material; // what the planner is given beside the book
     void endStateRow(GroupStore &store, Entry &entry, Running &run);

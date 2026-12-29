@@ -185,7 +185,7 @@ std::vector<GroupOut> Groups::outgoing(Mailbox &mailbox, const std::string &grou
         return found;
     GroupStore store(mailbox);
     for (const auto &row : store.outs(group))
-        if (row.cmd && row.state != GroupOut::State::Done)
+        if (row.cmd && row.cmd != group::Cmd::Owner && row.state != GroupOut::State::Done)
             if (auto whole = store.outAt(row.row)) // with its body
                 found.push_back(std::move(*whole));
     return found;
@@ -282,6 +282,9 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return caughtUp_ && !entry.group.catchingUp &&
                row->base == (newest ? newest->seen.version.sha256 : Bytes());
     }
+    // The `owner` message goes to the owner, from a program that takes it out of the mail again.
+    if (row->cmd == group::Cmd::Owner)
+        return takesLetters_ && caughtUp_ && !entry.group.catchingUp && row->chan == entry.group.me;
     const auto to = Sending::whereTo(entry, *row, now);
     if (!to || *to != row->chan)
         return false;

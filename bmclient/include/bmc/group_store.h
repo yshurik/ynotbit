@@ -1,9 +1,9 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
 // the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
 // who came and who went, who asks to get in, whom this program has invited and what invites have
-// come to it, what was dropped for who sent it, how far the scan still has to go back, and what
-// this program has still to send. Rows only. Which of two states is newer is the one rule of a
-// group that is looked at here.
+// come to it, what was dropped for who sent it, how far the scan still has to go back, what this
+// program has still to send, and which groups the user has removed. Rows only. Which of two states
+// is newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -94,7 +94,9 @@ struct GroupOut {
     Why why = Why::None;
     int64_t next = 0; // seconds: nothing is made of it before
     // The object that is worked on or has gone out:
-    std::string chan;    // where it goes; empty: to the coordinator, and a state to everybody
+    // Where it goes; empty: to the coordinator, and a state to everybody. An `owner` message goes
+    // to the owner's own address.
+    std::string chan;
     Bytes message;       // DecodedEnvelope::id; of a state the SHA-256 of its body
     Bytes base;          // of a state: the SHA-256 of the body of the newest state when it was made
     int64_t expires = 0; // seconds
@@ -130,7 +132,7 @@ class GroupStore {
         GroupPass letters; // for what was sent to the coordinator, when `me` is the owner
     };
     // false: the group is there already. The store of the node and how far it has been read are
-    // the mailbox's.
+    // the mailbox's. A group that was removed is not any more.
     bool add(const Row &row);
     std::vector<Row> groups() const;
     void setMe(const std::string &group, const std::string &me);
@@ -139,6 +141,14 @@ class GroupStore {
     void setLetters(const std::string &group, GroupPass pass);
     // How far the store has been read with the groups in it: up to here, all of them.
     void setReadTo(int64_t checkpoint);
+    // The P of the newest `owner` message of the group that has been heard, in seconds; 0: none.
+    int64_t ownerHeard(const std::string &group) const;
+    void setOwnerHeard(const std::string &group, int64_t published);
+    // The group goes, with all that hangs on it. Its invitations stay.
+    void removeGroup(const std::string &group);
+    // The user has removed it (Groups::remove()), until add() has it again.
+    void noteRemoved(const std::string &group);
+    bool removed(const std::string &group) const;
 
     struct StateRow {
         int64_t id = 0;

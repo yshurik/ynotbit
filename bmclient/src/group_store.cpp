@@ -10,6 +10,7 @@
 #include <initializer_list>
 #include <optional>
 #include <sqlcipher/sqlite3.h>
+#include <tuple>
 #include <utility>
 
 namespace bmc {
@@ -109,11 +110,11 @@ void GroupStore::migrate(sqlite3 *db) {
     // mailbox stays what it was.
     for (const char *table :
          // `store` is the id of the node's store, and `read_to` how far that store has been read
-         // with the group in it.
+         // with the group in it. `owner_heard` is the P of the newest `owner` message of the group.
          {"CREATE TABLE IF NOT EXISTS group_list(address TEXT PRIMARY KEY,me TEXT NOT NULL,"
           "title TEXT NOT NULL,added INTEGER NOT NULL,pass_from INTEGER NOT NULL,pass_to INTEGER "
           "NOT NULL,letters_from INTEGER NOT NULL,letters_to INTEGER NOT NULL,store TEXT NOT NULL,"
-          "read_to INTEGER NOT NULL)",
+          "read_to INTEGER NOT NULL,owner_heard INTEGER NOT NULL DEFAULT 0)",
           "CREATE TABLE IF NOT EXISTS group_states(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,created INTEGER NOT NULL,rev "
           "INTEGER NOT NULL,sha256 BLOB NOT NULL,number INTEGER NOT NULL,chan TEXT NOT NULL,"
@@ -250,16 +251,24 @@ void GroupStore::migrate(sqlite3 *db) {
           "UNIQUE(token,group_address,inviter,me))",
           "CREATE INDEX IF NOT EXISTS group_invitations_group ON "
           "group_invitations(group_address,state)",
-          "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)"}) {
+          "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)",
+          // The groups that the user has removed: an `owner` message does not open one again. A
+          // row goes when its group is added again, and only a removal by the user makes one.
+          "CREATE TABLE IF NOT EXISTS group_removed(address TEXT PRIMARY KEY)"}) {
         Statement s(db, table);
         s.row();
     }
-    // A build of main has made group_people without these two.
-    for (const auto &[column, add] :
-         {std::pair{"day", "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
-          std::pair{"by", "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"}}) {
-        Statement has(db, "SELECT 1 FROM pragma_table_info('group_people') WHERE name=?");
-        has.text(1, column);
+    // A build of main has made these tables without these columns.
+    for (const auto &[table, column, add] :
+         {std::tuple{"group_people", "day",
+                     "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_people", "by",
+                     "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"},
+          std::tuple{"group_list", "owner_heard",
+                     "ALTER TABLE group_list ADD COLUMN owner_heard INTEGER NOT NULL DEFAULT 0"}}) {
+        Statement has(db, "SELECT 1 FROM pragma_table_info(?) WHERE name=?");
+        has.text(1, table);
+        has.text(2, column);
         if (!has.row()) {
             Statement s(db, add);
             s.row();
@@ -303,6 +312,7 @@ void GroupStore::openMissedPasses(sqlite3 *db) {
 }
 
 bool GroupStore::add(const Row &row) {
+    Transaction t(db_);
     // With WHERE, SQLite does not read ON CONFLICT as a part of the SELECT.
     Statement s(db_, "INSERT INTO group_list(address,me,title,added,pass_from,pass_to,"
                      "letters_from,letters_to,store,read_to) SELECT ?,?,?,?,?,?,?,?,cache_id,"
@@ -316,7 +326,13 @@ bool GroupStore::add(const Row &row) {
     s.number(7, row.letters.from);
     s.number(8, row.letters.to);
     s.row();
-    return sqlite3_changes(db_) > 0;
+    if (sqlite3_changes(db_) == 0)
+        return false;
+    Statement note(db_, "DELETE FROM group_removed WHERE address=?");
+    note.text(1, row.address);
+    note.row();
+    t.commit();
+    return true;
 }
 
 std::vector<GroupStore::Row> GroupStore::groups() const {
@@ -367,6 +383,37 @@ void GroupStore::setReadTo(int64_t checkpoint) {
     Statement s(db_, "UPDATE group_list SET read_to=?1 WHERE read_to<>?1");
     s.number(1, checkpoint);
     s.row();
+}
+
+int64_t GroupStore::ownerHeard(const std::string &group) const {
+    Statement s(db_, "SELECT owner_heard FROM group_list WHERE address=?");
+    s.text(1, group);
+    return s.row() ? s.number(0) : 0;
+}
+
+void GroupStore::setOwnerHeard(const std::string &group, int64_t published) {
+    Statement s(db_, "UPDATE group_list SET owner_heard=? WHERE address=?");
+    s.number(1, published);
+    s.text(2, group);
+    s.row();
+}
+
+void GroupStore::removeGroup(const std::string &group) {
+    Statement s(db_, "DELETE FROM group_list WHERE address=?");
+    s.text(1, group);
+    s.row();
+}
+
+void GroupStore::noteRemoved(const std::string &group) {
+    Statement s(db_, "INSERT OR IGNORE INTO group_removed(address) VALUES(?)");
+    s.text(1, group);
+    s.row();
+}
+
+bool GroupStore::removed(const std::string &group) const {
+    Statement s(db_, "SELECT 1 FROM group_removed WHERE address=?");
+    s.text(1, group);
+    return s.row();
 }
 
 bool GroupStore::addState(const std::string &group, const StateRow &row,

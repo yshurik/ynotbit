@@ -84,11 +84,19 @@ class Groups {
     bool open(Mailbox &mailbox, const std::string &address, const std::string &me, int64_t now);
     // Opens a new group of this identity and asks for its first state. Gives its address. `wishes`:
     // its kind (private if nothing is said), name, about, requests, history and limits. Throws
-    // Error(State) when this mailbox has the group, unless its creation was taken back, and
-    // Error(Argument) for a title with a fault, for an identity that the vault does not have, for a
-    // chan, and for any other wish.
+    // Error(State) when this mailbox has the group, and Error(Argument) for a title with a fault,
+    // for an identity that the vault does not have, for a chan, and for any other wish.
     std::string create(Mailbox &mailbox, const Vault &vault, const std::string &owner,
                        const std::string &title, group::Order wishes, int64_t nowMs);
+    // Opens a group of this identity by its title, on a computer that does not have it, and gives
+    // its address. What the node has is looked through. In a group that is here already the owner
+    // takes part from now on, whoever did before. Throws Error(Argument) for a title with a fault,
+    // and for an identity that the vault does not have or that is a chan.
+    std::string restore(Mailbox &mailbox, const Vault &vault, const std::string &owner,
+                        const std::string &title, int64_t now);
+    // Removes a group from this mailbox with all that was written in it, on the user's word.
+    // Nothing of it goes out any more. A group of one's own does not come back by itself.
+    void remove(Mailbox &mailbox, const std::string &group);
     // Valid until the next call of anything here. nullptr: no such group is open.
     const Group *find(Mailbox &mailbox, const Vault &vault, const std::string &address);
     // Drops all keys and lists from memory: for a mailbox that was closed and a vault that is
@@ -97,7 +105,8 @@ class Groups {
     // Whether something that the scan has passed is still looked through for any group.
     bool catchingUp() const;
     // Whether this program shows groups. Only then are invites, and what people tell each other
-    // about a group, taken out of the mail. false when it starts.
+    // about a group, taken out of the mail, and the owner's other computers told of the groups
+    // that it runs. false when it starts.
     void takeLetters(bool takes);
     // What stands behind a line of folded messages, read again from the node's store and stored
     // nowhere. What the node has no more is left out. Nothing for a group that is not open.
@@ -156,12 +165,14 @@ class Groups {
     int64_t send(Mailbox &mailbox, const Vault &vault, const std::string &group,
                  group::Message message, int64_t nowMs);
     // What is to go out, by row, with the bodies. What has come back is in the chat and not here,
-    // but for a statement, which stays until a state has it.
+    // but for a statement, which stays until a state has it. The `owner` message is nothing that
+    // the user has written, and is not among them.
     std::vector<GroupOut> outgoing(Mailbox &mailbox, const std::string &group) const;
     // Takes back what was not handed to the node yet, or removes what has failed. false: it is too
     // late, or it is a statement or an order and the vault is locked. An order can be taken back as
     // long as no state has gone out with it, and then the state that is worked on goes too, unless
-    // the order has failed.
+    // the order has failed. The order that asks for a new group takes the group with it while no
+    // state of it has come: a creation that is taken back.
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
@@ -308,6 +319,13 @@ class Groups {
     // has kept of it is read with its key. Rows only, in the commit of the caller, which then
     // drops memory (forget()). It checks nothing (checkPart()).
     void takePart(Mailbox &mailbox, const std::string &group, const std::string &me, int64_t now);
+    // The owner takes part in a group of their own, which is opened if it is not, and gets its
+    // title if it has none. Rows only, as takePart().
+    void takeOwn(Mailbox &mailbox, const std::string &group, const std::string &owner,
+                 const std::string &title, int64_t now);
+    // All that the mailbox has of a group goes, and with its jobs what the node would still send of
+    // it (src/groups_restoring.cpp). In the commit of the caller, which then drops memory.
+    void discard(Mailbox &mailbox, const std::string &group);
     // Another identity takes the place of `me`: what `me` has said here and is not out fails, and
     // no statement of it is said again. A row has no writer of its own, so whatever is made from
     // it later is signed by the new one, which must not speak for the old.
@@ -404,6 +422,13 @@ class Groups {
         // when a scan meets its first such object. `old_`: one of them has no tag.
         std::optional<std::map<Bytes, std::string>> marks_;
         bool old_ = false;
+        // A group of the owner that `owner` messages have named.
+        struct Own {
+            std::string me, title;
+            int64_t published = 0; // the P of the latest of them
+        };
+        std::map<std::string, Own> owned_; // by group
+        bool came_ = false;                // a group has come in that memory does not have
         const std::vector<std::pair<std::string, std::string>> &awaited();
         // The part of letter() for an invite: whether it is taken, and its row is there then.
         bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
@@ -413,6 +438,13 @@ class Groups {
                         const ObjectHeader &header);
         // The part of letter() for a `key`: it waits, or nothing comes of it.
         void takeKey(const group::Message &message, const DecodedEnvelope &read);
+        // The part of letter() for an `owner`: what it names is kept for comeIn()
+        // (src/groups_restoring.cpp).
+        void takeOwner(const group::Message &message, const DecodedEnvelope &read,
+                       const ObjectHeader &header);
+        // Opens or takes over the groups that `owner` messages have named. Rows only: behind all
+        // that goes by what is in memory, which is dropped when the reading is over.
+        void comeIn();
         // Tries the keys that have waited for this state. The first that counts opens it.
         void tryKeys(GroupStore &store, const Entry &entry, Waiting &waiting);
         // Takes in once more a state that is here with its box closed: a key for it has come.
