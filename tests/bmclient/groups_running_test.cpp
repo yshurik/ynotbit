@@ -933,7 +933,10 @@ TEST(groups_say_state_loses) {
     const int64_t row = say(r.alice, r.group, said(Cmd::Add, "erin"), (kNow + 10) * 1000);
     const auto id = bmc::group::readMessage(rowAt(r.alice, row).body)->id;
     handOut(r.alice, kNow + 10);
-    reject(r.alice, jobOf(r.alice, row), spooled(r.alice).at(0), kNow + 60);
+    // Beside the add, the request for erin's public key waits for the node: for the key of the
+    // state, which she is to get.
+    const auto object = bmc::test::readFile(spoolOf(r.alice, jobOf(r.alice, row).id));
+    reject(r.alice, jobOf(r.alice, row), object, kNow + 60);
     CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
     r.group.letIn("erin", kDayMade + 3);
     r.group.draft.list.applied = {bmc::group::tagOf(r.alice.me, id)};
@@ -951,7 +954,7 @@ TEST(groups_say_state_loses) {
     CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
     handOut(r.alice, kNow + 60 + kHour);
     CHECK_EQ(outbox(r.alice, address), std::string("add out"));
-    CHECK_EQ(spooled(r.alice).size(), size_t(1));
+    CHECK_EQ(spooled(r.alice).size(), size_t(2)); // the add, and the request for erin's key
     r.go(kNow + 60 + kHour);
     r.go(kNow + 60 + kHour + kDay); // the next state, a day after the add has arrived
     CHECK(newestState(r.ben, address).list.members.count(person("erin").address));

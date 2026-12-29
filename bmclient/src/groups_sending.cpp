@@ -264,7 +264,8 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
             return false;
         const auto found = entries_.find(letter->group);
         return found != entries_.end() && (letter->what != GroupStore::Letter::What::Key ||
-                                           (caughtUp_ && !found->second.group.catchingUp));
+                                           (caughtUp_ && !found->second.group.catchingUp &&
+                                            keyWanted(found->second, letter->to, letter->of, now)));
     }
     const auto row = GroupStore(mailbox).outAt(rowOf(job));
     if (!row || row->job != job.id ||
@@ -373,9 +374,13 @@ bool Groups::Sending::pending(int64_t next) const {
 
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
     entry.turn = {false, caughtUp(entry), holdsIdentity(entry), now_, std::nullopt};
-    // What was said from person to person long ago, and what became of invites long ago.
+    // What was said from person to person long ago, and what became of invites long ago. Only a
+    // program that has caught up has read every `accept` that has come.
     store.forgetLetters(now_);
-    store.forgetInvited(now_);
+    if (caughtUp(entry))
+        store.forgetInvited(now_);
+    // Ahead of the rows, so that what it says goes with them.
+    admit(store, entry);
     auto rows = store.outs(entry.group.address);
     // What has come back is gone, and what the node never had works again.
     for (GroupOut &row : rows) {
@@ -404,7 +409,7 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
         tellLines(store, entry, was);
     }
     // With the list as it is now, some letters about the group are no longer waited for.
-    groups_.tidyInvites(mailbox_, store, entry);
+    groups_.tidyInvites(mailbox_, store, entry, now_);
     // Then the chats, the posts and the hides by themselves, with the list as it is now, so that
     // only what is left then is counted.
     for (GroupOut &row : rows)
@@ -412,6 +417,7 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
             settle(store, entry, row);
     queue(store, entry, rows);
     coordinate(store, entry);
+    giveKeys(store, entry);
 }
 
 void Groups::Sending::cameBack(GroupStore &store, GroupOut &row) {

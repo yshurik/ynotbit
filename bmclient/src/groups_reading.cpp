@@ -271,6 +271,7 @@ void Groups::Reading::takeIn() {
         dated_.insert(waiting.address); // also by a copy that changes nothing
         Group &shown = found->second.group;
         const bool untitled = shown.title.empty();
+        tryKeys(store, found->second, waiting); // one of them may open its box
         if (keep(store, shown, waiting, passed))
             states.insert(waiting.address);
         if (untitled && !shown.title.empty())

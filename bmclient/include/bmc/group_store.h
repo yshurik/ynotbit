@@ -298,26 +298,54 @@ class GroupStore {
     // Removes those whose delivery is over and whose last try ended 30 days ago or earlier.
     void forgetLetters(int64_t now);
 
+    // A `key` that has come ahead of its state: it waits for it here.
+    struct WaitingKey {
+        std::string sender, recipient;
+        Bytes state; // SHA-256 of the body of the state that it is for
+        Secret key;  // the content key of that state
+    };
+    // Of each group only the `most` latest wait. The same once more makes no second row.
+    void addKey(const std::string &group, const WaitingKey &key, int most = 20);
+    // Those that wait for this state, in the order in which they came; they are removed.
+    std::vector<WaitingKey> takeKeys(const std::string &group, ByteView state);
+
     // The row of an invite goes this long after it was made.
     static constexpr int64_t kInvitedKept = 30 * 86400;
     // Somebody whom this program has invited: one row for each invite.
     struct Invited {
+        // The numbers are those of the rows. Sent: not answered. Accepted: their program has
+        // answered, and what comes of that is not done yet. Used: it is done with, and the token
+        // counts no more.
+        enum class Stage { Sent, Accepted, Used };
         std::string group, person;
         Bytes token;        // 16 bytes
         int64_t made = 0;   // seconds
         std::string letter; // the id of its letter
+        int64_t row = 0;    // of the mailbox
+        Stage stage = Stage::Sent;
+        // Of one that is accepted: the public keys of who accepted, and when the object of the
+        // `accept` ends (seconds).
+        group::PublicKeys keys;
+        int64_t ends = 0;
     };
     void addInvited(const Invited &invited);
     std::vector<Invited> invited(const std::string &group) const; // the latest first
     void removeInvited(const std::string &group, const std::string &person);
-    void forgetInvited(int64_t now); // those made kInvitedKept ago or earlier
+    // The invite that was sent to this person with this token and is not answered is accepted now,
+    // with their keys. false: there is none.
+    bool acceptInvited(const std::string &group, const std::string &person, ByteView token,
+                       const group::PublicKeys &keys, int64_t ends);
+    void useInvited(int64_t row); // what was accepted is done with
+    // Those made kInvitedKept ago or earlier, but for one that is accepted and not done with.
+    void forgetInvited(int64_t now);
 
     // An invite that has come here: one row for each letter, which the identity, the group, the
     // inviter and the token name. It keeps all that the letter says until it is over. Its group is
     // mostly not open here. The row stays for good (group_store.cpp says why).
     struct Invitation {
-        // The numbers are those of the rows. Over: declined, or joined and on the list.
-        enum class State { Waits, Over, Joined };
+        // The numbers are those of the rows. Over: declined, or joined and on the list. NoRight:
+        // joined, and a key from the inviter has shown that they may let nobody in.
+        enum class State { Waits, Over, Joined, NoRight };
         int64_t row = 0;
         std::string me, group, inviter;
         Bytes token;
@@ -340,9 +368,13 @@ class GroupStore {
     // Of the invitations that wait and have not run out at `now`, those whose inviter is not in the
     // address book: the identity and the group of each.
     std::vector<std::pair<std::string, std::string>> strangers(int64_t now) const;
-    // Of the invitations about this group that are joined: the row and the identity.
+    // Of the invitations about this group that are joined, also those that say NoRight: the row
+    // and the identity.
     std::vector<std::pair<int64_t, std::string>> joined(const std::string &group) const;
     void joinInvitation(int64_t row, const std::string &accept);
+    // The joined invitations of this inviter to `me` for this group say NoRight from now.
+    void denyInvitations(const std::string &me, const std::string &group,
+                         const std::string &inviter);
     // It is over, and keeps no word of its letter.
     void endInvitation(int64_t row);
 

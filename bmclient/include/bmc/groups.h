@@ -133,7 +133,7 @@ class Groups {
     // The invites that have come and are not over, the newest first. One is over when it was
     // declined, and when it was joined and the identity is on the list. What waits stays until it
     // is declined.
-    std::vector<GroupInvitation> invitations(Mailbox &mailbox, const Vault &vault, int64_t now);
+    std::vector<GroupInvitation> invitations(Mailbox &mailbox, const Vault &vault);
     // Takes part in the group from now on as the identity that was invited, and tells the inviter.
     // Throws Error(State) when the invite has run out or does not wait any more, when the identity
     // is not in the vault, and while another identity of the vault is on the list, has joined, or
@@ -253,6 +253,18 @@ class Groups {
     class Sending; // one tick of what goes out (src/groups_sending.h)
     // The part of send() for a statement, a hide or an unhide.
     int64_t say(Mailbox &mailbox, Entry &entry, group::Message message, int64_t nowMs);
+    // Says the `add` of this person with these keys. false: the list does not let it be done.
+    bool letIn(Mailbox &mailbox, Entry &entry, const std::string &person,
+               const group::PublicKeys &keys, int64_t nowMs);
+    // Whether the program that runs the group says nothing about it for now: it has no state of
+    // it, or the last P of the newest one is so old that others have dropped that state. Not while
+    // a new group waits for its first one, not for a closed group and not where this program does
+    // not run it (src/groups_running.cpp).
+    static bool isSilent(const GroupStore &store, Entry &entry, const Vault &vault, int64_t now);
+    // Whether `person` is to have the key of the state with this SHA-256 from this program: they
+    // have been let in from here, and that state, the newest one, does not have them.
+    static bool keyWanted(const Entry &entry, const std::string &person, ByteView state,
+                          int64_t now);
     // The part of cancel() for a statement.
     bool unsay(Mailbox &mailbox, const Vault &vault, GroupOut &row);
     // The part of send() for an order, and of cancel() for one (src/groups_running.cpp).
@@ -281,10 +293,11 @@ class Groups {
     // The delivery of a letter about a group ends, with its jobs and what the node would still send
     // of it. Nothing for one that is over.
     void endLetter(Mailbox &mailbox, const std::string &id);
-    // What a look does for the invites about a group. It ends the letters that nobody waits for
-    // any more: the invites to whoever is on the list or banned, all of them in a closed group,
-    // and the accept of whoever is on the list. What was joined by one who is on the list is over.
-    void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry);
+    // What a look does for the letters about a group. It ends those that nobody waits for any
+    // more: the invites to whoever is on the list or banned, all of them in a closed group, the
+    // accept of whoever is on the list, and, once caught up, a key that is not wanted
+    // (keyWanted()). What was joined by one who is on the list is over.
+    void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now);
     // One identity of a vault takes part in a group, and `me` is to be it. Throws Error(State)
     // while another one is on the list here, while another one has joined and waits to be let in,
     // and while a leave of another one has not gone out: what the user has said is not dropped
@@ -395,6 +408,15 @@ class Groups {
         // The part of letter() for an invite: whether it is taken, and its row is there then.
         bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
                         const CachedObject &object, const ObjectHeader &header);
+        // The part of letter() for an `accept`: noted with its invite, for a look to carry out.
+        void takeAccept(const group::Message &message, const DecodedEnvelope &read,
+                        const ObjectHeader &header);
+        // The part of letter() for a `key`: it waits, or nothing comes of it.
+        void takeKey(const group::Message &message, const DecodedEnvelope &read);
+        // Tries the keys that have waited for this state. The first that counts opens it.
+        void tryKeys(GroupStore &store, const Entry &entry, Waiting &waiting);
+        // Takes in once more a state that is here with its box closed: a key for it has come.
+        void stateAgain(const Entry &entry, const Bytes &object, int64_t published);
 
         // Notes the list of a group that is about to change, unless it is noted already.
         void remember(const Entry &entry);

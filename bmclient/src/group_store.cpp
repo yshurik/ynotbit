@@ -221,11 +221,20 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE INDEX IF NOT EXISTS group_letters_going ON group_letters(id) WHERE state NOT IN "
           "('acknowledged','published','cancelled','expired')",
           // Whom this program has invited (GroupStore::Invited): one row for each invite. `made`
-          // is in seconds and `letter` the id of its letter.
+          // and `ends` are in seconds, `letter` is the id of its letter, `stage` the number of
+          // Invited::Stage, and `signing` and `encryption` are the keys of who accepted.
           "CREATE TABLE IF NOT EXISTS group_invited(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,token BLOB "
-          "NOT NULL,made INTEGER NOT NULL,letter TEXT NOT NULL)",
+          "NOT NULL,made INTEGER NOT NULL,letter TEXT NOT NULL,stage INTEGER NOT NULL DEFAULT 0,"
+          "signing BLOB NOT NULL DEFAULT X'',encryption BLOB NOT NULL DEFAULT X'',ends INTEGER "
+          "NOT NULL DEFAULT 0)",
           "CREATE INDEX IF NOT EXISTS group_invited_group ON group_invited(group_address)",
+          // The keys that have come ahead of their states (GroupStore::WaitingKey): `state` is the
+          // SHA-256 of the state and `key` its content key.
+          "CREATE TABLE IF NOT EXISTS group_waiting_keys(id INTEGER PRIMARY KEY,group_address "
+          "TEXT NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,sender TEXT NOT NULL,"
+          "recipient TEXT NOT NULL,state BLOB NOT NULL,key BLOB NOT NULL,"
+          "UNIQUE(group_address,state,sender,recipient,key))",
           // The invites that have come here (GroupStore::Invitation), one for each letter. Their
           // groups are mostly not open here, so no reference to group_list. `state` is the number
           // of Invitation::State, `accept` the id of the letter that says that it is joined and
@@ -703,6 +712,48 @@ std::vector<GroupStore::Chan> GroupStore::chans(const std::string &group) const 
         rows.push_back(std::move(chan));
     }
     return rows;
+}
+
+void GroupStore::addKey(const std::string &group, const WaitingKey &key, int most) {
+    Transaction t(db_);
+    {
+        Statement s(db_, "INSERT INTO group_waiting_keys(group_address,sender,recipient,state,key) "
+                         "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING");
+        s.text(1, group);
+        s.text(2, key.sender);
+        s.text(3, key.recipient);
+        s.blob(4, key.state);
+        s.blob(5, ByteView(key.key.data(), key.key.size()));
+        s.row();
+    }
+    // What stands `most` places before the newest or earlier goes.
+    Statement s(db_,
+                "DELETE FROM group_waiting_keys WHERE group_address=?1 AND id<=(SELECT id FROM "
+                "group_waiting_keys WHERE group_address=?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)");
+    s.text(1, group);
+    s.number(2, most);
+    s.row();
+    t.commit();
+}
+
+std::vector<GroupStore::WaitingKey> GroupStore::takeKeys(const std::string &group, ByteView state) {
+    Transaction t(db_);
+    std::vector<WaitingKey> keys;
+    {
+        Statement s(db_, "SELECT sender,recipient,key FROM group_waiting_keys WHERE "
+                         "group_address=? AND state=? ORDER BY id");
+        s.text(1, group);
+        s.blob(2, state);
+        while (s.row())
+            keys.push_back(
+                {s.text(0), s.text(1), Bytes(state.begin(), state.end()), secretColumn(s, 2)});
+    }
+    Statement s(db_, "DELETE FROM group_waiting_keys WHERE group_address=? AND state=?");
+    s.text(1, group);
+    s.blob(2, state);
+    s.row();
+    t.commit();
+    return keys;
 }
 
 void GroupStore::setPass(const std::string &group, const std::string &chan, GroupPass pass) {

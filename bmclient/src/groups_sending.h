@@ -92,6 +92,12 @@ class Groups::Sending {
     bool due(const Entry &entry) const;
     bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
+    // Carries out the invites that have been accepted: whoever may be let in is, with an `add` of
+    // this identity (groups_people.cpp).
+    void admit(GroupStore &store, Entry &entry);
+    // At the end of a look: the key of the newest state goes to whoever this identity has let in
+    // and that state does not have (groups_people.cpp).
+    void giveKeys(GroupStore &store, Entry &entry);
     // The coordinator's part of a look, after the other rows: the state row, the orders, the keys
     // that are lacked, and the next state or the newest one once more (groups_running.cpp).
     void coordinate(GroupStore &store, Entry &entry);

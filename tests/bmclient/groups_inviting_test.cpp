@@ -98,8 +98,8 @@ std::vector<bmc::GroupInvited> invitedOf(Reader &reader, const HandmadeGroup &gr
 void uninvite(Reader &reader, const HandmadeGroup &group, const std::string &name) {
     reader.client->groups().uninvite(*reader.mailbox, group.address(), person(name).address);
 }
-std::vector<GroupInvitation> invitationsOf(Reader &reader, int64_t now = kNow) {
-    return reader.client->groups().invitations(*reader.mailbox, *reader.vault, now);
+std::vector<GroupInvitation> invitationsOf(Reader &reader) {
+    return reader.client->groups().invitations(*reader.mailbox, *reader.vault);
 }
 void joins(Reader &reader, const GroupInvitation &invitation, int64_t now = kNow) {
     reader.client->groups().join(*reader.mailbox, *reader.vault, invitation, now * 1000);
@@ -654,16 +654,16 @@ TEST(groups_inviting_answers) {
     dave.get(mail(bmc::Wire::publicIdentity(person("dave")), "Friends", body, kNow + 16 * kDay),
              kNow + 15 * kDay);
     CHECK_EQ(scanned(dave, kNow + 15 * kDay), 0);
-    CHECK(invitationsOf(dave, kNow + 15 * kDay).empty());
+    CHECK(invitationsOf(dave).empty());
     dave.mailbox->bindIdentities("a third set");
     CHECK_EQ(scanned(dave, kNow + 80 * kDay), 0);
-    CHECK(invitationsOf(dave, kNow + 80 * kDay).empty());
+    CHECK(invitationsOf(dave).empty());
     CHECK_EQ(lettersIn(dave, "Inbox"), 0);
     over(dave, declined);
     // A new invite waits again.
     invite(alice, group, "dave", kNow + 100);
     goOn({&alice, &dave}, kNow + 100);
-    found = invitationsOf(dave, kNow + 100);
+    found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(1));
     CHECK(found[0].state == GroupInvitation::State::Waits);
     const auto invitation = found[0];
@@ -677,7 +677,7 @@ TEST(groups_inviting_answers) {
     fake::damage(dave, "DELETE FROM public_keys");
 
     joins(dave, invitation, kNow + 100);
-    found = invitationsOf(dave, kNow + 100);
+    found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(1));
     CHECK(found[0].state == GroupInvitation::State::Joined);
     CHECK(!found[0].received);
@@ -703,7 +703,7 @@ TEST(groups_inviting_answers) {
 
     goOn({&alice, &dave}, kNow + 100);
     CHECK_EQ(letterState(dave, accepts[0].id), std::string("acknowledged"));
-    CHECK(invitationsOf(dave, kNow + 100).at(0).received);
+    CHECK(invitationsOf(dave).at(0).received);
     CHECK_EQ(lettersIn(alice, "Inbox"), 0); // the accept is no mail
     {
         // Without the vault there is nothing to see and nothing to answer.
@@ -717,11 +717,11 @@ TEST(groups_inviting_answers) {
     group.draft.rev = 20;
     dave.get(group.state(kNow + 100), kNow + 100);
     dave.read(kNow + 100);
-    CHECK(invitationsOf(dave, kNow + 100).empty());
+    CHECK(invitationsOf(dave).empty());
     over(dave, invitation.row);
     dave.mailbox->bindIdentities("a fourth set");
     CHECK_EQ(scanned(dave, kNow + 80 * kDay), 0);
-    CHECK(invitationsOf(dave, kNow + 80 * kDay).empty());
+    CHECK(invitationsOf(dave).empty());
     CHECK_EQ(lettersIn(dave, "Inbox"), 0);
 }
 
@@ -834,8 +834,8 @@ TEST(groups_inviting_runs_out) {
     const auto first = invitationsOf(dave).at(0);
     const int64_t end = kNow + 14 * kDay, late = kNow + 15 * kDay;
     CHECK_EQ(first.until, end);
-    CHECK_EQ(invitationsOf(dave, late).size(), size_t(1));
-    CHECK(invitationsOf(dave, late).at(0).state == GroupInvitation::State::Waits);
+    CHECK_EQ(invitationsOf(dave).size(), size_t(1));
+    CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Waits);
     CHECK_EQ(refused([&] { joins(dave, first, end); }), Code::State);
     CHECK_EQ(refused([&] { joins(dave, first, late); }), Code::State);
     CHECK(bmc::GroupStore(*dave.mailbox).groups().empty());
@@ -845,25 +845,25 @@ TEST(groups_inviting_runs_out) {
         more.push_back(sent("zoe", "dave", written(group, 100 + i), late + 4 * kDay));
     dave.get(more, late);
     CHECK_EQ(scanned(dave, late), 0);
-    CHECK_EQ(invitationsOf(dave, late).size(), size_t(51));
+    CHECK_EQ(invitationsOf(dave).size(), size_t(51));
     declines(dave, first);
     over(dave, first.row);
-    CHECK_EQ(invitationsOf(dave, late).size(), size_t(50));
+    CHECK_EQ(invitationsOf(dave).size(), size_t(50));
 
-    const auto joined = invitationsOf(dave, late).at(0);
+    const auto joined = invitationsOf(dave).at(0);
     CHECK_EQ(joined.until, late + 14 * kDay);
     joins(dave, joined, late); // the group is open here now, and is looked at
     const int64_t day60 = kNow + 60 * kDay;
     dave.restart();
     tick(dave, day60);
-    const auto found = invitationsOf(dave, day60);
+    const auto found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(50)); // 49 that wait, and the one that is joined
     CHECK_EQ(found[0].row, joined.row);
     CHECK(found[0].state == GroupInvitation::State::Joined);
     declines(dave, found[0]);
     over(dave, joined.row);
     // Those that wait have run out long ago, and are there all the same.
-    CHECK_EQ(invitationsOf(dave, kNow + 100 * kDay).size(), size_t(49));
+    CHECK_EQ(invitationsOf(dave).size(), size_t(49));
 }
 
 // An invite that has run out by the time it is read is the letter that it is; so is one that ends
@@ -890,7 +890,7 @@ TEST(groups_inviting_late) {
     const int64_t later = kNow + 80 * kDay;
     dave.get(sent("alice", "dave", written(group, 2)), later);
     CHECK_EQ(scanned(dave, later), 0);
-    CHECK(invitationsOf(dave, later).empty());
+    CHECK(invitationsOf(dave).empty());
     over(dave, declined.row);
 }
 
@@ -912,12 +912,12 @@ TEST(groups_inviting_two) {
     invite(alice, group, "dave");
     invite(ben, group, "dave", kNow + 10);
     goOn({&alice, &ben, &dave}, kNow + 10);
-    auto found = invitationsOf(dave, kNow + 10);
+    auto found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(2));
     CHECK(found[0].inviter != found[1].inviter);
 
     joins(dave, found[1], kNow + 10);
-    found = invitationsOf(dave, kNow + 10);
+    found = invitationsOf(dave);
     CHECK_EQ(found.size(), size_t(2));
     CHECK(found[0].state == GroupInvitation::State::Waits);
     CHECK(found[1].state == GroupInvitation::State::Joined);
@@ -929,7 +929,7 @@ TEST(groups_inviting_two) {
     CHECK_EQ(dave.members(group.address()), std::string("alice ben dave"));
     // The one by which he has joined is over. The other one is there with its words, and only dave
     // can do away with it.
-    const auto left = invitationsOf(dave, kNow + 10);
+    const auto left = invitationsOf(dave);
     CHECK_EQ(left.size(), size_t(1));
     CHECK_EQ(left[0].row, found[0].row);
     CHECK(left[0].state == GroupInvitation::State::Waits);
@@ -937,7 +937,7 @@ TEST(groups_inviting_two) {
     over(dave, found[1].row);
     CHECK_EQ(refused([&] { joins(dave, left[0], kNow + 10); }), Code::State);
     declines(dave, left[0]);
-    CHECK(invitationsOf(dave, kNow + 10).empty());
+    CHECK(invitationsOf(dave).empty());
     over(dave, found[0].row);
 }
 
@@ -1389,12 +1389,12 @@ TEST(groups_inviting_left) {
         dave.get(sent("alice", "dave2", written(group, 1), at + 4 * kDay), at);
         dave.readAll(at);
         if (!left) {
-            CHECK_EQ(refused([&] { joins(dave, invitationsOf(dave, at).at(0), at); }), Code::State);
+            CHECK_EQ(refused([&] { joins(dave, invitationsOf(dave).at(0), at); }), Code::State);
             CHECK_EQ(openGroup(dave, group.address()).me, dave.me);
-            CHECK(invitationsOf(dave, at).at(0).state == GroupInvitation::State::Waits);
+            CHECK(invitationsOf(dave).at(0).state == GroupInvitation::State::Waits);
             fake::handOut(dave, at); // nothing was dropped: it goes out
         }
-        joins(dave, invitationsOf(dave, at).at(0), at);
+        joins(dave, invitationsOf(dave).at(0), at);
         CHECK_EQ(openGroup(dave, group.address()).me, second.address);
         // What others have heard of the leave is no failure.
         for (const auto &row : fake::rowsOf(dave, group.address()))
@@ -1479,7 +1479,7 @@ TEST(groups_inviting_left_behind) {
         const Added second(dave, "dave2");
         dave.get(sent("alice", "dave2", written(square, 1), month + 4 * kDay), month);
         dave.readAll(month);
-        joins(dave, invitationsOf(dave, month).at(0), month);
+        joins(dave, invitationsOf(dave).at(0), month);
         CHECK_EQ(openGroup(dave, square.address()).me, second.address);
     }
     {
@@ -1497,4 +1497,1122 @@ TEST(groups_inviting_left_behind) {
         joins(dave, invitationsOf(dave).at(0));
         CHECK_EQ(openGroup(dave, group.address()).me, second.address);
     }
+}
+
+// --- letting in, and the key ---
+
+namespace {
+// The first column of what a query of the reader's mailbox file gives, in one string.
+std::string queried(Reader &reader, const std::string &sql) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(sqlite3_open_v2(reader.mailPath.c_str(), &db, SQLITE_OPEN_READONLY, nullptr),
+             SQLITE_OK);
+    const auto &key = reader.vault->mailboxKey(reader.mailboxKey);
+    CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
+    std::string all;
+    {
+        bmc::Statement s(db, sql.c_str());
+        while (s.row())
+            all += (all.empty() ? "" : " ") + s.text(0);
+    }
+    sqlite3_close(db);
+    return all;
+}
+// The stages of the invites to this person, the latest first: 0 sent, 1 accepted, 2 used up.
+std::string stagesOf(Reader &reader, const std::string &name) {
+    return queried(reader, "SELECT stage FROM group_invited WHERE person='" + person(name).address +
+                               "' ORDER BY made DESC,id DESC");
+}
+// How many keys wait in the reader's mailbox for their states.
+std::string waiting(Reader &reader) {
+    return queried(reader, "SELECT count(*) FROM group_waiting_keys");
+}
+// Whom the `add`s of the reader's outbox are about: "erin frank".
+std::string addsOf(Reader &reader, const HandmadeGroup &group) {
+    std::vector<std::string> names;
+    for (const auto &row : fake::rowsOf(reader, group.address()))
+        if (row.cmd == Cmd::Add)
+            names.push_back(fake::nameOf(row.person));
+    std::sort(names.begin(), names.end());
+    std::string all;
+    for (const auto &name : names)
+        all += (all.empty() ? "" : " ") + name;
+    return all;
+}
+// The keys that the reader has written, in their order: whom each is for and the state of its
+// delivery, "erin:queued".
+std::string keysOf(Reader &reader, const HandmadeGroup &group) {
+    std::string all;
+    for (const auto &letter : lettersOf(reader, group, What::Key))
+        all += (all.empty() ? "" : " ") + fake::nameOf(letter.to) + ":" + letter.state;
+    return all;
+}
+int keysFor(Reader &reader, const HandmadeGroup &group, const std::string &name) {
+    int found = 0;
+    for (const auto &letter : lettersOf(reader, group, What::Key))
+        found += letter.to == person(name).address;
+    return found;
+}
+// The token of the invite that the reader has sent to this person.
+bmc::Bytes tokenOf(Reader &reader, const HandmadeGroup &group, const std::string &name) {
+    for (const auto &row : bmc::GroupStore(*reader.mailbox).invited(group.address()))
+        if (row.person == person(name).address)
+            return row.token;
+    CHECK(!"they were invited");
+    return {};
+}
+// An `accept` as the program of the invitee writes it, in an object that ends at `expires`.
+bmc::Bytes acceptOf(const std::string &from, const std::string &to, const HandmadeGroup &group,
+                    const bmc::Bytes &token, int64_t expires = kNow + 4 * kDay) {
+    auto accept = fake::said(Cmd::Accept);
+    accept.group = group.address();
+    accept.token = token;
+    return bmc::Wire::encodeMessage(person(from), bmc::Wire::publicIdentity(person(to)), "",
+                                    bmc::group::writeMessage(accept), expires);
+}
+// What a `key` names and carries for the state in this object: the SHA-256 of its body and its
+// content key, as the coordinator reads them.
+struct StateKey {
+    bmc::Bytes state;
+    bmc::Secret key;
+};
+StateKey stateKey(const HandmadeGroup &group, const bmc::Bytes &object) {
+    const auto read = bmc::Wire::decodeBroadcast(object, group.address());
+    CHECK(read);
+    auto opened = bmc::group::readState(read->message.body, group.address(),
+                                        {fake::encryptionKey(group.coordinator), {}});
+    CHECK(opened);
+    CHECK(opened->opened);
+    return {opened->sha256, std::move(opened->contentKey)};
+}
+// A `key` as a program writes it, from one person to another.
+bmc::Bytes keyOf(const std::string &from, const std::string &to, const HandmadeGroup &group,
+                 const bmc::Bytes &state, const bmc::Secret &key, const std::string &address = "") {
+    auto message = fake::said(Cmd::Key);
+    message.group = address;
+    message.state = state;
+    message.key = bmc::Secret(key.size());
+    std::memcpy(message.key.data(), key.data(), key.size());
+    return group.send(person(from), person(to), std::move(message), kNow);
+}
+// Where the invitation of this inviter stands.
+GroupInvitation::State invitationOf(Reader &reader, const std::string &inviter) {
+    for (const auto &invitation : invitationsOf(reader))
+        if (invitation.inviter == person(inviter).address)
+            return invitation.state;
+    CHECK(!"there is such an invitation");
+    return GroupInvitation::State::Waits;
+}
+// erin's program takes part in the group as this person has invited it: she has joined, and her
+// node has nothing of the group.
+void joinedBy(Reader &erin, const std::string &inviter, const HandmadeGroup &group, int number) {
+    erin.takeLetters();
+    erin.get(sent(inviter, "erin", written(group, number)), kNow);
+    scanned(erin, kNow);
+    for (const auto &invitation : invitationsOf(erin))
+        if (invitation.state == GroupInvitation::State::Waits)
+            joins(erin, invitation);
+}
+
+// A group of alice's with ben as an admin and carol as a member, private and with history unless
+// the arguments say otherwise. alice, ben and carol take part and are caught up, and erin, who is
+// nobody of it, has a node that has what theirs have. alice's program runs the group, and is off
+// while only the others() go on.
+struct Letting {
+    HandmadeGroup group;
+    Reader alice{bmc::test::tempDir(), "alice"}, ben{bmc::test::tempDir(), "ben"},
+        carol{bmc::test::tempDir(), "carol"}, erin{bmc::test::tempDir(), "erin"};
+    bmc::Bytes first;
+
+    // `crowd` puts so many more members into the group, who are nobody that takes part here.
+    explicit Letting(Kind kind = Kind::Private, bool history = true, int64_t adds = 50,
+                     int crowd = 0)
+        : group("alice", "Friends", kind, kCreated) {
+        fake::admit(group, {"carol"});
+        fake::addCrowd(group, 0, crowd);
+        group.draft.list.history = history;
+        group.draft.list.limits.add = adds;
+        first = group.state(kCreated + kHour);
+        for (Reader *one : {&alice, &ben, &carol, &erin}) {
+            one->takeLetters();
+            one->get(first, kCreated + kHour);
+        }
+        for (Reader *one : {&alice, &ben, &carol})
+            CHECK(fake::opensAt(*one, group, kNow));
+        all(kNow);
+    }
+    void all(int64_t now) {
+        goOn({&alice, &ben, &carol, &erin}, now);
+    }
+    // alice is off: her node gets what the others send, as every node does, and her program does
+    // nothing.
+    void others(int64_t now = kNow) {
+        for (int round = 0; round < 1000; ++round) {
+            bool moved = false;
+            for (Reader *one : {&ben, &carol, &erin})
+                moved = fake::turn(*one, now) || moved;
+            if (!pass({&alice, &ben, &carol, &erin}, now) && !moved)
+                return;
+        }
+        CHECK(!"the programs do not come to rest");
+    }
+    // ben invites erin, and the letter reaches her.
+    void invitesErin() {
+        knows(ben, "erin");
+        invite(ben, group, "erin");
+        others();
+    }
+    // She joins, and everybody but alice goes on.
+    void erinJoins() {
+        joins(erin, invitationsOf(erin).at(0));
+        others();
+    }
+    // erin's program has sent its `accept`, which is in ben's node and nothing has read it.
+    void acceptReachesBen() {
+        joins(erin, invitationsOf(erin).at(0));
+        const auto id = lettersOf(erin, group, What::Accept).at(0).id;
+        ben.get(given(erin, id, kNow), kNow);
+    }
+};
+} // namespace
+
+// ben, an admin, invites erin; she joins; alice, the owner, is off: erin gets the key, is on the
+// list at ben's, carol's and her own, reads what was written before under this number and writes.
+// A day after alice is back a state has her, and no more keys go.
+TEST(groups_letting_in) {
+    const EasyWork easy;
+    Letting world;
+    Reader &alice = world.alice, &ben = world.ben, &carol = world.carol, &erin = world.erin;
+    const auto &group = world.group;
+    const auto address = group.address();
+    fake::say(carol, group, fake::chat("before"), kNow * 1000);
+    world.others();
+    world.invitesErin();
+    CHECK(invitationsOf(erin).at(0).state == GroupInvitation::State::Waits);
+    world.erinJoins();
+
+    for (Reader *one : {&ben, &carol, &erin})
+        CHECK_EQ(one->members(address), std::string("alice ben carol erin"));
+    // No state has her: she has opened this one with the key that ben sent.
+    CHECK_EQ(fake::newestState(erin, address).list.members.count(erin.me), size_t(0));
+    CHECK_EQ(fake::shown(erin, address), fake::list({"carol before"}));
+    CHECK(invitationsOf(erin).empty());
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged"));
+    const auto key = lettersOf(ben, group, What::Key).at(0);
+    CHECK_EQ(key.from, ben.me);
+    CHECK_EQ(key.of, fake::newestState(ben, address).sha256);
+    CHECK_EQ(keysOf(carol, group), std::string()); // she has let nobody in
+    fake::say(erin, group, fake::chat("hello"), kNow * 1000 + 1);
+    world.others();
+    for (Reader *one : {&ben, &carol, &erin})
+        CHECK_EQ(fake::shown(*one, address), fake::list({"carol before", "erin hello"}));
+
+    world.all(kNow);
+    world.all(kNow + kDay);
+    for (Reader *one : {&alice, &ben, &carol, &erin})
+        CHECK_EQ(fake::newestState(*one, address).list.members.count(erin.me), size_t(1));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged"));
+    CHECK_EQ(keysOf(alice, group), std::string());
+    CHECK_EQ(keysOf(carol, group), std::string());
+}
+
+// The same in a public group: no key goes out. Who is invited by a member who is no admin there is
+// told that nothing will come of it, and can take the answer back.
+TEST(groups_letting_public) {
+    const EasyWork easy;
+    Letting world(Kind::Public);
+    Reader &ben = world.ben, &carol = world.carol, &erin = world.erin;
+    const auto &group = world.group;
+    world.invitesErin();
+    world.erinJoins();
+    for (Reader *one : {&ben, &carol, &erin})
+        CHECK_EQ(one->members(group.address()), std::string("alice ben carol erin"));
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string());
+
+    // frank is invited by carol, by alice and by ben. No state has been read yet, so all that can
+    // be said is that he has joined.
+    Reader frank(bmc::test::tempDir(), "frank");
+    frank.takeLetters();
+    int number = 5;
+    for (const char *inviter : {"carol", "alice", "ben"})
+        frank.get(sent(inviter, "frank", written(group, number++)), kNow);
+    scanned(frank, kNow);
+    for (const auto &invitation : invitationsOf(frank))
+        joins(frank, invitation);
+    for (const char *inviter : {"carol", "alice", "ben"})
+        CHECK(invitationOf(frank, inviter) == GroupInvitation::State::Joined);
+    frank.get(world.first, kCreated + kHour);
+    frank.readAll(kNow);
+    CHECK(openGroup(frank, group.address()).state);
+    CHECK(invitationOf(frank, "carol") == GroupInvitation::State::NoRight);
+    CHECK(invitationOf(frank, "alice") == GroupInvitation::State::Joined);
+    CHECK(invitationOf(frank, "ben") == GroupInvitation::State::Joined);
+}
+
+// Without `history` no key goes: the next state, which has a new number, lets erin in, and what was
+// written before stays closed to her.
+TEST(groups_letting_history) {
+    const EasyWork easy;
+    Letting world(Kind::Private, false);
+    Reader &ben = world.ben, &carol = world.carol, &erin = world.erin;
+    const auto &group = world.group;
+    const auto address = group.address();
+    fake::say(carol, group, fake::chat("before"), kNow * 1000);
+    world.others();
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string());
+    CHECK_EQ(ben.members(address), std::string("alice ben carol erin"));
+    CHECK(!openGroup(erin, address).state);
+    CHECK(invitationsOf(erin).at(0).state == GroupInvitation::State::Joined);
+    const int64_t number = fake::newestState(ben, address).number;
+
+    world.all(kNow);
+    world.all(kNow + kDay);
+    CHECK(fake::newestState(erin, address).number > number);
+    CHECK_EQ(erin.members(address), std::string("alice ben carol erin"));
+    CHECK_EQ(keysOf(ben, group), std::string());
+    fake::say(carol, group, fake::chat("after"), (kNow + kDay) * 1000);
+    world.all(kNow + kDay);
+    CHECK_EQ(fake::shown(erin, address), fake::list({"carol after"}));
+}
+
+// An accept whose object ends 30 days after the invite was written is the last that counts. Not let
+// in either: somebody banned, somebody who went out at the moment of the invite or later, whom a
+// state has by now is on the list without an `add`, and nobody is let in by one who is no admin
+// any more, is put out himself, or in a closed group. The token is used up in every case.
+TEST(groups_letting_refused) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"carol"});
+    group.draft.list.history = true;
+    Reader ben(bmc::test::tempDir(), "ben");
+    ben.takeLetters();
+    join(ben, group);
+    const int64_t made = kNow;
+    for (const char *name :
+         {"erin", "frank", "grace", "heidi", "ivan", "judy", "kim", "mallory", "leo"}) {
+        knows(ben, name);
+        invite(ben, group, name, made);
+    }
+    const auto accept = [&](const std::string &name, int64_t expires = kNow + 4 * kDay) {
+        ben.get(acceptOf(name, "ben", group, tokenOf(ben, group, name), expires), kNow);
+    };
+    const auto alice = [&](Cmd cmd, const std::string &about, int64_t time) {
+        ben.get(group.say("alice", fake::said(cmd, about), time), kNow);
+    };
+    alice(Cmd::Ban, "grace", kNow);
+    alice(Cmd::Add, "heidi", made + 1);
+    alice(Cmd::Remove, "heidi", made + 2);
+    alice(Cmd::Add, "ivan", made - 10);
+    alice(Cmd::Remove, "ivan", made);
+    alice(Cmd::Add, "judy", made + 1);
+    accept("erin", made + 30 * kDay);
+    accept("frank", made + 30 * kDay + 1);
+    for (const char *name : {"grace", "heidi", "ivan", "judy"})
+        accept(name);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    for (const char *name : {"erin", "frank", "grace", "heidi", "ivan", "judy"})
+        CHECK_EQ(stagesOf(ben, name), std::string("2"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:queued"));
+
+    // Another accept of one who was refused is nothing.
+    accept("frank");
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+
+    // ben is no admin any more.
+    group.draft.list.admins.clear();
+    group.draft.rev = 10;
+    ben.get(group.state(kNow), kNow);
+    accept("kim");
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(stagesOf(ben, "kim"), std::string("2"));
+
+    // He is put out, and cannot read the state that says so.
+    group.draft.list.admins = {person("ben").address};
+    group.draft.rev = 20;
+    ben.get(group.state(kNow + 1), kNow);
+    group.putOut("ben");
+    group.nextChan();
+    ben.get(group.state(kNow + 2), kNow);
+    accept("mallory");
+    fake::readAndLook(ben, kNow);
+    CHECK(!openGroup(ben, group.address()).receives);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(stagesOf(ben, "mallory"), std::string("2"));
+
+    // An admin again, of a group that is closed.
+    group.letIn("ben", kDayMade);
+    group.draft.list.admins = {person("ben").address};
+    group.nextChan();
+    group.draft.closed = true;
+    ben.get(group.state(kNow + 3), kNow);
+    accept("leo");
+    fake::readAndLook(ben, kNow);
+    CHECK(openGroup(ben, group.address()).settled.closed);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(stagesOf(ben, "leo"), std::string("2"));
+    // Nobody is told anything.
+    CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled"));
+    CHECK_EQ(lettersOf(ben, group, What::Invite).size(), size_t(9));
+    CHECK(lettersOf(ben, group, What::Accept).empty());
+}
+
+// An accept counts only from the person whose token it is, and the first one stays. To which
+// identity of the vault it was sent is not asked.
+TEST(groups_letting_token) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    for (const char *name : {"erin", "frank", "grace"}) {
+        knows(ben, name);
+        invite(ben, group, name);
+    }
+    const auto erins = tokenOf(ben, group, "erin");
+    ben.get(acceptOf("mallory", "ben", group, erins), kNow);
+    ben.get(acceptOf("erin", "ben", group, token(99)), kNow);
+    const HandmadeGroup other("alice", "Other", Kind::Private, kCreated);
+    ben.get(acceptOf("erin", "ben", other, erins), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string());
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("0"));
+
+    const auto right = acceptOf("erin", "ben", group, erins);
+    ben.get(right, kNow);
+    ben.get(HandmadeGroup::copy(right), kNow);
+    ben.get(acceptOf("erin", "ben", group, erins), kNow);
+    // The first of frank's ends too late to count, and the second is not heard.
+    const auto franks = tokenOf(ben, group, "frank");
+    ben.get(acceptOf("frank", "ben", group, franks, kNow + 31 * kDay), kNow);
+    ben.get(acceptOf("frank", "ben", group, franks), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:queued"));
+    ben.get(acceptOf("erin", "ben", group, erins), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+
+    const Added second(ben, "ben2");
+    ben.get(acceptOf("grace", "ben2", group, tokenOf(ben, group, "grace")), kNow);
+    ben.readAll(kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin grace"));
+}
+
+// ben invites erin, frank and grace. alice bans frank, and lets erin in and puts her out again;
+// they join, and nothing comes of it. grace was put out before she was invited: she gets in.
+TEST(groups_letting_removed) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"grace"});
+    group.draft.list.history = true;
+    Reader ben(bmc::test::tempDir(), "ben"), erin(bmc::test::tempDir(), "erin"),
+        frank(bmc::test::tempDir(), "frank"), grace(bmc::test::tempDir(), "grace");
+    const auto first = group.state(kCreated + kHour);
+    group.putOut("grace");
+    group.nextChan();
+    const auto second = group.state(kCreated + 2 * kHour);
+    for (Reader *one : {&ben, &erin, &frank, &grace}) {
+        one->takeLetters();
+        one->get(first, kCreated + kHour);
+        one->get(second, kCreated + 2 * kHour);
+    }
+    CHECK(fake::opensAt(ben, group, kNow));
+    ben.readAll(kNow);
+    for (const char *name : {"erin", "frank", "grace"}) {
+        knows(ben, name);
+        invite(ben, group, name);
+    }
+    goOn({&ben, &erin, &frank, &grace}, kNow);
+    ben.get(group.say("alice", fake::said(Cmd::Ban, "frank"), kNow + 1), kNow);
+    ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 1), kNow);
+    ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow + 2), kNow);
+    goOn({&ben, &erin, &frank, &grace}, kNow);
+    for (Reader *one : {&erin, &frank, &grace})
+        joins(*one, invitationsOf(*one).at(0));
+    goOn({&ben, &erin, &frank, &grace}, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("grace"));
+    CHECK_EQ(keysOf(ben, group), std::string("grace:acknowledged"));
+    CHECK_EQ(grace.members(group.address()), std::string("alice ben grace"));
+    for (const char *name : {"erin", "frank", "grace"})
+        CHECK_EQ(stagesOf(ben, name), std::string("2"));
+    for (Reader *one : {&erin, &frank})
+        CHECK(invitationsOf(*one).at(0).state == GroupInvitation::State::Joined);
+}
+
+// ben has let in as many as he may today: the add of erin waits for alice, and no key goes. alice
+// allows it: the next state has erin, and again no key goes.
+TEST(groups_letting_limit) {
+    const EasyWork easy;
+    Letting world(Kind::Private, true, 1);
+    Reader &alice = world.alice, &ben = world.ben, &erin = world.erin;
+    const auto &group = world.group;
+    const auto address = group.address();
+    fake::say(ben, group, fake::said(Cmd::Add, "dave"), kNow * 1000);
+    world.others();
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(addsOf(ben, group), std::string("dave erin"));
+    CHECK_EQ(ben.members(address), std::string("alice ben carol dave"));
+    CHECK_EQ(keysFor(ben, group, "erin"), 0);
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    CHECK(invitedOf(ben, group).empty()); // answered, so it is not listed
+    // Once more for the same invite says no second add.
+    ben.get(acceptOf("erin", "ben", group, tokenOf(ben, group, "erin")), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("dave erin"));
+
+    world.all(kNow);
+    CHECK_EQ(alice.members(address), std::string("alice ben carol dave"));
+    CHECK(!openGroup(erin, address).state); // no box opens for her, and no key has come
+    bmc::group::Order order;
+    for (const auto &seen : openGroup(alice, address).book.statements)
+        if (seen.statement.address == erin.me)
+            order.allow = {seen.statement.tag};
+    CHECK_EQ(order.allow.size(), size_t(1));
+    fake::give(alice, group, order, kNow);
+    world.all(kNow);
+    world.all(kNow + kDay);
+    CHECK_EQ(fake::newestState(erin, address).list.members.count(erin.me), size_t(1));
+    CHECK_EQ(keysFor(ben, group, "erin"), 0);
+}
+
+// The number changes before a state has erin: ben's add goes out again, and a key for the new state
+// with it. The former key ends if it has not gone out, and it does not go once a newer state has
+// been read, also before a look has ended it.
+TEST(groups_letting_moves) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben, &carol = world.carol, &erin = world.erin;
+    auto &group = world.group;
+    const auto address = group.address();
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged"));
+
+    // alice's other computer changes the number, and erin is in no state of it.
+    int64_t published = kNow;
+    const auto next = [&] {
+        group.nextChan();
+        const auto state = group.state(++published);
+        for (Reader *one : {&ben, &carol, &erin})
+            one->get(state, kNow);
+    };
+    next();
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged erin:queued"));
+    CHECK_EQ(lettersOf(ben, group, What::Key).at(1).of, fake::newestState(ben, address).sha256);
+    fake::handOut(ben, kNow);
+    int again = 0;
+    for (const auto &object : spooled(ben))
+        if (fake::opensWith(group.chan(group.draft.number), object))
+            again += fake::opened(group.chan(group.draft.number), object).cmd == Cmd::Add;
+    CHECK_EQ(again, 1);
+    world.others();
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged erin:acknowledged"));
+    CHECK_EQ(fake::newestState(erin, address).number, group.draft.number);
+    for (Reader *one : {&ben, &carol, &erin})
+        CHECK_EQ(one->members(address), std::string("alice ben carol erin"));
+
+    // The next one does not go out before the one after it is there.
+    next();
+    fake::readAndLook(ben, kNow);
+    next();
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(keysOf(ben, group),
+             std::string("erin:acknowledged erin:acknowledged erin:cancelled erin:queued"));
+    world.others();
+    CHECK_EQ(fake::newestState(erin, address).number, group.draft.number);
+
+    // A key that is made and waits for the node.
+    next();
+    fake::readAndLook(ben, kNow);
+    const auto key = lettersOf(ben, group, What::Key).back().id;
+    fake::makeReady(ben, kNow);
+    CHECK_EQ(jobFor(ben, key).state, std::string("ready"));
+    CHECK(!waitsForNode(ben, jobFor(ben, key).id));
+    next();
+    scanned(ben, kNow);
+    deliver(ben, kNow);
+    CHECK(!waitsForNode(ben, jobFor(ben, key).id));
+    tick(ben, kNow);
+    CHECK_EQ(letterState(ben, key), std::string("cancelled"));
+}
+
+// erin is put out while the key waits for her public key: it never goes.
+TEST(groups_letting_gone) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    auto &group = world.group;
+    world.invitesErin();
+    world.acceptReachesBen();
+    scanned(ben, kNow);
+    fake::damage(ben, "DELETE FROM public_keys WHERE address='" + person("erin").address + "'");
+    tick(ben, kNow);
+    for (int i = 0; i < 5; ++i)
+        deliver(ben, kNow);
+    const auto key = lettersOf(ben, group, What::Key).at(0).id;
+    CHECK_EQ(letterState(ben, key), std::string("awaiting_pubkey"));
+    ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow + 1), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(letterState(ben, key), std::string("cancelled"));
+    ben.get(bmc::Wire::encodePubkey(person("erin"), kNow + 28 * kDay), kNow);
+    scanned(ben, kNow);
+    for (int i = 0; i < 5; ++i)
+        deliver(ben, kNow);
+    CHECK(jobsOf(ben, key).empty());
+    CHECK_EQ(objectsFor(ben, "erin"), 0);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled"));
+}
+
+// The accept comes while ben's program has not caught up: nothing is done, and erin, who has
+// answered, is not shown as invited any more. Then the add and the key.
+TEST(groups_letting_offline) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    world.invitesErin();
+    CHECK_EQ(invitedOf(ben, group).size(), size_t(1));
+    world.acceptReachesBen();
+    scanned(ben, kNow);
+    ben.client->groups().tick(ben.client->cache(), *ben.mailbox, *ben.vault, kNow, false);
+    CHECK_EQ(addsOf(ben, group), std::string());
+    CHECK_EQ(keysOf(ben, group), std::string());
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+    CHECK(invitedOf(ben, group).empty());
+    tick(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:queued"));
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+}
+
+// The key comes before its state, and before erin's node has anything of the group: it waits, and
+// opens the state when that comes. With 20 others in between it is gone, and nothing breaks.
+TEST(groups_key_early) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"carol"});
+    const auto state = group.state(kCreated + kHour);
+    const auto opens = stateKey(group, state);
+    const auto address = group.address();
+    const auto key = [&] { return keyOf("ben", "erin", group, opens.state, opens.key); };
+    const auto open = [&](Reader &erin) {
+        const auto &shown = openGroup(erin, address);
+        CHECK(shown.state);
+        CHECK(shown.receives);
+        CHECK_EQ(erin.members(address), std::string("alice ben carol"));
+        CHECK_EQ(waiting(erin), std::string("0"));
+    };
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "ben", group, 1);
+        erin.get(key(), kNow);
+        erin.get(key(), kNow); // the same once more makes no second row
+        erin.readAll(kNow);
+        CHECK_EQ(waiting(erin), std::string("1"));
+        CHECK(!openGroup(erin, address).state);
+        erin.get(state, kNow);
+        erin.readAll(kNow);
+        open(erin);
+    }
+    // In one reading, in either order.
+    for (const bool keyFirst : {true, false}) {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "ben", group, 1);
+        erin.get(keyFirst ? key() : state, kNow);
+        erin.get(keyFirst ? state : key(), kNow);
+        erin.readAll(kNow);
+        open(erin);
+    }
+    // 20 wait for each group, and the oldest goes.
+    for (const int others : {19, 20}) {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "ben", group, 1);
+        const HandmadeGroup other("alice", "Other", Kind::Private, kCreated);
+        joinedBy(erin, "alice", other, 2);
+        erin.get(keyOf("alice", "erin", other, bmc::Bytes(32, 99), opens.key), kNow);
+        erin.get(key(), kNow);
+        for (int i = 0; i < others; ++i)
+            erin.get(keyOf("ben", "erin", group, bmc::Bytes(32, uint8_t(i)), opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK_EQ(waiting(erin), std::string("21")); // 20 of one group and 1 of the other
+        erin.get(state, kNow);
+        erin.readAll(kNow);
+        if (others == 19) {
+            CHECK(openGroup(erin, address).state);
+            CHECK_EQ(waiting(erin), std::string("20"));
+        } else {
+            CHECK(!openGroup(erin, address).state);
+            CHECK_EQ(waiting(erin), std::string("21"));
+        }
+    }
+}
+
+// From a member who is no admin: the state stays closed, and the invitation says NoRight. With
+// another key, for a state that is open, for an unknown group, to another identity and from one who
+// was an admin of an earlier state: nothing, and none of them waits when the state is here. The
+// owner's opens it. An invitation that says NoRight is one that is joined in all else.
+TEST(groups_key_wrong) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"carol"});
+    const auto state = group.state(kCreated + kHour);
+    const auto opens = stateKey(group, state);
+    const auto address = group.address();
+    bmc::Secret wrong(32);
+    std::memset(wrong.data(), 7, wrong.size());
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "carol", group, 1);
+        joinedBy(erin, "ben", group, 2);
+        joinedBy(erin, "dave", group, 3);
+        erin.get(state, kCreated + kHour);
+        erin.readAll(kNow);
+        const auto closed = [&] {
+            CHECK(!openGroup(erin, address).state);
+            CHECK_EQ(waiting(erin), std::string("0"));
+        };
+        erin.get(keyOf("carol", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        closed();
+        CHECK(invitationOf(erin, "carol") == GroupInvitation::State::NoRight);
+        CHECK(invitationOf(erin, "ben") == GroupInvitation::State::Joined);
+        CHECK(invitationOf(erin, "dave") == GroupInvitation::State::Joined);
+        erin.get(keyOf("ben", "erin", group, opens.state, wrong), kNow);
+        erin.get(keyOf("ben", "erin", group, opens.state, opens.key,
+                       HandmadeGroup("alice", "Nowhere", Kind::Private, kCreated).address()),
+                 kNow);
+        erin.readAll(kNow);
+        closed();
+        CHECK(invitationOf(erin, "ben") == GroupInvitation::State::Joined);
+        {
+            const Added second(erin, "erin2");
+            erin.get(keyOf("ben", "erin2", group, opens.state, opens.key), kNow);
+            erin.get(keyOf("ben", "erin2", group, bmc::Bytes(32, 5), opens.key), kNow);
+            erin.readAll(kNow);
+            closed();
+        }
+        erin.get(keyOf("alice", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK(openGroup(erin, address).receives);
+        CHECK_EQ(erin.members(address), std::string("alice ben carol"));
+        CHECK(invitationOf(erin, "carol") == GroupInvitation::State::NoRight);
+        CHECK(invitationOf(erin, "ben") == GroupInvitation::State::Joined);
+        // dave has sent nothing: the list that is here now says it.
+        CHECK(invitationOf(erin, "dave") == GroupInvitation::State::NoRight);
+        erin.get(keyOf("ben", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK_EQ(waiting(erin), std::string("0"));
+        CHECK(openGroup(erin, address).receives);
+    }
+    // A state in which ben is no admin any more.
+    {
+        group.draft.list.admins.clear();
+        const auto next = group.state(kCreated + 2 * kHour);
+        const auto opensNext = stateKey(group, next);
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "ben", group, 1);
+        erin.get(next, kCreated + 2 * kHour);
+        erin.readAll(kNow);
+        erin.get(keyOf("ben", "erin", group, opensNext.state, opensNext.key), kNow);
+        erin.readAll(kNow);
+        CHECK(!openGroup(erin, address).state);
+        CHECK_EQ(waiting(erin), std::string("0"));
+        CHECK(invitationOf(erin, "ben") == GroupInvitation::State::NoRight);
+    }
+    // While one says NoRight the other identity cannot join, and declined it takes its answer back.
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "carol", group, 1);
+        erin.get(state, kCreated + kHour);
+        erin.get(keyOf("carol", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK(invitationOf(erin, "carol") == GroupInvitation::State::NoRight);
+        const Added second(erin, "erin2");
+        erin.get(sent("alice", "erin2", written(group, 9)), kNow);
+        erin.readAll(kNow);
+        const auto invitations = invitationsOf(erin);
+        const auto other = std::find_if(invitations.begin(), invitations.end(),
+                                        [&](const auto &one) { return one.me == second.address; });
+        CHECK(other != invitations.end());
+        CHECK_EQ(refused([&] { joins(erin, *other); }), Code::State);
+        const auto accept = lettersOf(erin, group, What::Accept).at(0).id;
+        for (const auto &invitation : invitationsOf(erin))
+            if (invitation.state == GroupInvitation::State::NoRight)
+                declines(erin, invitation);
+        CHECK_EQ(invitationsOf(erin).size(), size_t(1));
+        CHECK_EQ(letterState(erin, accept), std::string("cancelled"));
+        joins(erin, *other);
+    }
+    // Declined, it stays gone whatever comes from that inviter.
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "carol", group, 1);
+        erin.get(state, kCreated + kHour);
+        erin.readAll(kNow);
+        declines(erin, invitationsOf(erin).at(0));
+        erin.get(keyOf("carol", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK(invitationsOf(erin).empty());
+    }
+    // Once erin is on the list it is over, as any that is joined.
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "carol", group, 1);
+        erin.get(state, kCreated + kHour);
+        erin.get(keyOf("carol", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        const int64_t row = invitationsOf(erin).at(0).row;
+        group.letIn("erin", kDayMade + 1);
+        erin.get(group.state(kNow), kNow);
+        erin.readAll(kNow);
+        tick(erin, kNow);
+        over(erin, row);
+    }
+}
+
+// The key of a state that a newer closed one has followed: nothing. One that waits for a state
+// which comes behind a newer one opens that one, with its chan.
+TEST(groups_key_older) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"carol"});
+    const auto address = group.address();
+    const auto first = group.state(kCreated + kHour);
+    const auto opens = stateKey(group, first);
+    const auto chan = group.chanAddress();
+    const auto early = group.say("carol", fake::chat("early"), kCreated + kHour + 60);
+    group.nextChan();
+    const auto second = group.state(kCreated + 2 * kHour);
+    {
+        Reader erin(bmc::test::tempDir(), "erin");
+        joinedBy(erin, "ben", group, 1);
+        erin.get(first, kCreated + kHour);
+        erin.get(second, kCreated + 2 * kHour);
+        erin.readAll(kNow);
+        erin.get(keyOf("ben", "erin", group, opens.state, opens.key), kNow);
+        erin.readAll(kNow);
+        CHECK(!openGroup(erin, address).state);
+        CHECK_EQ(waiting(erin), std::string("0"));
+    }
+    Reader erin(bmc::test::tempDir(), "erin");
+    joinedBy(erin, "ben", group, 1);
+    erin.get(early, kNow);
+    erin.get(keyOf("ben", "erin", group, opens.state, opens.key), kNow);
+    erin.readAll(kNow);
+    erin.get(second, kCreated + 2 * kHour);
+    erin.readAll(kNow);
+    CHECK_EQ(waiting(erin), std::string("1"));
+    erin.get(first, kCreated + kHour);
+    erin.readAll(kNow);
+    CHECK_EQ(waiting(erin), std::string("0"));
+    CHECK_EQ(fake::newestState(erin, address).number, int64_t(2));
+    CHECK(!openGroup(erin, address).receives);
+    bool found = false;
+    for (const auto &one : bmc::GroupStore(*erin.mailbox).chans(address))
+        found = found || one.address == chan;
+    CHECK(found);
+    CHECK_EQ(fake::shown(erin, address), fake::list({"carol early"}));
+}
+
+// Stopped after every step of either program: one add, one key, and erin is in.
+TEST(groups_letting_stopped) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben, &erin = world.erin;
+    const auto &group = world.group;
+    const auto address = group.address();
+    world.invitesErin();
+    world.acceptReachesBen();
+    const auto stop = [](Reader &reader, const std::string &at, auto step) {
+        fake::damage(reader, "CREATE TRIGGER stop_here " + at +
+                                 " BEGIN SELECT RAISE(ABORT,'stopped'); END");
+        CHECK_THROWS(step());
+        fake::damage(reader, "DROP TRIGGER stop_here");
+        reader.restart();
+    };
+    stop(ben, "BEFORE UPDATE ON group_invited", [&] { scanned(ben, kNow); });
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("0"));
+    scanned(ben, kNow);
+    ben.restart();
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+    for (const std::string at : {"BEFORE INSERT ON group_outbox", "BEFORE UPDATE ON group_invited",
+                                 "BEFORE INSERT ON group_letters"}) {
+        stop(ben, at, [&] { tick(ben, kNow); });
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+        CHECK_EQ(addsOf(ben, group), std::string());
+        CHECK_EQ(keysOf(ben, group), std::string());
+    }
+    tick(ben, kNow);
+    ben.restart();
+    tick(ben, kNow);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:queued"));
+
+    erin.readAll(kNow); // she has the state, closed
+    CHECK(!openGroup(erin, address).state);
+    given(ben, lettersOf(ben, group, What::Key).at(0).id, kNow);
+    pass({&ben, &erin}, kNow);
+    for (const std::string at :
+         {"BEFORE INSERT ON group_waiting_keys", "BEFORE DELETE ON group_waiting_keys",
+          "BEFORE UPDATE ON group_states", "BEFORE INSERT ON group_chans"}) {
+        stop(erin, at, [&] { scanned(erin, kNow); });
+        CHECK_EQ(waiting(erin), std::string("0"));
+        CHECK(!openGroup(erin, address).state);
+    }
+    scanned(erin, kNow);
+    CHECK(openGroup(erin, address).receives);
+    for (int round = 0; round < 5; ++round) {
+        world.others();
+        ben.restart();
+        erin.restart();
+    }
+    world.others();
+    CHECK_EQ(erin.members(address), std::string("alice ben carol erin"));
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged"));
+}
+
+// A month after the invites ben's program is on again. Its first look has not caught up: the rows
+// stay, and erin's accept, which the scan has still to read, finds its own. Then what nobody has
+// answered goes.
+TEST(groups_letting_late) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    for (const char *name : {"erin", "frank"}) {
+        knows(ben, name);
+        invite(ben, group, name);
+    }
+    const auto accept =
+        acceptOf("erin", "ben", group, tokenOf(ben, group, "erin"), kNow + 29 * kDay);
+    const int64_t month = kNow + 31 * kDay;
+    ben.restart();
+    ben.client->groups().tick(ben.client->cache(), *ben.mailbox, *ben.vault, month, false);
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("0"));
+    CHECK_EQ(stagesOf(ben, "frank"), std::string("0"));
+    ben.get(accept, kNow + 26 * kDay);
+    scanned(ben, month);
+    tick(ben, month);
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(stagesOf(ben, "frank"), std::string());
+    CHECK_EQ(keysOf(ben, group), std::string()); // the state is on no node any more
+}
+
+// alice's program runs her group, and what it has of it is old by the time erin answers: nothing is
+// said, and the accept stays, however long that takes. A second less, and erin is let in; the key
+// does not go once the state is that old.
+TEST(groups_letting_silent) {
+    const EasyWork easy;
+    const int64_t end = kCreated + kHour + 28 * kDay; // of the first state
+    for (const bool silent : {false, true}) {
+        auto group = friendsOfAlice();
+        fake::admit(group, {"carol"});
+        group.draft.list.history = true;
+        Reader alice(bmc::test::tempDir(), "alice");
+        alice.takeLetters();
+        join(alice, group);
+        knows(alice, "erin");
+        invite(alice, group, "erin");
+        alice.get(acceptOf("erin", "alice", group, tokenOf(alice, group, "erin")), kNow);
+        const int64_t now = silent ? end : end - 1;
+        scanned(alice, now);
+        tick(alice, now);
+        if (!silent) {
+            CHECK_EQ(addsOf(alice, group), std::string("erin"));
+            CHECK_EQ(keysOf(alice, group), std::string("erin:queued"));
+            const auto key = lettersOf(alice, group, What::Key).at(0).id;
+            fake::makeReady(alice, now);
+            deliver(alice, end);
+            CHECK(!waitsForNode(alice, jobFor(alice, key).id));
+            deliver(alice, now);
+            CHECK(waitsForNode(alice, jobFor(alice, key).id));
+            alice.restart();
+            tick(alice, end);
+            CHECK_EQ(letterState(alice, key), std::string("cancelled"));
+            continue;
+        }
+        CHECK_EQ(addsOf(alice, group), std::string());
+        CHECK_EQ(stagesOf(alice, "erin"), std::string("1"));
+        alice.restart();
+        tick(alice, kNow + 40 * kDay);
+        CHECK_EQ(addsOf(alice, group), std::string());
+        CHECK_EQ(stagesOf(alice, "erin"), std::string("1"));
+        group.draft.rev = 20; // above what alice's program may have made
+        alice.get(group.state(kNow + 40 * kDay), kNow + 40 * kDay);
+        scanned(alice, kNow + 40 * kDay);
+        tick(alice, kNow + 40 * kDay);
+        CHECK_EQ(addsOf(alice, group), std::string("erin"));
+    }
+    // Neither a closed group nor one that a server runs is ever silent here, however old its state
+    // is: what was accepted is refused in the first and said in the second.
+    for (const bool closed : {true, false}) {
+        auto group = friendsOfAlice();
+        fake::admit(group, {"carol"});
+        if (!closed)
+            group.draft.server = bmc::Bytes(8, 1);
+        Reader alice(bmc::test::tempDir(), "alice");
+        alice.takeLetters();
+        join(alice, group);
+        knows(alice, "erin");
+        invite(alice, group, "erin");
+        if (closed) {
+            group.draft.closed = true;
+            alice.get(group.state(kCreated + kHour), kNow);
+        }
+        alice.get(acceptOf("erin", "alice", group, tokenOf(alice, group, "erin")), kNow);
+        scanned(alice, end);
+        tick(alice, end);
+        CHECK_EQ(addsOf(alice, group), closed ? std::string() : std::string("erin"));
+        CHECK_EQ(stagesOf(alice, "erin"), std::string("2"));
+    }
+    // ben's program does not run the group and so is never silent: what erin has answered is done,
+    // also when the state is on no node any more. No key goes out for that state.
+    Letting world;
+    world.invitesErin();
+    world.acceptReachesBen();
+    scanned(world.ben, end);
+    tick(world.ben, end);
+    CHECK_EQ(addsOf(world.ben, world.group), std::string("erin"));
+    CHECK_EQ(keysOf(world.ben, world.group), std::string());
+}
+// A private group takes no more than 200 members: nothing is said, and the token is used up all
+// the same.
+TEST(groups_letting_full) {
+    const EasyWork easy;
+    Letting world(Kind::Private, true, 50, 197);
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(addsOf(ben, group), std::string());
+    CHECK_EQ(keysOf(ben, group), std::string());
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+}
+// A key that was ended has not reached erin, so a new one is written when she is let in again. One
+// that has run out was tried often enough, and no other follows it.
+TEST(groups_letting_again) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    world.invitesErin();
+    world.acceptReachesBen();
+    scanned(ben, kNow);
+    tick(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:queued"));
+    fake::say(ben, group, fake::said(Cmd::Remove, "erin"), kNow * 1000);
+    tick(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled"));
+    fake::say(ben, group, fake::said(Cmd::Add, "erin"), kNow * 1000);
+    tick(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled erin:queued"));
+
+    fake::damage(ben, "UPDATE group_letters SET state='expired' WHERE id='" +
+                          lettersOf(ben, group, What::Key).at(1).id + "'");
+    ben.restart();
+    tick(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled erin:expired"));
+}
+// Line 2, for what say() would let pass or leave to wait for the owner. ben may let one in a day,
+// and has let dave in.
+TEST(groups_letting_over) {
+    const EasyWork easy;
+    Letting world(Kind::Private, true, 1);
+    Reader &ben = world.ben;
+    auto &group = world.group;
+    const auto heard = [&](const std::string &from, bmc::group::Message message, int64_t time) {
+        ben.get(group.say(from, std::move(message), time), kNow);
+    };
+    fake::say(ben, group, fake::said(Cmd::Add, "dave"), kNow * 1000);
+    heard("carol", fake::said(Cmd::Leave), kNow);
+    fake::readAndLook(ben, kNow);
+    std::map<std::string, bmc::Bytes> tokens;
+    for (const char *name : {"erin", "frank", "carol", "grace"}) {
+        knows(ben, name);
+        invite(ben, group, name);
+        tokens[name] = tokenOf(ben, group, name);
+    }
+    const auto accepts = [&](const std::string &name) {
+        ben.get(acceptOf(name, "ben", group, tokens.at(name)), kNow);
+        fake::readAndLook(ben, kNow);
+        CHECK_EQ(stagesOf(ben, name), std::string("2"));
+    };
+    // frank's `add` waits for the owner. alice lets frank in herself: it is not ben's word that
+    // did, so it is not ben who gives the key.
+    accepts("frank");
+    CHECK_EQ(addsOf(ben, group), std::string("dave frank"));
+    heard("alice", fake::said(Cmd::Add, "frank"), kNow + 1);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(ben.members(group.address()), std::string("alice ben dave frank"));
+    CHECK_EQ(keysFor(ben, group, "frank"), 0);
+    // carol left in the second in which ben invited, and erin is banned since: neither `add` is
+    // said, though both would only wait.
+    accepts("carol");
+    heard("alice", fake::said(Cmd::Ban, "erin"), kNow + 2);
+    accepts("erin");
+    CHECK_EQ(addsOf(ben, group), std::string("dave frank"));
+    // alice has put ben out. The newest state has him as an admin still, and the list does not.
+    heard("alice", fake::said(Cmd::Remove, "ben"), kNow + 3);
+    accepts("grace");
+    CHECK_EQ(addsOf(ben, group), std::string("dave frank"));
+}
+// A key that waits ends with a state that closes the group, and with one that ben cannot open.
+TEST(groups_letting_ended) {
+    const EasyWork easy;
+    for (const bool closes : {true, false}) {
+        Letting world;
+        Reader &ben = world.ben;
+        auto &group = world.group;
+        world.invitesErin();
+        world.acceptReachesBen();
+        scanned(ben, kNow);
+        tick(ben, kNow);
+        // ben hears his own `add` from the chan, so it is in his book whatever comes of his outbox.
+        fake::handOut(ben, kNow);
+        for (const auto &object : spooled(ben))
+            ben.get(object, kNow);
+        fake::readAndLook(ben, kNow);
+        CHECK_EQ(keysFor(ben, group, "erin"), 1);
+        if (closes) {
+            group.draft.closed = true;
+        } else {
+            group.putOut("ben");
+            group.nextChan();
+        }
+        ben.get(group.state(kNow), kNow);
+        fake::readAndLook(ben, kNow);
+        CHECK_EQ(openGroup(ben, group.address()).receives, closes);
+        CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled"));
+    }
+}
+// A state that has taken ben's `add` in still leaves it ben's word: whom such a state lacks and the
+// list has, gets the key of it from him.
+TEST(groups_letting_done) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    auto &group = world.group;
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged"));
+    for (const auto &seen : openGroup(ben, group.address()).book.statements)
+        if (seen.statement.address == person("erin").address)
+            group.draft.list.applied = {seen.statement.tag};
+    CHECK_EQ(group.draft.list.applied.size(), size_t(1));
+    group.nextChan();
+    ben.get(group.state(kNow + 1), kNow);
+    ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 2), kNow);
+    fake::readAndLook(ben, kNow);
+    CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged erin:queued"));
 }

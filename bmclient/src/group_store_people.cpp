@@ -38,7 +38,7 @@ constexpr const char *kInvitationColumns =
 std::optional<GroupStore::Invitation> invitationFrom(const Statement &row) {
     using State = GroupStore::Invitation::State;
     const int64_t state = row.number(9);
-    if (state < 0 || state > int64_t(State::Joined))
+    if (state < 0 || state > int64_t(State::NoRight))
         return {};
     GroupStore::Invitation invitation;
     invitation.row = row.number(0);
@@ -117,11 +117,24 @@ void GroupStore::addInvited(const Invited &invited) {
 
 std::vector<GroupStore::Invited> GroupStore::invited(const std::string &group) const {
     std::vector<Invited> found;
-    Statement s(db_, "SELECT person,token,made,letter FROM group_invited WHERE group_address=? "
-                     "ORDER BY made DESC,id DESC");
+    Statement s(db_, "SELECT person,token,made,letter,id,stage,signing,encryption,ends FROM "
+                     "group_invited WHERE group_address=? ORDER BY made DESC,id DESC");
     s.text(1, group);
-    while (s.row())
-        found.push_back({group, s.text(0), s.blob(1), s.number(2), s.text(3)});
+    while (s.row()) {
+        const int64_t stage = s.number(5);
+        // A stage that no row has, as only a damaged mailbox has it, is passed over.
+        if (stage < 0 || stage > int64_t(Invited::Stage::Used))
+            continue;
+        found.push_back({group,
+                         s.text(0),
+                         s.blob(1),
+                         s.number(2),
+                         s.text(3),
+                         s.number(4),
+                         Invited::Stage(stage),
+                         {s.blob(6), s.blob(7)},
+                         s.number(8)});
+    }
     return found;
 }
 
@@ -132,8 +145,28 @@ void GroupStore::removeInvited(const std::string &group, const std::string &pers
     s.row();
 }
 
+bool GroupStore::acceptInvited(const std::string &group, const std::string &person, ByteView token,
+                               const group::PublicKeys &keys, int64_t ends) {
+    Statement s(db_, "UPDATE group_invited SET stage=1,signing=?,encryption=?,ends=? WHERE "
+                     "group_address=? AND person=? AND token=? AND stage=0");
+    s.blob(1, keys.signing);
+    s.blob(2, keys.encryption);
+    s.number(3, ends);
+    s.text(4, group);
+    s.text(5, person);
+    s.blob(6, token);
+    s.row();
+    return sqlite3_changes(db_) > 0;
+}
+
+void GroupStore::useInvited(int64_t row) {
+    Statement s(db_, "UPDATE group_invited SET stage=2 WHERE id=?");
+    s.number(1, row);
+    s.row();
+}
+
 void GroupStore::forgetInvited(int64_t now) {
-    Statement s(db_, "DELETE FROM group_invited WHERE made<=?");
+    Statement s(db_, "DELETE FROM group_invited WHERE made<=? AND stage<>1");
     s.number(1, now - kInvitedKept);
     s.row();
 }
@@ -181,8 +214,8 @@ std::optional<GroupStore::Invitation> GroupStore::invitation(int64_t row) const 
 
 std::vector<GroupStore::Invitation> GroupStore::invitations() const {
     std::vector<Invitation> found;
-    Statement s(db_,
-                (std::string(kInvitationColumns) + "WHERE state IN(0,2) ORDER BY id DESC").c_str());
+    Statement s(
+        db_, (std::string(kInvitationColumns) + "WHERE state IN(0,2,3) ORDER BY id DESC").c_str());
     while (s.row())
         if (auto invitation = invitationFrom(s))
             found.push_back(std::move(*invitation));
@@ -207,11 +240,21 @@ std::vector<std::pair<std::string, std::string>> GroupStore::strangers(int64_t n
 
 std::vector<std::pair<int64_t, std::string>> GroupStore::joined(const std::string &group) const {
     std::vector<std::pair<int64_t, std::string>> found;
-    Statement s(db_, "SELECT id,me FROM group_invitations WHERE group_address=? AND state=2");
+    Statement s(db_, "SELECT id,me FROM group_invitations WHERE group_address=? AND state IN(2,3)");
     s.text(1, group);
     while (s.row())
         found.emplace_back(s.number(0), s.text(1));
     return found;
+}
+
+void GroupStore::denyInvitations(const std::string &me, const std::string &group,
+                                 const std::string &inviter) {
+    Statement s(db_, "UPDATE group_invitations SET state=3 WHERE state=2 AND group_address=? AND "
+                     "inviter=? AND me=?");
+    s.text(1, group);
+    s.text(2, inviter);
+    s.text(3, me);
+    s.row();
 }
 
 void GroupStore::joinInvitation(int64_t row, const std::string &accept) {

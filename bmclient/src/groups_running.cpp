@@ -63,6 +63,22 @@ void tellWaiting(GroupStore &store, const std::vector<GroupOut *> &waiting, Grou
 }
 } // namespace
 
+bool Groups::isSilent(const GroupStore &store, Entry &entry, const Vault &vault, int64_t now) {
+    const Group &shown = entry.group;
+    const bool served = shown.state && !shown.state->server.empty();
+    if (shown.settled.closed || served || !identityOf(vault, shown.me) ||
+        !coordinatorKeys(entry, vault))
+        return false;
+    const auto rows = store.states(shown.address);
+    if (const GroupStore::StateRow *newest = newestRows(rows).first)
+        return now - newest->seen.last >= group::kStateLife;
+    // With no state it says nothing, but for a new group whose creation still waits.
+    const auto outs = store.outs(shown.address);
+    return std::none_of(outs.begin(), outs.end(), [](const GroupOut &row) {
+        return isOrder(row) && !row.kind && row.state != GroupOut::State::Failed;
+    });
+}
+
 std::vector<group::Given> Groups::givenBy(const std::string &owner,
                                           const std::vector<GroupOut> &rows) {
     std::vector<group::Given> given;

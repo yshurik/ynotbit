@@ -7,14 +7,19 @@
 #include <bmc/bot_trailer.h>
 #include <bmc/delivery.h>
 #include <bmc/error.h>
+#include <bmc/group_keys.h>
 #include <bmc/group_message.h>
 #include <bmc/groups.h>
 #include <bmc/hash.h>
 #include <bmc/identity.h>
 #include <bmc/mailbox.h>
+#include <bmc/protocol.h>
 #include <bmc/random.h>
 #include <bmc/text.h>
 #include <bmc/vault.h>
+#include <cstring>
+#include <set>
+#include <sodium.h>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,6 +57,16 @@ bool isOver(const std::string &state) {
 bool isBanned(const group::List &list, const std::string &person) {
     return list.banned && list.banned->count(person);
 }
+// Whether this one is the owner or an admin.
+bool mayLetIn(const group::List &list, const std::string &person) {
+    return person == list.owner ||
+           std::find(list.admins.begin(), list.admins.end(), person) != list.admins.end();
+}
+Secret copyOf(const Secret &key) {
+    Secret copy(key.size());
+    std::memcpy(copy.data(), key.data(), key.size());
+    return copy;
+}
 } // namespace
 
 void Groups::takeLetters(bool takes) {
@@ -74,13 +89,218 @@ bool Groups::Reading::letter(const DecodedEnvelope &read, const CachedObject &ob
     if (!mailbox_.setting(std::string(kSkip) + object.hash).empty())
         return false;
     note.begin(object.hash);
-    const bool message = said && group::readMessage(mail.body).has_value();
+    std::optional<group::Message> message;
+    if (said)
+        message = group::readMessage(mail.body);
     std::optional<group::Invite> invite;
     if (!message && invited)
         invite = group::readInvite(mail.body);
     note.end();
     // A message of a group has no words of a person in it: it is always taken.
-    return message || (invite && takeInvite(*invite, read, object, header));
+    if (!message)
+        return invite && takeInvite(*invite, read, object, header);
+    if (message->cmd == group::Cmd::Accept)
+        takeAccept(*message, read, header);
+    else if (message->cmd == group::Cmd::Key)
+        takeKey(*message, read);
+    return true;
+}
+
+void Groups::Reading::takeAccept(const group::Message &message, const DecodedEnvelope &read,
+                                 const ObjectHeader &header) {
+    // Which identity of the vault it was sent to is not asked: the token says which invite it
+    // answers, and only the one who was invited has it.
+    const PublicIdentity &sender = read.sender;
+    const group::PublicKeys keys{group::compressed(sender.signingKey),
+                                 group::compressed(sender.encryptionKey)};
+    if (GroupStore(mailbox_).acceptInvited(message.group, read.message.from, message.token, keys,
+                                           header.expires))
+        groups_.mark(message.group);
+}
+
+void Groups::Reading::takeKey(const group::Message &message, const DecodedEnvelope &read) {
+    const auto found = groups_.entries_.find(message.group);
+    if (found == groups_.entries_.end() || found->second.group.me != read.message.to)
+        return;
+    GroupStore store(mailbox_);
+    const auto rows = store.states(message.group);
+    const auto named = std::find_if(rows.begin(), rows.end(), [&](const auto &row) {
+        return row.seen.version.sha256 == message.state;
+    });
+    // The state that it names, when it is here: one that is open needs no key, and one that has
+    // given its object up to a newer state cannot be opened.
+    Bytes object;
+    if (named != rows.end()) {
+        if (named->seen.listed)
+            return;
+        object = store.stateObject(named->id);
+        if (object.empty())
+            return;
+    }
+    store.addKey(message.group,
+                 {read.message.from, read.message.to, message.state, copyOf(message.key)});
+    // Many keys can name one state: it is read once for all that wait.
+    if (named != rows.end() &&
+        std::none_of(waiting_.begin(), waiting_.end(), [&](const Waiting &one) {
+            return one.address == message.group && one.state.sha256 == message.state;
+        }))
+        stateAgain(found->second, object, named->seen.last);
+}
+
+void Groups::Reading::stateAgain(const Entry &entry, const Bytes &object, int64_t published) {
+    const std::string &coordinator = entry.group.address;
+    const auto read = Wire::decodeBroadcast(object, coordinator);
+    if (!read)
+        return;
+    auto state = group::readState(read->message.body, coordinator, {});
+    if (!state)
+        return;
+    waitingBytes_ += object.size();
+    waiting_.push_back({coordinator, published, std::move(*state), object});
+    if (full())
+        workIn();
+}
+
+void Groups::Reading::tryKeys(GroupStore &store, const Entry &entry, Waiting &waiting) {
+    const std::string &coordinator = entry.group.address;
+    // A state is tried with what is here when it comes, or when a key does: all of them go then,
+    // whatever comes of it.
+    const auto keys = store.takeKeys(coordinator, waiting.state.sha256);
+    if (keys.empty() || waiting.state.opened || waiting.state.list.kind == group::Kind::Public)
+        return;
+    const std::string hash = Protocol::inventoryHash(waiting.object);
+    const auto read = Wire::decodeBroadcast(waiting.object, coordinator);
+    if (groups_.skipped_.count(hash) || !read)
+        return;
+    std::optional<group::State> opened;
+    ReadingNote &note = groups_.note(mailbox_, now_);
+    note.begin(hash);
+    for (const auto &key : keys) {
+        if (key.recipient != entry.group.me)
+            continue;
+        auto state = group::readState(read->message.body, coordinator,
+                                      {{}, {key.key.data(), key.key.size()}});
+        if (!state || !state->opened)
+            continue;
+        // Believed only from the owner or an admin of the state that it opens.
+        if (!mayLetIn(state->list, key.sender))
+            store.denyInvitations(key.recipient, coordinator, key.sender);
+        else if (!opened)
+            opened = std::move(state);
+    }
+    note.end();
+    if (opened)
+        waiting.state = std::move(*opened);
+}
+
+bool Groups::letIn(Mailbox &mailbox, Entry &entry, const std::string &person,
+                   const group::PublicKeys &keys, int64_t nowMs) {
+    group::Message add;
+    add.cmd = group::Cmd::Add;
+    add.group = entry.group.address;
+    add.address = person;
+    add.keys = keys;
+    try {
+        say(mailbox, entry, std::move(add), nowMs);
+    } catch (const Error &error) {
+        if (error.code() != Code::State)
+            throw;
+        return false; // the list does not let it be done
+    }
+    return true;
+}
+
+void Groups::Sending::admit(GroupStore &store, Entry &entry) {
+    // Only a program that has caught up knows who went out in the meantime.
+    if (!caughtUp(entry) || !holdsIdentity(entry) || !entry.group.state)
+        return;
+    std::vector<GroupStore::Invited> accepted;
+    for (auto &row : store.invited(entry.group.address))
+        if (row.stage == GroupStore::Invited::Stage::Accepted)
+            accepted.push_back(std::move(row));
+    if (accepted.empty() || isSilent(store, entry, vault_, now_))
+        return;
+    for (const auto &row : accepted) {
+        const Group &shown = entry.group; // say() works out what is in it anew
+        if (!shown.settled.list.members.count(row.person)) {
+            const auto out = group::wentOutAt(shown.book, shown.settled, row.person);
+            const bool refused = row.ends > row.made + GroupStore::kInvitedKept ||
+                                 shown.settled.closed || !shown.receives || !isBoss(shown) ||
+                                 isBanned(shown.settled.list, row.person) ||
+                                 (out && *out >= row.made);
+            if (!refused)
+                groups_.letIn(mailbox_, entry, row.person, row.keys, now_ * 1000);
+        }
+        store.useInvited(row.row);
+    }
+}
+
+bool Groups::keyWanted(const Entry &entry, const std::string &person, ByteView state, int64_t now) {
+    const Group &shown = entry.group;
+    if (!shown.state || !shown.receives)
+        return false;
+    // A key opens what was written under this number before, so only a group with `history` hands
+    // it out.
+    const group::List &list = shown.settled.list;
+    if (list.kind != group::Kind::Private || !list.history || shown.settled.closed)
+        return false;
+    // Of the newest state, while it lives.
+    const group::SeenState &current = group::currentOf(shown.book);
+    if (!std::equal(state.begin(), state.end(), current.version.sha256.begin(),
+                    current.version.sha256.end()) ||
+        now - current.last >= group::kStateLife)
+        return false;
+    if (!list.members.count(person) || shown.state->list.members.count(person))
+        return false;
+    for (size_t i = 0; i < shown.book.statements.size(); ++i) {
+        const group::Statement &said = shown.book.statements[i].statement;
+        const group::Fate fate = shown.settled.fates[i];
+        if (said.act == group::Cmd::Add && said.author == shown.me && said.address == person &&
+            (fate == group::Fate::Counts || fate == group::Fate::Done))
+            return true;
+    }
+    return false;
+}
+
+void Groups::Sending::giveKeys(GroupStore &store, Entry &entry) {
+    const Group &shown = entry.group;
+    if (!caughtUp(entry) || !holdsIdentity(entry) || !shown.state)
+        return;
+    const Bytes &state = shown.state->sha256;
+    std::set<std::string> wanting;
+    for (const auto &seen : shown.book.statements) {
+        const group::Statement &said = seen.statement;
+        if (said.act == group::Cmd::Add && said.author == shown.me &&
+            keyWanted(entry, said.address, state, now_))
+            wanting.insert(said.address);
+    }
+    if (wanting.empty())
+        return;
+    // One for each state and person. One that was ended has not reached them.
+    for (const auto &letter : store.letters(shown.address))
+        if (letter.what == GroupStore::Letter::What::Key && letter.of == state &&
+            letter.state != "cancelled")
+            wanting.erase(letter.to);
+    if (wanting.empty())
+        return;
+    const auto rows = store.states(shown.address);
+    const GroupStore::StateRow *newest = newestRows(rows).first; // it is listed: `receives`
+    for (const auto &person : wanting) {
+        group::Message key;
+        key.cmd = group::Cmd::Key;
+        key.group = shown.address;
+        key.state = state;
+        key.key = copyOf(newest->content);
+        GroupStore::Letter letter;
+        letter.group = shown.address;
+        letter.from = shown.me;
+        letter.to = person;
+        letter.what = GroupStore::Letter::What::Key;
+        letter.of = state;
+        letter.body = group::writeMessage(key);
+        store.addLetter(letter, now_);
+        sodium_memzero(letter.body.data(), letter.body.size());
+    }
 }
 
 bool Groups::Reading::takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
@@ -195,7 +415,8 @@ std::vector<GroupInvited> Groups::invited(Mailbox &mailbox, const Vault &vault,
     std::map<std::string, size_t> places;          // of the persons in `found`
     for (const auto &row : store.invited(group)) { // the latest first
         const int64_t until = row.made + kAnswerable;
-        if (until <= now || list.members.count(row.person) || isBanned(list, row.person))
+        if (row.stage != GroupStore::Invited::Stage::Sent || until <= now ||
+            list.members.count(row.person) || isBanned(list, row.person))
             continue;
         const auto letter = store.letter(row.letter);
         const bool received = letter && letter->state == "acknowledged";
@@ -229,9 +450,11 @@ void Groups::endLetter(Mailbox &mailbox, const std::string &id) {
     mailbox.cancel(id);
 }
 
-void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry) {
+void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now) {
     const group::Settled &settled = entry.group.settled;
     const group::List &list = settled.list;
+    // A key is judged by what a program that has caught up knows, as it is written by one alone.
+    const bool caughtUp = caughtUp_ && !entry.group.catchingUp;
     for (const auto &letter : store.letters(entry.group.address)) {
         if (isOver(letter.state))
             continue;
@@ -240,7 +463,9 @@ void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry
             letter.what == What::Invite &&
             (settled.closed || list.members.count(letter.to) || isBanned(list, letter.to));
         const bool accept = letter.what == What::Accept && onList(entry.group.address, letter.from);
-        if (invite || accept)
+        const bool key =
+            letter.what == What::Key && caughtUp && !keyWanted(entry, letter.to, letter.of, now);
+        if (invite || accept || key)
             endLetter(mailbox, letter.id);
     }
     for (const auto &[row, me] : store.joined(entry.group.address))
@@ -248,8 +473,7 @@ void Groups::tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry
             store.endInvitation(row);
 }
 
-std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &vault,
-                                                 int64_t /*now*/) {
+std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &vault) {
     std::vector<GroupInvitation> found;
     // As in find(): neither a closed mailbox nor a locked vault leaves keys or lists in memory.
     if (!mailbox.isOpen() || !vault.unlocked()) {
@@ -259,7 +483,7 @@ std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &
     load(mailbox);
     GroupStore store(mailbox);
     for (auto &row : store.invitations()) {
-        const bool joined = row.state == GroupStore::Invitation::State::Joined;
+        const bool joined = row.state != GroupStore::Invitation::State::Waits;
         // Joined and on the list: it is over, and the next look writes that down.
         if (joined && onList(row.group, row.me))
             continue;
@@ -275,7 +499,13 @@ std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &
         told.inviter = std::move(row.inviter);
         told.until = row.until;
         if (joined) {
-            told.state = GroupInvitation::State::Joined;
+            // A key has shown it, or the list that is here for this identity does.
+            const auto entry = entries_.find(told.group);
+            const bool noRight = row.state == GroupStore::Invitation::State::NoRight ||
+                                 (entry != entries_.end() && entry->second.group.me == told.me &&
+                                  entry->second.group.state &&
+                                  !mayLetIn(entry->second.group.settled.list, told.inviter));
+            told.state = noRight ? GroupInvitation::State::NoRight : GroupInvitation::State::Joined;
             const auto accept = store.letter(row.accept);
             told.received = accept && accept->state == "acknowledged";
         }
@@ -326,7 +556,7 @@ void Groups::decline(Mailbox &mailbox, const GroupInvitation &invitation) {
     if (!row || row->state == GroupStore::Invitation::State::Over)
         return;
     Mailbox::Batch batch(mailbox);
-    if (row->state == GroupStore::Invitation::State::Joined)
+    if (row->state != GroupStore::Invitation::State::Waits) // joined, whatever it says
         endLetter(mailbox, row->accept);
     store.endInvitation(row->row);
     batch.commit();

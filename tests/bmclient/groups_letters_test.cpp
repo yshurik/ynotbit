@@ -25,6 +25,8 @@ using fake::jobFor;
 using fake::jobsOf;
 using fake::kCreated;
 using fake::kDay;
+using fake::kDayMade;
+using fake::kHour;
 using fake::kNow;
 using fake::knows;
 using fake::lettersIn;
@@ -73,9 +75,11 @@ std::string keyBody(const std::string &group) {
     return messageBody(std::move(message), group);
 }
 
-// The reader writes a letter about the group to somebody, at `now`; its id.
+// The reader writes a letter about the group to somebody, at `now`; its id. A key is for the
+// state with the SHA-256 `of`.
 std::string letter(Reader &reader, const HandmadeGroup &group, Letter::What what,
-                   const std::string &to, int64_t now = kNow) {
+                   const std::string &to, int64_t now = kNow,
+                   const bmc::Bytes &of = bmc::Bytes(32, 3)) {
     Letter one;
     one.group = group.address();
     one.from = reader.me;
@@ -87,7 +91,7 @@ std::string letter(Reader &reader, const HandmadeGroup &group, Letter::What what
     } else if (what == Letter::What::Accept)
         one.body = acceptBody(group.address());
     else {
-        one.of = bmc::Bytes(32, 3);
+        one.of = of;
         one.body = keyBody(group.address());
     }
     return bmc::GroupStore(*reader.mailbox).addLetter(one, now);
@@ -527,17 +531,30 @@ TEST(groups_letters_off) {
 TEST(groups_letters_gates) {
     const EasyWork easy;
     const auto friends = friendsOfAlice();
+    // A key goes only where it is wanted: alice is an admin in a group of dave's and has let carol
+    // in, whom its state does not have yet.
+    HandmadeGroup club("dave", "Club", Kind::Private, kCreated);
+    club.letIn("alice", kDayMade);
+    club.draft.list.admins = {person("alice").address};
+    club.draft.list.history = true;
+    club.nextChan();
+    const auto state = club.state(kCreated + kHour);
+    const auto read = bmc::Wire::decodeBroadcast(state, club.address());
+    const auto sha = bmc::group::readState(read->message.body, club.address(), {{}, {}})->sha256;
     Reader alice(bmc::test::tempDir(), "alice");
     alice.get(bmc::Wire::getPubkey(person("zoe").address, kNow + kDay), kNow);
+    alice.get(state, kCreated + kHour);
+    alice.get(club.say("alice", fake::said(Cmd::Add, "carol"), kNow - 60), kNow - 60);
     alice.readAll(kNow);
     CHECK(alice.mailbox->checkpoint() > 0);
     CHECK(opens(alice, friends)); // what was passed is looked through for it
+    CHECK(opens(alice, club, true));
     CHECK(fake::openGroup(alice, friends.address()).catchingUp);
     for (const char *name : {"dave", "ben", "carol"})
         knows(alice, name);
     const auto invite = letter(alice, friends, Letter::What::Invite, "dave");
     const auto accept = letter(alice, friends, Letter::What::Accept, "ben");
-    const auto key = letter(alice, friends, Letter::What::Key, "carol");
+    const auto key = letter(alice, club, Letter::What::Key, "carol", kNow, sha);
     const auto stranger = letter(alice, friends, Letter::What::Invite, "zoe");
 
     const auto openedBy = [&](const std::string &name) {
@@ -566,9 +583,12 @@ TEST(groups_letters_gates) {
     turnOfGroups(true);
     deliver(alice, kNow);
     CHECK_EQ(openedBy("carol"), 0);
-    // The scan is through with that, but the node has not caught up.
+    // The scan is through with that, but the node has not caught up. The state of the club brings
+    // a chan, which the next scan looks through.
+    scanned(alice, kNow);
     scanned(alice, kNow);
     CHECK(!fake::openGroup(alice, friends.address()).catchingUp);
+    CHECK(!fake::openGroup(alice, club.address()).catchingUp);
     turnOfGroups(false);
     deliver(alice, kNow);
     CHECK_EQ(openedBy("carol"), 0);
