@@ -151,8 +151,8 @@ void Groups::Sending::tellOwner(GroupStore &store, Entry &entry, std::vector<Gro
     const Group &shown = entry.group;
     // Whether the owner's other computers are to hear of the group now. Only a program that takes
     // letters says it: else it would stand in the owner's own Inbox when it comes back.
-    bool wanted = keys && groups_.takesLetters_ && shown.state && !shown.settled.closed &&
-                  !isSilent(store, entry, vault_, now_);
+    bool wanted =
+        keys && groups_.takesLetters_ && shown.state && !shown.settled.closed && !entry.turn.silent;
     if (wanted) {
         // What any computer has said counts, this one's too when it has come back.
         int64_t heard = store.ownerHeard(shown.address);

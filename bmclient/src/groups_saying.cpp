@@ -207,6 +207,11 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
             waitForNetwork(store, entry, row);
         return false;
     }
+    // Nothing is judged and nothing fails while the group is silent: that waits for a state.
+    if (entry.turn.silent && !toCoordinator(row, to)) {
+        waitForMembers(store, row);
+        return false;
+    }
     const auto said = group::readMessage(row.body);
     const bool handed = others(entry, row, said);
     // From longer than its life before the newest state, no list goes by it any more.

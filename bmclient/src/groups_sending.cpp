@@ -285,23 +285,36 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     if (found == entries_.end())
         return false;
     const Entry &entry = found->second;
-    // A state goes to everybody, and only while nothing newer than what it was made from has come.
+    const bool caughtUp = caughtUp_ && !entry.group.catchingUp;
+    // Of a silent group nothing but the question goes, also what was made before it was silent:
+    // this is the last chance to see it.
+    const auto silent = [&] {
+        if (!entry.turn.keys)
+            return false;
+        const auto from = Sending::silentFrom(GroupStore(mailbox), entry);
+        return from && now >= *from;
+    };
+    // A question goes while it is silent and asks what there is to ask. A state goes to
+    // everybody, and only while nothing newer than what it was made from has come.
     if (!row->cmd) {
         const auto states = GroupStore(mailbox).states(row->group);
         const auto *newest = newestRows(states).first;
-        return caughtUp_ && !entry.group.catchingUp &&
-               row->base == (newest ? newest->seen.version.sha256 : Bytes());
+        if (Sending::isQuestion(*row))
+            return caughtUp && row->body == Sending::questionFor(newest) && silent();
+        return caughtUp && row->base == (newest ? newest->seen.version.sha256 : Bytes()) &&
+               !silent();
     }
     // The `owner` message goes to the owner, from a program that takes it out of the mail again.
     if (row->cmd == group::Cmd::Owner)
-        return takesLetters_ && caughtUp_ && !entry.group.catchingUp && row->chan == entry.group.me;
+        return takesLetters_ && caughtUp && row->chan == entry.group.me && !silent();
     const auto to = Sending::whereTo(entry, *row, now);
     if (!to || *to != row->chan)
         return false;
     if (row->cmd == group::Cmd::Request)
         return Sending::mayAsk(entry, caughtUp_);
-    // A leave to the coordinator goes also while the program has not caught up.
-    return Sending::toCoordinator(*row, to) || (caughtUp_ && !entry.group.catchingUp);
+    // A leave to the coordinator goes also while the program has not caught up. Silence holds back
+    // what goes into a chan.
+    return Sending::toCoordinator(*row, to) || (caughtUp && (to->empty() || !silent()));
 }
 
 void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
@@ -315,11 +328,15 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     row->earlier = row->earlier || row->out != 0;
     row->out = now;
     row->outTo = row->chan;
+    const bool state = Sending::isState(*row);
+    // When the members were asked first.
+    if (Sending::isQuestion(*row) && !row->time)
+        row->time = now * 1000;
     row->body.clear(); // setOut() keeps the one that is stored
     Mailbox::Batch batch(mailbox);
     store.setOut(*row);
     // The orders that a state carries out are out with it.
-    if (!row->cmd)
+    if (state)
         for (GroupOut &order : store.outs(row->group))
             if (order.cmd == group::Cmd::Order && order.state == GroupOut::State::Works) {
                 order.state = GroupOut::State::Out;
@@ -340,6 +357,9 @@ void Groups::rejected(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     row->job.clear();
     row->out = 0;
     row->outTo.clear();
+    // A question that the node has not had has asked nobody.
+    if (Sending::isQuestion(*row) && !row->earlier)
+        row->time = 0;
     row->body.clear();
     store.setOut(*row);
     mark(row->group);
@@ -392,6 +412,7 @@ bool Groups::Sending::pending(int64_t next) const {
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
     entry.turn = {false, caughtUp(entry), holdsIdentity(entry), entry.group.catchingUp,
                   now_,  std::nullopt};
+    noteSilence(store, entry);
     // What was said from person to person long ago, and what became of invites long ago. Only a
     // program that has caught up has read every `accept` that has come.
     store.forgetLetters(now_);
@@ -462,6 +483,9 @@ void Groups::Sending::recover(GroupStore &store, GroupOut &row) {
     row.state = GroupOut::State::Works;
     row.out = 0;
     row.outTo.clear();
+    // A question that the node has never had has asked nobody.
+    if (isQuestion(row) && !row.earlier)
+        row.time = 0;
     store.setOut(row);
 }
 
@@ -486,7 +510,9 @@ void Groups::Sending::settle(GroupStore &store, Entry &entry, GroupOut &row) {
     } else if (row.state == State::Waits && !caughtUp(entry)) {
         waitForNetwork(store, entry, row);
     } else if ((row.state == State::Waits || row.state == State::Works) && caughtUp(entry)) {
-        if (const auto why = barred(entry, row))
+        if (entry.turn.silent)
+            waitForMembers(store, row); // and is judged when there is a state
+        else if (const auto why = barred(entry, row))
             fail(store, row, *why);
         else if (row.state == State::Works && !stays(store, entry, row))
             unmake(store, row);
@@ -546,8 +572,15 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
             continue;
         }
         // Only a leave to the coordinator goes while the program has not caught up.
-        if (!caughtUp(entry) && !toCoordinator(row, whereTo(entry, row, now_)))
+        const auto to = whereTo(entry, row, now_);
+        if (!caughtUp(entry) && !toCoordinator(row, to))
             continue;
+        // Nothing goes into the chan of a silent group. All but an `asks` have been told so.
+        if (entry.turn.silent && (!to || !to->empty())) {
+            if (row.cmd == group::Cmd::Asks)
+                waitForMembers(store, row);
+            continue;
+        }
         if (isStatement(row) || isFolding(row) || row.cmd == group::Cmd::Asks) {
             if (row.state != State::Out)
                 queueSaid(store, entry, row, rows);

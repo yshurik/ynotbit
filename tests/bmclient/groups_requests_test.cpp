@@ -1470,7 +1470,7 @@ TEST(groups_asking_silent) {
     alice.readAll(late);
     goOn({&alice}, late);
     CHECK_EQ(waiting(alice, friends.address(), late), std::string("erin"));
-    CHECK(rowsOf(alice, friends.address()).empty());
+    CHECK_EQ(outbox(alice, friends.address()), std::string("question out"));
     CHECK(asksIn(alice, friends).empty());
     alice.get(friends.state(late), late);
     alice.readAll(late);

@@ -1,7 +1,7 @@
 // The owner's program runs a group (docs/groups.md, "The next state"): a new group, the orders that
 // send() takes and cancel() takes back, and the coordinator's part of a look, which makes the next
 // state, or says the newest one again, when its time has come. A state that is in work is a row of
-// the outbox without a command, one at a time, and an order is a row of it too.
+// the outbox without a command or a body, one at a time, and an order is a row of it too.
 #include "group_json.h"
 #include "groups_sending.h"
 #include <algorithm>
@@ -64,19 +64,10 @@ void tellWaiting(GroupStore &store, const std::vector<GroupOut *> &waiting, Grou
 } // namespace
 
 bool Groups::isSilent(const GroupStore &store, Entry &entry, const Vault &vault, int64_t now) {
-    const Group &shown = entry.group;
-    const bool served = shown.state && !shown.state->server.empty();
-    if (shown.settled.closed || served || !identityOf(vault, shown.me) ||
-        !coordinatorKeys(entry, vault))
+    if (!identityOf(vault, entry.group.me) || !coordinatorKeys(entry, vault))
         return false;
-    const auto rows = store.states(shown.address);
-    if (const GroupStore::StateRow *newest = newestRows(rows).first)
-        return now - newest->seen.last >= group::kStateLife;
-    // With no state it says nothing, but for a new group whose creation still waits.
-    const auto outs = store.outs(shown.address);
-    return std::none_of(outs.begin(), outs.end(), [](const GroupOut &row) {
-        return isOrder(row) && !row.kind && row.state != GroupOut::State::Failed;
-    });
+    const auto from = Sending::silentFrom(store, entry);
+    return from && now >= *from;
 }
 
 std::vector<group::Given> Groups::givenBy(const std::string &owner,
@@ -228,10 +219,10 @@ bool Groups::dropState(Mailbox &mailbox, GroupStore &store, const std::string &g
     // One that is out and was made since may have it: then it cannot be taken back.
     if (said)
         for (const GroupOut &row : rows)
-            if (!row.cmd && row.state == State::Out && madeAt(row) >= *said)
+            if (Sending::isState(row) && row.state == State::Out && madeAt(row) >= *said)
                 return false;
     for (GroupOut &row : rows)
-        if (!row.cmd && row.state != State::Out) {
+        if (Sending::isState(row) && row.state != State::Out) {
             Sending::endJob(mailbox, root_, row);
             store.removeOut(row.row);
         } else if (isOrder(row) && row.state == State::Works) {
@@ -299,11 +290,14 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     Group &shown = entry.group;
     Running run;
     std::vector<GroupOut> told; // the `owner` message
+    std::vector<GroupOut> questions;
     for (GroupOut &row : store.outs(shown.address))
         if (isOrder(row))
             run.orders.push_back(std::move(row));
         else if (row.cmd == group::Cmd::Owner)
             told.push_back(std::move(row));
+        else if (isQuestion(row))
+            questions.push_back(std::move(row));
         else if (!row.cmd && !run.state)
             run.state = std::move(row);
         else if (!row.cmd)
@@ -318,6 +312,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     if (!run.keys && !run.state && run.orders.empty()) {
         askForKeys(store, entry, run); // what was asked for is not any more
         tellOwner(store, entry, told, nullptr);
+        askMembers(store, entry, questions, nullptr, nullptr); // there is none to ask any more
         return; // a group of others
     }
     run.states = store.states(shown.address);
@@ -330,6 +325,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     if (!hindered(store, entry, run))
         planState(store, entry, run);
     tellOwner(store, entry, told, run.runs ? run.keys : nullptr);
+    askMembers(store, entry, questions, run.keys, run.newest);
 }
 
 // The state row goes when it is done with.
@@ -354,7 +350,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
         } else {
             gone = caughtUp(entry); // lost
         }
-    } else if (run.runs && state->state == State::Works) {
+    } else if (run.runs && !entry.turn.silent && state->state == State::Works) {
         const bool news =
             std::any_of(run.orders.begin(), run.orders.end(),
                         [](const GroupOut &one) { return one.state == State::Waits; });
@@ -364,8 +360,8 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
             wake(entry, published + kDay);
             gone = false;
         }
-    } else if (run.runs && state->state == State::Waits && state->why == GroupOut::Why::Later &&
-               pending(state->next)) {
+    } else if (run.runs && !entry.turn.silent && state->state == State::Waits &&
+               state->why == GroupOut::Why::Later && pending(state->next)) {
         wake(entry, state->next);
         gone = false;
     }
@@ -546,6 +542,15 @@ void Groups::Sending::addKnownKeys(group::Known &known, const std::set<std::stri
 bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &run) {
     using Why = GroupOut::Why;
     Group &shown = entry.group;
+    // No state goes out of a silent group: what waits waits for the members.
+    if (entry.turn.silent) {
+        tellWaiting(store, run.waiting, caughtUp(entry) ? Why::Members : Why::Network, 0);
+        if (caughtUp(entry)) {
+            shown.due.reset();
+            shown.full = false;
+        }
+        return true;
+    }
     if (run.state) {
         if (run.state->state == GroupOut::State::Waits)
             tellWaiting(store, run.waiting, Why::Later, run.state->next);

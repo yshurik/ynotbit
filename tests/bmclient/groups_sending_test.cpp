@@ -1810,7 +1810,7 @@ TEST(groups_send_cancel) {
     auto handed = rowAt(c.ben, statement);
     handed.out = kNow;
     setRow(c.ben, handed);
-    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "");
     CHECK(!cancel(c.ben, statement));
     CHECK(!cancel(c.ben, state));
     CHECK_EQ(outbox(c.ben, address), std::string("add waits; state waits"));
@@ -1912,7 +1912,7 @@ TEST(groups_send_again) {
     CHECK_EQ(again(c.ben, added, later * 1000), int64_t(0)); // it works
     CHECK_EQ(again(c.ben, 1000000, later * 1000), int64_t(0));
     const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Failed, "{}");
-    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "");
     CHECK_EQ(again(c.ben, statement, later * 1000), int64_t(0));
     CHECK_EQ(again(c.ben, state, later * 1000), int64_t(0));
     CHECK_EQ(outbox(c.ben, address), std::string("post works; add failed; state failed"));
