@@ -28,6 +28,8 @@ namespace bmc {
 namespace {
 // How many invitations of people who are not in the address book wait at most.
 constexpr int kStrangers = 50;
+// How many `add`s a look says at most.
+constexpr int kAddsALook = 10;
 
 // Whether a body may be a message of a group: readMessage() takes only an object of JSON, before
 // which its parser lets a byte order mark and white space stand.
@@ -54,6 +56,10 @@ bool isOver(const std::string &state) {
 }
 bool isBanned(const group::List &list, const std::string &person) {
     return list.banned && list.banned->count(person);
+}
+// How many members a group of this kind takes.
+size_t roomIn(const group::List &list) {
+    return list.kind == group::Kind::Private ? group::kMaxPrivateMembers : group::kMaxPublicMembers;
 }
 // Whether this one is the owner or an admin.
 bool mayLetIn(const group::List &list, const std::string &person) {
@@ -223,18 +229,30 @@ void Groups::Sending::admit(GroupStore &store, Entry &entry) {
             accepted.push_back(std::move(row));
     if (accepted.empty() || isSilent(store, entry, vault_, now_))
         return;
+    int added = 0; // `add`s of this look: each is said to the whole group, so only so many
     for (const auto &row : accepted) {
+        if (added == kAddsALook)
+            return; // what was said has marked the group, so the next tick goes on
         const Group &shown = entry.group; // say() works out what is in it anew
-        if (!shown.settled.list.members.count(row.person)) {
-            const auto out = group::wentOutAt(shown.book, shown.settled, row.person);
-            const bool refused = row.ends > row.made + GroupStore::kInvitedKept ||
-                                 shown.settled.closed || !shown.receives || !isBoss(shown) ||
-                                 isBanned(shown.settled.list, row.person) ||
-                                 (out && *out >= row.made);
-            if (!refused)
-                groups_.letIn(mailbox_, entry, row.person, row.keys, now_ * 1000);
+        const group::List &list = shown.settled.list;
+        // Whether the token is used up: they are in, or nobody will let them in.
+        bool used = list.members.count(row.person) ||
+                    row.ends > row.made + GroupStore::kInvitedKept || shown.settled.closed;
+        // Else the program has to know the list.
+        if (!used && shown.receives) {
+            const int64_t written = row.ends - GroupStore::kLetterTry;
+            used = !isBoss(shown) || isBanned(list, row.person) ||
+                   group::outSince(shown.book, shown.settled, row.person, row.made, written);
+            // A full group takes nobody, and it is not tried: each try costs.
+            if (!used && list.members.size() < roomIn(list) &&
+                groups_.letIn(mailbox_, entry, row.person, row.keys, now_ * 1000)) {
+                used = true;
+                ++added;
+            }
         }
-        store.useInvited(row.row);
+        // What the list has not let through waits, for as long as its invite is kept.
+        if (used || now_ >= row.made + GroupStore::kInvitedKept)
+            store.useInvited(row.row);
     }
 }
 
@@ -522,9 +540,10 @@ std::vector<GroupInvitation> Groups::invitations(Mailbox &mailbox, const Vault &
         if (joined) {
             // A key has shown it, or the list that is here for this identity does.
             const auto entry = entries_.find(told.group);
+            // A list from before this identity was put out says nothing.
             const bool noRight = row.state == GroupStore::Invitation::State::NoRight ||
                                  (entry != entries_.end() && entry->second.group.me == told.me &&
-                                  entry->second.group.state &&
+                                  entry->second.group.receives && entry->second.group.state &&
                                   !mayLetIn(entry->second.group.settled.list, told.inviter));
             told.state = noRight ? GroupInvitation::State::NoRight : GroupInvitation::State::Joined;
             const auto accept = store.letter(row.accept);

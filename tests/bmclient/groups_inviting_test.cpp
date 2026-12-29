@@ -1967,7 +1967,7 @@ TEST(groups_letting_refused) {
     fake::readAndLook(ben, kNow);
     CHECK(!openGroup(ben, group.address()).receives);
     CHECK_EQ(addsOf(ben, group), std::string("erin"));
-    CHECK_EQ(stagesOf(ben, "mallory"), std::string("2"));
+    CHECK_EQ(stagesOf(ben, "mallory"), std::string("1")); // he does not know the list
 
     // An admin again, of a group that is closed.
     group.letIn("ben", kDayMade);
@@ -1980,6 +1980,7 @@ TEST(groups_letting_refused) {
     CHECK(openGroup(ben, group.address()).settled.closed);
     CHECK_EQ(addsOf(ben, group), std::string("erin"));
     CHECK_EQ(stagesOf(ben, "leo"), std::string("2"));
+    CHECK_EQ(stagesOf(ben, "mallory"), std::string("2")); // and now he does: it is closed
     // Nobody is told anything.
     CHECK_EQ(keysOf(ben, group), std::string("erin:cancelled"));
     CHECK_EQ(lettersOf(ben, group, What::Invite).size(), size_t(9));
@@ -2608,18 +2609,36 @@ TEST(groups_letting_silent) {
     CHECK_EQ(addsOf(world.ben, world.group), std::string("erin"));
     CHECK_EQ(keysOf(world.ben, world.group), std::string());
 }
-// A private group takes no more than 200 members: nothing is said, and the token is used up all
-// the same.
+// A private group takes no more than 200 members: nothing is tried in a full one, and the accept
+// stays. When somebody leaves, erin is let in; when 30 days are over, the token is used up.
 TEST(groups_letting_full) {
     const EasyWork easy;
-    Letting world(Kind::Private, true, 50, 197);
-    Reader &ben = world.ben;
-    const auto &group = world.group;
-    world.invitesErin();
-    world.erinJoins();
-    CHECK_EQ(addsOf(ben, group), std::string());
-    CHECK_EQ(keysOf(ben, group), std::string());
-    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    for (const bool room : {true, false}) {
+        Letting world(Kind::Private, true, 50, 197);
+        Reader &ben = world.ben;
+        const auto &group = world.group;
+        world.invitesErin();
+        world.erinJoins();
+        CHECK_EQ(addsOf(ben, group), std::string());
+        CHECK_EQ(keysOf(ben, group), std::string());
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+        if (room) {
+            auto remove = fake::said(Cmd::Remove);
+            remove.address = fake::newcomer(0).address;
+            fake::say(ben, group, std::move(remove), kNow * 1000);
+            world.others();
+            CHECK_EQ(addsOf(ben, group), std::string("erin"));
+            CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+            continue;
+        }
+        ben.restart();
+        tick(ben, kNow + 30 * kDay - 1);
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+        ben.restart();
+        tick(ben, kNow + 30 * kDay);
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+        CHECK_EQ(addsOf(ben, group), std::string());
+    }
 }
 // A key that was ended has not reached erin, so a new one is written when she is let in again. One
 // that has run out was tried often enough, and no other follows it.
@@ -2737,4 +2756,191 @@ TEST(groups_letting_done) {
     ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 2), kNow);
     fake::readAndLook(ben, kNow);
     CHECK_EQ(keysOf(ben, group), std::string("erin:acknowledged erin:queued"));
+}
+
+// alice has put erin out before ben invited her, and no state has that yet: ben's `add` would not
+// let her in. The accept stays, and she gets in when the state has come.
+TEST(groups_letting_waits) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    auto &group = world.group;
+    ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow - 10), kNow);
+    world.invitesErin();
+    world.erinJoins();
+    CHECK_EQ(addsOf(ben, group), std::string());
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+    ben.get(group.state(kNow), kNow);
+    world.others();
+    CHECK_EQ(addsOf(ben, group), std::string("erin"));
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    CHECK_EQ(ben.members(group.address()), std::string("alice ben carol erin"));
+}
+// The newest state is closed to ben, so he does not know the list: the accept stays. With a state
+// that he opens again erin is let in; after 30 days the token is used up.
+TEST(groups_letting_unreadable) {
+    const EasyWork easy;
+    for (const bool again : {true, false}) {
+        Letting world;
+        Reader &ben = world.ben;
+        auto &group = world.group;
+        world.invitesErin();
+        world.acceptReachesBen();
+        auto &entry = group.draft.list.members[person("ben").address];
+        const auto key = entry.key;
+        entry.key.clear(); // no wrap for him
+        group.nextChan();
+        ben.get(group.state(kNow), kNow);
+        fake::readAndLook(ben, kNow);
+        CHECK(!openGroup(ben, group.address()).receives);
+        CHECK_EQ(addsOf(ben, group), std::string());
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("1"));
+        if (again) {
+            group.draft.list.members[person("ben").address].key = key;
+            ben.get(group.state(kNow + 1), kNow);
+            fake::readAndLook(ben, kNow);
+            CHECK_EQ(addsOf(ben, group), std::string("erin"));
+            CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+            continue;
+        }
+        ben.restart();
+        tick(ben, kNow + 30 * kDay);
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+        CHECK_EQ(addsOf(ben, group), std::string());
+    }
+}
+// erin was let in and has left, between the invite and ben's look: what counts is whether she left
+// before she accepted it or since.
+TEST(groups_letting_left) {
+    const EasyWork easy;
+    for (const bool acceptFirst : {false, true}) {
+        Letting world;
+        Reader &ben = world.ben;
+        auto &group = world.group;
+        world.invitesErin(); // at kNow
+        const int64_t written = acceptFirst ? kNow + 10 : kNow + 30;
+        ben.get(acceptOf("erin", "ben", group, tokenOf(ben, group, "erin"), written + 4 * kDay),
+                written);
+        ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 20), kNow + 20);
+        ben.get(group.say("erin", fake::said(Cmd::Leave), kNow + 25), kNow + 25);
+        fake::readAndLook(ben, kNow + 40);
+        CHECK_EQ(addsOf(ben, group), acceptFirst ? std::string() : std::string("erin"));
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    }
+}
+// alice let erin in and put her out again, and ben has never got the `add`: the removal after the
+// invite ends it, also once a state has taken it in.
+TEST(groups_letting_never_seen) {
+    const EasyWork easy;
+    for (const bool taken : {false, true}) {
+        Letting world;
+        Reader &ben = world.ben;
+        auto &group = world.group;
+        world.invitesErin();
+        world.acceptReachesBen();
+        ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow + 20), kNow + 20);
+        if (taken)
+            ben.get(group.state(kNow + 30), kNow + 30);
+        fake::readAndLook(ben, kNow + 40);
+        CHECK_EQ(addsOf(ben, group), std::string());
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    }
+}
+// A ban after the invite that has been lifted since: whoever lifts it can invite again. A ban that
+// was lifted before the invite was written does not stand against it.
+TEST(groups_letting_unbanned) {
+    const EasyWork easy;
+    for (const bool before : {false, true}) {
+        Letting world;
+        Reader &ben = world.ben;
+        auto &group = world.group;
+        const int64_t at = before ? kNow - 20 : kNow + 10;
+        if (!before)
+            world.invitesErin();
+        ben.get(group.say("alice", fake::said(Cmd::Ban, "erin"), at), at);
+        ben.get(group.say("alice", fake::said(Cmd::Unban, "erin"), at + 10), at + 10);
+        fake::readAndLook(ben, kNow + 30);
+        if (before)
+            world.invitesErin();
+        world.acceptReachesBen();
+        // A state takes both in.
+        for (const auto &seen : openGroup(ben, group.address()).book.statements)
+            if (seen.statement.address == person("erin").address)
+                group.draft.list.applied.push_back(seen.statement.tag);
+        CHECK_EQ(group.draft.list.applied.size(), size_t(2));
+        ben.get(group.state(kNow + 30), kNow + 30);
+        fake::readAndLook(ben, kNow + 40);
+        CHECK_EQ(addsOf(ben, group), before ? std::string("erin") : std::string());
+        CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    }
+}
+// 25 answers at once: ten `add`s in a look, and the next tick goes on.
+TEST(groups_letting_many) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    const auto &group = world.group;
+    std::vector<std::string> guests;
+    for (int i = 0; i < 25; ++i) {
+        guests.push_back("guest" + std::to_string(i));
+        knows(ben, guests.back());
+        invite(ben, group, guests.back());
+    }
+    for (const auto &guest : guests)
+        ben.get(acceptOf(guest, "ben", group, tokenOf(ben, group, guest)), kNow);
+    scanned(ben, kNow);
+    const auto adds = [&] {
+        int count = 0;
+        for (const auto &row : fake::rowsOf(ben, group.address()))
+            count += row.cmd == Cmd::Add;
+        return count;
+    };
+    for (const int after : {10, 20, 25, 25}) {
+        tick(ben, kNow);
+        CHECK_EQ(adds(), after);
+    }
+}
+// erin was a member and was put out, and cannot open what came since. Who is an admin now is in no
+// list that she can read, so the old one does not say that carol may not let her in.
+TEST(groups_letting_new_admin) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    fake::admit(group, {"carol", "erin"});
+    Reader erin(bmc::test::tempDir(), "erin");
+    erin.takeLetters();
+    erin.get(group.state(kCreated + kHour), kCreated + kHour);
+    CHECK(fake::opensAt(erin, group, kNow));
+    group.putOut("erin");
+    group.nextChan();
+    group.draft.list.admins = {person("ben").address, person("carol").address};
+    erin.get(group.state(kCreated + 2 * kHour), kCreated + 2 * kHour);
+    erin.readAll(kNow);
+    CHECK(!openGroup(erin, group.address()).receives);
+    erin.get(sent("carol", "erin", written(group, 1)), kNow);
+    scanned(erin, kNow);
+    joins(erin, invitationsOf(erin).at(0));
+    CHECK(invitationOf(erin, "carol") == GroupInvitation::State::Joined);
+}
+// alice's removal of erin is older than the invite; after it she is let in again, and an undo puts
+// her out: that she went out since, only the states tell.
+TEST(groups_letting_undone) {
+    const EasyWork easy;
+    Letting world;
+    Reader &ben = world.ben;
+    auto &group = world.group;
+    ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow - 10), kNow - 10);
+    fake::readAndLook(ben, kNow);
+    world.invitesErin();
+    ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 10), kNow + 10);
+    fake::readAndLook(ben, kNow + 15);
+    for (const auto &seen : openGroup(ben, group.address()).book.statements)
+        if (seen.statement.address == person("erin").address)
+            group.draft.list.applied.push_back(seen.statement.tag);
+    ben.get(group.state(kNow + 20), kNow + 20); // the undo: she is not on it
+    fake::readAndLook(ben, kNow + 30);
+    CHECK_EQ(ben.members(group.address()), std::string("alice ben carol"));
+    world.acceptReachesBen();
+    fake::readAndLook(ben, kNow + 40);
+    CHECK_EQ(addsOf(ben, group), std::string());
+    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
 }

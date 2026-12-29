@@ -237,6 +237,86 @@ ChanKeys copyOf(const ChanKeys &from) {
     keys.signing = from.signing;
     return keys;
 }
+
+// --- a state that turns up late ------------------------------------------------------------------
+
+// Where a list has somebody.
+enum class Where { Nowhere, Member, Banned };
+Where whereIs(const List &list, const std::string &person) {
+    if (list.banned && list.banned->count(person))
+        return Where::Banned;
+    return list.members.count(person) ? Where::Member : Where::Nowhere;
+}
+bool isAdmin(const List &list, const std::string &person) {
+    return std::count(list.admins.begin(), list.admins.end(), person) != 0;
+}
+// What the group has of one thing: what it has made of it since `base`, or else what `sent` says.
+template <class T> const T &taken(const T &sent, const T &base, const T &current) {
+    return current != base ? current : sent;
+}
+// The people of the three lists: each is where `current` has them if that has changed, else where
+// `sent` has them, with what that list says of them.
+void takePeople(const List &sent, const List &base, const List &current, List &list) {
+    std::set<std::string> people;
+    for (const List *one : {&sent, &base, &current}) {
+        for (const auto &[person, member] : one->members)
+            people.insert(person);
+        if (one->banned)
+            for (const auto &[person, who] : *one->banned)
+                people.insert(person);
+    }
+    list.banned.emplace();
+    for (const auto &person : people) {
+        const List &from = whereIs(current, person) != whereIs(base, person) ? current : sent;
+        const Where there = whereIs(from, person);
+        if (there == Where::Banned && person != list.owner)
+            list.banned->emplace(person, from.banned->at(person));
+        if (there != Where::Member && person != list.owner) // the owner is always one
+            continue;
+        Member member;
+        if (const auto had = from.members.find(person); had != from.members.end())
+            member = had->second;
+        for (const List *other : {&current, &sent, &base}) {
+            const auto known = other->members.find(person);
+            if (member.key.empty() && known != other->members.end())
+                member.key = known->second.key;
+        }
+        list.members.emplace(person, std::move(member));
+    }
+    // Too many bans: those that `current` has not go, from the end.
+    for (auto ban = list.banned->end();
+         list.banned->size() > kMaxBanned && ban != list.banned->begin();) {
+        --ban;
+        if (!current.banned || !current.banned->count(ban->first))
+            ban = list.banned->erase(ban);
+    }
+}
+// Who of them is an admin goes the same way: those of `current` first, then the others.
+void takeAdmins(const List &sent, const List &base, const List &current, List &list) {
+    for (const List *from : {&current, &sent})
+        for (const auto &person : from->admins) {
+            if (list.admins.size() >= kMaxAdmins || isAdmin(list, person) || person == list.owner ||
+                !list.members.count(person))
+                continue;
+            const bool now = isAdmin(current, person);
+            if (now != isAdmin(base, person) ? now : isAdmin(sent, person))
+                list.admins.push_back(person);
+        }
+}
+// The tags of both, those of `sent` first: what one of the two has applied is applied.
+void takeTags(const List &sent, const List &current, List &list) {
+    std::set<Tag> seen;
+    for (const auto *tags : {&sent.applied, &current.applied})
+        for (const Tag tag : *tags)
+            if (seen.insert(tag).second)
+                list.applied.push_back(tag);
+    for (const auto *tags : {&sent.held, &current.held})
+        for (const Tag tag : *tags)
+            if (seen.insert(tag).second)
+                list.held.push_back(tag);
+    if (list.applied.size() > kMaxApplied) // the first stand for the oldest statements
+        list.applied.erase(list.applied.begin(), list.applied.end() - std::ptrdiff_t(kMaxApplied));
+}
 } // namespace
 
 Answers answersOf(const std::vector<Given> &orders) {
@@ -322,6 +402,65 @@ State stateFrom(const State &current, const Planned &planned, IdentityRef coordi
         members.push_back(person);
     state.chan = keysOf(privateChan(coordinator, state.created, state.number, std::move(members)));
     return state;
+}
+
+State goingOn(State next, const State &from) {
+    next.rev = from.rev + kGap;
+    next.restored = Restored{from.rev, from.sha256, next.rev};
+    return next;
+}
+
+bool wentOnFrom(const State &state, const Version &from) {
+    const auto &gap = state.restored;
+    return gap && state.created == from.created && gap->rev == from.rev &&
+           gap->sha256 == from.sha256 && gap->next == from.rev + kGap;
+}
+
+State takenOver(const State &sent, const State &base, const State &current) {
+    State made;
+    made.created = current.created;
+    made.rev = current.rev;
+    made.title = current.title;
+    made.owner = current.owner;
+    made.restored = current.restored;
+    made.server = current.server;
+    made.name = taken(sent.name, base.name, current.name);
+    made.about = taken(sent.about, base.about, current.about);
+    made.requests = taken(sent.requests, base.requests, current.requests);
+    made.closed = taken(sent.closed, base.closed, current.closed);
+    List &list = made.list;
+    list.owner = current.list.owner;
+    list.kind = taken(sent.list.kind, base.list.kind, current.list.kind);
+    list.history = taken(sent.list.history, base.list.history, current.list.history);
+    list.limits = taken(sent.list.limits, base.list.limits, current.list.limits);
+    takePeople(sent.list, base.list, current.list, list);
+    takeAdmins(sent.list, base.list, current.list, list);
+    takeTags(sent.list, current.list, list);
+    // A number that neither of the two has had for a private chan: stateFrom() makes its keys.
+    made.number = std::max(sent.number, current.number);
+    made.number += list.kind == Kind::Private || sent.number != current.number ||
+                   sent.list.kind != current.list.kind;
+    return made;
+}
+
+bool sayTheSame(const State &a, const State &b) {
+    // Who is in a list, not what it says of them.
+    const auto names = [](const auto &map) {
+        std::set<std::string> found;
+        for (const auto &[name, entry] : map)
+            found.insert(name);
+        return found;
+    };
+    const auto banned = [&names](const List &list) {
+        return list.banned ? names(*list.banned) : std::set<std::string>();
+    };
+    const auto admins = [](const List &list) {
+        return std::set<std::string>(list.admins.begin(), list.admins.end());
+    };
+    const List &x = a.list, &y = b.list;
+    return x.kind == y.kind && x.history == y.history && x.limits == y.limits && a.name == b.name &&
+           a.about == b.about && a.requests == b.requests && a.closed == b.closed &&
+           names(x.members) == names(y.members) && admins(x) == admins(y) && banned(x) == banned(y);
 }
 
 State newGroup(IdentityRef owner, IdentityRef coordinator, const std::string &title, Kind kind,

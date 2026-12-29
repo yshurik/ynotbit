@@ -559,6 +559,46 @@ TEST(groups_request_after_leaving) {
         }
 }
 
+// Who has left and asks again still waits when a state that was made before its program had heard
+// the `leave` comes after all of it, and the next one puts them out: the `leave` says when they
+// went.
+TEST(groups_request_state_from_before) {
+    const int64_t leaving = kAt + 2 * kHour, asking = leaving + 1;
+    for (const std::string name : {"alice", "ben"}) {
+        fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);
+        friends.draft.requests = true;
+        admit(friends, {});
+        fake::Reader reader(bmc::test::tempDir(), name);
+        join(reader, friends);
+        const auto again = [&](const std::string &about, const std::string &words, int64_t time) {
+            return name == "alice"
+                       ? friends.tell(about, request(words), time)
+                       : friends.say("alice", asks(about, words, time + 7 * kDay), time);
+        };
+        give(reader,
+             {friends.say("alice", said(Cmd::Add, "zoe"), kAt + kHour),
+              friends.say("zoe", said(Cmd::Leave), leaving), again("zoe", "again", asking)},
+             asking);
+        CHECK_EQ(words(reader, friends.address()), std::string("zoe: again"));
+        friends.letIn("zoe", kDayMade);
+        give(reader, {friends.state(leaving + kHour)}, leaving + kHour);
+        friends.putOut("zoe");
+        for (const auto &seen : openGroup(reader, friends.address()).book.statements)
+            friends.draft.list.applied.push_back(seen.statement.tag); // the `add` and the `leave`
+        give(reader, {friends.state(leaving + 2 * kHour)}, leaving + 2 * kHour);
+        CHECK_EQ(reader.members(friends.address()), std::string("alice ben"));
+        CHECK_EQ(words(reader, friends.address()), std::string("zoe: again"));
+
+        // yan has never been in a state of the group: the `remove` answers the request all the
+        // same.
+        give(reader,
+             {again("yan", "me too", asking + kHour),
+              friends.say("alice", said(Cmd::Remove, "yan"), asking + 3 * kHour)},
+             asking + 3 * kHour);
+        CHECK_EQ(waiting(reader, friends.address()), std::string("zoe"));
+    }
+}
+
 // Who was a member and was put out before they asked waits like anybody else.
 TEST(groups_request_former) {
     fake::HandmadeGroup friends("alice", "Friends", Kind::Private, kCreated);

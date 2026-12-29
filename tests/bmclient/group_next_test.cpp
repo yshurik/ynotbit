@@ -6,6 +6,7 @@
 #include <bmc/group_keys.h>
 #include <bmc/group_next.h>
 #include <bmc/group_seal.h>
+#include <bmc/hash.h>
 #include <bmc/test.h>
 #include <cstddef>
 #include <cstdint>
@@ -3348,4 +3349,443 @@ TEST(group_next_settles) {
     CHECK(due > kGroups / 2);
     CHECK(moved > kGroups / 4);
     CHECK(crowded > 20);
+}
+
+// --- a state that turns up late ------------------------------------------------------------------
+
+namespace {
+enum class Stands { Out, In, Banned };
+Stands standsOf(const State &state, const std::string &who) {
+    if (state.list.banned && state.list.banned->count(who))
+        return Stands::Banned;
+    return state.list.members.count(who) ? Stands::In : Stands::Out;
+}
+bool adminIn(const State &state, const std::string &who) {
+    return std::count(state.list.admins.begin(), state.list.admins.end(), who) != 0;
+}
+// A state of alice's private group, of which she is the only member. `mark` says which branch it
+// is of: in the entries that stand() makes.
+State lateState(int mark) {
+    State state;
+    state.created = 1;
+    state.rev = 10 + mark;
+    state.number = 2;
+    state.title = "Friends";
+    state.owner.address = "alice";
+    state.list.kind = Kind::Private;
+    state.list.owner = "alice";
+    state.list.members["alice"] = {100, "alice", keyOf("alice")};
+    state.list.banned.emplace();
+    return state;
+}
+void stand(State &state, const std::string &who, Stands how, int mark) {
+    const std::string by = "by" + std::to_string(mark);
+    if (how == Stands::In)
+        state.list.members[who] = {mark, by, keyOf(who + std::to_string(mark))};
+    if (how == Stands::Banned)
+        state.list.banned->emplace(who, by);
+}
+// Somebody of a crowd whose keys are made in no time.
+Identity crowdOne(int number) {
+    const auto made = hash(Digest::Sha512, view("late " + std::to_string(number)));
+    Identity identity;
+    std::memcpy(identity.keys.data(), made.data(), identity.keys.size());
+    identity.address = addressOf(publicKeys(identity));
+    return identity;
+}
+} // namespace
+
+// The group goes on from `rev` 17, which is not on the network any more.
+TEST(group_next_going_on) {
+    State from = lateState(1);
+    from.rev = 17;
+    from.sha256 = Bytes(32, 7);
+    State next = lateState(1);
+    next.rev = 18; // as stateFrom() makes it
+    next = goingOn(std::move(next), from);
+    CHECK_EQ(next.rev, 1017);
+    CHECK(next.restored == (Restored{17, Bytes(32, 7), 1017}));
+
+    // The one after it goes on in the same way, and a state from another gap takes over.
+    const Identity alice = someoneReal("alice"), coordinator = coordinatorOf(alice, "Friends");
+    Planned planned;
+    planned.list = next.list;
+    planned.list.kind = Kind::Public;
+    State after = stateFrom(next, planned, coordinator);
+    CHECK_EQ(after.rev, 1018);
+    CHECK(after.restored == next.restored);
+    after.sha256 = Bytes(32, 9);
+    const State later = goingOn(lateState(1), after);
+    CHECK_EQ(later.rev, 2018);
+    CHECK(later.restored == (Restored{1018, Bytes(32, 9), 2018}));
+
+    State old = lateState(1);
+    old.rev = 17;
+    old.sha256 = Bytes(32, 7);
+    CHECK(!goneOnWithout(next, old));
+    old.rev = 18;
+    old.sha256 = Bytes(32, 8);
+    CHECK(goneOnWithout(next, old));
+    const Version seventeen{1, 17, Bytes(32, 7)}, eighteen{1, 18, Bytes(32, 8)};
+    CHECK(wentOnFrom(next, seventeen));
+    CHECK(!wentOnFrom(next, eighteen));
+    CHECK(!wentOnFrom(next, {2, 17, Bytes(32, 7)}));
+    CHECK(!wentOnFrom(lateState(1), seventeen));
+    // A state that has turned up since is named.
+    next.restored = Restored{18, Bytes(32, 8), 1017};
+    CHECK(!wentOnFrom(next, eighteen));
+    CHECK(!wentOnFrom(next, seventeen));
+}
+
+// What `current` has if it differs from `base`, else what `sent` has.
+TEST(group_next_taken_over) {
+    const Stands all[] = {Stands::Out, Stands::In, Stands::Banned};
+    for (const Stands inBase : all)
+        for (const Stands inSent : all)
+            for (const Stands inCurrent : all) {
+                State base = lateState(1), sent = lateState(2), current = lateState(3);
+                stand(base, "zoe", inBase, 1);
+                stand(sent, "zoe", inSent, 2);
+                stand(current, "zoe", inCurrent, 3);
+                const State made = takenOver(sent, base, current);
+                const bool changed = inCurrent != inBase;
+                const Stands want = changed ? inCurrent : inSent;
+                CHECK(standsOf(made, "zoe") == want);
+                const int mark = changed ? 3 : 2;
+                if (want == Stands::In) {
+                    const Member &zoe = made.list.members.at("zoe");
+                    CHECK_EQ(zoe.day, mark);
+                    CHECK_EQ(zoe.by, "by" + std::to_string(mark));
+                    CHECK(zoe.key == keyOf("zoe" + std::to_string(mark)));
+                }
+                if (want == Stands::Banned)
+                    CHECK_EQ(made.list.banned->at("zoe"), "by" + std::to_string(mark));
+                CHECK(standsOf(made, "alice") == Stands::In);
+            }
+
+    // A member whose key that state does not know has the one that another has.
+    {
+        State base = lateState(1), sent = lateState(2), current = lateState(3);
+        stand(base, "zoe", Stands::In, 1);
+        stand(sent, "zoe", Stands::In, 2);
+        stand(current, "zoe", Stands::In, 3);
+        sent.list.members.at("zoe").key.clear();
+        const State made = takenOver(sent, base, current);
+        CHECK(made.list.members.at("zoe").key == keyOf("zoe3"));
+        CHECK_EQ(made.list.members.at("zoe").day, 2);
+    }
+    // Who is an admin, and only of a member.
+    for (const bool inBase : {false, true})
+        for (const bool inSent : {false, true})
+            for (const bool inCurrent : {false, true}) {
+                State base = lateState(1), sent = lateState(2), current = lateState(3);
+                for (State *state : {&base, &sent, &current})
+                    stand(*state, "zoe", Stands::In, 1);
+                if (inBase)
+                    base.list.admins = {"zoe"};
+                if (inSent)
+                    sent.list.admins = {"zoe", "alice"}; // the owner is none
+                if (inCurrent)
+                    current.list.admins = {"zoe"};
+                const State made = takenOver(sent, base, current);
+                const bool want = inCurrent != inBase ? inCurrent : inSent;
+                CHECK(made.list.admins ==
+                      (want ? std::vector<std::string>{"zoe"} : std::vector<std::string>()));
+                current.list.members.erase("zoe"); // put out since `base`
+                CHECK(takenOver(sent, base, current).list.admins.empty());
+            }
+
+    // One line for each setting.
+    struct Setting {
+        void (*set)(State &, bool);
+        bool (*has)(const State &);
+    };
+    const Setting settings[] = {
+        {[](State &s, bool v) { s.list.kind = v ? Kind::Public : Kind::Private; },
+         [](const State &s) { return s.list.kind == Kind::Public; }},
+        {[](State &s, bool v) { s.list.limits.add = v ? 7 : 50; },
+         [](const State &s) { return s.list.limits.add == 7; }},
+        {[](State &s, bool v) { s.name = v ? "+b" : "+a"; },
+         [](const State &s) { return s.name == "+b"; }},
+        {[](State &s, bool v) { s.about = v ? "b" : "a"; },
+         [](const State &s) { return s.about == "b"; }},
+        {[](State &s, bool v) { s.requests = v; }, [](const State &s) { return s.requests; }},
+        {[](State &s, bool v) { s.list.history = v; },
+         [](const State &s) { return s.list.history; }},
+        {[](State &s, bool v) { s.closed = v; }, [](const State &s) { return s.closed; }},
+    };
+    for (const Setting &setting : settings)
+        for (int values = 0; values < 8; ++values) {
+            State base = lateState(1), sent = lateState(2), current = lateState(3);
+            const bool inBase = values & 1, inSent = values & 2, inCurrent = values & 4;
+            setting.set(base, inBase);
+            setting.set(sent, inSent);
+            setting.set(current, inCurrent);
+            const State made = takenOver(sent, base, current);
+            CHECK_EQ(setting.has(made), inCurrent != inBase ? inCurrent : inSent);
+        }
+
+    // Nothing has changed: the list of `sent`. `sent` = `base`: that of `current`.
+    State base = lateState(1), sent = lateState(2);
+    stand(sent, "zoe", Stands::In, 2);
+    sent.list.admins = {"zoe"};
+    sent.name = "+sent";
+    sent.list.history = true;
+    CHECK(sayTheSame(takenOver(sent, base, base), sent));
+    CHECK(sayTheSame(takenOver(base, base, sent), sent));
+    CHECK(!sayTheSame(takenOver(base, base, sent), base));
+
+    // What does not count for sayTheSame(), and what does.
+    State other = lateState(1);
+    stand(other, "zoe", Stands::In, 9);
+    CHECK(sayTheSame(lateState(1), lateState(3)));
+    State one = lateState(1);
+    stand(one, "zoe", Stands::In, 2);
+    CHECK(sayTheSame(one, other)); // another day, `by` and key
+    one.list.applied = {1};
+    one.rev = 99;
+    one.number = 7;
+    CHECK(sayTheSame(one, other));
+    stand(one, "yan", Stands::Banned, 1);
+    CHECK(!sayTheSame(one, other));
+    stand(other, "yan", Stands::Banned, 2); // by somebody else
+    CHECK(sayTheSame(one, other));
+    one.list.admins = {"zoe"};
+    CHECK(!sayTheSame(one, other));
+    other.list.admins = {"zoe"};
+    CHECK(sayTheSame(one, other));
+    other.about = "b";
+    CHECK(!sayTheSame(one, other));
+
+    // What the state says of itself is that of `current`.
+    State later = lateState(3);
+    later.rev = 40;
+    later.restored = Restored{5, Bytes(32, 1), 1005};
+    later.server = Bytes(8, 2);
+    later.title = "Friends";
+    const State made = takenOver(sent, base, later);
+    CHECK_EQ(made.created, 1);
+    CHECK_EQ(made.rev, 40);
+    CHECK(made.restored == later.restored);
+    CHECK(made.server == later.server);
+    CHECK(made.owner == later.owner);
+    CHECK(!made.chan.has_value());
+
+    // The number: the higher one, and one more for a private group, or where the two differ.
+    const auto number = [](Kind sentKind, int64_t sentNumber, Kind currentKind,
+                           int64_t currentNumber) {
+        State base = lateState(1), sent = lateState(2), current = lateState(3);
+        base.list.kind = currentKind;
+        sent.list.kind = sentKind;
+        current.list.kind = currentKind;
+        sent.number = sentNumber;
+        current.number = currentNumber;
+        return takenOver(sent, base, current).number;
+    };
+    CHECK_EQ(number(Kind::Private, 4, Kind::Private, 6), 7);
+    CHECK_EQ(number(Kind::Private, 6, Kind::Private, 4), 7);
+    CHECK_EQ(number(Kind::Private, 5, Kind::Private, 5), 6);
+    CHECK_EQ(number(Kind::Public, 5, Kind::Public, 5), 5);
+    CHECK_EQ(number(Kind::Public, 4, Kind::Public, 6), 7);
+    CHECK_EQ(number(Kind::Public, 5, Kind::Private, 5), 6); // `sent` had moved it to the public
+}
+
+TEST(group_next_taken_twice) {
+    State base = lateState(1), sent = lateState(2), current = lateState(3);
+    stand(base, "bob", Stands::In, 1);
+    stand(sent, "bob", Stands::In, 1);
+    stand(sent, "zoe", Stands::In, 2); // the branch of `sent` has let zoe in
+    sent.list.applied = {1, 2};
+    current.list.applied = {2, 3};
+    current.name = "+friends";
+    const State first = takenOver(sent, base, current);
+    CHECK_EQ(first.name, "+friends");
+    CHECK(standsOf(first, "zoe") == Stands::In);
+    CHECK(standsOf(first, "bob") == Stands::Out);
+    CHECK_EQ(tagText(first.list.applied), "1 2 3");
+    for (const State *from : {&base, &sent}) {
+        const State again = takenOver(sent, *from, first);
+        CHECK(sayTheSame(again, first));
+        CHECK(again.list.applied == first.list.applied);
+        CHECK(again.list.members == first.list.members);
+    }
+    // A newer one of the branch, which has put zoe out again.
+    State newer = lateState(2);
+    stand(newer, "bob", Stands::In, 1);
+    CHECK(standsOf(takenOver(newer, sent, first), "zoe") == Stands::Out);
+}
+
+// More than there is room for: 11 admins, 501 banned, 201 members, 2,100 tags.
+TEST(group_next_taken_full) {
+    const Identity alice = someoneReal("alice"), coordinator = coordinatorOf(alice, "Friends");
+    std::vector<std::pair<std::string, Member>> crowd;
+    for (int i = 0; i < 800; ++i) {
+        const Identity one = crowdOne(i);
+        crowd.push_back({one.address, {100, alice.address, publicKeys(one).encryption}});
+    }
+    const auto states = [&](State &state) {
+        state = newGroup(alice, coordinator, "Friends", Kind::Private, kP);
+        state.number = 3;
+        state.rev = 5;
+    };
+    const auto add = [&](State &state, int from, int count) {
+        for (int i = from; i < from + count; ++i)
+            state.list.members.insert(crowd[size_t(i)]);
+    };
+    const auto ban = [&](State &state, int from, int count) {
+        for (int i = from; i < from + count; ++i)
+            state.list.banned->emplace(crowd[size_t(i)].first, alice.address);
+    };
+    const auto written = [&](const State &made) {
+        const Planned planned = planNext(made, newBook(made, coordinator.address, kP), {}, {}, kP);
+        return writtenAndRead(stateFrom(made, planned, coordinator), coordinator);
+    };
+    State base, sent, current;
+    states(base);
+    states(sent);
+    states(current);
+    for (State *state : {&base, &sent, &current})
+        add(*state, 0, 12);
+    const auto name = [&](int i) { return crowd[size_t(i)].first; };
+    for (int i = 0; i < 10; ++i)
+        current.list.admins.push_back(name(i));
+    for (int i = 2; i < 12; ++i) // 2 to 9 are in both, 10 and 11 in `sent` alone
+        sent.list.admins.push_back(name(i));
+    ban(current, 100, 250);
+    ban(sent, 350, 251);
+    for (Tag tag = 1; tag <= 1100; ++tag)
+        sent.list.applied.push_back(tag);
+    for (Tag tag = 1001; tag <= 2100; ++tag)
+        current.list.applied.push_back(tag);
+    sent.list.held = {5000, 2000};
+    current.list.held = {5000, 6000, 600};
+    State made = takenOver(sent, base, current);
+    CHECK_EQ(made.list.admins.size(), size_t(10));
+    CHECK(made.list.admins == current.list.admins);
+    CHECK_EQ(made.list.banned->size(), size_t(500));
+    for (const auto &[person, who] : *current.list.banned)
+        CHECK(made.list.banned->count(person));
+    CHECK_EQ(made.list.applied.size(), size_t(2000));
+    CHECK_EQ(made.list.applied.front(), Tag(101));
+    CHECK_EQ(made.list.applied.back(), Tag(2100));
+    CHECK_EQ(tagText(made.list.held), "5000 6000");
+    const State read = written(made);
+    CHECK_EQ(read.list.applied.size(), size_t(2000));
+    CHECK_EQ(read.list.banned->size(), size_t(500));
+    CHECK_EQ(read.list.admins.size(), size_t(10));
+
+    states(base);
+    states(sent);
+    states(current);
+    add(sent, 100, 100);
+    add(current, 200, 100);
+    made = takenOver(sent, base, current);
+    CHECK_EQ(made.list.members.size(), size_t(201));
+    const Planned planned = planNext(made, newBook(made, coordinator.address, kP), {}, {}, kP);
+    CHECK_THROWS(writeState(stateFrom(made, planned, coordinator), coordinator, Seal::draw()));
+}
+
+// takenOver() against a plain working out of the rules, over states made by chance.
+TEST(group_next_taken_worlds) {
+    Random random(20261229);
+    const std::vector<std::string> people{"alice", "bob", "carl", "dan", "eve", "fay"};
+    const auto make = [&](int mark) {
+        State state = lateState(mark);
+        state.number = int64_t(1 + below(random, 3));
+        state.list.kind = oneIn(random, 3) ? Kind::Public : Kind::Private;
+        state.list.history = oneIn(random, 2);
+        state.list.limits.add = int64_t(below(random, 2));
+        state.name = oneIn(random, 2) ? "+a" : "+b";
+        state.about = oneIn(random, 2) ? "a" : "b";
+        state.requests = oneIn(random, 2);
+        state.closed = oneIn(random, 4);
+        for (size_t i = 1; i < people.size(); ++i) {
+            stand(state, people[i], Stands(below(random, 3)), int(1 + below(random, 4)));
+            if (state.list.members.count(people[i]) && oneIn(random, 4))
+                state.list.members.at(people[i]).key.clear();
+        }
+        for (const auto &who : people)
+            if (oneIn(random, 3))
+                state.list.admins.push_back(who); // also of one who is no member
+        for (Tag tag = 1; tag <= 8; ++tag)
+            if (oneIn(random, 3))
+                (oneIn(random, 2) ? state.list.applied : state.list.held).push_back(tag);
+        shuffle(random, state.list.admins);
+        return state;
+    };
+    for (int world = 0; world < 3000; ++world) {
+        const State base = make(1), sent = make(2), current = make(3);
+        const State made = takenOver(sent, base, current);
+        const auto failed = [&](const std::string &what) {
+            bmc::test::fail(__FILE__, __LINE__, "world " + std::to_string(world) + ": " + what);
+        };
+        std::vector<std::string> admins;
+        for (const auto &who : people) {
+            const State &from = standsOf(current, who) != standsOf(base, who) ? current : sent;
+            const Stands want = who == "alice" ? Stands::In : standsOf(from, who);
+            if (standsOf(made, who) != want)
+                failed(who + " stands elsewhere");
+            if (want == Stands::In) {
+                const Member &got = made.list.members.at(who);
+                const Member &had = from.list.members.at(who);
+                if (got.day != had.day || got.by != had.by)
+                    failed(who + " has another entry");
+                bool known = false, found = had.key.empty() && got.key.empty();
+                for (const State *one : {&base, &sent, &current}) {
+                    const auto entry = one->list.members.find(who);
+                    if (entry == one->list.members.end() || entry->second.key.empty())
+                        continue;
+                    known = true;
+                    found = had.key.empty() ? found || got.key == entry->second.key
+                                            : got.key == had.key;
+                }
+                if (known ? !found || got.key.empty() : !got.key.empty())
+                    failed(who + " has another key");
+            }
+            if (want == Stands::Banned && made.list.banned->at(who) != from.list.banned->at(who))
+                failed(who + " is banned by somebody else");
+        }
+        const auto isAdmin = [&](const std::string &who) {
+            const bool admin = adminIn(current, who) != adminIn(base, who) ? adminIn(current, who)
+                                                                           : adminIn(sent, who);
+            return admin && who != "alice" && standsOf(made, who) == Stands::In;
+        };
+        for (const State *from : {&current, &sent})
+            for (const auto &who : from->list.admins)
+                if (isAdmin(who) && !std::count(admins.begin(), admins.end(), who))
+                    admins.push_back(who);
+        if (made.list.admins != admins)
+            failed("other admins");
+        const auto takes = [&](const auto &has) {
+            return has(current) != has(base) ? has(current) : has(sent);
+        };
+        if (made.list.kind != takes([](const State &s) { return s.list.kind; }) ||
+            made.list.history != takes([](const State &s) { return s.list.history; }) ||
+            made.list.limits.add != takes([](const State &s) { return s.list.limits.add; }) ||
+            made.name != takes([](const State &s) { return s.name; }) ||
+            made.about != takes([](const State &s) { return s.about; }) ||
+            made.requests != takes([](const State &s) { return s.requests; }) ||
+            made.closed != takes([](const State &s) { return s.closed; }))
+            failed("other settings");
+        std::vector<Tag> applied, held;
+        const auto has = [](const std::vector<Tag> &tags, Tag tag) {
+            return std::count(tags.begin(), tags.end(), tag) != 0;
+        };
+        for (const State *from : {&sent, &current})
+            for (const Tag tag : from->list.applied)
+                if (!has(applied, tag))
+                    applied.push_back(tag);
+        for (const State *from : {&sent, &current})
+            for (const Tag tag : from->list.held)
+                if (!has(applied, tag) && !has(held, tag))
+                    held.push_back(tag);
+        if (made.list.applied != applied || made.list.held != held)
+            failed("other tags");
+        int64_t number = std::max(sent.number, current.number);
+        if (made.list.kind == Kind::Private || sent.number != current.number ||
+            sent.list.kind != current.list.kind)
+            ++number;
+        if (made.number != number || made.rev != current.rev)
+            failed("another number or rev");
+    }
 }
