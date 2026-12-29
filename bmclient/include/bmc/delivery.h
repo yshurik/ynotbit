@@ -62,6 +62,9 @@ class Delivery {
     // Reads the kept broadcasts and public keys again (cheap: no message is tried against the
     // identities), e.g. for a recipient's key already here.
     static void rereadKept(Mailbox &);
+    // Keeps the public key that somebody has shown until `expires`, with the work that they ask
+    // for, as the scan does for the sender of a message. Nothing for extravagant demands.
+    static void keepKey(Mailbox &, const PublicIdentity &, int64_t expires);
     // Listens for the broadcasts of a person the user deals with (Mailbox::watch), unless the
     // address is no address or one of the vault's own, a chan's included: a chan's posts come to
     // its members without any subscription. Whether it was made pending.

@@ -1157,7 +1157,7 @@ TEST(group_store_outbox) {
     // A number that no enum has, as only a damaged mailbox has it: the row is left out.
     box.mailbox.close();
     const char *const damage[] = {"cmd=16",  "cmd=-2",   "kind=2", "kind=-2",
-                                  "state=5", "state=-1", "why=12", "why=-1"};
+                                  "state=5", "state=-1", "why=13", "why=-1"};
     for (size_t k = 0; k < std::size(damage); ++k)
         sqlOn(box.path, ("UPDATE group_outbox SET " + std::string(damage[k]) +
                          " WHERE id=" + std::to_string(others[k].row))

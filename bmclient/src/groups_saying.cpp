@@ -41,6 +41,17 @@ const std::string &about(const group::Message &said, const std::string &author) 
 std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const GroupOut &row,
                                                     std::optional<int64_t> now) {
     const Group &shown = entry.group;
+    // A request goes by the newest state, which a stranger cannot open: to the coordinator of a
+    // private group, and into the chan of a public one, unless it was written in the private time.
+    if (row.cmd == group::Cmd::Request) {
+        if (!entry.newest)
+            return {};
+        if (entry.newest->kind == group::Kind::Private)
+            return std::string();
+        if (row.kind != group::Kind::Public || !shown.state)
+            return {};
+        return group::currentOf(shown.book).chan;
+    }
     if (!shown.state)
         return {};
     // The kind as the state has it: no statement changes it, and the book may not be settled yet.

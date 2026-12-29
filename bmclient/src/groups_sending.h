@@ -49,6 +49,10 @@ class Groups::Sending {
                                               std::optional<int64_t> now);
     // Whether a row is a leave that goes to the coordinator, with `to` of whereTo().
     static bool toCoordinator(const GroupOut &row, const std::optional<std::string> &to);
+    // Whether a request may go now: once the passes of the group are through, as a state that the
+    // node had already may have its writer in it, and into the chan of a public group only once
+    // caught up (groups_requests.cpp).
+    static bool mayAsk(const Entry &entry, bool caughtUp);
     // A statement of the outbox as the book has it: it arrived when it was written, its chan is
     // where it goes, and its object ends with the life of its command after that.
     static group::SeenStatement saidAt(const Entry &entry, const GroupOut &row,
@@ -130,6 +134,11 @@ class Groups::Sending {
     void recover(GroupStore &store, GroupOut &row);
     // What becomes of a chat, a post, a hide or an unhide by itself, whatever those before it do.
     void settle(GroupStore &store, Entry &entry, GroupOut &row);
+    // What becomes of a request by itself (groups_requests.cpp).
+    void settleRequest(GroupStore &store, Entry &entry, GroupOut &row);
+    // The program that runs a private group with admins tells them who waits, with an `asks` for
+    // each, and takes back what is not to be told (groups_requests.cpp).
+    void passOn(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows);
     // The same for a statement. true: it has failed, its row is gone or it has been said anew, so
     // the list is another one now. What is to be sent is left waiting or working.
     bool statement(GroupStore &store, Entry &entry, GroupOut &row, const Standing &standing);

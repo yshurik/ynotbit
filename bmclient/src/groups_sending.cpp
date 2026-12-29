@@ -200,7 +200,8 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
         return unorder(mailbox, vault, *found);
     if (Sending::isStatement(*found))
         return unsay(mailbox, vault, *found);
-    if ((!Sending::isMessage(*found) && !Sending::isFolding(*found)) ||
+    if ((!Sending::isMessage(*found) && !Sending::isFolding(*found) &&
+         found->cmd != group::Cmd::Request) ||
         (found->state != GroupOut::State::Waits && found->state != GroupOut::State::Works &&
          found->state != GroupOut::State::Failed))
         return false;
@@ -215,11 +216,19 @@ bool Groups::cancel(Mailbox &mailbox, const Vault &vault, int64_t row) {
 int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs) {
     GroupStore store(mailbox);
     const auto failed = store.outAt(row);
-    if (!failed || !Sending::isMessage(*failed) || failed->state != GroupOut::State::Failed)
+    if (!failed || failed->state != GroupOut::State::Failed ||
+        (!Sending::isMessage(*failed) && failed->cmd != group::Cmd::Request))
         return 0;
     const Group *shown = find(mailbox, vault, failed->group);
     if (!shown)
         return 0;
+    // A request is asked again by the rules of ask(), with the same words and as the identity that
+    // takes part now.
+    if (failed->cmd == group::Cmd::Request) {
+        const auto said = group::readMessage(failed->body);
+        return said ? ask(mailbox, vault, failed->group, std::string(shown->me), said->words, nowMs)
+                    : 0;
+    }
     // The user says the same text now, to the group as it is now: in a row of its own, so that its
     // place in the order is that of what is said now.
     GroupOut fresh;
@@ -285,6 +294,8 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     const auto to = Sending::whereTo(entry, *row, now);
     if (!to || *to != row->chan)
         return false;
+    if (row->cmd == group::Cmd::Request)
+        return Sending::mayAsk(entry, caughtUp_);
     // A leave to the coordinator goes also while the program has not caught up.
     return Sending::toCoordinator(*row, to) || (caughtUp_ && !entry.group.catchingUp);
 }
@@ -360,9 +371,11 @@ bool Groups::Sending::holdsIdentity(const Entry &entry) const {
 bool Groups::Sending::due(const Entry &entry) const {
     const Turn &turn = entry.turn;
     // A clock that steps back must not hold everything back until it is where it was.
+    // A request to the coordinator waits for the passes of its group also while the program has
+    // not caught up.
     return turn.marked || turn.caughtUp != caughtUp(entry) ||
-           turn.identity != holdsIdentity(entry) || now_ < turn.looked ||
-           (turn.next && now_ >= *turn.next);
+           turn.identity != holdsIdentity(entry) || turn.reading != entry.group.catchingUp ||
+           now_ < turn.looked || (turn.next && now_ >= *turn.next);
 }
 
 bool Groups::Sending::pending(int64_t next) const {
@@ -373,7 +386,8 @@ bool Groups::Sending::pending(int64_t next) const {
 }
 
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
-    entry.turn = {false, caughtUp(entry), holdsIdentity(entry), now_, std::nullopt};
+    entry.turn = {false, caughtUp(entry), holdsIdentity(entry), entry.group.catchingUp,
+                  now_,  std::nullopt};
     // What was said from person to person long ago, and what became of invites long ago. Only a
     // program that has caught up has read every `accept` that has come.
     store.forgetLetters(now_);
@@ -415,6 +429,9 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
     for (GroupOut &row : rows)
         if (isMessage(row) || isFolding(row))
             settle(store, entry, row);
+        else if (row.cmd == group::Cmd::Request)
+            settleRequest(store, entry, row);
+    passOn(store, entry, rows);
     queue(store, entry, rows);
     coordinate(store, entry);
     giveKeys(store, entry);
@@ -517,10 +534,16 @@ void Groups::Sending::queue(GroupStore &store, Entry &entry, std::vector<GroupOu
         if (!row.cmd ||
             (row.state != State::Waits && row.state != State::Works && row.state != State::Out))
             continue;
+        // A request has a gate of its own, and goes once.
+        if (row.cmd == group::Cmd::Request) {
+            if (row.state != State::Out && mayAsk(entry, groups_.caughtUp_))
+                queueSaid(store, entry, row, rows);
+            continue;
+        }
         // Only a leave to the coordinator goes while the program has not caught up.
         if (!caughtUp(entry) && !toCoordinator(row, whereTo(entry, row, now_)))
             continue;
-        if (isStatement(row) || isFolding(row)) {
+        if (isStatement(row) || isFolding(row) || row.cmd == group::Cmd::Asks) {
             if (row.state != State::Out)
                 queueSaid(store, entry, row, rows);
             continue;

@@ -201,6 +201,14 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE TABLE IF NOT EXISTS group_awaited(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,next INTEGER NOT NULL,"
           "PRIMARY KEY(group_address,person))",
+          // Until when the last `asks` about each person that has come from the chan runs, in the
+          // owner's program (GroupStore::hearAsks()).
+          "CREATE TABLE IF NOT EXISTS group_asked(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,until INTEGER NOT NULL,"
+          "PRIMARY KEY(group_address,person))",
+          // How many `asks` were made on which day (UTC, counted from 1970): the last such day.
+          "CREATE TABLE IF NOT EXISTS group_asks_made(group_address TEXT PRIMARY KEY REFERENCES "
+          "group_list(address) ON DELETE CASCADE,day INTEGER NOT NULL,made INTEGER NOT NULL)",
           // The second since when each tag has stood in the states (noteTags()).
           "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,tag INTEGER NOT NULL,since INTEGER NOT NULL,"

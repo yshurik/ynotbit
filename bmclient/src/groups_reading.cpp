@@ -381,6 +381,13 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
             keepMessage(store, entry, heard, verdict);
         } else if (cmd == Cmd::Asks || cmd == Cmd::Request) {
             keepRequest(store, entry, heard, counted);
+            // The program that runs the group passes a request on (Sending::passOn()), and says
+            // nothing more about somebody while an `asks` about them runs.
+            if (coordinatorKeys(entry, vault_)) {
+                if (cmd == Cmd::Asks)
+                    store.hearAsks(heard.group, heard.message.address, heard.expires);
+                groups_.mark(heard.group);
+            }
         } else {
             keepHide(store, heard, named);
         }

@@ -299,6 +299,11 @@ void Groups::Sending::giveKeys(GroupStore &store, Entry &entry) {
         store.addLetter(letter, now_);
         sodium_memzero(letter.body.data(), letter.body.size());
     }
+    // A key that the node has already is not asked for: what is kept is read again. An `asks` says
+    // nothing about the work that its person wants, so their public key is not saved by it.
+    if (std::any_of(wanting.begin(), wanting.end(),
+                    [&](const std::string &person) { return !mailbox_.publicKey(person, now_); }))
+        Delivery::rereadKept(mailbox_);
 }
 
 bool Groups::Reading::takeInvite(const group::Invite &invite, const DecodedEnvelope &read,

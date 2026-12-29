@@ -27,7 +27,7 @@ std::optional<GroupOut> outFrom(const Statement &row) {
     const int64_t cmd = row.number(2), kind = row.number(3), state = row.number(6),
                   why = row.number(7);
     if (!within(cmd, kNone, group::Cmd::Order) || !within(kind, kNone, group::Kind::Public) ||
-        !within(state, 0, GroupOut::State::Failed) || !within(why, 0, GroupOut::Why::Exists))
+        !within(state, 0, GroupOut::State::Failed) || !within(why, 0, GroupOut::Why::NoAnswer))
         return {};
     GroupOut out;
     out.row = row.number(0);
@@ -144,6 +144,50 @@ void GroupStore::await(const std::string &group, const std::string &person, int6
     s.text(2, person);
     if (next)
         s.number(3, next);
+    s.row();
+}
+
+void GroupStore::hearAsks(const std::string &group, const std::string &person, int64_t until) {
+    Statement s(db_,
+                "INSERT INTO group_asked(group_address,person,until) VALUES(?,?,?) ON CONFLICT("
+                "group_address,person) DO UPDATE SET until=max(until,excluded.until)");
+    s.text(1, group);
+    s.text(2, person);
+    s.number(3, until);
+    s.row();
+}
+
+std::map<std::string, int64_t> GroupStore::asked(const std::string &group) const {
+    std::map<std::string, int64_t> found;
+    Statement s(db_, "SELECT person,until FROM group_asked WHERE group_address=?");
+    s.text(1, group);
+    while (s.row())
+        found.emplace(s.text(0), s.number(1));
+    return found;
+}
+
+void GroupStore::forgetAsked(const std::string &group, int64_t now) {
+    Statement s(db_, "DELETE FROM group_asked WHERE group_address=? AND until<=?");
+    s.text(1, group);
+    s.number(2, now);
+    s.row();
+}
+
+int GroupStore::asksMade(const std::string &group, int64_t day) const {
+    Statement s(db_, "SELECT made FROM group_asks_made WHERE group_address=? AND day=?");
+    s.text(1, group);
+    s.number(2, day);
+    return s.row() ? int(s.number(0)) : 0;
+}
+
+void GroupStore::countAsks(const std::string &group, int64_t day) {
+    // The row of the group is that of the last day on which something was made.
+    Statement s(db_,
+                "INSERT INTO group_asks_made(group_address,day,made) VALUES(?,?,1) ON CONFLICT("
+                "group_address) DO UPDATE SET made=CASE WHEN day=excluded.day THEN made+1 ELSE "
+                "1 END,day=excluded.day");
+    s.text(1, group);
+    s.number(2, day);
     s.row();
 }
 

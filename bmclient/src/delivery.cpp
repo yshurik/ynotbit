@@ -509,6 +509,10 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups
     }
 }
 
+void Delivery::keepKey(Mailbox &m, const PublicIdentity &key, int64_t expires) {
+    saveKey(m, key, expires);
+}
+
 void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time, Groups *groups) {
     if (!m.isOpen() || !v.unlocked()) {
         stop();

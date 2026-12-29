@@ -115,6 +115,17 @@ class Groups {
     // They wait no more, until they ask again.
     void refuse(Mailbox &mailbox, const std::string &group, const std::string &person);
     void refuseAll(Mailbox &mailbox, const std::string &group);
+    // Asks to get into a group that is open here, as this identity, which takes part from now on.
+    // Gives the row of the outbox. Throws Error(State) while no state is here, when the newest one
+    // is closed or takes no requests, when an identity of this vault is on the list, and while a
+    // request is on its way; Error(Argument) for an identity that the vault does not have or that
+    // is a chan, and for words that no program takes.
+    int64_t ask(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                const std::string &me, const std::string &words, int64_t nowMs);
+    // Lets in somebody who waits (waiting()). They wait no more. Throws Error(State) when they do
+    // not wait, when the node has their words no more, and when the list does not let it be done.
+    void allow(Cache &cache, Mailbox &mailbox, const Vault &vault, const std::string &group,
+               const std::string &person, int64_t nowMs);
 
     // Invites somebody. `subject` and `words` are what a program without groups shows of the
     // letter; the line about the group is put under them. Throws Error(State) while no list of the
@@ -165,7 +176,8 @@ class Groups {
     bool cancel(Mailbox &mailbox, const Vault &vault, int64_t row);
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
-    // vault is locked.
+    // vault is locked. A request that has failed is asked again with the same words, by the rules
+    // of ask(), and throws as it does.
     int64_t again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
     // One turn of what goes out. `caughtUp`: with the network, and the node's store is read to
     // the end.
@@ -189,12 +201,19 @@ class Groups {
         std::optional<int64_t> left; // group::leftAt() of it
         bool open = false;           // the chan of a public group
     };
+    // What a request to get in goes by: the newest state that is here, also one that stays closed
+    // to this program. Such a one is of a private group.
+    struct Newest {
+        bool closed = false, requests = false;
+        group::Kind kind = group::Kind::Private;
+    };
     // What tick() keeps of a group to know when to look at it again. One that is new in memory
     // has not been looked at, so forget() leaves every group to be looked at.
     struct Turn {
         bool marked = true;          // something has changed since the last look
         bool caughtUp = false;       // at the last look
         bool identity = false;       // at the last look the vault had the group's identity
+        bool reading = false;        // at the last look the group's passes were not through
         int64_t looked = 0;          // when that was, in seconds
         std::optional<int64_t> next; // the earliest time that it noted: then it looks again
     };
@@ -204,6 +223,7 @@ class Groups {
         Bytes tag;               // of its coordinator's broadcasts
         GroupPass pass, letters; // as in its row (group_store.h)
         std::map<std::string, ChanKey> chans; // by address
+        std::optional<Newest> newest;         // nullopt while no state is here
         std::set<std::string> added;          // whom an add that is kept here lets in
         std::set<group::Tag> back;            // of the statements of `me` that have come back
         std::optional<Identity> coordinator;  // its keys, in the owner's program
@@ -211,6 +231,13 @@ class Groups {
         bool ask = false; // whether what was dropped is to be looked through again
         int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
         Turn turn;
+    };
+    // What the object of a request says for the person who waits: their words and public keys, and
+    // for their own request its sender, with the work that they ask for.
+    struct Asked {
+        std::string words;
+        group::PublicKeys keys;
+        std::optional<PublicIdentity> sender; // nullopt for an `asks` about them
     };
     // A state that was read and is not stored yet.
     struct Waiting {
@@ -300,8 +327,9 @@ class Groups {
     void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now);
     // One identity of a vault takes part in a group, and `me` is to be it. Throws Error(State)
     // while another one is on the list here, while another one has joined and waits to be let in,
-    // while another one has answered an invite that may still let it in, and while a leave of
-    // another one has not gone out: what the user has said is not dropped without a word.
+    // while another one has answered an invite that may still let it in, while a request of
+    // another one has no answer yet, and while a leave of another one has not gone out: what the
+    // user has said is not dropped without a word.
     void checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
                    const std::string &me, int64_t now);
     // From now on `me` takes part in the group, which is opened if it is not, and what the node
@@ -336,6 +364,10 @@ class Groups {
     // Whether the person of this row waits at `now`: not refused, not run out, not on the list, not
     // known to be banned, and not let in since they asked.
     static bool stillWaits(const Group &shown, const GroupStore::RequestRow &row, int64_t now);
+    // nullopt: the node has the object of the request no more, or it is neither their own request
+    // nor an `asks` about them.
+    static std::optional<Asked> asked(Cache &cache, Entry &entry, const Vault &vault,
+                                      const GroupRequest &request);
     // The keys of the group's coordinator, in the owner's program; else nullptr.
     static const Identity *coordinatorKeys(Entry &entry, const Vault &vault);
     // The note of the mailbox that is open. When a new one is made, what the last run was reading

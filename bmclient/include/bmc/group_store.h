@@ -76,8 +76,9 @@ struct GroupOut {
         Lost,  // the node had it, and it never came back. An order: it was carried out, and then
                // such a state of the other computer took the place of ours
         Crowd, // an order: the group has more members than a private one holds
-        Exists // a new group: there is one with this title
-        // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
+        Exists,  // a new group: there is one with this title
+        NoAnswer // a request: its 7 days are over
+        // NoAnswer stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
     };
     int64_t row = 0;
@@ -213,6 +214,15 @@ class GroupStore {
     void refuseRequest(const std::string &group, const std::string &person);
     void refuseRequests(const std::string &group);              // all of them
     void forgetRequests(const std::string &group, int64_t now); // those that have run out
+
+    // The `asks` about somebody that has come from the chan runs until `until` (seconds, the end of
+    // its object). Of two the later one stays.
+    void hearAsks(const std::string &group, const std::string &person, int64_t until);
+    std::map<std::string, int64_t> asked(const std::string &group) const; // that, by person
+    void forgetAsked(const std::string &group, int64_t now);              // those that have run out
+    // How many `asks` were made here on this day (UTC, counted from 1970), and one more of them.
+    int asksMade(const std::string &group, int64_t day) const;
+    void countAsks(const std::string &group, int64_t day);
 
     struct Chan {
         std::string address;
