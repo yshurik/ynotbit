@@ -100,7 +100,8 @@ void GroupStore::forgetLetters(int64_t now) {
     // A try ends with `expires`. One whose delivery is not over gets another try however long the
     // program has been off, so it stays.
     Statement s(db_, "DELETE FROM group_letters WHERE state IN "
-                     "('acknowledged','published','cancelled','expired') AND expires<=?");
+                     "('acknowledged','published','cancelled','expired') AND expires<=? AND id "
+                     "NOT IN (SELECT accept FROM group_invitations WHERE state IN(2,3))");
     s.number(1, now - 30 * 86400);
     s.row();
 }
@@ -228,6 +229,15 @@ bool GroupStore::inBook(const std::string &address) const {
     return s.row();
 }
 
+bool GroupStore::hasMail(const std::string &id, const std::string &signedId) const {
+    // Two look-ups, so that each has its index.
+    Statement s(db_, "SELECT 1 FROM messages WHERE hash=?1 UNION ALL SELECT 1 FROM messages "
+                     "WHERE signed_id=?2 AND signed_id<>''");
+    s.text(1, id);
+    s.text(2, signedId);
+    return s.row();
+}
+
 std::vector<std::pair<std::string, std::string>> GroupStore::strangers(int64_t now) const {
     std::vector<std::pair<std::string, std::string>> found;
     Statement s(db_, "SELECT me,group_address FROM group_invitations WHERE state=0 AND until>? AND "
@@ -264,10 +274,25 @@ void GroupStore::joinInvitation(int64_t row, const std::string &accept) {
     s.row();
 }
 
-void GroupStore::endInvitation(int64_t row) {
-    Statement s(db_, "UPDATE group_invitations SET state=1,title='',name='',subject='',words='' "
-                     "WHERE id=?");
+void GroupStore::endInvitation(int64_t row, bool keepAnswer) {
+    // Handed to the node: the object of this try is set, or there was an earlier one.
+    Statement s(db_, "UPDATE group_invitations SET state=1,title='',name='',subject='',words='',"
+                     "accept=CASE WHEN ?2 AND EXISTS(SELECT 1 FROM group_letters WHERE "
+                     "group_letters.id=group_invitations.accept AND (object_hash<>'' OR "
+                     "attempts>1)) THEN accept ELSE '' END WHERE id=?1");
     s.number(1, row);
+    s.number(2, keepAnswer);
     s.row();
+}
+
+std::vector<std::string> GroupStore::answered(const std::string &group, int64_t now) const {
+    std::vector<std::string> found;
+    Statement s(db_, "SELECT me FROM group_invitations WHERE group_address=? AND state=1 AND "
+                     "accept<>'' AND until>?");
+    s.text(1, group);
+    s.number(2, now - (kInvitedKept - kAnswerable));
+    while (s.row())
+        found.push_back(s.text(0));
+    return found;
 }
 } // namespace bmc

@@ -290,9 +290,9 @@ class Groups {
     // Whether this program sees `identity`, one of the vault's, on the list of the group. A newest
     // state that stays closed to it has put it out, whatever the older list says.
     bool onList(const std::string &group, const std::string &identity) const;
-    // The delivery of a letter about a group ends, with its jobs and what the node would still send
-    // of it. Nothing for one that is over.
-    void endLetter(Mailbox &mailbox, const std::string &id);
+    // The delivery of these letters about groups ends, with their jobs and what the node would
+    // still send of them. Nothing for one that is over. The jobs are read once for all of them.
+    void endLetters(Mailbox &mailbox, const std::vector<std::string> &ids);
     // What a look does for the letters about a group. It ends those that nobody waits for any
     // more: the invites to whoever is on the list or banned, all of them in a closed group, the
     // accept of whoever is on the list, and, once caught up, a key that is not wanted
@@ -300,10 +300,10 @@ class Groups {
     void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now);
     // One identity of a vault takes part in a group, and `me` is to be it. Throws Error(State)
     // while another one is on the list here, while another one has joined and waits to be let in,
-    // and while a leave of another one has not gone out: what the user has said is not dropped
-    // without a word.
+    // while another one has answered an invite that may still let it in, and while a leave of
+    // another one has not gone out: what the user has said is not dropped without a word.
     void checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                   const std::string &me);
+                   const std::string &me, int64_t now);
     // From now on `me` takes part in the group, which is opened if it is not, and what the node
     // has kept of it is read with its key. Rows only, in the commit of the caller, which then
     // drops memory (forget()). It checks nothing (checkPart()).
@@ -360,9 +360,10 @@ class Groups {
         // The same for a message that no identity could open.
         bool message(const CachedObject &object, const ObjectHeader &header);
         // A message that an identity of the vault has opened, and no chan. true: it is about a
-        // group, so it is no mail. It also works in a mailbox without groups.
+        // group, so it is no mail. It also works in a mailbox without groups. `id`: what it is
+        // stored under as a letter.
         bool letter(const DecodedEnvelope &read, const CachedObject &object,
-                    const ObjectHeader &header);
+                    const ObjectHeader &header, const std::string &id);
         // Works in what was given since the last time, and reads again a slice of what was dropped
         // and may be said now. How many chats and posts were stored since this was asked last.
         int settle();
@@ -407,7 +408,8 @@ class Groups {
         const std::vector<std::pair<std::string, std::string>> &awaited();
         // The part of letter() for an invite: whether it is taken, and its row is there then.
         bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
-                        const CachedObject &object, const ObjectHeader &header);
+                        const CachedObject &object, const ObjectHeader &header,
+                        const std::string &id);
         // The part of letter() for an `accept`: noted with its invite, for a look to carry out.
         void takeAccept(const group::Message &message, const DecodedEnvelope &read,
                         const ObjectHeader &header);

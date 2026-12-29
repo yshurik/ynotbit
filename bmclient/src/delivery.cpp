@@ -732,7 +732,7 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                 !d.broadcast && !chanBroadcast && serviceAddresses_.count(d.message.to);
             // What people tell each other about a group is no mail: nothing of it is stored or
             // counted, and whoever sent it becomes nothing by it.
-            if (!d.broadcast && !toChan && !service && reading && reading->letter(d, o, *h)) {
+            if (!d.broadcast && !toChan && !service && reading && reading->letter(d, o, *h, id)) {
                 // That of a key holds a content key.
                 sodium_memzero(d.message.body.data(), d.message.body.size());
                 passed = o.sequence;

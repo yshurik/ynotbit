@@ -54,7 +54,7 @@ bool Groups::open(Mailbox &mailbox, const std::string &address, const std::strin
 }
 
 void Groups::checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                       const std::string &me) {
+                       const std::string &me, int64_t now) {
     load(mailbox);
     GroupStore store(mailbox);
     for (const auto &identity : vault.identities())
@@ -63,6 +63,9 @@ void Groups::checkPart(Mailbox &mailbox, const Vault &vault, const std::string &
     for (const auto &[row, other] : store.joined(group))
         if (other != me && identityOf(vault, other))
             throw Error(Code::State, "another identity of this vault has joined the group");
+    for (const auto &other : store.answered(group, now))
+        if (other != me && identityOf(vault, other))
+            throw Error(Code::State, "another identity of this vault has answered an invite");
     // What is said here is signed by the identity that takes part, so it goes with it.
     const auto found = entries_.find(group);
     if (found == entries_.end() || found->second.group.me == me ||

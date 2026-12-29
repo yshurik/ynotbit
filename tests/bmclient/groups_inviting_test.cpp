@@ -976,6 +976,7 @@ TEST(groups_inviting_second) {
     declines(dave, mine);
     over(dave, mine.row);
     CHECK_EQ(letterState(dave, accept), std::string("cancelled"));
+    CHECK(rowOf(dave, mine.row).accept.empty()); // it never left this computer
     CHECK(!waitsForNode(dave, job));
     CHECK(jobsOf(dave, accept).empty());
 
@@ -1051,6 +1052,127 @@ TEST(groups_inviting_strangers) {
     CHECK(!taken("zoe", other));
     dave.mailbox->removeContact(person("ben").address);
     CHECK(!taken("ben", other));
+}
+
+// The 51st and 52nd invites of strangers are letters. When there is room later and the scan reads
+// everything again, they stay letters: the one under its id, the other, which asked for no
+// acknowledgment and was mined again, under what was signed. Erased, they are in nobody's way.
+TEST(groups_inviting_stays_a_letter) {
+    const EasyWork easy;
+    const auto group = friendsOfAlice();
+    Reader dave(bmc::test::tempDir(), "dave");
+    dave.takeLetters();
+    std::vector<bmc::Bytes> many;
+    for (int i = 0; i < 50; ++i)
+        many.push_back(sent("zoe", "dave", written(group, i)));
+    dave.get(many, kNow);
+    CHECK_EQ(scanned(dave, kNow), 0);
+    const Written acked = written(group, 50), bare = written(group, 51);
+    dave.get(sent("zoe", "dave", acked), kNow);
+    auto object = bmc::Wire::encodeMessage(person("zoe"), bmc::Wire::publicIdentity(person("dave")),
+                                           bare.subject, bare.body(), kNow + 4 * kDay);
+    dave.get(object, kNow);
+    CHECK_EQ(scanned(dave, kNow), 2);
+
+    const auto shown = invitationsOf(dave);
+    declines(dave, shown.at(0));
+    declines(dave, shown.at(1));
+    object[7] ^= 1; // another nonce: another object with the same letter in it
+    dave.get(object, kNow);
+    {
+        const Added second(dave, "dave2"); // the scan begins anew
+        scanned(dave, kNow);
+        CHECK_EQ(invitationsOf(dave).size(), size_t(48));
+    }
+    for (const auto &message : dave.mailbox->messages()) {
+        dave.mailbox->moveMessage(message.hash, "Trash");
+        dave.mailbox->deleteMessage(message.hash);
+    }
+    const Added third(dave, "dave3");
+    scanned(dave, kNow);
+    CHECK_EQ(invitationsOf(dave).size(), size_t(50));
+    CHECK_EQ(lettersIn(dave, "Inbox"), 0);
+}
+
+// The node has taken dave's answers when dave removes the cards. With them dave may be let in yet,
+// so dave2 cannot join either group until no accept of those invites counts any more: 30 days
+// after they were written.
+TEST(groups_inviting_answer_out) {
+    const EasyWork easy;
+    auto group = friendsOfAlice();
+    const auto other = HandmadeGroup("alice", "Other", Kind::Private, kCreated);
+    Reader dave(bmc::test::tempDir(), "dave");
+    dave.takeLetters();
+    knows(dave, "alice");
+    const Added second(dave, "dave2");
+    dave.get(sent("alice", "dave", written(group, 1)), kNow);
+    dave.get(sent("alice", "dave", written(other, 2)), kNow);
+    scanned(dave, kNow);
+    const auto found = invitationsOf(dave); // the newest first
+    const auto mine = found.at(1), elsewhere = found.at(0);
+    joins(dave, mine);
+    joins(dave, elsewhere);
+    const std::string accept = lettersOf(dave, group, What::Accept).at(0).id;
+    const std::string again = lettersOf(dave, other, What::Accept).at(0).id;
+    given(dave, accept, kNow);
+    given(dave, again, kNow);
+    pass({&dave}, kNow);
+    deliver(dave, kNow);
+    declines(dave, mine); // the node has the object of this try
+    over(dave, mine.row);
+    CHECK_EQ(rowOf(dave, mine.row).accept, accept);
+    deliver(dave, kNow + 4 * kDay + 1); // nobody has acknowledged: another try, not handed yet
+    CHECK(dave.mailbox->outgoing(again).objectHash.empty());
+    declines(dave, elsewhere); // an earlier try went out
+    CHECK_EQ(rowOf(dave, elsewhere.row).accept, again);
+
+    const int64_t later = kNow + 25 * kDay, end = kNow + 30 * kDay;
+    dave.get(sent("alice", "dave2", written(group, 3), later + 4 * kDay), later);
+    dave.get(sent("alice", "dave2", written(other, 4), later + 4 * kDay), later);
+    scanned(dave, later);
+    const auto next = invitationsOf(dave);
+    const auto here = next.at(1), there = next.at(0);
+    CHECK_EQ(here.me, second.address);
+    CHECK_EQ(refused([&] { joins(dave, here, end - 1); }), Code::State);
+    CHECK_EQ(refused([&] { joins(dave, there, end - 1); }), Code::State);
+    joins(dave, here, end);
+    joins(dave, there, end);
+
+    // On the list the card of dave2 is over, and keeps nothing of an answer that went out.
+    const std::string last = rowOf(dave, here.row).accept;
+    given(dave, last, end);
+    pass({&dave}, end);
+    deliver(dave, end);
+    CHECK(!dave.mailbox->outgoing(last).objectHash.empty());
+    group.letIn("dave2", kDayMade);
+    group.nextChan();
+    dave.get(group.state(end), end);
+    scanned(dave, end);
+    tick(dave, end);
+    over(dave, here.row);
+    CHECK(rowOf(dave, here.row).accept.empty());
+}
+
+// What the mailbox has written goes 30 days after its last try, but not the answer of a card that
+// says that alice's program has it.
+TEST(groups_inviting_received) {
+    const EasyWork easy;
+    const auto group = friendsOfAlice();
+    Reader dave(bmc::test::tempDir(), "dave");
+    dave.takeLetters();
+    dave.get(sent("alice", "dave", written(group, 1)), kNow);
+    scanned(dave, kNow);
+    joins(dave, invitationsOf(dave).at(0));
+    const std::string accept = lettersOf(dave, group, What::Accept).at(0).id;
+    dave.mailbox->setDelivery(accept, "acknowledged");
+    dave.restart(); // a look at every group
+    tick(dave, kNow + 40 * kDay);
+    CHECK_EQ(lettersOf(dave, group, What::Accept).size(), size_t(1));
+    CHECK(invitationsOf(dave).at(0).received);
+    declines(dave, invitationsOf(dave).at(0)); // no card needs the letter any more
+    dave.restart();
+    tick(dave, kNow + 40 * kDay);
+    CHECK(lettersOf(dave, group, What::Accept).empty());
 }
 
 // dave follows a public group. He joins by an invite: the same group with him, and what it had is

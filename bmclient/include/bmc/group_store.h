@@ -295,7 +295,9 @@ class GroupStore {
     std::vector<Letter> letters(const std::string &group) const;
     // One by its id, without the body. nullopt: there is no such letter.
     std::optional<Letter> letter(const std::string &id) const;
-    // Removes those whose delivery is over and whose last try ended 30 days ago or earlier.
+    // Removes those whose delivery is over and whose last try ended 30 days ago or earlier, but
+    // for the `accept` of a card that still says that it is joined: the card tells from it whether
+    // the inviter has it.
     void forgetLetters(int64_t now);
 
     // A `key` that has come ahead of its state: it waits for it here.
@@ -311,6 +313,8 @@ class GroupStore {
 
     // The row of an invite goes this long after it was made.
     static constexpr int64_t kInvitedKept = 30 * 86400;
+    // An invite can be answered for this long, from when it came (Invitation::until).
+    static constexpr int64_t kAnswerable = 14 * 86400;
     // Somebody whom this program has invited: one row for each invite.
     struct Invited {
         // The numbers are those of the rows. Sent: not answered. Accepted: their program has
@@ -365,6 +369,8 @@ class GroupStore {
     std::vector<Invitation> invitations() const; // those that are not over, the newest first
     // Whether the address is in the address book.
     bool inBook(const std::string &address) const;
+    // Whether the mail has a letter under this id, or one with this signed id (messages.signed_id).
+    bool hasMail(const std::string &id, const std::string &signedId) const;
     // Of the invitations that wait and have not run out at `now`, those whose inviter is not in the
     // address book: the identity and the group of each.
     std::vector<std::pair<std::string, std::string>> strangers(int64_t now) const;
@@ -375,8 +381,13 @@ class GroupStore {
     // The joined invitations of this inviter to `me` for this group say NoRight from now.
     void denyInvitations(const std::string &me, const std::string &group,
                          const std::string &inviter);
-    // It is over, and keeps no word of its letter.
-    void endInvitation(int64_t row);
+    // It is over, and keeps no word of its letter. With `keepAnswer` it keeps the id of its
+    // `accept` when a try of that one was handed to the node: it may be read and let them in.
+    void endInvitation(int64_t row, bool keepAnswer = false);
+    // Of the invitations about this group that are over and kept the id of their `accept`: the
+    // identities. An `accept` counts for kInvitedKept after its invite was written, and an invite
+    // is written no later than kAnswerable before its card runs out.
+    std::vector<std::string> answered(const std::string &group, int64_t now) const;
 
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.
