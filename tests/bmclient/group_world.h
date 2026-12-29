@@ -184,6 +184,11 @@ struct HandmadeGroup {
         return bmc::Wire::encodeBroadcast(coordinator, "", body_,
                                           published + bmc::group::kStateLife);
     }
+    // The coordinator's question for a state newer than this one, `0, 0` for any, published `now`.
+    bmc::Bytes question(int64_t created, int64_t rev, int64_t now) const {
+        return bmc::Wire::encodeBroadcast(coordinator, "", bmc::group::writeRecover({created, rev}),
+                                          now + bmc::group::kStateLife);
+    }
     // A message of the group from `who`, made at `time` (seconds) and living as long as its
     // command: into the chan of the draft, into an earlier one, or to the coordinator. The group,
     // the time and the id are filled in where the message has none.

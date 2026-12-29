@@ -109,6 +109,10 @@ class Groups::Sending {
     // are the outbox rows of it (groups_restoring.cpp).
     void tellOwner(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows,
                    const Identity *keys);
+    // What becomes of a state that is given back to the coordinator (groups_restoring.cpp).
+    void giveBack(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows);
+    // Makes the object of such a row, or the row goes.
+    void makeAnswer(GroupStore &store, Entry &entry, GroupOut &row);
     struct Running;  // what its steps share
     struct Material; // what the planner is given beside the book
     void endStateRow(GroupStore &store, Entry &entry, Running &run);

@@ -185,7 +185,8 @@ std::vector<GroupOut> Groups::outgoing(Mailbox &mailbox, const std::string &grou
         return found;
     GroupStore store(mailbox);
     for (const auto &row : store.outs(group))
-        if (row.cmd && row.cmd != group::Cmd::Owner && row.state != GroupOut::State::Done)
+        if (row.cmd && row.cmd != group::Cmd::Owner && row.cmd != group::Cmd::State &&
+            row.state != GroupOut::State::Done)
             if (auto whole = store.outAt(row.row)) // with its body
                 found.push_back(std::move(*whole));
     return found;
@@ -436,6 +437,7 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
             settleRequest(store, entry, row);
     passOn(store, entry, rows);
     queue(store, entry, rows);
+    giveBack(store, entry, rows);
     coordinate(store, entry);
     giveKeys(store, entry);
 }

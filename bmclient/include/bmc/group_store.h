@@ -145,6 +145,10 @@ class GroupStore {
     // The P of the newest `owner` message of the group that has been heard, in seconds; 0: none.
     int64_t ownerHeard(const std::string &group) const;
     void setOwnerHeard(const std::string &group, int64_t published);
+    // When this program last wrote a state of the group back for its coordinator, in seconds; 0:
+    // never. It stays when the row of that answer is gone.
+    int64_t gaveState(const std::string &group) const;
+    void setGaveState(const std::string &group, int64_t when);
     // The group goes, with all that hangs on it. Its invitations stay.
     void removeGroup(const std::string &group);
     // The user has removed it (Groups::remove()), until add() has it again.

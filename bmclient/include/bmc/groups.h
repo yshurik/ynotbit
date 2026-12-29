@@ -22,6 +22,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -462,6 +463,30 @@ class Groups {
         };
         std::map<std::string, Own> owned_; // by group
         bool came_ = false;                // a group has come in that memory does not have
+        // What the group-recovers of the coordinators ask for, to be judged when the reading has
+        // settled: by group, each with its P, `created` and `rev`, so that the earlier P comes
+        // first and a question that is there twice stands here once.
+        std::map<std::string, std::set<std::tuple<int64_t, int64_t, int64_t>>> questions_;
+        // What a member gives back to the coordinator (src/groups_restoring.cpp). First the part
+        // of broadcast() for a group-recover.
+        void noteQuestion(const std::string &group, const group::Recover &recover, int64_t expires);
+        // Judges the questions and writes the answers.
+        void answerQuestions(GroupStore &store);
+        // Before a state is stored: what becomes of the answer that waits, when the state is the
+        // newest one from now on, and whether the group has gone on without the one that is.
+        void overtake(GroupStore &store, Entry &entry, const Waiting &coming);
+        // Whether this program runs the group: nobody else answers its questions.
+        bool runs(Entry &entry) const;
+        // Whether this program gives `state` back, the newest one here: `newest`.
+        bool mayGive(const Entry &entry, const GroupStore::StateRow &newest,
+                     const group::State *state) const;
+        // Whether an answer was written after `published` or less than a day before it.
+        bool gaveSince(GroupStore &store, const std::string &group, int64_t published) const;
+        // Writes the answer with the state of `row`, in place of any answer before it.
+        void writeAnswer(GroupStore &store, Entry &entry, const GroupStore::StateRow &row,
+                         const group::State &state);
+        // The answer of a group goes; with `brings`, only one that brings that state.
+        void dropAnswer(GroupStore &store, const std::string &group, const Bytes *brings = nullptr);
         const std::vector<std::pair<std::string, std::string>> &awaited();
         // The part of letter() for an invite: whether it is taken, and its row is there then.
         bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,

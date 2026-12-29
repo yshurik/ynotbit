@@ -86,15 +86,16 @@ int64_t GroupStore::addOut(const GroupOut &out) {
 
 std::vector<GroupOut> GroupStore::outs(const std::string &group) const {
     std::vector<GroupOut> rows;
-    // The body of a chat, a post and a state is not read: SQLite reads a column only where a CASE
-    // takes it, and the body stands last, so its pages are not touched.
-    Statement s(db_, selectOuts("CASE WHEN cmd IN(?2,?3,?4) THEN X'' ELSE body END",
+    // The body of a chat, a post, a state and a state that is given back is not read: SQLite reads
+    // a column only where a CASE takes it, and the body stands last, so its pages are not touched.
+    Statement s(db_, selectOuts("CASE WHEN cmd IN(?2,?3,?4,?5) THEN X'' ELSE body END",
                                 "WHERE group_address=?1 ORDER BY id")
                          .c_str());
     s.text(1, group);
     s.number(2, kNone);
     s.number(3, int64_t(group::Cmd::Chat));
     s.number(4, int64_t(group::Cmd::Post));
+    s.number(5, int64_t(group::Cmd::State));
     while (s.row())
         if (auto out = outFrom(s))
             rows.push_back(std::move(*out));

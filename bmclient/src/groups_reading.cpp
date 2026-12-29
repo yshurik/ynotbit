@@ -157,10 +157,12 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     note.begin(object.hash);
     auto state = group::readState(read->message.body, coordinator,
                                   {encryptionKeyOf(identityOf(vault_, entry->group.me)), {}});
-    const bool recover = !state && group::readRecover(read->message.body);
+    const auto recover = state ? std::nullopt : group::readRecover(read->message.body);
     note.end();
+    if (recover)
+        noteQuestion(coordinator, *recover, header.expires);
     if (!state)
-        return recover; // nothing is done with it yet
+        return recover.has_value();
     waiting_.push_back(
         {coordinator, header.expires - group::kStateLife, std::move(*state), object.payload});
     waitingBytes_ += object.payload.size();
@@ -273,6 +275,7 @@ void Groups::Reading::takeIn() {
         Group &shown = found->second.group;
         const bool untitled = shown.title.empty();
         tryKeys(store, found->second, waiting); // one of them may open its box
+        overtake(store, found->second, waiting);
         if (keep(store, shown, waiting, passed))
             states.insert(waiting.address);
         if (untitled && !shown.title.empty())
@@ -691,6 +694,7 @@ int Groups::Reading::catchUp(int budgetMs) {
         }
     }
     const int stored = settle();
+    answerQuestions(store); // by the states as all of the step has left them
     comeIn();
     return stored;
 }

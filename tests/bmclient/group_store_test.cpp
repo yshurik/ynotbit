@@ -226,9 +226,11 @@ std::string outsIn(GroupStore &store, const std::string &group) {
         listed += showAll(out);
     return listed;
 }
-// Whether outs() gives the body of this row: that of a chat, a post and a state can be long.
+// Whether outs() gives the body of this row: that of a chat, a post, a state and a state that is
+// given back can be long.
 bool shortBody(const bmc::GroupOut &out) {
-    return out.cmd && *out.cmd != bmc::group::Cmd::Chat && *out.cmd != bmc::group::Cmd::Post;
+    return out.cmd && *out.cmd != bmc::group::Cmd::Chat && *out.cmd != bmc::group::Cmd::Post &&
+           *out.cmd != bmc::group::Cmd::State;
 }
 // The i-th thing that a group has to send, with its own value in every field: i of 0 is a state,
 // and up to 16 the command goes through all of them, and so do the states, the reasons and the

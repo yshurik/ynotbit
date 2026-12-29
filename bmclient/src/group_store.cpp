@@ -110,11 +110,13 @@ void GroupStore::migrate(sqlite3 *db) {
     // mailbox stays what it was.
     for (const char *table :
          // `store` is the id of the node's store, and `read_to` how far that store has been read
-         // with the group in it. `owner_heard` is the P of the newest `owner` message of the group.
+         // with the group in it. `owner_heard` is the P of the newest `owner` message of the group,
+         // and `gave` when a state was last written back for its coordinator.
          {"CREATE TABLE IF NOT EXISTS group_list(address TEXT PRIMARY KEY,me TEXT NOT NULL,"
           "title TEXT NOT NULL,added INTEGER NOT NULL,pass_from INTEGER NOT NULL,pass_to INTEGER "
           "NOT NULL,letters_from INTEGER NOT NULL,letters_to INTEGER NOT NULL,store TEXT NOT NULL,"
-          "read_to INTEGER NOT NULL,owner_heard INTEGER NOT NULL DEFAULT 0)",
+          "read_to INTEGER NOT NULL,owner_heard INTEGER NOT NULL DEFAULT 0,"
+          "gave INTEGER NOT NULL DEFAULT 0)",
           "CREATE TABLE IF NOT EXISTS group_states(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,created INTEGER NOT NULL,rev "
           "INTEGER NOT NULL,sha256 BLOB NOT NULL,number INTEGER NOT NULL,chan TEXT NOT NULL,"
@@ -273,7 +275,9 @@ void GroupStore::migrate(sqlite3 *db) {
           std::tuple{"group_people", "by",
                      "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"},
           std::tuple{"group_list", "owner_heard",
-                     "ALTER TABLE group_list ADD COLUMN owner_heard INTEGER NOT NULL DEFAULT 0"}}) {
+                     "ALTER TABLE group_list ADD COLUMN owner_heard INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_list", "gave",
+                     "ALTER TABLE group_list ADD COLUMN gave INTEGER NOT NULL DEFAULT 0"}}) {
         Statement has(db, "SELECT 1 FROM pragma_table_info(?) WHERE name=?");
         has.text(1, table);
         has.text(2, column);
@@ -402,6 +406,19 @@ int64_t GroupStore::ownerHeard(const std::string &group) const {
 void GroupStore::setOwnerHeard(const std::string &group, int64_t published) {
     Statement s(db_, "UPDATE group_list SET owner_heard=? WHERE address=?");
     s.number(1, published);
+    s.text(2, group);
+    s.row();
+}
+
+int64_t GroupStore::gaveState(const std::string &group) const {
+    Statement s(db_, "SELECT gave FROM group_list WHERE address=?");
+    s.text(1, group);
+    return s.row() ? s.number(0) : 0;
+}
+
+void GroupStore::setGaveState(const std::string &group, int64_t when) {
+    Statement s(db_, "UPDATE group_list SET gave=? WHERE address=?");
+    s.number(1, when);
     s.text(2, group);
     s.row();
 }

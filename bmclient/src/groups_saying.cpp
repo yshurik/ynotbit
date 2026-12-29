@@ -52,6 +52,9 @@ std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const Gr
             return {};
         return group::currentOf(shown.book).chan;
     }
+    // A state that is given back goes to the coordinator, whose it is, in a group of either kind.
+    if (row.cmd == group::Cmd::State)
+        return std::string();
     if (!shown.state)
         return {};
     // The kind as the state has it: no statement changes it, and the book may not be settled yet.
