@@ -28,20 +28,14 @@ constexpr int kPassStep = 256;
 constexpr int kReadBack = 256;
 // How many `leave`s of one person are kept (docs/groups.md).
 constexpr int kKeptLeaves = 100;
-// Statements from longer than this before the P of the newest listed state are forgotten. The list
-// passes them over from 28 days on (docs/groups.md, "The list"); 7 more are a margin.
-constexpr int64_t kKept = 35 * kDay;
 
 // Whether the key of a chan is tried on an object that expires then: while the group has not left
 // the chan, and for what expires at most the longest life of a message and 7 days after it did.
 bool tried(const std::optional<int64_t> &left, int64_t expires) {
     return !left || expires <= *left + group::lifeOf(group::Cmd::Add) + 7 * kDay;
 }
-// The kinds of commands, as they stand in the order of group::Cmd. What says who is in the group:
-bool isStatement(group::Cmd cmd) {
-    return cmd >= group::Cmd::Add && cmd <= group::Cmd::Leave;
-}
-// What has a `time` that has to fit its object: a statement, a hide or an unhide.
+// What has a `time` that has to fit its object: a statement, a hide or an unhide, which stand
+// together in group::Cmd.
 bool isDated(group::Cmd cmd) {
     return cmd >= group::Cmd::Add && cmd <= group::Cmd::Unhide;
 }
@@ -50,17 +44,9 @@ bool waitsForList(group::Cmd cmd) {
     return cmd == group::Cmd::Chat || cmd == group::Cmd::Post || cmd == group::Cmd::Hide ||
            cmd == group::Cmd::Unhide || cmd == group::Cmd::Asks || cmd == group::Cmd::Request;
 }
-// The identity of the vault with this address, or nullptr.
-const Identity *identityOf(const Vault &vault, const std::string &address) {
-    for (const auto &identity : vault.identities())
-        if (identity.address == address)
-            return &identity;
-    return nullptr;
-}
-// The private encryption key of the identity with this address. Nothing when the vault has none, as
-// when a group is only read.
-ByteView encryptionKeyOf(const Vault &vault, const std::string &address) {
-    const Identity *identity = identityOf(vault, address);
+// The private encryption key of an identity. Nothing for none, as when the vault has none and a
+// group is only read.
+ByteView encryptionKeyOf(const Identity *identity) {
     if (!identity)
         return {};
     return {identity->keys.data() + 32, 32};
@@ -117,6 +103,40 @@ Groups::Reading::~Reading() {
         groups_.forget();
 }
 
+const std::vector<std::pair<std::string, std::string>> &Groups::Reading::awaited() {
+    if (!awaited_) {
+        awaited_.emplace();
+        // A mailbox without a group has no rows to read.
+        if (!groups_.entries_.empty())
+            *awaited_ = GroupStore(mailbox_).awaited();
+    }
+    return *awaited_;
+}
+
+const std::string *Groups::Reading::wanted(ByteView object) {
+    if (!marks_) {
+        marks_.emplace();
+        for (const auto &[person, group] : awaited()) {
+            const Bytes mark = Wire::pubkeyMarkOf(person);
+            old_ = old_ || mark.size() < 32; // a tag is longer than the hash of an older one
+            marks_->emplace(mark, person);
+        }
+    }
+    // The hash of the keys of an older object is worked out only while somebody without a tag is
+    // waited for.
+    const auto header = Wire::header(object);
+    if (marks_->empty() || !header || (header->version < 4 && !old_))
+        return nullptr;
+    const auto found = marks_->find(Wire::pubkeyMark(object));
+    return found == marks_->end() ? nullptr : &found->second;
+}
+
+void Groups::Reading::found(const std::string &address) {
+    for (const auto &[person, group] : awaited())
+        if (person == address)
+            groups_.mark(group);
+}
+
 bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &header) {
     reached_ = std::max(reached_, object.sequence);
     if (groups_.entries_.empty())
@@ -134,7 +154,7 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
     auto state = group::readState(read->message.body, coordinator,
-                                  {encryptionKeyOf(vault_, entry->group.me), {}});
+                                  {encryptionKeyOf(identityOf(vault_, entry->group.me)), {}});
     const bool recover = !state && group::readRecover(read->message.body);
     note.end();
     if (!state)
@@ -201,6 +221,9 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     // kept.
     if (isDated(message->cmd) && !group::timeFits(message->cmd, message->time, header.expires))
         return Hearing::Ours;
+    // What the program sent itself has come back: its row in the outbox may be done with.
+    if (sender == entry.group.me)
+        entry.turn.marked = true;
     heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
                       object.hash, header.expires, object.received, object.sequence,
                       object.payload.size()});
@@ -271,7 +294,7 @@ void Groups::Reading::takeIn() {
     std::set<std::string> stated;
     std::set<std::pair<std::string, std::string>> leavers; // group and person
     for (const Heard &heard : heard_)
-        if (isStatement(heard.message.cmd) &&
+        if (group::isStatement(heard.message.cmd) &&
             keepStatement(store, groups_.entries_.at(heard.group), heard)) {
             stated.insert(heard.group);
             if (heard.message.cmd == group::Cmd::Leave)
@@ -367,11 +390,13 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
                 address, id,
                 group::hiddenBy(store.hidings(address, id), author,
                                 groups_.entries_.at(address).group.settled.list.owner));
-    // A key is kept of everybody on the list who writes.
+    // A key is kept of everybody on the list who writes. Who is asked for may have written.
     for (const auto &[who, key] : wrote_) {
         const auto &[address, sender] = who;
-        if (groups_.entries_.at(address).group.settled.list.members.count(sender))
+        if (groups_.entries_.at(address).group.settled.list.members.count(sender)) {
             store.setKey(address, sender, group::compressed(key));
+            found(sender);
+        }
     }
     heard_.clear();
     wrote_.clear();
@@ -417,14 +442,10 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
     row.seen.closed = state.closed;
     row.seen.first = row.seen.last = waiting.published;
     row.requests = state.requests;
-    std::vector<std::string> members;
-    if (row.seen.listed)
-        for (const auto &[address, member] : state.list.members)
-            members.push_back(address);
     std::optional<GroupStore::Chan> chan;
     row.seen.chan = chanOf(store, shown.address, state, chan);
     row.content = std::move(state.contentKey);
-    bool changed = store.addState(shown.address, row, members, waiting.object);
+    bool changed = store.addState(shown.address, row, state.list.members, waiting.object);
     if (chan) {
         chan->pass = {0, passed}; // everything before here was passed without the key
         store.addChan(shown.address, *chan);
@@ -469,7 +490,7 @@ bool Groups::Reading::readBack(GroupStore &store, bool statements, int &left) {
         if (!entry.ask)
             continue;
         for (const auto &[sender, cmd] : store.droppedOf(address)) {
-            if (isStatement(cmd) != statements || !may(entry, sender, cmd))
+            if (group::isStatement(cmd) != statements || !may(entry, sender, cmd))
                 continue;
             // One at a time, so that nothing is taken that is not read.
             while (left > 0 && waitingBytes_ <= most) {
@@ -487,7 +508,7 @@ bool Groups::Reading::readBack(GroupStore &store, bool statements, int &left) {
 bool Groups::Reading::statementsWait(const GroupStore &store, const Entry &entry) {
     const auto who = store.droppedOf(entry.group.address);
     return std::any_of(who.begin(), who.end(), [&entry](const auto &one) {
-        return isStatement(one.second) && may(entry, one.first, one.second);
+        return group::isStatement(one.second) && may(entry, one.first, one.second);
     });
 }
 
@@ -512,12 +533,13 @@ void Groups::Reading::again(Entry &entry, const GroupStore::Dropped &dropped) {
 }
 
 void Groups::Reading::forgetOld(GroupStore &store, Entry &entry) {
-    const int64_t before = (group::currentOf(entry.group.book).last - kKept) * 1000;
+    const int64_t before = group::currentOf(entry.group.book).last - group::kKept;
     const auto &statements = entry.group.book.statements;
-    if (std::none_of(statements.begin(), statements.end(),
-                     [before](const auto &seen) { return seen.statement.time < before; }))
+    if (std::none_of(statements.begin(), statements.end(), [before](const auto &seen) {
+            return seen.statement.time < before * 1000 && seen.statement.arrived < before;
+        }))
         return;
-    store.forgetStatements(entry.group.address, before);
+    store.forgetStatements(entry.group.address, before * 1000);
     const bool asked = entry.ask;
     groups_.resettle(store, entry);
     entry.ask = asked; // what is forgotten lets nobody say more
@@ -531,31 +553,34 @@ void Groups::Reading::remember(const Entry &entry) {
 }
 
 void Groups::Reading::tellChanges(GroupStore &store) {
-    for (const auto &[address, was] : before_) {
-        const Entry &entry = groups_.entries_.at(address);
-        // Nothing to say without a list before, and none either where the state cannot be read now.
-        if (!was || !entry.group.state)
-            continue;
-        for (auto line : group::linesBetween(*was, entry.group.book, entry.group.settled)) {
-            const auto last =
-                line.person.empty() ? std::nullopt : store.lastLineTime(address, line.person);
-            if (!last) {
-                // Of the group, and of somebody of whom nothing is told yet, what was before the
-                // group was opened here is not told: how the first pass was cut into slices must
-                // not show.
-                if (line.time < entry.openedAt * 1000)
-                    continue;
-            } else if (line.time < *last) {
-                // The last line about somebody says what the list says about them, so a change is
-                // told after what was told of them before. What is older than that has not brought
-                // it about.
-                line.time = *last;
-                line.by.clear();
-            }
-            store.addLine(address, line);
-        }
-    }
+    for (const auto &[address, was] : before_)
+        if (was) // nothing to say without a list before
+            tellLines(store, groups_.entries_.at(address), *was);
     before_.clear();
+}
+
+void Groups::tellLines(GroupStore &store, const Entry &entry, const group::Settled &was) {
+    // Nothing to say either where the state cannot be read now.
+    if (!entry.group.state)
+        return;
+    const std::string &address = entry.group.address;
+    for (auto line : group::linesBetween(was, entry.group.book, entry.group.settled)) {
+        const auto last =
+            line.person.empty() ? std::nullopt : store.lastLineTime(address, line.person);
+        if (!last) {
+            // Of the group, and of somebody of whom nothing is told yet, what was before the group
+            // was opened here is not told: how the first pass was cut into slices must not show.
+            if (line.time < entry.openedAt * 1000)
+                continue;
+        } else if (line.time < *last) {
+            // The last line about somebody says what the list says about them, so a change is told
+            // after what was told of them before. What is older than that has not brought it
+            // about.
+            line.time = *last;
+            line.by.clear();
+        }
+        store.addLine(address, line);
+    }
 }
 
 int Groups::Reading::settle() {

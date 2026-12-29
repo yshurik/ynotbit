@@ -61,6 +61,21 @@ void saveKey(Mailbox &m, const PublicIdentity &key, int64_t expires) {
                      std::max<uint64_t>(1000, key.nonceTrials),
                      std::max<uint64_t>(1000, key.extraBytes), key.behaviors, expires});
 }
+// A public key that has come in the object: of somebody whom a letter waits for, and of somebody
+// whom a group waits for, whose key is kept as a sender's is.
+void takeKey(Mailbox &m, ByteView object, int64_t expires, int64_t time, Groups::Reading *reading) {
+    for (const auto &item : m.outbox())
+        if (!terminal(item.state))
+            if (auto key = Wire::decodePubkey(object, item.message.to))
+                saveKey(m, *key, expires);
+    if (!reading)
+        return;
+    if (const std::string *address = reading->wanted(object))
+        if (auto key = Wire::decodePubkey(object, *address)) {
+            saveKey(m, *key, time + 28 * 86400);
+            reading->found(*address);
+        }
+}
 // QString::toLongLong(): a number, or zero when the text is not one.
 int64_t toNumber(const std::string &text) {
     try {
@@ -200,25 +215,32 @@ const std::string kSubscriptionsSetting = "scan:subscriptions"; // the set last 
 const std::string kCatchUpFrom = "scan:catchup-from", kCatchUpTo = "scan:catchup-to";
 } // namespace
 
+void Delivery::removeSpooled(const std::string &root, const std::string &job) {
+    std::error_code ignored;
+    std::filesystem::remove(path(root + "/publish/" + job + ".object"), ignored);
+    std::filesystem::remove(path(root + "/receipts/" + job + ".json"), ignored);
+}
+
+bool Delivery::inSpool(const std::string &root, const std::string &job) {
+    std::error_code ignored;
+    // In this order: the node writes its receipt before it takes the object away.
+    return std::filesystem::exists(path(root + "/publish/" + job + ".object"), ignored) ||
+           std::filesystem::exists(path(root + "/receipts/" + job + ".json"), ignored);
+}
+
 void Delivery::cancel(Mailbox &m, const std::string &id) {
     stop();
-    std::error_code ignored;
     for (const auto &j : m.jobs())
-        if (j.owner == id) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
-        }
+        if (j.owner == id)
+            removeSpooled(root_, j.id);
     m.cancel(id);
 }
 
 void Delivery::retry(Mailbox &m, const std::string &id) {
     stop();
-    std::error_code ignored;
     for (const auto &j : m.jobs())
-        if (j.owner == id) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
-        }
+        if (j.owner == id)
+            removeSpooled(root_, j.id);
     m.retry(id, now() + 4 * 86400);
     m.advance(0);
 }
@@ -305,7 +327,7 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
     }
 }
 
-void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
+void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups) {
     std::error_code ignored;
     std::optional<NetworkJob> next; // the queued job with the least work, once the loop is through
     double nextCost = 0;
@@ -327,8 +349,7 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
     }
     for (auto j : m.jobs()) {
         if (j.expires <= time) {
-            std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
-            std::filesystem::remove(path(root_ + "/receipts/" + j.id + ".json"), ignored);
+            removeSpooled(root_, j.id);
             m.removeJob(j.id);
             if (j.id == mining_)
                 stop();
@@ -376,9 +397,11 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
             if (!j.owner.empty())
                 m.setDelivery(j.owner, "failed",
                               "Relay rejected the object; retry to regenerate it");
+            // Ahead of the job: its row has to know which job it was.
+            if (j.kind == "group" && groups)
+                groups->rejected(m, j, time);
             m.removeJob(j.id);
-            std::filesystem::remove(path(receipt), ignored);
-            std::filesystem::remove(path(spool), ignored);
+            removeSpooled(root_, j.id);
             continue;
         }
         if (state == "offered") {
@@ -394,12 +417,18 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
             if (j.kind == "pubkey")
                 m.setSetting("pubkey:" + j.address, std::to_string(j.expires));
             m.removeJob(j.id);
-            std::filesystem::remove(path(receipt), ignored);
-            std::filesystem::remove(path(spool), ignored);
+            removeSpooled(root_, j.id);
             continue;
         }
         // Recreate an absent job after a relay crash, but never expose ack templates.
         if (!std::filesystem::exists(path(spool), ignored)) {
+            // What goes to a group is handed over only while its row may go, and the row says that
+            // it is out before the node can see the object.
+            if (j.kind == "group") {
+                if (!groups || !groups->mayGo(m, j, time))
+                    continue;
+                groups->handedOver(m, j, time);
+            }
             std::filesystem::create_directories(path(root_ + "/publish"), ignored);
             try {
                 writeFileAtomic(path(spool), j.payload);
@@ -433,13 +462,13 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time) {
     }
 }
 
-void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time) {
+void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time, Groups *groups) {
     if (!m.isOpen() || !v.unlocked()) {
         stop();
         return;
     }
     plan(m, v, time);
-    processJobs(m, online, time);
+    processJobs(m, online, time, groups);
     m.endChatDeliveries(time);
 }
 
@@ -498,10 +527,7 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
             const auto data = ByteView(o.payload);
             const auto h = Wire::header(data);
             if (h && h->type == 1 && h->expires > time) {
-                for (const auto &item : m.outbox())
-                    if (!terminal(item.state))
-                        if (auto key = Wire::decodePubkey(data, item.message.to))
-                            saveKey(m, *key, h->expires);
+                takeKey(m, data, h->expires, time, reading);
                 continue;
             }
             if (!h || h->type != 3)
@@ -512,6 +538,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
             if (auto decoded = decodeBroadcast(data, watch_, publisher, nullptr, &chanBroadcast)) {
                 const auto &d = *decoded;
                 saveKey(m, d.sender, time + 28 * 86400);
+                if (reading)
+                    reading->found(d.sender.address); // a group may wait for this key
                 noteRelease(m, d, publisher);
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
                 learnSignedIds(cache, m, v, d);
@@ -608,12 +636,8 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                     toNumber(m.setting("pubkey:" + i.address)) < time + 86400)
                     addJob(m, {}, "pubkey", i.address, Wire::encodePubkey(i, time + 28 * 86400));
         }
-        if (h->type == 1 && h->expires > time) {
-            for (const auto &item : m.outbox())
-                if (!terminal(item.state))
-                    if (auto key = Wire::decodePubkey(data, item.message.to))
-                        saveKey(m, *key, h->expires);
-        }
+        if (h->type == 1 && h->expires > time)
+            takeKey(m, data, h->expires, time, reading ? &*reading : nullptr);
         std::optional<DecodedEnvelope> decoded;
         bool chanBroadcast = false, toChan = false;
         if (h->type == 2 && token.empty()) {
@@ -646,6 +670,8 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
             append(material, ackToken);
             const auto id = ackToken.empty() ? o.hash : hex(hash(Digest::Sha256, material));
             saveKey(m, d.sender, time + 28 * 86400);
+            if (reading)
+                reading->found(d.sender.address); // a group may wait for this key
             // Persist ACK job first: retrying this object after a crash remains idempotent.
             // Never for a chan: everyone who has joined it reads the message, and whoever sent it
             // could see whose nodes publish the acknowledgment. PyBitmessage does the same.

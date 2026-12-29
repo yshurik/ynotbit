@@ -10,9 +10,9 @@
 #include <bmc/wire.h>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <ntb-object-db.h>
 #include <string>
+#include <vector>
 
 namespace fake {
 // Writes an object the way the node does: through its own store. `received` is when the node got
@@ -29,31 +29,37 @@ inline void cacheObject(const std::string &root, bmc::ByteView payload,
     CHECK(saved);
 }
 
-// Offers every spooled object of `from` to `to`, writes the receipt the relay writes, and removes
-// the spool file. Returns how many objects travelled.
-inline int deliver(const std::string &from, const std::string &to, int64_t now) {
+// What the relay does with the folder of one client: every object in its publish/ goes into the
+// stores of all of `to`, which get it at `received`, and the receipt says that it was offered. Each
+// object's work has to hold at `now`. How many travelled.
+inline int relay(const std::string &from, const std::vector<std::string> &to, int64_t now,
+                 int64_t received) {
     const auto spool = bmc::path(from + "/publish");
     if (!std::filesystem::is_directory(spool))
         return 0;
-    int count = 0;
+    std::vector<std::filesystem::path> files;
+    for (const auto &entry : std::filesystem::directory_iterator(spool))
+        if (entry.path().extension() == ".object")
+            files.push_back(entry.path());
     std::error_code ignored;
-    for (const auto &entry : std::filesystem::directory_iterator(spool)) {
-        if (entry.path().extension() != ".object")
-            continue;
-        const auto object = bmc::test::readFile(entry.path().string());
+    for (const auto &file : files) {
+        const auto object = bmc::test::readFile(file.string());
         CHECK(bmc::ProofOfWork::valid(object, now));
-        cacheObject(to, object);
-        cacheObject(from, object);
+        for (const auto &store : to)
+            cacheObject(store, object, received);
         std::filesystem::create_directories(bmc::path(from + "/receipts"));
-        const auto receipt = from + "/receipts/" + entry.path().stem().string() + ".json";
         const auto text = std::string("{\"state\":\"offered\",\"hash\":\"") +
                           bmc::Protocol::inventoryHash(object) + "\"}";
-        std::ofstream out(receipt, std::ios::binary);
-        out.write(text.data(), std::streamsize(text.size()));
-        out.close();
-        std::filesystem::remove(entry.path(), ignored);
-        ++count;
+        // As the node does: the receipt is there before the file goes.
+        bmc::test::writeFile(from + "/receipts/" + file.stem().string() + ".json", bmc::view(text));
+        std::filesystem::remove(file, ignored);
     }
-    return count;
+    return int(files.size());
+}
+
+// Offers every spooled object of `from` to `to`, and to `from` as the node keeps what it sends.
+// Returns how many objects travelled.
+inline int deliver(const std::string &from, const std::string &to, int64_t now) {
+    return relay(from, {to, from}, now, 1'700'000'000);
 }
 } // namespace fake

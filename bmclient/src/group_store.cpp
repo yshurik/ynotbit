@@ -1,6 +1,7 @@
 // The tables of the mailbox for groups, but for the rows of their chat, posts, lines and requests,
-// which group_store_chat.cpp keeps. No rule of a group is here. Which of two states is newer is
-// asked of group::newer(), so that it is not written a second time in SQL.
+// which group_store_chat.cpp keeps, and for the outbox and the tags, which group_store_out.cpp
+// keeps. No rule of a group is here. Which of two states is newer is asked of group::newer(), so
+// that it is not written a second time in SQL.
 #include <bmc/error.h>
 #include <bmc/group_store.h>
 #include <bmc/mailbox.h>
@@ -23,10 +24,13 @@ Secret secretColumn(const Statement &row, int column) {
     return secret;
 }
 
-// Everybody whom the new state `id` has as a member stands for it from now on, unless a newer state
-// had them already.
+// Everybody whom the state `id` has as a member stands for it from now on, with the day and `by`
+// that it tells, unless a newer state had them already. That is also so for a state whose box opens
+// now, as it tells more than before. A key that a state tells is kept, one of an older state only
+// where none is known, and a state without a key takes none away.
 void rememberPeople(sqlite3 *db, const std::string &group, int64_t id,
-                    const group::Version &version, const std::vector<std::string> &members) {
+                    const group::Version &version,
+                    const std::map<std::string, group::Member> &members) {
     std::map<std::string, group::Version> had;
     {
         Statement s(db, "SELECT p.person,s.created,s.rev,s.sha256 FROM group_people p JOIN "
@@ -35,18 +39,32 @@ void rememberPeople(sqlite3 *db, const std::string &group, int64_t id,
         while (s.row())
             had[s.text(0)] = {s.number(1), s.number(2), s.blob(3)};
     }
-    // Only the state changes in a row that is there, so a key learnt of somebody stays.
-    Statement s(db, "INSERT INTO group_people(group_address,person,state) VALUES(?,?,?) "
-                    "ON CONFLICT(group_address,person) DO UPDATE SET state=excluded.state");
-    for (const auto &person : members) {
+    Statement write(db, "INSERT INTO group_people(group_address,person,state,day,by,encryption) "
+                        "VALUES(?,?,?,?,?,?) ON CONFLICT(group_address,person) DO UPDATE SET "
+                        "state=excluded.state,day=excluded.day,by=excluded.by,encryption=CASE WHEN "
+                        "excluded.encryption=X'' THEN encryption ELSE excluded.encryption END");
+    Statement fill(db, "UPDATE group_people SET encryption=? WHERE group_address=? AND person=? "
+                       "AND encryption=X''");
+    for (const auto &[person, member] : members) {
         const auto before = had.find(person);
-        if (before != had.end() && !group::newer(version, before->second))
+        if (before != had.end() && group::newer(before->second, version)) {
+            if (member.key.empty())
+                continue;
+            fill.reset();
+            fill.blob(1, member.key);
+            fill.text(2, group);
+            fill.text(3, person);
+            fill.row();
             continue;
-        s.reset();
-        s.text(1, group);
-        s.text(2, person);
-        s.number(3, id);
-        s.row();
+        }
+        write.reset();
+        write.text(1, group);
+        write.text(2, person);
+        write.number(3, id);
+        write.number(4, member.day);
+        write.text(5, member.by);
+        write.blob(6, member.key);
+        write.row();
     }
 }
 
@@ -102,10 +120,12 @@ void GroupStore::migrate(sqlite3 *db) {
           "listed INTEGER NOT NULL,closed INTEGER NOT NULL,first INTEGER NOT NULL,last INTEGER "
           "NOT NULL,requests INTEGER NOT NULL,content BLOB NOT NULL,object BLOB NOT NULL,"
           "UNIQUE(group_address,created,rev,sha256))",
-          // `state` is the newest one that had the person as a member.
+          // `state` is the newest one that had the person as a member, and `day` and `by` are what
+          // it tells of them (group::Member). `encryption` is the key that is known of them.
           "CREATE TABLE IF NOT EXISTS group_people(group_address TEXT NOT NULL REFERENCES "
-          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,state INTEGER NOT NULL,"
-          "encryption BLOB NOT NULL DEFAULT X'',PRIMARY KEY(group_address,person))",
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,state INTEGER NOT NULL,day "
+          "INTEGER NOT NULL DEFAULT 0,by TEXT NOT NULL DEFAULT '',encryption BLOB NOT NULL "
+          "DEFAULT X'',PRIMARY KEY(group_address,person))",
           // `open`: 1 for the chan of a public group.
           "CREATE TABLE IF NOT EXISTS group_chans(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,address TEXT NOT NULL,created "
@@ -164,9 +184,40 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE INDEX IF NOT EXISTS group_dropped_sender ON "
           "group_dropped(group_address,sender,cmd,arrived)",
           "CREATE INDEX IF NOT EXISTS group_dropped_arrived ON "
-          "group_dropped(group_address,arrived)"}) {
+          "group_dropped(group_address,arrived)",
+          // What this program has to send (GroupOut). `cmd` and `kind` are the numbers of
+          // group::Cmd and group::Kind, -1 for none, `state` and `why` those of GroupOut's enums. A
+          // row's job knows it by its `id`, so AUTOINCREMENT: that of a removed row is not given to
+          // another one. `body` is last, as it can be long: what stands before it is read without
+          // its pages.
+          "CREATE TABLE IF NOT EXISTS group_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,"
+          "group_address TEXT NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,cmd "
+          "INTEGER NOT NULL,kind INTEGER NOT NULL,person TEXT NOT NULL,time INTEGER NOT NULL,"
+          "state INTEGER NOT NULL,why INTEGER NOT NULL,next INTEGER NOT NULL,chan TEXT NOT NULL,"
+          "message BLOB NOT NULL,base BLOB NOT NULL,expires INTEGER NOT NULL,job TEXT NOT NULL,"
+          "out INTEGER NOT NULL,out_to TEXT NOT NULL,earlier INTEGER NOT NULL,body BLOB NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS group_outbox_group ON group_outbox(group_address)",
+          // Whose public keys a group asks for, and when the next request for each goes out.
+          "CREATE TABLE IF NOT EXISTS group_awaited(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,next INTEGER NOT NULL,"
+          "PRIMARY KEY(group_address,person))",
+          // The second since when each tag has stood in the states (noteTags()).
+          "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,tag INTEGER NOT NULL,since INTEGER NOT NULL,"
+          "PRIMARY KEY(group_address,tag))"}) {
         Statement s(db, table);
         s.row();
+    }
+    // A build of main has made group_people without these two.
+    for (const auto &[column, add] :
+         {std::pair{"day", "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
+          std::pair{"by", "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"}}) {
+        Statement has(db, "SELECT 1 FROM pragma_table_info('group_people') WHERE name=?");
+        has.text(1, column);
+        if (!has.row()) {
+            Statement s(db, add);
+            s.row();
+        }
     }
 }
 
@@ -266,7 +317,7 @@ void GroupStore::setReadTo(int64_t checkpoint) {
 }
 
 bool GroupStore::addState(const std::string &group, const StateRow &row,
-                          const std::vector<std::string> &members, ByteView object) {
+                          const std::map<std::string, group::Member> &members, ByteView object) {
     const auto &seen = row.seen;
     // Joins the scan's batch, if there is one: the state and what follows from it go together.
     Transaction t(db_);
@@ -388,6 +439,15 @@ std::map<std::string, int64_t> GroupStore::once(const std::string &group) const 
     return people;
 }
 
+std::map<std::string, group::Member> GroupStore::people(const std::string &group) const {
+    std::map<std::string, group::Member> people;
+    Statement s(db_, "SELECT person,day,by,encryption FROM group_people WHERE group_address=?");
+    s.text(1, group);
+    while (s.row())
+        people[s.text(0)] = {int(s.number(1)), s.text(2), s.blob(3)};
+    return people;
+}
+
 bool GroupStore::known(ByteView message) const {
     // The id is of all that was signed, which names the group.
     Statement s(db_, "SELECT 1 FROM group_statements WHERE message=?1 UNION ALL SELECT 1 FROM "
@@ -454,8 +514,19 @@ void GroupStore::trimLeaves(const std::string &group, const std::string &person,
     s.row();
 }
 
+void GroupStore::removeStatement(const std::string &group, const std::string &author,
+                                 group::Tag tag) {
+    Statement s(db_, "DELETE FROM group_statements WHERE group_address=? AND author=? AND tag=?");
+    s.text(1, group);
+    s.text(2, author);
+    s.number(3, int64_t(tag));
+    s.row();
+}
+
 void GroupStore::forgetStatements(const std::string &group, int64_t before) {
-    Statement s(db_, "DELETE FROM group_statements WHERE group_address=? AND time<?");
+    // The time of a statement is in milliseconds, its arrival in seconds.
+    Statement s(db_, "DELETE FROM group_statements WHERE group_address=?1 AND time<?2 "
+                     "AND arrived<?2/1000");
     s.text(1, group);
     s.number(2, before);
     s.row();

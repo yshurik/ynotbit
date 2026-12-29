@@ -80,7 +80,8 @@ extern "C" void ynotbit_relay_tick(struct ntb_network *nw, const char *directory
                                       {"rejections", qint64(stats.rejections)},
                                       {"listen_port", ntb_network_listen_port(nw)},
                                       {"lists", int(stats.lists)},
-                                      {"caught_up", stats.caught_up}})
+                                      {"caught_up", stats.caught_up},
+                                      {"clock_off", qint64(stats.clock_off)}})
                 .toJson());
         QJsonArray peerList;
         ntb_network_for_each_peer(nw, addPeer, &peerList);

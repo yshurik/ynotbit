@@ -181,6 +181,81 @@ std::string chansIn(GroupStore &store, const std::string &group) {
         out += show(chan);
     return out;
 }
+
+using Members = std::map<std::string, bmc::group::Member>;
+// The members of a state that tells nothing of them but who they are.
+Members named(std::initializer_list<const char *> names) {
+    Members members;
+    for (const char *name : names)
+        members[name];
+    return members;
+}
+// people() as text: each with their day, who let them in and their key.
+std::string peopleIn(GroupStore &store, const std::string &group) {
+    std::string out;
+    for (const auto &[person, member] : store.people(group))
+        out += person + " " + std::to_string(member.day) + " " + member.by + " " +
+               bmc::hex(member.key) + "; ";
+    return out;
+}
+std::string tagsIn(GroupStore &store, const std::string &group, int64_t before) {
+    std::string out;
+    for (const auto tag : store.tagsSince(group, before))
+        out += std::to_string(tag) + " ";
+    return out;
+}
+
+// All of a row of the outbox but its body, which the tests compare by itself.
+std::string show(const bmc::GroupOut &out) {
+    return std::to_string(out.row) + " " + out.group +
+           " cmd=" + (out.cmd ? std::to_string(int(*out.cmd)) : "-") +
+           " kind=" + (out.kind ? std::to_string(int(*out.kind)) : "-") + " person=" + out.person +
+           " time=" + std::to_string(out.time) + " state=" + std::to_string(int(out.state)) +
+           " why=" + std::to_string(int(out.why)) + " next=" + std::to_string(out.next) +
+           " chan=" + out.chan + " message=" + bmc::hex(out.message) +
+           " base=" + bmc::hex(out.base) + " expires=" + std::to_string(out.expires) +
+           " job=" + out.job + " out=" + std::to_string(out.out) + " outTo=" + out.outTo +
+           " earlier=" + std::to_string(out.earlier) + "\n";
+}
+std::string showAll(const bmc::GroupOut &out) {
+    return show(out) + "body=" + out.body + "\n";
+}
+std::string outsIn(GroupStore &store, const std::string &group) {
+    std::string listed;
+    for (const auto &out : store.outs(group))
+        listed += showAll(out);
+    return listed;
+}
+// Whether outs() gives the body of this row: that of a chat, a post and a state can be long.
+bool shortBody(const bmc::GroupOut &out) {
+    return out.cmd && *out.cmd != bmc::group::Cmd::Chat && *out.cmd != bmc::group::Cmd::Post;
+}
+// The i-th thing that a group has to send, with its own value in every field: i of 0 is a state,
+// and up to 16 the command goes through all of them, and so do the states, the reasons and the
+// kinds.
+bmc::GroupOut anOut(const std::string &group, int i) {
+    bmc::GroupOut out;
+    out.group = group;
+    if (i)
+        out.cmd = bmc::group::Cmd(i - 1);
+    if (i % 3)
+        out.kind = bmc::group::Kind(i % 3 - 1);
+    out.person = "BM-person-" + std::to_string(i);
+    out.body = "body " + std::to_string(i);
+    out.time = 1800000000000 + i; // the numbers are all beyond 32 bits
+    out.state = bmc::GroupOut::State(i % 5);
+    out.why = bmc::GroupOut::Why(i % 12);
+    out.next = 5000000000 + i;
+    out.chan = "BM-chan-" + std::to_string(i);
+    out.message = Bytes(32, uint8_t(i + 1));
+    out.base = Bytes(32, uint8_t(i + 101));
+    out.expires = 6000000000 + i;
+    out.job = "job-" + std::to_string(i);
+    out.out = 7000000000 + i;
+    out.outTo = "BM-to-" + std::to_string(i);
+    out.earlier = i % 2 != 0;
+    return out;
+}
 } // namespace
 
 TEST(group_store_groups) {
@@ -240,8 +315,8 @@ TEST(group_store_states) {
     older.requests = true;
     const Bytes closedObject{0, 'c', 0, 0xff}; // an object is bytes, not text
     CHECK(store.addState("BM-group", newest, {}, closedObject));
-    CHECK(store.addState("BM-group", listed, {"alice"}, bmc::view("listed")));
-    CHECK(store.addState("BM-group", older, {"alice"}, bmc::view("older")));
+    CHECK(store.addState("BM-group", listed, named({"alice"}), bmc::view("listed")));
+    CHECK(store.addState("BM-group", older, named({"alice"}), bmc::view("older")));
     const auto states = store.states("BM-group");
     CHECK_EQ(states.size(), size_t(3));
     CHECK(states[0].id < states[1].id && states[1].id < states[2].id);
@@ -266,14 +341,15 @@ TEST(group_store_states) {
     CHECK(store.addState("BM-up", aState(1, 4, 4, 400), {}, bmc::view("four")));
     CHECK_EQ(keeps(store, "BM-up"), std::string("[][][][four key]"));
     // A state of a group that is not there is refused.
-    CHECK_THROWS(store.addState("BM-nobody", aState(1, 1, 1, 100), {"alice"}, bmc::view("one")));
+    CHECK_THROWS(
+        store.addState("BM-nobody", aState(1, 1, 1, 100), named({"alice"}), bmc::view("one")));
     CHECK(store.states("BM-nobody").empty());
 
     // What the scan writes is part of its batch.
     {
         Mailbox::Batch batch(box.mailbox);
         CHECK(store.add({"BM-batch", "BM-me", "", 1, {}, {}}));
-        CHECK(store.addState("BM-batch", aState(1, 1, 1, 100), {"alice"}, bmc::view("one")));
+        CHECK(store.addState("BM-batch", aState(1, 1, 1, 100), named({"alice"}), bmc::view("one")));
         store.addChan("BM-batch", aChan("BM-chan", 1, 1, 1));
     } // no commit
     CHECK(store.states("BM-batch").empty());
@@ -287,21 +363,21 @@ TEST(group_store_said_again) {
     GroupStore store(box.mailbox);
     CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
     // The object is that of the latest copy, whatever order they come in.
-    CHECK(store.addState("BM-group", aState(1, 1, 1, 300), {"alice"}, bmc::view("at 300")));
-    CHECK(store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("at 100")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 300), named({"alice"}), bmc::view("at 300")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 100), named({"alice"}), bmc::view("at 100")));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[at 300 key]"));
-    CHECK(store.addState("BM-group", aState(1, 1, 1, 500), {"alice"}, bmc::view("at 500")));
-    CHECK(!store.addState("BM-group", aState(1, 1, 1, 200), {"alice"}, bmc::view("at 200")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 500), named({"alice"}), bmc::view("at 500")));
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 200), named({"alice"}), bmc::view("at 200")));
     // A copy that is no later, as a scan that starts over finds it, changes nothing.
-    CHECK(!store.addState("BM-group", aState(1, 1, 1, 500), {"alice"}, bmc::view("other")));
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 500), named({"alice"}), bmc::view("other")));
     auto states = store.states("BM-group");
     CHECK_EQ(states.size(), size_t(1));
     CHECK_EQ(states[0].seen.first, int64_t(100));
     CHECK_EQ(states[0].seen.last, int64_t(500));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[at 500 key]"));
     // A state that has given up its object takes none back, however late its copy is.
-    CHECK(store.addState("BM-group", aState(1, 2, 2, 600), {"alice"}, bmc::view("rev 2")));
-    CHECK(store.addState("BM-group", aState(1, 1, 1, 900), {"alice"}, bmc::view("at 900")));
+    CHECK(store.addState("BM-group", aState(1, 2, 2, 600), named({"alice"}), bmc::view("rev 2")));
+    CHECK(store.addState("BM-group", aState(1, 1, 1, 900), named({"alice"}), bmc::view("at 900")));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
     states = store.states("BM-group");
     CHECK_EQ(states[0].seen.first, int64_t(100));
@@ -320,7 +396,7 @@ TEST(group_store_opened_later) {
     // Rev 1 is read again and opens now, at the same P: that is a change all the same.
     auto opened = aState(1, 1, 1, 100);
     opened.requests = true;
-    CHECK(store.addState("BM-group", opened, {"alice", "bob"}, bmc::view("rev 1 again")));
+    CHECK(store.addState("BM-group", opened, named({"alice", "bob"}), bmc::view("rev 1 again")));
     CHECK_EQ(store.states("BM-group").size(), size_t(2));
     CHECK_EQ(show(store.states("BM-group")[0]), show(opened));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[rev 1 again key][rev 2]"));
@@ -336,7 +412,8 @@ TEST(group_store_opened_later) {
         const auto group = "BM-" + std::to_string(published);
         CHECK(store.add({group, "BM-me", "", 1, {}, {}}));
         CHECK(store.addState(group, aState(1, 1, 1, 300, false), {}, bmc::view("at 300")));
-        CHECK(store.addState(group, aState(1, 1, 1, published), {"alice"}, bmc::view("copy")));
+        CHECK(
+            store.addState(group, aState(1, 1, 1, published), named({"alice"}), bmc::view("copy")));
         CHECK_EQ(keeps(store, group), std::string(published > 300 ? "[copy key]" : "[at 300 key]"));
         CHECK_EQ(store.states(group)[0].seen.first, int64_t(std::min(published, 300)));
         CHECK_EQ(store.states(group)[0].seen.last, int64_t(std::max(published, 300)));
@@ -346,8 +423,8 @@ TEST(group_store_opened_later) {
     // people are in once() all the same.
     CHECK(store.add({"BM-behind", "BM-me", "", 1, {}, {}}));
     CHECK(store.addState("BM-behind", aState(1, 1, 1, 100, false), {}, bmc::view("rev 1")));
-    CHECK(store.addState("BM-behind", aState(1, 2, 2, 200), {"bob"}, bmc::view("rev 2")));
-    CHECK(store.addState("BM-behind", aState(1, 1, 1, 100), {"alice"}, bmc::view("rev 1")));
+    CHECK(store.addState("BM-behind", aState(1, 2, 2, 200), named({"bob"}), bmc::view("rev 2")));
+    CHECK(store.addState("BM-behind", aState(1, 1, 1, 100), named({"alice"}), bmc::view("rev 1")));
     CHECK(store.states("BM-behind")[0].seen.listed);
     CHECK_EQ(keeps(store, "BM-behind"), std::string("[][rev 2 key]"));
     CHECK_EQ(onceIn(store, "BM-behind"), std::string("alice:1 bob:2 "));
@@ -362,19 +439,19 @@ TEST(group_store_key_later) {
     auto first = aState(1, 1, 1, 100), second = aState(1, 2, 2, 200);
     first.content = bmc::Secret();
     second.content = bmc::Secret();
-    CHECK(store.addState("BM-group", first, {"alice"}, bmc::view("rev 1")));
-    CHECK(store.addState("BM-group", second, {"alice"}, bmc::view("rev 2")));
+    CHECK(store.addState("BM-group", first, named({"alice"}), bmc::view("rev 1")));
+    CHECK(store.addState("BM-group", second, named({"alice"}), bmc::view("rev 2")));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2]"));
     // The box of the newest opens, at the same P: its key comes, and that is a change.
     const auto opened = aState(1, 2, 2, 200);
-    CHECK(store.addState("BM-group", opened, {"alice"}, bmc::view("rev 2")));
+    CHECK(store.addState("BM-group", opened, named({"alice"}), bmc::view("rev 2")));
     CHECK_EQ(show(store.states("BM-group")[1]), show(opened));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
     // A reading that could not open the box takes nothing away.
-    CHECK(!store.addState("BM-group", second, {"alice"}, bmc::view("rev 2")));
+    CHECK(!store.addState("BM-group", second, named({"alice"}), bmc::view("rev 2")));
     CHECK_EQ(show(store.states("BM-group")[1]), show(opened));
     // The older one has given up its object, so its key does not come back.
-    CHECK(!store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("rev 1")));
+    CHECK(!store.addState("BM-group", aState(1, 1, 1, 100), named({"alice"}), bmc::view("rev 1")));
     CHECK_EQ(show(store.states("BM-group")[0]), show(first));
     CHECK_EQ(keeps(store, "BM-group"), std::string("[][rev 2 key]"));
 }
@@ -388,8 +465,10 @@ TEST(group_store_one_rev) {
         const bool lowFirst = group == "BM-low-first";
         const uint8_t first = lowFirst ? 0x10 : 0x20, second = lowFirst ? 0x20 : 0x10;
         CHECK(store.add({group, "BM-me", "", 1, {}, {}}));
-        CHECK(store.addState(group, aState(1, 4, first, 100), {"alice"}, bmc::view("first")));
-        CHECK(store.addState(group, aState(1, 4, second, 100), {"alice"}, bmc::view("second")));
+        CHECK(
+            store.addState(group, aState(1, 4, first, 100), named({"alice"}), bmc::view("first")));
+        CHECK(store.addState(group, aState(1, 4, second, 100), named({"alice"}),
+                             bmc::view("second")));
         const auto states = store.states(group);
         CHECK_EQ(states.size(), size_t(2));
         CHECK_EQ(keeps(store, group), std::string(lowFirst ? "[first key][]" : "[][second key]"));
@@ -402,8 +481,8 @@ TEST(group_store_one_rev) {
 TEST(group_store_once) {
     Box box;
     // dave is in rev 1 and 3, not in 2 and 4; carol only in 2; alice in all of them.
-    const std::vector<std::string> members[] = {
-        {"alice", "dave"}, {"alice", "carol"}, {"alice", "dave"}, {"alice"}};
+    const Members members[] = {named({"alice", "dave"}), named({"alice", "carol"}),
+                               named({"alice", "dave"}), named({"alice"})};
     // As they were made, backwards, and with rev 3 before rev 1.
     const int orders[][4] = {{1, 2, 3, 4}, {4, 3, 2, 1}, {3, 1, 4, 2}};
     {
@@ -425,7 +504,8 @@ TEST(group_store_once) {
                     "RAISE(ABORT,'no'); END");
     box.reopen();
     GroupStore store(box.mailbox);
-    CHECK_THROWS(store.addState("BM-half", aState(1, 1, 1, 100), {"alice"}, bmc::view("object")));
+    CHECK_THROWS(
+        store.addState("BM-half", aState(1, 1, 1, 100), named({"alice"}), bmc::view("object")));
     CHECK(store.states("BM-half").empty());
 }
 
@@ -503,6 +583,16 @@ TEST(group_store_statements) {
     store.forgetStatements("BM-a", 1000124);
     CHECK_EQ(statementsIn(store, "BM-a"), show(leave));
     CHECK_EQ(statementsIn(store, "BM-b"), show(said));
+    // One that came not long ago stays, however old it says that it is: its arrival has to be
+    // before that moment too. That is in seconds.
+    bmc::group::SeenStatement lately = said;
+    lately.statement.tag = 7;
+    lately.statement.arrived = 1001;
+    CHECK(store.addStatement("BM-a", Bytes(32, 3), lately));
+    store.forgetStatements("BM-a", 1001000);
+    CHECK_EQ(statementsIn(store, "BM-a"), show(leave) + show(lately));
+    store.forgetStatements("BM-a", 1002000);
+    CHECK_EQ(statementsIn(store, "BM-a"), show(leave));
 }
 
 TEST(group_store_keys) {
@@ -513,7 +603,7 @@ TEST(group_store_keys) {
         // A key of somebody whom no state had yet: kept, and they are not among those of a state.
         store.setKey("BM-a", "alice", Bytes(33, 2));
         CHECK(store.once("BM-a").empty());
-        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), {"alice"}, bmc::view("object")));
+        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), named({"alice"}), bmc::view("object")));
         CHECK_EQ(onceIn(store, "BM-a"), std::string("alice:1 "));
         store.setKey("BM-a", "bob", Bytes(33, 3));
         CHECK_EQ(onceIn(store, "BM-a"), std::string("alice:1 "));
@@ -536,6 +626,67 @@ TEST(group_store_keys) {
     CHECK_EQ(sqlOn(box.path, "SELECT count(*) FROM writes"), std::string("1 "));
     CHECK_EQ(sqlOn(box.path, keys),
              "alice 1 " + bmc::hex(Bytes(33, 4)) + " bob 0 " + bmc::hex(Bytes(33, 3)) + " ");
+}
+
+// A build of main has made the tables of a mailbox without the day of joining and by whom, and none
+// for what is sent. Opened, the group in it works.
+TEST(group_store_from_main) {
+    Box box;
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), named({"alice"}), bmc::view("one")));
+        store.setKey("BM-a", "alice", Bytes(33, 2));
+    }
+    box.mailbox.close();
+    sqlOn(box.path,
+          "CREATE TABLE old(group_address TEXT NOT NULL REFERENCES group_list(address) ON DELETE "
+          "CASCADE,person TEXT NOT NULL,state INTEGER NOT NULL,encryption BLOB NOT NULL DEFAULT "
+          "X'',PRIMARY KEY(group_address,person)); INSERT INTO old SELECT "
+          "group_address,person,state,encryption FROM group_people; DROP TABLE group_people; ALTER "
+          "TABLE old RENAME TO group_people; DROP TABLE group_outbox; DROP TABLE group_tags; DROP "
+          "TABLE IF EXISTS group_awaited");
+    box.reopen();
+    GroupStore store(box.mailbox);
+    const std::string key = bmc::hex(Bytes(33, 2));
+    CHECK_EQ(peopleIn(store, "BM-a"), "alice 0  " + key + "; ");
+    Members members;
+    members["alice"] = {20000, "alice", {}};
+    members["bob"] = {20001, "alice", {}};
+    CHECK(store.addState("BM-a", aState(1, 2, 2, 200), members, bmc::view("two")));
+    CHECK_EQ(peopleIn(store, "BM-a"), "alice 20000 alice " + key + "; bob 20001 alice ; ");
+    store.await("BM-a", "bob", 300);
+    CHECK_EQ(store.awaited("BM-a").at("bob"), int64_t(300));
+    CHECK(store.addOut(anOut("BM-a", 1)) > 0);
+    box.reopen();
+    GroupStore again(box.mailbox);
+    CHECK_EQ(peopleIn(again, "BM-a"), "alice 20000 alice " + key + "; bob 20001 alice ; ");
+}
+
+// The persons whose keys a group asks for, and when the next request for each goes out.
+TEST(group_store_awaited) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 1, {}, {}}));
+    CHECK(store.awaited().empty());
+    store.await("BM-a", "bob", 100);
+    store.await("BM-a", "carol", 200);
+    store.await("BM-b", "bob", 300);
+    store.await("BM-a", "bob", 400); // another time for the same
+    using Awaited = std::map<std::string, int64_t>;
+    CHECK(store.awaited("BM-a") == (Awaited{{"bob", 400}, {"carol", 200}}));
+    CHECK(store.awaited("BM-b") == (Awaited{{"bob", 300}}));
+    auto all = store.awaited();
+    std::sort(all.begin(), all.end());
+    CHECK(all == (std::vector<std::pair<std::string, std::string>>{
+                     {"bob", "BM-a"}, {"bob", "BM-b"}, {"carol", "BM-a"}}));
+    store.await("BM-a", "bob", 0); // no more
+    store.await("BM-a", "erin", 0);
+    CHECK(store.awaited("BM-a") == (Awaited{{"carol", 200}}));
+    CHECK(store.awaited("BM-b") == (Awaited{{"bob", 300}}));
+    box.reopen();
+    CHECK(GroupStore(box.mailbox).awaited("BM-a") == (Awaited{{"carol", 200}}));
 }
 
 TEST(group_store_dropped) {
@@ -679,17 +830,22 @@ TEST(group_store_two_groups) {
         CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
         CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
         // One state and one chan stand in both: each group has its own.
-        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), {"alice"}, bmc::view("a's")));
-        CHECK(store.addState("BM-b", aState(1, 1, 1, 200), {"alice"}, bmc::view("b's")));
+        CHECK(store.addState("BM-a", aState(1, 1, 1, 100), named({"alice"}), bmc::view("a's")));
+        CHECK(store.addState("BM-b", aState(1, 1, 1, 200), named({"alice"}), bmc::view("b's")));
         store.addChan("BM-a", aChan("BM-chan", 1, 1, 1));
         store.addChan("BM-b", aChan("BM-chan", 1, 1, 2));
         CHECK(store.addStatement("BM-a", bmc::view("m"), aStatement("alice", 1, 1)));
         CHECK(store.addStatement("BM-b", bmc::view("m"), aStatement("alice", 1, 1)));
         store.drop("BM-a", aDropped("o1", "zoe", 1));
         store.drop("BM-b", aDropped("o1", "zoe", 1));
+        store.addOut(anOut("BM-a", 1));
+        store.addOut(anOut("BM-b", 2));
+        store.noteTags("BM-a", {1}, 100);
+        store.noteTags("BM-b", {1}, 100);
         // What a newer state, a copy or a setting does to one group leaves the other alone.
-        CHECK(store.addState("BM-b", aState(1, 2, 2, 300), {"bob"}, bmc::view("b's second")));
-        CHECK(!store.addState("BM-a", aState(1, 1, 1, 100), {"alice"}, bmc::view("a's")));
+        CHECK(
+            store.addState("BM-b", aState(1, 2, 2, 300), named({"bob"}), bmc::view("b's second")));
+        CHECK(!store.addState("BM-a", aState(1, 1, 1, 100), named({"alice"}), bmc::view("a's")));
         store.setTitle("BM-a", "A again");
         store.setPass("BM-a", {5, 6});
         store.setLetters("BM-a", {7, 8});
@@ -717,6 +873,11 @@ TEST(group_store_two_groups) {
     CHECK(store.chans("BM-a").empty());
     CHECK(store.statements("BM-a").empty());
     CHECK(store.dropped("BM-a").empty());
+    CHECK(store.outs("BM-a").empty());
+    CHECK(store.tagsSince("BM-a", 100).empty());
+    CHECK(store.people("BM-a").empty());
+    CHECK_EQ(store.outs("BM-b").size(), size_t(1));
+    CHECK_EQ(store.tagsSince("BM-b", 100).size(), size_t(1));
     CHECK_EQ(store.statements("BM-b").size(), size_t(1));
     CHECK_EQ(store.dropped("BM-b").size(), size_t(1));
     CHECK_EQ(store.states("BM-b").size(), size_t(2));
@@ -858,23 +1019,286 @@ TEST(group_store_older_mailbox) {
     Box box;
     box.mailbox.close();
     // A mailbox from before there were groups: none of their tables.
-    sqlOn(box.path, "DROP TABLE group_people; DROP TABLE group_states; DROP TABLE group_chans; "
-                    "DROP TABLE group_statements; DROP TABLE group_dropped; DROP TABLE group_list");
+    sqlOn(box.path,
+          "DROP TABLE group_people; DROP TABLE group_states; DROP TABLE group_chans; "
+          "DROP TABLE group_statements; DROP TABLE group_dropped; DROP TABLE group_outbox; "
+          "DROP TABLE group_tags; DROP TABLE group_list");
     box.reopen();
     {
         GroupStore store(box.mailbox);
         CHECK(store.groups().empty());
         CHECK(store.add({"BM-group", "BM-me", "", 1, {}, {}}));
-        CHECK(store.addState("BM-group", aState(1, 1, 1, 100), {"alice"}, bmc::view("object")));
+        CHECK(store.addState("BM-group", aState(1, 1, 1, 100), named({"alice"}),
+                             bmc::view("object")));
         store.addChan("BM-group", aChan("BM-chan", 1, 1, 1));
         CHECK_EQ(onceIn(store, "BM-group"), std::string("alice:1 "));
         CHECK_EQ(chansIn(store, "BM-group"), show(aChan("BM-chan", 1, 1, 1)));
         CHECK(store.addStatement("BM-group", bmc::view("m"), aStatement("alice", 1, 1)));
         store.drop("BM-group", aDropped("o1", "zoe", 1));
+        CHECK(store.addOut(anOut("BM-group", 1)) > 0);
+        store.noteTags("BM-group", {1}, 100);
+        CHECK_EQ(store.outs("BM-group").size(), size_t(1));
+        CHECK_EQ(store.tagsSince("BM-group", 100).size(), size_t(1));
         CHECK_EQ(store.statements("BM-group").size(), size_t(1));
         CHECK_EQ(store.dropped("BM-group").size(), size_t(1));
     }
     box.mailbox.close();
     // An app from before leaves tables alone that it does not know, so the format stays this one.
     CHECK_EQ(sqlOn(box.path, "PRAGMA user_version"), std::string("2 "));
+}
+
+// A row with nothing but its group, as one is first written: what is empty comes back empty.
+TEST(group_store_outbox_bare) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    bmc::GroupOut out;
+    out.group = "BM-a";
+    out.row = store.addOut(out);
+    const auto found = store.outAt(out.row);
+    CHECK(found);
+    CHECK_EQ(showAll(*found), showAll(out));
+    CHECK_EQ(outsIn(store, "BM-a"), showAll(out));
+}
+
+TEST(group_store_outbox) {
+    Box box;
+    std::vector<bmc::GroupOut> mine, others; // of BM-a and of BM-b, as they should come back
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+        // Both groups get every command, kind, state and reason, row by row in turns.
+        for (int i = 0; i <= 16; ++i)
+            for (auto *rows : {&mine, &others}) {
+                auto out = anOut(rows == &mine ? "BM-a" : "BM-b", i);
+                out.row = store.addOut(out);
+                rows->push_back(std::move(out));
+            }
+        CHECK_THROWS(store.addOut(anOut("BM-nobody", 1)));
+    }
+    box.reopen();
+    {
+        GroupStore store(box.mailbox);
+        for (const auto *rows : {&mine, &others}) {
+            std::string listed;
+            for (const auto &out : *rows) {
+                const auto found = store.outAt(out.row);
+                CHECK(found);
+                CHECK_EQ(showAll(*found), showAll(out));
+                auto brief = out;
+                if (!shortBody(out))
+                    brief.body.clear();
+                listed += showAll(brief);
+            }
+            CHECK_EQ(outsIn(store, rows->front().group), listed);
+        }
+
+        // setOut() changes all but the row, the group and the command. The chat keeps its body when
+        // none is given.
+        const auto chat = mine[1];
+        auto changed = anOut("BM-b", 8); // another value in every field
+        changed.row = chat.row;
+        changed.cmd = bmc::group::Cmd::Post;
+        changed.body.clear();
+        store.setOut(changed);
+        changed.group = chat.group;
+        changed.cmd = chat.cmd;
+        changed.body = chat.body;
+        CHECK_EQ(showAll(*store.outAt(chat.row)), showAll(changed));
+        CHECK_EQ(showAll(*store.outAt(mine[2].row)), showAll(mine[2]));
+        CHECK_EQ(showAll(*store.outAt(others[1].row)), showAll(others[1]));
+        changed.kind.reset();
+        changed.body = "another body";
+        store.setOut(changed);
+        CHECK_EQ(showAll(*store.outAt(chat.row)), showAll(changed));
+
+        store.removeOut(mine[3].row);
+        CHECK(!store.outAt(mine[3].row));
+        CHECK_EQ(store.outs("BM-a").size(), mine.size() - 1);
+        CHECK_EQ(store.outs("BM-b").size(), others.size());
+        store.removeOut(mine[3].row); // nothing is there
+        // A number is not given twice: the job of a row knows it by its number.
+        const int64_t last = others.back().row;
+        store.removeOut(last);
+        CHECK(store.addOut(anOut("BM-a", 1)) > last);
+
+        // The longest body there is, a post's: outAt() has it, and it stays when setOut() has none.
+        auto post = anOut("BM-a", 2);
+        post.body = std::string(261000, 'p');
+        post.row = store.addOut(post);
+        CHECK(store.outAt(post.row)->body == post.body);
+        for (const auto &out : store.outs("BM-a"))
+            CHECK(out.row != post.row || out.body.empty());
+        auto worked = post;
+        worked.body.clear();
+        worked.state = bmc::GroupOut::State::Out;
+        store.setOut(worked);
+        CHECK(store.outAt(post.row)->body == post.body);
+        // A body comes back with all its bytes, whatever they are.
+        auto statement = anOut("BM-a", 3);
+        statement.body = std::string("\xef\xbb\xbf\xff\0x", 6);
+        statement.row = store.addOut(statement);
+        CHECK(store.outAt(statement.row)->body == statement.body);
+        CHECK(store.outs("BM-a").back().body == statement.body);
+
+        CHECK(!store.hasJob(""));
+        bmc::NetworkJob job;
+        job.kind = "group";
+        job.address = std::to_string(post.row);
+        job.payload = Bytes(100, 1);
+        job.expires = 5000000000;
+        const auto id = box.mailbox.addJob(job);
+        CHECK(store.hasJob(id));
+        CHECK(!store.hasJob(id + "x"));
+        box.mailbox.removeJob(id);
+        CHECK(!store.hasJob(id));
+    }
+    // A number that no enum has, as only a damaged mailbox has it: the row is left out.
+    box.mailbox.close();
+    const char *const damage[] = {"cmd=16",  "cmd=-2",   "kind=2", "kind=-2",
+                                  "state=5", "state=-1", "why=12", "why=-1"};
+    for (size_t k = 0; k < std::size(damage); ++k)
+        sqlOn(box.path, ("UPDATE group_outbox SET " + std::string(damage[k]) +
+                         " WHERE id=" + std::to_string(others[k].row))
+                            .c_str());
+    box.reopen();
+    GroupStore store(box.mailbox);
+    for (size_t k = 0; k < std::size(damage); ++k)
+        CHECK(!store.outAt(others[k].row));
+    std::vector<int64_t> left, expected;
+    for (const auto &out : store.outs("BM-b"))
+        left.push_back(out.row);
+    for (size_t i = std::size(damage); i + 1 < others.size(); ++i)
+        expected.push_back(others[i].row); // the last one was removed
+    CHECK(left == expected);
+}
+
+TEST(group_store_tags) {
+    Box box;
+    const bmc::group::Tag top = ~bmc::group::Tag(0), high = bmc::group::Tag(1) << 63;
+    {
+        GroupStore store(box.mailbox);
+        CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+        CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+        store.noteTags("BM-a", {1, 2}, 100);
+        CHECK_EQ(tagsIn(store, "BM-a", 99), std::string());
+        CHECK_EQ(tagsIn(store, "BM-a", 100), std::string("1 2 ")); // then or earlier
+        // 1 is forgotten, 2 keeps its second and 3 is new.
+        store.noteTags("BM-a", {2, 3}, 200);
+        CHECK_EQ(tagsIn(store, "BM-a", 150), std::string("2 "));
+        CHECK_EQ(tagsIn(store, "BM-a", 200), std::string("2 3 "));
+        // One that was forgotten and comes again is new.
+        store.noteTags("BM-a", {1, 2, 3}, 300);
+        CHECK_EQ(tagsIn(store, "BM-a", 299), std::string("2 3 "));
+        CHECK_EQ(tagsIn(store, "BM-a", 300), std::string("1 2 3 "));
+        // All 64 bits of a tag count, one that is given twice is one, and each group has its own.
+        store.noteTags("BM-b", {top, 2, high, top}, 50);
+        CHECK(store.tagsSince("BM-b", 50) == (std::set<bmc::group::Tag>{2, high, top}));
+        CHECK_EQ(tagsIn(store, "BM-a", 100), std::string("2 "));
+    }
+    box.reopen();
+    {
+        GroupStore store(box.mailbox);
+        CHECK_EQ(tagsIn(store, "BM-a", 300), std::string("1 2 3 "));
+        store.noteTags("BM-a", {}, 400);
+        CHECK_EQ(tagsIn(store, "BM-a", 400), std::string());
+        CHECK_EQ(store.tagsSince("BM-b", 400).size(), size_t(3));
+    }
+    // All or nothing: where a tag cannot be written, none is forgotten either.
+    box.mailbox.close();
+    sqlOn(box.path, "CREATE TRIGGER no_tags BEFORE INSERT ON group_tags BEGIN SELECT "
+                    "RAISE(ABORT,'no'); END");
+    box.reopen();
+    GroupStore store(box.mailbox);
+    CHECK_THROWS(store.noteTags("BM-b", {9}, 500));
+    CHECK_EQ(store.tagsSince("BM-b", 500).size(), size_t(3));
+}
+
+TEST(group_store_people) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+    CHECK(store.people("BM-a").empty());
+    // A private state tells the day, who let them in and the key of each.
+    CHECK(store.addState("BM-a", aState(1, 2, 2, 200),
+                         {{"alice", {100, "alice", Bytes(2, 2)}},
+                          {"bob", {101, "alice", Bytes(2, 3)}},
+                          {"dora", {103, "bob", {}}}},
+                         bmc::view("rev 2")));
+    CHECK_EQ(peopleIn(store, "BM-a"),
+             std::string("alice 100 alice 0202; bob 101 alice 0303; dora 103 bob ; "));
+    // A later state of a public group tells other days and no keys, and the keys stay.
+    CHECK(store.addState("BM-a", aState(1, 3, 3, 300),
+                         {{"alice", {200, "", {}}}, {"bob", {202, "zoe", {}}}},
+                         bmc::view("rev 3")));
+    CHECK_EQ(peopleIn(store, "BM-a"),
+             std::string("alice 200  0202; bob 202 zoe 0303; dora 103 bob ; "));
+    // An older one that comes late changes nothing of those who are in a newer one, but brings the
+    // key that was not known.
+    CHECK(store.addState("BM-a", aState(1, 1, 1, 100),
+                         {{"alice", {1, "x", Bytes(2, 9)}},
+                          {"bob", {2, "x", Bytes(2, 9)}},
+                          {"carol", {90, "x", Bytes(2, 4)}},
+                          {"dora", {3, "x", Bytes(2, 5)}}},
+                         bmc::view("rev 1")));
+    CHECK_EQ(peopleIn(store, "BM-a"), std::string("alice 200  0202; bob 202 zoe 0303; "
+                                                  "carol 90 x 0404; dora 103 bob 0505; "));
+    // A newer state that has another key brings it.
+    CHECK(store.addState("BM-a", aState(1, 4, 4, 400), {{"bob", {303, "alice", Bytes(2, 6)}}},
+                         bmc::view("rev 4")));
+    CHECK_EQ(peopleIn(store, "BM-a"), std::string("alice 200  0202; bob 303 alice 0606; "
+                                                  "carol 90 x 0404; dora 103 bob 0505; "));
+    // Somebody whom no state had yet has the key alone.
+    store.setKey("BM-a", "zed", Bytes(2, 7));
+    CHECK_EQ(peopleIn(store, "BM-a"),
+             std::string("alice 200  0202; bob 303 alice 0606; carol 90 x 0404; "
+                         "dora 103 bob 0505; zed 0  0707; "));
+    CHECK(!store.once("BM-a").count("zed"));
+    // A public state with a closed box, and the same one when the box opens.
+    auto closed = aState(1, 5, 5, 500);
+    closed.content = bmc::Secret();
+    CHECK(store.addState("BM-a", closed, {{"zed", {7, "", {}}}}, bmc::view("rev 5")));
+    CHECK_EQ(store.people("BM-a").at("zed").day, 7);
+    CHECK_EQ(store.people("BM-a").at("zed").by, std::string());
+    CHECK(store.addState("BM-a", aState(1, 5, 5, 500), {{"zed", {7, "alice", {}}}},
+                         bmc::view("rev 5")));
+    CHECK_EQ(store.people("BM-a").at("zed").by, std::string("alice"));
+    CHECK_EQ(bmc::hex(store.people("BM-a").at("zed").key), std::string("0707"));
+    CHECK(store.once("BM-a").count("zed"));
+    // Each group has its own.
+    CHECK(store.addState("BM-b", aState(1, 1, 1, 100), {{"bob", {50, "carol", Bytes(2, 8)}}},
+                         bmc::view("b's")));
+    CHECK_EQ(peopleIn(store, "BM-b"), std::string("bob 50 carol 0808; "));
+    CHECK_EQ(store.people("BM-a").at("bob").day, 303);
+}
+
+// trimHides() looks closer only when a group has more rows than it may keep.
+TEST(group_store_hides_trimmed) {
+    Box box;
+    GroupStore store(box.mailbox);
+    CHECK(store.add({"BM-a", "BM-me", "A", 1, {}, {}}));
+    CHECK(store.add({"BM-b", "BM-me", "B", 2, {}, {}}));
+    // A hide of a message that is not here.
+    const auto hide = [&](const char *group, uint8_t message, uint8_t named) {
+        store.addHide(group, Bytes(32, message), {true, "BM-ben", 10 * named, 0},
+                      {Bytes(32, named)});
+    };
+    // How many rows name each of the messages 1 to 4.
+    const auto rows = [&](const char *group) {
+        std::string counts;
+        for (uint8_t named = 1; named <= 4; ++named)
+            counts += std::to_string(store.hidings(group, Bytes(32, named)).size());
+        return counts;
+    };
+    for (uint8_t named = 1; named <= 3; ++named)
+        hide("BM-a", 100 + named, named);
+    hide("BM-b", 101, 1);
+    store.trimHides("BM-a", 3);
+    CHECK_EQ(rows("BM-a"), std::string("1110"));
+    hide("BM-a", 104, 4);
+    store.trimHides("BM-a", 3); // one too many: the oldest goes
+    CHECK_EQ(rows("BM-a"), std::string("0111"));
+    CHECK_EQ(rows("BM-b"), std::string("1000"));
 }

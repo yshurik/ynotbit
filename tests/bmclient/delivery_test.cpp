@@ -2,6 +2,7 @@
 // and the scan that reads the node's store. The fixtures are the same as tests/delivery_tests.cpp,
 // which pins the same behaviour through the Qt veneer.
 #include "fake_node.h"
+#include "pow_guards.h"
 #include <atomic>
 #include <bmc/cache.h>
 #include <bmc/chat_format.h>
@@ -26,6 +27,8 @@
 extern "C" {
 #include <ntb-address.h>
 }
+
+using fake::HeldWork;
 
 namespace {
 // One simulated instant for a whole test: the proof of work needs real time, the protocol does
@@ -80,17 +83,6 @@ std::string anAddress(uint32_t n) {
     ntb_address_encode(&a, text);
     return text;
 }
-
-// Holds the searches of the proof of work where they are, until it goes out of scope, however that
-// happens.
-struct PowHeld {
-    PowHeld() {
-        bmc::ProofOfWork::holdForTesting(true);
-    }
-    ~PowHeld() {
-        bmc::ProofOfWork::holdForTesting(false);
-    }
-};
 
 // Turns both ends until `done`; the proof of work runs on its own threads, so the wall clock is the
 // only deadline. A letter's way is a few searches in a row, each as long as it happens to be (the
@@ -198,7 +190,7 @@ TEST(a_job_set_aside_for_a_smaller_one_is_mined_again_and_finishes) {
     // that sets it aside (it was, one run in twenty on the Windows runner, where that tick comes
     // 150 to 300 ms after it started): the search is held until the small job is queued and that
     // tick has come, and let go after it.
-    std::optional<PowHeld> held{std::in_place};
+    std::optional<HeldWork> held{std::in_place};
     // 20 KB for an hour is about 2e7 trials: seconds on the slowest machines that run this.
     const auto medium = queueBroadcast(a, b, "Medium", 20000, 3600);
     a.delivery->tick(a.mailbox, a.vault, true, kNow());
@@ -240,7 +232,7 @@ TEST(the_work_of_a_job_counts_the_life_of_its_object_and_not_only_its_size) {
     // 100 bytes for 28 days is about 4e7 trials; 20 KB for an hour is about 2e7: the bigger object
     // is the cheaper job, and it goes first though the other was being mined. The search is held
     // until the tick that sets the long one aside has come, as in the test of the job set aside.
-    std::optional<PowHeld> held{std::in_place};
+    std::optional<HeldWork> held{std::in_place};
     const auto longLived = queueBroadcast(a, b, "Long", 100, 28 * 86400);
     a.delivery->tick(a.mailbox, a.vault, true, kNow());
     CHECK(a.delivery->working());

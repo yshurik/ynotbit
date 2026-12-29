@@ -87,6 +87,7 @@ std::string statusJson(int peers, int pending, int64_t now, int64_t objects, int
     auto number = [](int64_t value) { return std::to_string(value); };
     return jsonObject({{"attempts", number(int64_t(stats.attempts))},
                        {"caught_up", stats.caught_up ? "true" : "false"},
+                       {"clock_off", number(stats.clock_off)},
                        {"eligible_addresses", number(stats.eligible_addresses)},
                        {"established_incoming", number(stats.established_incoming)},
                        {"established_outgoing", number(stats.established_outgoing)},

@@ -10,6 +10,10 @@ struct ntb_network_peer_stats {
          * has caught up with the network (ntb-catch-up.h). */
         unsigned lists;
         bool caught_up;
+        /* How far this computer's clock is ahead of theirs, in seconds
+         * (negative: behind), as of the last time some of them had told: 0
+         * before. While it is wrong the node has not caught up. */
+        int64_t clock_off;
 };
 /* One connected peer, for the list the app shows. The strings are the network's own,
  * good until its next tick. */

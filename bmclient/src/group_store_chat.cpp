@@ -172,6 +172,16 @@ void GroupStore::addHide(const std::string &group, ByteView message, const group
 }
 
 void GroupStore::trimHides(const std::string &group, int most) {
+    // The statement below looks up the message of every row in group_messages and sorts those of
+    // the messages that are not here. With no more than `most` rows in all it removes none, and the
+    // rows are counted from an index alone.
+    {
+        Statement s(db_, "SELECT count(*) FROM group_hides WHERE group_address=?");
+        s.text(1, group);
+        s.row();
+        if (s.number(0) <= most)
+            return;
+    }
     // All after the `most` newest; a LIMIT of -1 is none.
     Statement s(db_, "DELETE FROM group_hides WHERE id IN (SELECT h.id FROM group_hides h WHERE "
                      "h.group_address=?1 AND NOT EXISTS (SELECT 1 FROM group_messages m WHERE "
@@ -222,6 +232,19 @@ std::optional<int64_t> GroupStore::lastLineTime(const std::string &group,
     if (!s.row())
         return {};
     return s.number(0);
+}
+
+void GroupStore::moveLines(const std::string &group, const std::string &person, int64_t from,
+                           int64_t to) {
+    // ?4 is `from`: those before it stay, and the moved ones are not to come before them.
+    Statement s(db_, "UPDATE group_lines SET time=MAX(?1,IFNULL((SELECT MAX(time) FROM group_lines "
+                     "WHERE group_address=?2 AND person=?3 AND time<?4),0)) "
+                     "WHERE group_address=?2 AND person=?3 AND time>=?4");
+    s.number(1, to);
+    s.text(2, group);
+    s.text(3, person);
+    s.number(4, from);
+    s.row();
 }
 
 std::vector<group::Line> GroupStore::lines(const std::string &group) const {

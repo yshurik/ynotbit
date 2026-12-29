@@ -70,6 +70,9 @@ class ProofOfWork {
     // any moment, so a test that needs a job to be still unsolved when something else happens holds
     // the search until then, and lets go after it.
     static void holdForTesting(bool on);
+    // While on, start() has its answer at once and without a thread, and valid() takes any nonce.
+    // The expiry is checked as always. For tests with many programs or many days.
+    static void easyForTesting(bool on);
     // The solver searches alongside the CPU workers (null: CPU only).
     static void setSolver(std::shared_ptr<PowSolver> solver);
     static void setSolverEnabled(bool on);

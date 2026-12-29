@@ -155,6 +155,17 @@ Bytes compressed(ByteView point) {
     return compressed(parsed);
 }
 
+Bytes uncompressed(ByteView key) {
+    secp256k1_pubkey point;
+    if (!parsePoint(point, key))
+        throw Error(Code::Argument, "not a public key: 33 bytes, a point of the curve");
+    Bytes full(65);
+    size_t length = full.size();
+    secp256k1_ec_pubkey_serialize(context(), full.data(), &length, &point,
+                                  SECP256K1_EC_UNCOMPRESSED);
+    return full;
+}
+
 bool isPublicKey(ByteView key) {
     secp256k1_pubkey point;
     return parsePoint(point, key);

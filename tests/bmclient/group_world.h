@@ -1,10 +1,14 @@
-// The people of the tests of groups, a group whose coordinator's program is the test itself, and a
-// program that reads it. The objects are made as the network would bring them, without proof of
-// work, which the scan does not check.
+// The people of the tests of groups, a group whose coordinator's program is the test itself, a
+// program that reads it, and how it writes to the group. The objects of the coordinator and of the
+// others are made as the network would bring them, without proof of work, which the scan does not
+// check.
 #pragma once
 #include "fake_node.h"
+#include "pow_guards.h"
 #include <algorithm>
 #include <bmc/client.h>
+#include <bmc/delivery.h>
+#include <bmc/error.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_lines.h>
@@ -21,6 +25,7 @@
 #include <bmc/wire.h>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -101,6 +106,18 @@ inline bmc::group::Message said(bmc::group::Cmd cmd, const std::string &about = 
 inline bmc::group::Message chat(const std::string &body) {
     auto message = said(bmc::group::Cmd::Chat);
     message.body = body;
+    return message;
+}
+inline bmc::group::Message post(const std::string &subject, const std::string &body) {
+    auto message = said(bmc::group::Cmd::Post);
+    message.subject = subject;
+    message.body = body;
+    return message;
+}
+// An order of the owner.
+inline bmc::group::Message ordered(bmc::group::Order order) {
+    auto message = said(bmc::group::Cmd::Order);
+    message.order = std::move(order);
     return message;
 }
 // The `add` of somebody of a crowd. Their keys are made in no time, where person() makes a search.
@@ -342,6 +359,17 @@ inline bool opens(Reader &reader, const HandmadeGroup &of, bool takesPart = fals
 inline bool opensAt(Reader &reader, const HandmadeGroup &of, int64_t when) {
     return reader.client->groups().open(*reader.mailbox, of.address(), reader.me, when);
 }
+// Members of a crowd (newcomer()), put into the draft by the owner: their addresses.
+inline std::vector<std::string> addCrowd(HandmadeGroup &group, int from, int count) {
+    std::vector<std::string> made;
+    for (int i = from; i < from + count; ++i) {
+        const auto add = newcomer(i);
+        group.draft.list.members[add.address] = {int(group.draft.created / kDay),
+                                                 group.owner.address, add.keys.encryption};
+        made.push_back(add.address);
+    }
+    return made;
+}
 // The reader takes part in the group, which was opened then, and has read its next state.
 inline void join(Reader &reader, HandmadeGroup &group, int64_t opened = kNow) {
     CHECK(opensAt(reader, group, opened));
@@ -370,6 +398,37 @@ inline const bmc::Groups::Group &openGroup(Reader &reader, const std::string &ad
     const auto *found = reader.group(address);
     CHECK(found);
     return *found;
+}
+// The newest state that the reader has of a group.
+inline const bmc::group::State &newestState(Reader &reader, const std::string &address) {
+    const auto &shown = openGroup(reader, address);
+    CHECK(shown.state);
+    return *shown.state;
+}
+// The admins of the settled list, "ben carol".
+inline std::string adminsOf(Reader &reader, const std::string &address) {
+    std::vector<std::string> names;
+    for (const auto &admin : openGroup(reader, address).settled.list.admins)
+        names.push_back(nameOf(admin));
+    std::sort(names.begin(), names.end());
+    std::string all;
+    for (const auto &name : names)
+        all += (all.empty() ? "" : " ") + name;
+    return all;
+}
+// The messages of the chat or the posts that were taken, in their order.
+inline std::vector<bmc::GroupMessage> messagesOf(Reader &reader, const std::string &group,
+                                                 bool posts = false) {
+    return bmc::GroupStore(*reader.mailbox).messages(group, posts);
+}
+// The same as "ben hello", and "ben News: hello" for a post.
+inline std::vector<std::string> shown(Reader &reader, const std::string &group,
+                                      bool posts = false) {
+    std::vector<std::string> found;
+    for (const auto &message : messagesOf(reader, group, posts))
+        found.push_back(nameOf(message.author) + " " + (posts ? message.subject + ": " : "") +
+                        message.body);
+    return found;
 }
 inline std::vector<bmc::group::SeenStatement> statementsOf(Reader &reader,
                                                            const std::string &address) {
@@ -408,12 +467,280 @@ inline void makeAnew(const std::string &folder) {
     CHECK(store);
     ntb_object_db_close(store);
 }
+// Changes the file of a mailbox behind its back.
+inline void damage(Reader &reader, const std::string &sql) {
+    sqlite3 *db = nullptr;
+    CHECK_EQ(sqlite3_open_v2(reader.mailPath.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
+             SQLITE_OK);
+    const auto &key = reader.vault->mailboxKey(reader.mailboxKey);
+    CHECK_EQ(sqlite3_key(db, key.data(), int(key.size())), SQLITE_OK);
+    CHECK_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+}
+// The objects that wait for the node to take them.
+inline std::vector<bmc::Bytes> spooled(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    const auto folder = bmc::path(reader.folder + "/publish");
+    if (std::filesystem::is_directory(folder))
+        for (const auto &entry : std::filesystem::directory_iterator(folder))
+            found.push_back(bmc::test::readFile(entry.path().string()));
+    return found;
+}
+// The relay of the nodes: every object that one of these has in its folder `publish` goes into the
+// stores of all of them, with `now` as its arrival, and the receipt says that it was offered. The
+// clock of `skewed` is `skew` seconds ahead of `now`, or behind. How many there were.
+inline int pass(std::initializer_list<Reader *> all, int64_t now, const Reader *skewed = nullptr,
+                int64_t skew = 0) {
+    const auto clock = [&](const Reader *one) { return one == skewed ? now + skew : now; };
+    int count = 0;
+    for (Reader *from : all) {
+        for (const auto &object : spooled(*from))
+            for (Reader *to : all)
+                to->get(object, clock(to));
+        count += relay(from->folder, {}, clock(from), clock(from));
+    }
+    return count;
+}
+// What a reader has in hand: how far it has read, its jobs and the rows of its outboxes.
+inline std::string standing(Reader &reader) {
+    std::string all = std::to_string(reader.mailbox->checkpoint());
+    for (const auto &job : reader.mailbox->jobs())
+        all += " " + job.id + " " + job.state;
+    bmc::GroupStore store(*reader.mailbox);
+    for (const auto &group : store.groups())
+        for (const auto &row : store.outs(group.address))
+            all += " " + std::to_string(row.row) + " " + std::to_string(int(row.state)) + " " +
+                   row.job;
+    return all;
+}
+// One turn of a program that has caught up; whether it did anything.
+inline bool turn(Reader &reader, int64_t now) {
+    const auto before = standing(reader);
+    const auto report = reader.client->step(now, true, true);
+    return !report.upToDate || report.working || standing(reader) != before;
+}
+// Turns all of them, each caught up, with the relay between them, until nothing moves any more.
+// `skewed` and `skew` as for pass().
+inline void goOn(std::initializer_list<Reader *> all, int64_t now, const Reader *skewed = nullptr,
+                 int64_t skew = 0) {
+    for (int round = 0; round < 1000; ++round) {
+        bool moved = false;
+        for (Reader *reader : all)
+            moved = turn(*reader, reader == skewed ? now + skew : now) || moved;
+        if (!pass(all, now, skewed, skew) && !moved)
+            return;
+    }
+    CHECK(!"the programs do not come to rest");
+}
+// The rows of the outbox of a group in one string, "chat waits network; post works; remove failed
+// gone; state out".
+inline std::string outbox(Reader &reader, const std::string &group) {
+    static const char *const commands[] = {
+        "chat",   "post", "add",     "remove", "ban", "unban", "leave", "hide",
+        "unhide", "asks", "request", "accept", "key", "owner", "state", "order"};
+    static const char *const states[] = {"waits", "works", "out", "done", "failed"};
+    static const char *const reasons[] = {"",       "network", "room", "later", "public", "gone",
+                                          "closed", "long",    "old",  "lost",  "crowd",  "exists"};
+    std::string all;
+    for (const auto &row : bmc::GroupStore(*reader.mailbox).outs(group)) {
+        all += (all.empty() ? "" : "; ") + std::string(row.cmd ? commands[int(*row.cmd)] : "state");
+        all += std::string(" ") + states[int(row.state)];
+        if (row.why != bmc::GroupOut::Why::None)
+            all += std::string(" ") + reasons[int(row.why)];
+    }
+    return all;
+}
 // The vault that a test locks is shared with the others, so it is opened again however it ends.
 struct Reopen {
     Reader &reader;
     ~Reopen() {
         if (!reader.vault->unlocked())
             reader.vault->unlock(reader.vaultPath, reader.password);
+    }
+};
+// The identity of a reader is taken out of its vault, which other tests share, and put back
+// however the test ends.
+struct Without {
+    Reader &reader;
+    const std::string name;
+    Without(Reader &reader, const std::string &name) : reader(reader), name(name) {
+        reader.vault->deleteIdentity(reader.me);
+    }
+    ~Without() {
+        reader.vault->addIdentity(person(name));
+    }
+};
+
+// What goes out to a group, as the tests of it do it and look at it.
+
+// The reader says it to the group, at `nowMs`; the row.
+inline int64_t say(Reader &reader, const HandmadeGroup &group, bmc::group::Message message,
+                   int64_t nowMs) {
+    return reader.client->groups().send(*reader.mailbox, *reader.vault, group.address(),
+                                        std::move(message), nowMs);
+}
+inline bool cancel(Reader &reader, int64_t row) {
+    return reader.client->groups().cancel(*reader.mailbox, *reader.vault, row);
+}
+// What send() refuses with; the code 0 when it takes the message.
+inline bmc::Code refusal(Reader &reader, const std::string &group, bmc::group::Message message) {
+    try {
+        reader.client->groups().send(*reader.mailbox, *reader.vault, group, std::move(message),
+                                     kNow * 1000);
+    } catch (const bmc::Error &e) {
+        return e.code();
+    }
+    return bmc::Code(0);
+}
+// The groups' turn alone, told that the program has caught up.
+inline void tick(Reader &reader, int64_t now) {
+    reader.client->groups().tick(reader.client->cache(), *reader.mailbox, *reader.vault, now, true);
+}
+// The delivery's turn alone, with the groups or without them.
+inline void deliver(Reader &reader, int64_t now, bool online = true, bool withGroups = true) {
+    reader.client->delivery().tick(*reader.mailbox, *reader.vault, online, now,
+                                   withGroups ? &reader.client->groups() : nullptr);
+}
+// The scan and the groups' turn, as a step begins.
+inline void readAndLook(Reader &reader, int64_t now) {
+    reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault, now, 512,
+                                   150, &reader.client->groups());
+    tick(reader, now);
+}
+// The jobs of the rows of an outbox.
+inline std::vector<bmc::NetworkJob> groupJobs(Reader &reader) {
+    std::vector<bmc::NetworkJob> found;
+    for (auto &job : reader.mailbox->jobs())
+        if (job.kind == "group")
+            found.push_back(std::move(job));
+    return found;
+}
+// The broadcasts that have come to a reader's node, the states among them.
+inline std::vector<bmc::Bytes> broadcasts(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : reader.client->cache().after(0, 2000))
+        if (bmc::Wire::header(object.payload)->type == 3)
+            found.push_back(std::move(object.payload));
+    return found;
+}
+// The messages that have come to a reader's node, chats and posts among them.
+inline std::vector<bmc::Bytes> arrived(Reader &reader) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : reader.client->cache().after(0, 2000))
+        if (bmc::Wire::header(object.payload)->type == 2)
+            found.push_back(std::move(object.payload));
+    return found;
+}
+// Whether this identity opens the message in the object.
+inline bool opensWith(const bmc::Identity &identity, const bmc::Bytes &object) {
+    return bmc::Wire::decodeMessage(object, identity).has_value();
+}
+// The message in an object that this identity opens: a chan's, or the coordinator's.
+inline bmc::group::Message opened(const bmc::Identity &with, const bmc::Bytes &object) {
+    const auto read = bmc::Wire::decodeMessage(object, with);
+    CHECK(read);
+    auto message = bmc::group::readMessage(read->message.body);
+    CHECK(message);
+    return std::move(*message);
+}
+inline std::vector<bmc::GroupOut> rowsOf(Reader &reader, const std::string &group) {
+    return bmc::GroupStore(*reader.mailbox).outs(group);
+}
+// A row of an outbox, with its body.
+inline bmc::GroupOut rowAt(Reader &reader, int64_t row) {
+    const auto found = bmc::GroupStore(*reader.mailbox).outAt(row);
+    CHECK(found);
+    return *found;
+}
+inline void setRow(Reader &reader, const bmc::GroupOut &row) {
+    bmc::GroupStore(*reader.mailbox).setOut(row);
+}
+inline bmc::NetworkJob jobOf(Reader &reader, int64_t row) {
+    for (auto &job : groupJobs(reader))
+        if (job.address == std::to_string(row))
+            return job;
+    CHECK(!"the row has a job");
+    return {};
+}
+// What waits is made and mined, and none of it is handed over: this delivery has no groups.
+inline void makeReady(Reader &reader, int64_t now) {
+    tick(reader, now);
+    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
+        deliver(reader, now, true, false);
+    for (const auto &job : groupJobs(reader))
+        CHECK_EQ(job.state, std::string("ready"));
+}
+// What waits is made, mined and handed to the node, and nothing comes back.
+inline void handOut(Reader &reader, int64_t now) {
+    tick(reader, now);
+    for (size_t i = 0, turns = groupJobs(reader).size() + 10; i < turns; ++i)
+        deliver(reader, now);
+}
+
+// The receipt of a node that has refused the object of a job, and a step.
+inline void reject(Reader &reader, const bmc::NetworkJob &job, const bmc::Bytes &object,
+                   int64_t now) {
+    std::filesystem::create_directories(bmc::path(reader.folder + "/receipts"));
+    const auto text =
+        "{\"state\":\"rejected\",\"hash\":\"" + bmc::Protocol::inventoryHash(object) + "\"}";
+    bmc::test::writeFile(reader.folder + "/receipts/" + job.id + ".json", bmc::view(text));
+    reader.client->step(now, true, true);
+    tick(reader, now); // the look after that step
+}
+
+// The orders of the owner that more than one file of tests gives.
+inline bmc::group::Order about(const std::string &text) {
+    bmc::group::Order order;
+    order.about = text;
+    return order;
+}
+inline bmc::group::Order kindOf(bmc::group::Kind kind) {
+    bmc::group::Order order;
+    order.kind = kind;
+    return order;
+}
+inline bmc::group::Order refusing(std::vector<bmc::group::Tag> tags) {
+    bmc::group::Order order;
+    order.refuse = std::move(tags);
+    return order;
+}
+inline bmc::group::Order closing() {
+    bmc::group::Order order;
+    order.close = true;
+    return order;
+}
+// The order of the owner, given at `now` in the owner's program; its row.
+inline int64_t give(Reader &owner, const HandmadeGroup &group, bmc::group::Order order,
+                    int64_t now) {
+    return say(owner, group, ordered(std::move(order)), now * 1000);
+}
+
+// A group of alice's that this program runs, as another computer of alice's has made it: ben an
+// admin and dave a member. start() gives the first state to all three, who are caught up then.
+struct Run {
+    HandmadeGroup group{"alice", "Yosemite", bmc::group::Kind::Private, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"}, ben{bmc::test::tempDir(), "ben"},
+        dave{bmc::test::tempDir(), "dave"};
+    bmc::Bytes first;
+    Run() {
+        admit(group, {"dave"});
+    }
+    std::string address() const {
+        return group.address();
+    }
+    // The reader takes part and has the first state.
+    void join(Reader &reader) {
+        CHECK(opensAt(reader, group, kNow));
+        reader.get(first, kCreated + kHour);
+    }
+    void start() {
+        first = group.state(kCreated + kHour);
+        for (Reader *one : {&alice, &ben, &dave})
+            join(*one);
+        go(kNow);
+    }
+    void go(int64_t now) {
+        goOn({&alice, &ben, &dave}, now);
     }
 };
 } // namespace fake

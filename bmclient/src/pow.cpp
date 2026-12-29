@@ -15,6 +15,7 @@ namespace bmc {
 namespace {
 std::atomic_bool solverOn{true};
 std::atomic_bool held{false};
+std::atomic_bool easy{false};
 std::mutex solverLock;
 std::shared_ptr<PowSolver> &solverSlot() {
     static std::shared_ptr<PowSolver> solver;
@@ -70,10 +71,14 @@ bool ProofOfWork::valid(ByteView object, int64_t at, uint64_t trials, uint64_t e
     if (!h || h->expires < at || h->expires > at + 28 * 86400 + 10800)
         return false;
     try {
+        // Throws for what the network has no requirement for, so that stays refused when any nonce
+        // is taken.
+        const auto most = target(object.size(), h->expires - at, trials, extra);
+        if (easy)
+            return true;
         unsigned char initial[64];
         SHA512(object.data() + 8, object.size() - 8, initial);
-        return value(object.data(), initial) <=
-               target(object.size(), h->expires - at, trials, extra);
+        return value(object.data(), initial) <= most;
     } catch (...) {
         return false;
     }
@@ -85,6 +90,11 @@ void ProofOfWork::start(Bytes object, uint64_t trials, uint64_t extra) {
     if (!h)
         throw std::runtime_error("Invalid proof-of-work object");
     const auto threshold = target(object.size(), h->expires - now(), trials, extra);
+    if (easy) { // no search, and so no thread: the object as it came is the answer
+        result_ = std::move(object);
+        done_ = true;
+        return;
+    }
     cancel_ = false;
     done_ = false;
     unsigned char initial[64];
@@ -137,6 +147,9 @@ void ProofOfWork::start(Bytes object, uint64_t trials, uint64_t extra) {
 
 void ProofOfWork::holdForTesting(bool on) {
     held = on;
+}
+void ProofOfWork::easyForTesting(bool on) {
+    easy = on;
 }
 void ProofOfWork::setSolver(std::shared_ptr<PowSolver> solver) {
     std::lock_guard guard(solverLock);

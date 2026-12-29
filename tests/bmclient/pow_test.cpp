@@ -1,3 +1,4 @@
+#include "pow_guards.h"
 #include <algorithm>
 #include <atomic>
 #include <bmc/clock.h>
@@ -7,6 +8,9 @@
 #include <chrono>
 #include <memory>
 #include <thread>
+
+using fake::EasyWork;
+using fake::HeldWork;
 
 namespace {
 bool waitDone(bmc::ProofOfWork &pow, int ms) {
@@ -181,4 +185,34 @@ TEST(proof_of_work_refuses_an_object_that_is_not_one) {
     CHECK_THROWS(pow.start(bmc::Bytes()));       // nothing at all
     CHECK_THROWS(pow.start(bmc::unhex("0000"))); // shorter than a header
     CHECK(!pow.done());                          // and no worker was left running for it
+}
+
+TEST(pow_easy) {
+    using bmc::ProofOfWork;
+    const int64_t at = 1800000000, life = 28 * 86400;
+    // 200,000 bytes that live 28 days: a search would take far longer than a test may.
+    auto object = bmc::Wire::acknowledgment(bmc::Bytes(32, 'p'), at + life);
+    object.resize(200000, 'x');
+    ProofOfWork pow;
+    {
+        const EasyWork easy;
+        pow.start(object);
+        CHECK(pow.done());
+        CHECK_EQ(pow.take(), object); // with the nonce that it came with
+        CHECK(!pow.done() && pow.take().empty());
+        CHECK(ProofOfWork::valid(object, at));
+        CHECK(!ProofOfWork::valid(object, at + life + 1)); // it has run out
+        CHECK(ProofOfWork::valid(object, at - 10800));
+        CHECK(!ProofOfWork::valid(object, at - 10801)); // longer than 28 days and 3 hours
+        // What is no object, or asks for more work than the network does, stays refused.
+        CHECK(!ProofOfWork::valid(bmc::Bytes(100, 0), at));
+        CHECK(!ProofOfWork::valid(object, at, 2000000, 1000));
+        CHECK_THROWS(pow.start(bmc::Bytes()));
+        CHECK(!pow.done() && pow.take().empty());
+    }
+    // Off again: the nonce counts, and start() searches.
+    CHECK(!ProofOfWork::valid(object, at));
+    const HeldWork held;
+    pow.start(object);
+    CHECK(!pow.done());
 }

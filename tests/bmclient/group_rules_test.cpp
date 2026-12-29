@@ -131,8 +131,8 @@ std::vector<Case> listCases() {
         c.published = row.at("published").toInteger();
         for (const auto &statement : row.at("statements").items())
             c.statements.push_back(statementIn(statement));
-        for (const Tag tag : tagsIn(row.at("allow")))
-            c.answers.allow.insert(tag);
+        for (const auto &allowed : row.at("allow").items()) // [tag, second]
+            c.answers.allow[tagIn(allowed.items().at(0))] = allowed.items().at(1).toInteger();
         for (const Tag tag : tagsIn(row.at("refuse")))
             c.answers.refuse.insert(tag);
         cases.push_back(std::move(c));

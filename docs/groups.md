@@ -5,8 +5,10 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has all of this in its core (`bmclient/include/bmc/group_*.h`) and reads what comes from a group (`bmc/groups.h`). It does
-not send any of it yet, and no window shows it.
+ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`). There it also reads what comes from a group,
+sends chats, posts, statements and hides, and is the coordinator of the groups of its own identities (`bmc/groups.h`). It does not
+send yet what lets somebody in or restores a group (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
+`group-recover`), and no window shows a group.
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).
@@ -118,7 +120,7 @@ The box of a **private** group:
 | `chan` | `{"key":"...","signing":"..."}`: the chan's private encryption key and its public signing key |
 | `owner` | the owner's record |
 | `admins` | a list of addresses, without the owner |
-| `members` | 57 bytes for each: address (21), public encryption key (33), day of joining (2), place in `by` (1) |
+| `members` | 57 bytes for each: address (21), public encryption key (33; all of them 0 while the coordinator does not have it), day of joining (2), place in `by` (1) |
 | `banned` | 22 bytes for each: address (21), place in `by` (1) |
 | `by` | a list of addresses, the owner first: who let members in and who banned |
 | `history` | `true` when newcomers may read what was written before |
@@ -153,7 +155,8 @@ both. The content key is 32 random bytes, new for every state.
 - The entries stand in the order of their bytes, which says nothing about whose they are. A reader works out k once and tries
   every entry.
 
-An admin of a public group whose public key the coordinator does not have gets an entry with a later state.
+The state of a public group names no keys, so the coordinator may not have the public key of one of its admins, or of a member
+when the group becomes private. They have no entry then, and get one with a later state.
 
 The coordinator says a state again every 14 days with byte for byte the same body.
 
@@ -175,7 +178,7 @@ highest allowed counts as that:
 
 `chat` and `post` are the limits for one person, see [What a program takes from the chan](#what-a-program-takes-from-the-chan), and
 `admin` those for one admin, see [What becomes of a statement](#what-becomes-of-a-statement). `keyChanges` is how often a day the
-coordinator gives a private group a new number by itself.
+coordinator gives a private group a new number by itself. With 0 it does so only when it would say the state again anyway.
 
 ### Which state is newer
 
@@ -296,14 +299,25 @@ The first line that fits:
 7. **Counts**.
 
 *The owner has refused it* and *has allowed it* are the answers to what waits. Only the coordinator's program knows them, until
-the next state.
+the next state. An answer names a tag. *Allowed* is only what had arrived by the second in which the owner said so: an admin can
+use one id for many people, and what comes with it later needs an answer of its own.
 
 **Limits of an admin.** They hold for each admin and each day on which statements arrived. An admin may let in `limits.admin.add`
 people, and may put out (`remove` and `ban` together) the higher of `removeMin` and `removePercent` % of the number of members in
-the state, rounded down. Take the statements of one admin, one day and one of the two kinds that are done (lines 3 and 5) or would
-count; one that waits because its tag is in `held` takes no place. Put the done ones first, then the one that arrived first, and
-among those that arrived together the earlier one. Number the people they are about, each only once. A statement about somebody
-beyond the limit waits, if it is not done.
+the state, rounded down. Put the statements of one admin, one day and one of the two kinds in this order:
+
+1. what the state has *taken in*: the done ones (lines 3 and 5), and of the old and the refused ones (lines 2 and 4) those that ask
+   for what the state's list shows;
+2. the other old ones, and those that would count.
+
+Within both, the one that arrived first goes first, and among those that arrived together the earlier one. What else is refused has
+no place, nor has what waits because its tag is in `held`. Number the people they are about, each only once. A statement about
+somebody beyond the limit waits, if it would count.
+
+The old ones have a place because a state may have taken them in a minute ago. Without that, an admin who gives their words a time
+of 28 days before P would have the whole limit again with every state. So a program remembers a statement at least until the day on
+which it arrived is over, however old it says that it is. What was taken in goes first because the others may have waited until
+they were too old: they arrived earlier, and with their places one more could go out (or come in) for each of them.
 
 **An admin whom the owner is putting out** has no more say. If the owner's last `add`, `remove` or `ban` about an admin that is
 done or counts is a `remove` or a `ban` that counts, then all of that admin's statements that would count or wait are ignored,
@@ -341,7 +355,8 @@ both.
 ## The next state
 
 The coordinator's program works out the new list with all the statements it has. The owner may then change it: appoint or dismiss
-an admin, undo what an admin did, change the kind. The next state has this list. Let *now* be its time P.
+an admin, undo what an admin did, change the kind. The next state has this list. Another kind takes nobody off it, also nobody
+whose public key the coordinator does not have. Let *now* be the time P of the next state.
 
 Statements go into its `applied` and `held` like this. Leave out those from more than 28 days before *now*, a `leave` that was
 ignored and whose author is no member of the new list, and all whose author is neither the owner nor an admin **of the new list**
@@ -360,16 +375,19 @@ So nothing that the coordinator knew changes the new state, however late it reac
 `applied`. When the owner makes somebody an admin, the program has to know what this person said in the chan before, or it will
 count.
 
-An admin who says thousands of things can fill `applied`. Then older statements count again, and the list may change from one
-state to the next without end. So the owner's program says when `applied` is full: with that admin dismissed, all they said is left
-out.
+An admin who says thousands of things can fill `applied`. Then older statements count again, and the list may change or the
+number go up from one state to the next without end. So the owner's program says when `applied` is full: with that admin
+dismissed, all they said is left out.
 
 **The chan's number goes up** when the kind changes, and in a private group also when a member is missing, when somebody is new
-and `history` is `false`, and when the owner asks for it. Otherwise it stays.
+and `history` is `false`, when somebody was let in and is out again before any state had them, and when the owner asks for it.
+Otherwise it stays. The third of these is an `add` that counts, or that the owner has refused, about somebody who is neither a
+member of the old state nor of the new list: whoever let them in may have given them the key.
 
-**A new state is due** when the members, the admins, the banned or the kind differ, or when `applied` or `held` gets a tag that is
-not there in the current state, and of course when the owner has changed something else. If none is due, the current one can be
-said again.
+**A new state is due** when the number goes up, when the members, the admins, the banned or the kind differ, when `applied` or
+`held` gets a tag that is not there in the current state, or when the coordinator has got the public key of a member who stands in
+the state of a private group without one, and of course when the owner has changed something else. If none is due, the current one
+can be said again.
 
 ## What a program takes from the chan
 
@@ -422,6 +440,10 @@ what was taken counts.
 - `first`: in place of `day`, if it is lower, for every moment up to the end of the 6th day after the day of joining, also for one
   before that day. It does not hold for the owner and the admins.
 - `bytes`: the size of the `body` in UTF-8, for a post of `subject` and `body` together.
+
+A program does not send what the others would fold. It cannot know their clocks: a reader whose clock is some minutes slow takes
+the first messages of an hour or a day for the one before, and folds them if that was full. So in the first ten minutes of an hour
+or a day the writer's program counts what it sends for the one before too.
 
 ## Test vectors
 

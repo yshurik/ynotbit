@@ -1,5 +1,6 @@
 // What a program reads of its groups. The rows of the mailbox (group_store.h) are what counts.
 // Memory is made from them, so it can be dropped and made again at any time.
+#include "groups_sending.h"
 #include <algorithm>
 #include <bmc/error.h>
 #include <bmc/group_chan.h>
@@ -120,11 +121,19 @@ void Groups::forget() {
     skipped_.clear();
     loaded_ = 0;
     readTo_.reset();
+    caughtUp_ = false; // until the next tick says so again
 }
 
 bool Groups::catchingUp() const {
     return std::any_of(entries_.begin(), entries_.end(),
                        [](const auto &entry) { return entry.second.group.catchingUp; });
+}
+
+const Identity *Groups::identityOf(const Vault &vault, const std::string &address) {
+    for (const auto &identity : vault.identities())
+        if (identity.address == address)
+            return &identity;
+    return nullptr;
 }
 
 bool Groups::stillReading(const Entry &entry) {
@@ -159,6 +168,18 @@ void Groups::load(Mailbox &mailbox) {
     loaded_ = mailbox.timesOpened();
 }
 
+std::pair<const GroupStore::StateRow *, const GroupStore::StateRow *>
+Groups::newestRows(const std::vector<GroupStore::StateRow> &states) {
+    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
+    for (const auto &row : states) {
+        if (!newest || group::newer(row.seen.version, newest->seen.version))
+            newest = &row;
+        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
+            listed = &row;
+    }
+    return {newest, listed};
+}
+
 void Groups::remake(const GroupStore &store, Entry &entry) {
     Group &shown = entry.group;
     shown.state.reset();
@@ -166,14 +187,9 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     shown.book = {};
     shown.settled = {};
     entry.added.clear();
+    entry.back.clear();
     const auto rows = store.states(shown.address);
-    const GroupStore::StateRow *newest = nullptr, *listed = nullptr;
-    for (const auto &row : rows) {
-        if (!newest || group::newer(row.seen.version, newest->seen.version))
-            newest = &row;
-        if (row.seen.listed && (!listed || group::newer(row.seen.version, listed->seen.version)))
-            listed = &row;
-    }
+    const auto [newest, listed] = newestRows(rows);
     // Without a state that can be read the group is as if none had come.
     if (listed)
         shown.state = stateOf(shown.address, *listed, store.stateObject(listed->id));
@@ -193,7 +209,6 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
         for (const auto &[person, id] : store.once(shown.address))
             if (const auto place = places.find(id); place != places.end())
                 shown.book.once[person] = place->second;
-        resettle(store, entry);
     }
     // The keys of its chans, and since when the group has left each.
     for (const auto &chan : store.chans(shown.address)) {
@@ -205,8 +220,11 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
             std::memcpy(key.keys.data() + 32, chan.key.data(), 32);
         key.pass = chan.pass;
         key.left = shown.state ? group::leftAt(shown.book, chan.address) : std::nullopt;
+        key.open = chan.open;
     }
+    resettle(store, entry); // behind the chans: what is said here goes into one of them
     shown.catchingUp = stillReading(entry);
+    entry.turn.marked = true; // what waits to go out is looked at again
 }
 
 void Groups::resettle(const GroupStore &store, Entry &entry) {
@@ -216,12 +234,20 @@ void Groups::resettle(const GroupStore &store, Entry &entry) {
     if (!shown.state)
         return;
     shown.book.statements = store.statements(shown.address);
-    shown.settled = group::settle(shown.book);
+    entry.back.clear();
+    for (const auto &seen : shown.book.statements)
+        if (seen.statement.author == shown.me)
+            entry.back.insert(seen.statement.tag);
+    Sending::addSaid(store, entry); // what is said here counts here at once
+    // So do the owner's answers in their program, whose outbox alone has orders.
+    shown.settled =
+        group::settle(shown.book, group::answersOf(givenBy(shown.me, store.outs(shown.address))));
     entry.added.clear();
     for (const auto &seen : shown.book.statements)
         if (seen.statement.act == group::Cmd::Add)
             entry.added.insert(seen.statement.address);
-    entry.ask = true; // who may say what can be another now
+    entry.ask = true;         // who may say what can be another now
+    entry.turn.marked = true; // and who may send what
 }
 
 bool Groups::may(const Entry &entry, const std::string &sender, group::Cmd cmd) {
@@ -275,7 +301,8 @@ bool Groups::isBoss(const Group &shown) {
 
 const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
     const Group &shown = entry.group;
-    if (!shown.state || shown.state->list.owner != shown.me)
+    // Before the first state the owner and the title are all there is of the group.
+    if (shown.state && shown.state->list.owner != shown.me)
         return nullptr;
     // The owner and the title give them. Working them out is a search, made once.
     if (!entry.sought && group::titleFault(shown.title) == group::TitleFault::None)

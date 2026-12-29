@@ -22,9 +22,12 @@ using Tag = uint64_t; // the first 8 bytes of SHA-256(author || id), big-endian
 // A state lives exactly this long, so its expiry says when it was made: P of docs/groups.md.
 constexpr int64_t kStateLife = 28 * 86400;
 
-// How many a state has room for: members, the banned and the tags in `applied`.
+// How many a state has room for: members, the banned, the tags in `applied`, the admins and the
+// text about the group.
 constexpr size_t kMaxPrivateMembers = 200, kMaxPublicMembers = 1000;
 constexpr size_t kMaxBanned = 500, kMaxApplied = 2000;
+constexpr size_t kMaxAdmins = 10;
+constexpr size_t kMaxAbout = 500; // code points
 
 // What each person and admin may do in a day. The values here are those of a new group.
 struct Limits {
@@ -40,7 +43,7 @@ struct Limits {
 struct Member {
     int day = 0;    // of joining, since 1970-01-01
     std::string by; // who let them in; empty in a public group whose box is closed
-    Bytes key;      // the public encryption key; empty where the state does not tell it
+    Bytes key;      // the public encryption key; empty where the state tells none
     bool operator==(const Member &) const = default;
 };
 // The list, and what else of a state the rules need (group_rules.h).
@@ -91,9 +94,9 @@ struct Opener {
 std::optional<State> readState(std::string_view body, std::string_view coordinator,
                                const Opener &opener = {});
 // The body of the broadcast. The box is wrapped for the coordinator and for the owner, the admins
-// or members whose key is known; a private group needs the keys of all. Throws Error(Argument) for
-// more than docs/groups.md lets a writer put in (of `held` only the size of the body is bounded)
-// and for what readState() would refuse.
+// or members whose key is known: whoever has none cannot open it. Throws Error(Argument) for more
+// than docs/groups.md lets a writer put in (of `held` only the size of the body is bounded) and for
+// what readState() would refuse.
 std::string writeState(const State &state, IdentityRef coordinator, const Seal &seal);
 
 // Which state of its coordinator it is.

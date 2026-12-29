@@ -1,6 +1,6 @@
-// The node's status.json: the counters the app shows, the port the node ended up listening on
-// and whether it has caught up with the network. A file that is missing, half-written or foreign
-// reads as nothing known, and the reader keeps whatever it had.
+// The node's status.json: the counters the app shows, the port the node ended up listening on,
+// whether it has caught up with the network and how far off the clock is. A file that is missing,
+// half-written or foreign reads as nothing known, and the reader keeps whatever it had.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -43,6 +43,11 @@ struct NodeStatus {
     // the network: what was there to be had when it connected has come.
     int lists = 0;
     bool caughtUp = false;
+    // How far this computer's clock is ahead of those of the peers, in seconds (negative:
+    // behind), 0 until somebody has told. While nobody tells, it keeps its last value: a wrong
+    // clock is not right because the peers that said so are gone. More than an hour and a half
+    // either way, and caughtUp is false.
+    int64_t clockOff = 0;
 
     // Nothing when the text is no object, or has no "objects" member at all: that is the app's
     // "the node has not said anything yet". A member of another type reads as zero, as

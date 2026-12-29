@@ -63,6 +63,11 @@ class Wire {
     static std::optional<Bytes> tagOfAddress(std::string_view address);
     // The tag of a broadcast object; empty when the object is no version 5 broadcast.
     static Bytes tagOfBroadcast(ByteView object);
+    // What tells whose key a public key object is before it is opened: the tag of an address of
+    // version 4, else the version and the hash of the keys. Empty for what is neither.
+    static Bytes pubkeyMarkOf(std::string_view address);
+    // The same read from the object: the tag stands in it, and an older one shows the keys.
+    static Bytes pubkeyMark(ByteView object);
     static Bytes frame(ByteView object);
 };
 } // namespace bmc

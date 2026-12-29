@@ -506,8 +506,8 @@ def state_parts(state):
     if private:
         box = {"chan": state["chan"], "owner": state["owner"], "admins": state["admins"],
                "members": b64(b"".join(
-                   address_bytes(m["address"]) + unb64(m["encryption"]) + be(m["day"], 2) + place(m)
-                   for m in members)),
+                   address_bytes(m["address"]) + (unb64(m["encryption"]) or bytes(33)) +
+                   be(m["day"], 2) + place(m) for m in members)),
                **bans, "history": state["history"], **lists}
         if not state["name"]:
             box.update(words)
@@ -522,10 +522,10 @@ def state_parts(state):
 
 
 def readers_of(state, coordinator):
-    """The public encryption keys of all who may open the box."""
+    """The public encryption keys of all who may open the box, as far as they are known."""
     bosses = [state["owner"]["address"], *state["admins"]]
-    return [unb64(m["encryption"]) for m in state["members"]
-            if state["kind"] == "private" or m["address"] in bosses] + [coordinator.encryption_key]
+    return [unb64(m["encryption"]) for m in state["members"] if m["encryption"] and
+            (state["kind"] == "private" or m["address"] in bosses)] + [coordinator.encryption_key]
 
 
 def seal_state(clear, box, readers, coordinator, dice):
@@ -586,7 +586,8 @@ def read_state(body, coordinator, secret=None):
     if private:
         state.update({"history": box["history"], "chan": known(box["chan"], "key", "signing"),
                       "members": [
-                          {"address": address_text(m[0], m[1:21]), "encryption": b64(m[21:54]),
+                          {"address": address_text(m[0], m[1:21]),
+                           "encryption": b64(m[21:54]) if any(m[21:54]) else "",
                            "day": int.from_bytes(m[54:56], "big"), "by": box["by"][m[56]]}
                           for m in records(box["members"], 57)]})
     else:
@@ -672,14 +673,19 @@ class Group:
 OUT = ("remove", "ban", "leave")
 
 
-def fates_of(state, published, statements, allow=(), refuse=()):
-    """What becomes of each statement: ignored, done, refused, waits or counts."""
+def fates_of(state, published, statements, allow=None, refuse=()):
+    """What becomes of each statement: ignored, done, refused, waits or counts. `allow` has the tags
+    that the owner has allowed, each with the second when that was."""
+    allow = allow or {}
     first = {}
     for s in sorted(statements, key=lambda s: s.arrived):
         first.setdefault(s.says, s)
     if len(first) < len(statements):  # a copy is no other statement
         fates = fates_of(state, published, list(first.values()), allow, refuse)
         return {s: fates[first[s.says]] for s in statements}
+
+    def allowed(s):
+        return s.tag in allow and s.arrived <= allow[s.tag]
 
     bosses = [state.owner, *state.admins]
     named = {s.address for s in statements if s.act == "add" and s.author in bosses}
@@ -697,13 +703,17 @@ def fates_of(state, published, statements, allow=(), refuse=()):
         elif s.made <= published and state.shows(s):
             fates[s] = "done"
         elif s.author in state.admins and s.act in ("add", "remove", "ban") \
-                and s.tag in state.held and s.tag not in allow:
+                and s.tag in state.held and not allowed(s):
             fates[s] = "waits"
         else:
             fates[s] = "counts"
 
-    # What one admin may do in a day. What the state has taken in keeps its place, and what it holds
-    # has none.
+    # What one admin may do in a day. What the state has taken in keeps its place, also when it is
+    # too old by now or was refused since. What else is too old has one behind it. What the state
+    # holds has none.
+    def taken_in(s):
+        return fates[s] == "done" or fates[s] in ("ignored", "refused") and state.shows(s)
+
     limits = state.limits["admin"]
     for admin in state.admins:
         for acts, most in ((("add",), limits["add"]),
@@ -711,14 +721,15 @@ def fates_of(state, published, statements, allow=(), refuse=()):
                                                    * limits["removePercent"] // 100))):
             days = {}
             for s in statements:
-                if s.author == admin and s.act in acts and fates[s] in ("done", "counts"):
+                if s.author == admin and s.act in acts and \
+                        (fates[s] in ("ignored", "counts") or taken_in(s)):
                     days.setdefault(s.arrived // DAY, []).append(s)
             for of_day in days.values():
                 people = []
-                for s in sorted(of_day, key=lambda s: (fates[s] != "done", s.arrived, s.order)):
+                for s in sorted(of_day, key=lambda s: (not taken_in(s), s.arrived, s.order)):
                     if s.address not in people:
                         people.append(s.address)
-                    if fates[s] == "counts" and s.tag not in allow and \
+                    if fates[s] == "counts" and not allowed(s) and \
                             people.index(s.address) >= most:
                         fates[s] = "waits"
 
@@ -734,7 +745,7 @@ def fates_of(state, published, statements, allow=(), refuse=()):
     return fates
 
 
-def after(state, published, statements, allow=(), refuse=()):
+def after(state, published, statements, allow=None, refuse=()):
     """The state with the statements that count, and what became of each."""
     fates = fates_of(state, published, statements, allow, refuse)
     out = state.copy()
@@ -807,9 +818,11 @@ def settle(state, draft, statements, fates, now, orders=()):
     applied = list(dict.fromkeys(applied))[-MOST_APPLIED:]
     held = list(dict.fromkeys(held))
     gone, new = set(state.members) - set(draft.members), set(draft.members) - set(state.members)
-    moves = state.kind != draft.kind or \
-        draft.kind == "private" and bool(gone or new and not draft.history)
-    due = state.lists() != draft.lists() or state.kind != draft.kind or \
+    # Whoever was let in may have got the key at once, also if no state ever has them.
+    keyed = {s.address for s in statements if s.act == "add" and fates[s] in ("counts", "refused")}
+    moves = state.kind != draft.kind or draft.kind == "private" and \
+        bool(gone or new and not draft.history or keyed - {*state.members, *draft.members})
+    due = moves or state.lists() != draft.lists() or \
         not set(applied) <= set(state.applied) or not set(held) <= set(state.held)
     return applied, held, moves, due
 
@@ -919,7 +932,8 @@ def format_vectors():
     created = 1797552000
     vectors = {
         "about": "Test vectors for docs/groups.md, made by tests/group_vectors.py. Bytes are in "
-                 "hexadecimal, or in base64 where the format has them so.",
+                 "hexadecimal, or in base64 where the format has them so. An `encryption` of a member "
+                 "that is empty is a key that the coordinator does not have.",
         "unicode": {"version": UNICODE_VERSION, "sha256": UNICODE_DIGEST},
         "titles": [], "badTitles": [{"title": t, "fault": f} for t, f in BAD_TITLES],
         "people": {name: keys_of(p) for name, p in people.items()},
@@ -1010,6 +1024,8 @@ def state_vectors(dice, people, friends, created):
     private = {**common, "kind": "private", "history": True,
                "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}
     public = {**common, "kind": "public"}
+    # It has been public, and so the coordinator does not have everybody's key.
+    next_chan, _ = private_chan(friends, created, 9, [m["address"] for m in everybody])
     chan, _ = private_chan(friends, created, 1, [alice.address])
     cases = [
         ("a private group with a name", "carol",
@@ -1028,6 +1044,12 @@ def state_vectors(dice, people, friends, created):
         ("the first state of a group", "alice",
          {**private, "rev": 1, "number": 1, "name": "", "admins": [], "members": everybody[:1],
           "banned": [], "chan": {"key": b64(chan.encryption), "signing": b64(chan.signing_key)}}),
+        ("a private group that was public, with an admin and a member whose keys nobody knows yet",
+         "erin", {**private, "rev": 18, "number": 9,
+                  "members": [{**m, "encryption": ""} if m["address"] in
+                              (ben.address, people["carol"].address) else m for m in everybody],
+                  "chan": {"key": b64(next_chan.encryption),
+                           "signing": b64(next_chan.signing_key)}}),
     ]
     good = []
     for about, reader, state in cases:
@@ -1038,6 +1060,9 @@ def state_vectors(dice, people, friends, created):
         assert opened == read_state(body, friends.address, friends.encryption)
         assert closed == read_state(body, friends.address, dave.encryption)
         assert opened["opened"] and not closed["opened"]
+        for m in state["members"] if state["kind"] == "private" else []:
+            theirs = next(p for p in people.values() if p.address == m["address"]).encryption
+            assert read_state(body, friends.address, theirs)["opened"] == bool(m["encryption"])
         good.append({"about": about, "reader": reader, "body": body, "drawn": drawn,
                      "sha256": sha256(body.encode()).hex(), "opened": opened, "closed": closed})
     vectors = {"states": good, "otherStates": [],
@@ -1338,9 +1363,10 @@ class Teller:
                 {self.name[a]: self.name[by] for a, by in
                  sorted(group.banned.items(), key=lambda b: self.name[b[0]])}}
 
-    def case(self, about, state, statements, published, now=NOW, allow=(), refuse=(), draft=None,
+    def case(self, about, state, statements, published, now=NOW, allow=None, refuse=(), draft=None,
              orders=()):
         """One case with its result. `draft` changes the list as the owner's app does."""
+        allow = allow or {}
         after_, fates = after(state, published, statements, allow, refuse)
         assert after(state, published, statements[::-1], allow, refuse)[0].lists() == after_.lists()
         next_ = after_.copy()
@@ -1352,7 +1378,8 @@ class Teller:
                 "held": [t.hex() for t in state.held], "published": published,
                 "statements": [[s.act, self.name[s.author], s.id.hex(), s.time, s.arrived,
                                 self.name[s.address]] for s in statements],
-                "allow": [t.hex() for t in allow], "refuse": [t.hex() for t in refuse],
+                "allow": [[t.hex(), given] for t, given in allow.items()],
+                "refuse": [t.hex() for t in refuse],
                 "after": self.lists(after_), "fates": [fates[s] for s in statements]}
         if draft:
             case["draft"] = {"kind": next_.kind, **self.lists(next_)}
@@ -1366,7 +1393,7 @@ class Teller:
             settled.applied, settled.held = applied, held
             again, fates = after(settled, now, statements)
             assert again.lists() == next_.lists(), about
-            assert not settle(settled, again, statements, fates, now, orders)[3], about
+            assert not any(settle(settled, again, statements, fates, now, orders)[2:]), about
         return case
 
 
@@ -1380,7 +1407,8 @@ def rule_vectors():
                      "tests/group_vectors.py. People are called by their names. `cases` is about "
                      "the list: a statement is [what it asks for, author, id, its time in ms, "
                      "arrival in s, whom it is about], a member is a name with the day of joining "
-                     "and who let them in, a ban a name with who made it. `chans` is about what an "
+                     "and who let them in, a ban a name with who made it, and `allow` has each tag "
+                     "with the second when the owner allowed it. `chans` is about what an "
                      "app takes from a chan: a message is [command, sender, its time in ms, expiry "
                      "in s, arrival in s, bytes, result]. `admins` are those on the list there, "
                      "`stateAdmins` those of the newest state, `former` says when somebody went "
@@ -1489,6 +1517,24 @@ def list_cases(teller):
     yield "earlier dates give no more room", group(limits=tight), [
         say("add", "ben", "frank", t, arrived=t), say("add", "ben", "gina", t, arrived=t + 1),
         say("add", "ben", "henry", t - 5 * DAY, arrived=t + 2)]
+    old = NOW - DAY - LIFE - 1  # too old for a state of yesterday, and not for the one before it
+    yield "what is too old by now has a place in the day on which it came", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t), say("add", "ben", "gina", old, arrived=t + 1),
+        say("add", "ben", "henry", t + 2), say("remove", "ben", "dave", t + 3)]
+    yield "and the same person has no second one", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t), say("add", "ben", "frank", t + 1),
+        say("add", "ben", "gina", t + 2), say("add", "ben", "henry", t + 3)]
+    both = ("dave", "erin", "frank", "gina")
+    yield "what was taken in goes before what was not", group(members=both, limits=tight), [
+        say("add", "ben", "henry", old, arrived=t), say("add", "ben", "frank", old, arrived=t + 1),
+        say("add", "ben", "gina", old, arrived=t + 2), say("add", "ben", "henry", t + 3)]
+    done = [say("add", "ben", x, t + i) for i, x in enumerate(("frank", "gina"))]
+    yield "also when the owner has refused it since", group(members=both, limits=tight), [
+        *done, say("add", "ben", "henry", t + 2)], {"refuse": [s.tag for s in done]}
+    yield "but none in another day, and none of another admin's", group(limits=tight), [
+        say("add", "ben", "frank", old, arrived=t - DAY),
+        say("add", "ben", "gina", old, arrived=t - DAY), say("add", "carol", "gina", old, arrived=t),
+        say("add", "carol", "erin", old, arrived=t), say("add", "ben", "henry", t)]
     yield "what the state has taken in keeps its place", group(limits=tight), [
         say("add", "ben", "frank", t, arrived=t),
         say("add", "ben", "dave", t - 100, arrived=t + 50),
@@ -1507,7 +1553,7 @@ def list_cases(teller):
     waiting = group(limits=tight, held=[three[0].tag, three[2].tag])
     yield "what the state holds waits, also with room", waiting, three
     yield "the owner allows one and refuses the other", waiting, three, {
-        "allow": [three[0].tag], "refuse": [three[2].tag]}
+        "allow": {three[0].tag: NOW}, "refuse": [three[2].tag]}
     others = [say("unban", "ben", "gina", t), say("leave", "dave", "dave", t),
               say("add", "alice", "frank", t)]
     yield "only what an admin adds, removes or bans can wait", \
@@ -1570,8 +1616,19 @@ def list_cases(teller):
     held = [say("add", "ben", x, t + i) for i, x in enumerate(("frank", "gina", "henry"))]
     holding = group(limits={"add": 1}, held=[held[0].tag])
     yield "one a day: what the state holds takes no place", holding, held
-    yield "one a day: what the owner allows takes a place", holding, held, {"allow": [held[0].tag]}
-    yield "one a day: the owner allows one more", holding, held, {"allow": [held[2].tag]}
+    yield "one a day: what the owner allows takes a place", holding, held, {
+        "allow": {held[0].tag: NOW}}
+    yield "one a day: the owner allows one more", holding, held, {"allow": {held[2].tag: NOW}}
+    one = say("add", "ben", "frank", t)
+    same = Statement("add", one.author, one.id, one.time + 60000, one.arrived + 60, A["gina"])
+    yield "what the owner allows is what had come by then, not what comes later with its id", \
+        group(limits={"add": 0}), [one, same], {"allow": {one.tag: t + 59}}
+    yield "and what comes in the same second had come by then", group(limits={"add": 0}), [
+        one, same], {"allow": {one.tag: t + 60}}
+    yield "the same where the state holds the id", group(held=[one.tag]), [one, same], {
+        "allow": {one.tag: t + 59}}
+    yield "a later copy of what the owner has allowed is no other statement", \
+        group(limits={"add": 0}), [one.again(t + 90), one], {"allow": {one.tag: t}}
 
     old = say("remove", "alice", "frank", NOW - 2 * DAY)
     yield "an admission from before a removal that is done has no say, in nothing", \
@@ -1674,6 +1731,23 @@ def list_cases(teller):
         "draft": lambda draft: draft.members.__setitem__(A["dave"], (101, A["alice"]))}
     yield "and so is another who let somebody in", group(), [], {
         "draft": lambda draft: draft.members.__setitem__(A["dave"], (100, A["ben"]))}
+    # Who has the key and is in no state.
+    yield "who was let in and put out before any state had them may have the key: another number", \
+        group(), [say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
+    yield "the same for one who leaves again", group(), [
+        say("add", "ben", "frank", t), say("leave", "frank", "frank", t + 1)]
+    late = say("remove", "carol", "frank", t + 1)
+    yield "and when the state knew of the removal before the `add` came", \
+        group(applied=[late.tag]), [late, say("add", "ben", "frank", t)]
+    refused = say("add", "ben", "frank", t)
+    yield "and when the owner refuses the `add`: its author may not have known that it waits", \
+        group(limits={"add": 0}), [refused], {"refuse": [refused.tag]}
+    yield "an `add` that waits is not decided yet", group(limits={"add": 0}), [
+        say("add", "ben", "frank", t)]
+    yield "a hidden history is no difference: it may have been open when they came", \
+        group(history=False), [say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
+    yield "and in a public group there is none", group("public"), [
+        say("add", "ben", "frank", t), say("remove", "carol", "frank", t + 1)]
 
 
 def random_cases(teller, count):
@@ -1716,8 +1790,9 @@ def random_cases(teller, count):
             statements.append(copy.again(min(copy.arrived + dice.below(2 * DAY), NOW)))
         state.applied = [t for t in tags if dice.chance(15)]
         state.held = [t for t in tags if t not in state.applied and dice.chance(10)]
-        allow = [t for t in tags if t not in state.applied and dice.chance(10)]
-        refuse = [t for t in tags if t not in state.applied + allow and dice.chance(10)]
+        allow = {s.tag: dice.pick((NOW, s.arrived, s.arrived - 1)) for s in statements
+                 if s.tag not in state.applied and dice.chance(10)}
+        refuse = [t for t in tags if t not in state.applied and t not in allow and dice.chance(10)]
         cases.append(teller.case(f"at random, {i + 1}", state, statements, published, allow=allow,
                                  refuse=refuse))
     return cases
