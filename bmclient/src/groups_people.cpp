@@ -68,6 +68,9 @@ Secret copyOf(const Secret &key) {
 } // namespace
 
 void Groups::takeLetters(bool takes) {
+    if (takes != takesLetters_) // what a program says about its groups goes by it
+        for (auto &[address, entry] : entries_)
+            entry.turn.marked = true;
     takesLetters_ = takes;
 }
 
@@ -101,6 +104,8 @@ bool Groups::Reading::letter(const DecodedEnvelope &read, const CachedObject &ob
         takeAccept(*message, read, header);
     else if (message->cmd == group::Cmd::Key)
         takeKey(*message, read);
+    else if (message->cmd == group::Cmd::Owner)
+        takeOwner(*message, read, header);
     return true;
 }
 

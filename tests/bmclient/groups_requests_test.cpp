@@ -846,10 +846,12 @@ void finds(fake::Reader &reader, const fake::HandmadeGroup &group, const bmc::By
     CHECK(opens(reader, group));
     reader.read(kNow);
 }
-// The same, and they take part: the owner's program, or an admin's.
+// The same, and they take part: the owner's program, or an admin's. The owner's other computers
+// know of the group, so that no `owner` message stands among what these tests look at.
 void takesPart(fake::Reader &reader, const fake::HandmadeGroup &group, const bmc::Bytes &state) {
     reader.takeLetters();
     CHECK(opensAt(reader, group, kNow));
+    bmc::GroupStore(*reader.mailbox).setOwnerHeard(group.address(), kNow);
     reader.get(state, kCreated + kHour);
     reader.read(kNow);
 }

@@ -115,30 +115,12 @@ std::string Groups::create(Mailbox &mailbox, const Vault &vault, const std::stri
     order.body = group::writeMessage(message); // throws for what no program takes
     order.time = nowMs;
 
-    const auto rows = store.groups();
-    const auto here = std::find_if(rows.begin(), rows.end(), [&order](const GroupStore::Row &row) {
-        return row.address == order.group;
-    });
-    if (here != rows.end()) {
-        // Only what has neither a state nor an order that asks for one can be made: as after a
-        // creation that was taken back.
-        const auto outbox = store.outs(order.group);
-        const bool asked = std::any_of(outbox.begin(), outbox.end(), [](const GroupOut &one) {
-            return isOrder(one) && !one.kind;
-        });
-        if (here->me != owner || asked || !store.states(order.group).empty())
-            throw Error(Code::State, "this mailbox has the group already");
-    }
     // What the scan has passed is looked through again, with the group in it.
     const GroupPass passed{0, mailbox.checkpoint()};
     Mailbox::Batch batch(mailbox);
-    if (here != rows.end()) {
-        store.setTitle(order.group, title);
-        store.setPass(order.group, passed);
-        store.setLetters(order.group, passed);
-    } else {
-        store.add({order.group, owner, title, nowMs / 1000, passed, passed});
-    }
+    // A group that is here is not made anew: one without a state comes back by restore().
+    if (!store.add({order.group, owner, title, nowMs / 1000, passed, passed}))
+        throw Error(Code::State, "this mailbox has the group already");
     store.addOut(order);
     batch.commit();
     forget(); // what is in memory does not have it, or has another title
@@ -210,6 +192,15 @@ bool Groups::unorder(Mailbox &mailbox, const Vault &vault, const GroupOut &row) 
     if ((row.state != State::Waits && row.state != State::Works && row.state != State::Failed) ||
         !find(mailbox, vault, row.group))
         return false;
+    // Before any state has come the group is no more than what asked for it: a creation that is
+    // taken back takes it along.
+    if (!row.kind && GroupStore(mailbox).states(row.group).empty()) {
+        Mailbox::Batch batch(mailbox);
+        discard(mailbox, row.group);
+        batch.commit();
+        forget(); // memory still has it
+        return true;
+    }
     Entry &entry = entries_.at(row.group);
     const group::Settled was{entry.group.settled.list, {}, entry.group.settled.closed};
     try {
@@ -307,9 +298,12 @@ struct Groups::Sending::Running {
 void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     Group &shown = entry.group;
     Running run;
+    std::vector<GroupOut> told; // the `owner` message
     for (GroupOut &row : store.outs(shown.address))
         if (isOrder(row))
             run.orders.push_back(std::move(row));
+        else if (row.cmd == group::Cmd::Owner)
+            told.push_back(std::move(row));
         else if (!row.cmd && !run.state)
             run.state = std::move(row);
         else if (!row.cmd)
@@ -323,7 +317,8 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     }
     if (!run.keys && !run.state && run.orders.empty()) {
         askForKeys(store, entry, run); // what was asked for is not any more
-        return;                        // a group of others
+        tellOwner(store, entry, told, nullptr);
+        return; // a group of others
     }
     run.states = store.states(shown.address);
     std::tie(run.newest, run.listed) = newestRows(run.states);
@@ -334,6 +329,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     askForKeys(store, entry, run);
     if (!hindered(store, entry, run))
         planState(store, entry, run);
+    tellOwner(store, entry, told, run.runs ? run.keys : nullptr);
 }
 
 // The state row goes when it is done with.

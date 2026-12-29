@@ -99,8 +99,9 @@ Groups::Reading::Reading(Groups &groups, Cache &cache, Mailbox &mailbox, const V
 }
 
 Groups::Reading::~Reading() {
-    // After an exception the batch of the scan rolls back, and memory says more than the rows.
-    if (std::uncaught_exceptions() > exceptions_)
+    // After an exception the batch of the scan rolls back, and memory says more than the rows. A
+    // group that has come in (comeIn()) is not in memory.
+    if (came_ || std::uncaught_exceptions() > exceptions_)
         groups_.forget();
 }
 
@@ -622,8 +623,10 @@ int Groups::Reading::settle() {
 }
 
 int Groups::Reading::catchUp(int budgetMs) {
-    if (groups_.entries_.empty())
+    if (groups_.entries_.empty()) {
+        comeIn(); // the first group of this mailbox may
         return 0;
+    }
     const auto started = std::chrono::steady_clock::now();
     const auto late = [&] {
         return std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(budgetMs);
@@ -687,6 +690,8 @@ int Groups::Reading::catchUp(int budgetMs) {
             store.setLetters(address, entry.letters);
         }
     }
-    return settle();
+    const int stored = settle();
+    comeIn();
+    return stored;
 }
 } // namespace bmc

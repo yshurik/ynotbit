@@ -277,7 +277,8 @@ TEST(groups_create_exists) {
     CHECK(alice.mailbox->jobs().empty());
 }
 
-// Taken back before the network was there: nothing goes out, and it can be created again.
+// Taken back before the network was there: nothing goes out, the group goes with it, and it can be
+// created again.
 TEST(groups_create_back) {
     const EasyWork easy;
     Reader alice{bmc::test::tempDir(), "alice"};
@@ -286,6 +287,8 @@ TEST(groups_create_back) {
     alice.client->step(kNow, true);
     CHECK(cancel(alice, orderRow(alice, address)));
     CHECK_EQ(outbox(alice, address), std::string(""));
+    CHECK(!alice.group(address));
+    CHECK(GroupStore(*alice.mailbox).groups().empty());
     goOn({&alice}, kNow);
     CHECK(broadcasts(alice).empty());
     CHECK(spooled(alice).empty());
@@ -298,6 +301,7 @@ TEST(groups_create_back) {
     CHECK(cancel(alice, orderRow(alice, address)));
     CHECK_EQ(outbox(alice, address), std::string(""));
     CHECK(alice.mailbox->jobs().empty());
+    CHECK(!alice.group(address));
     goOn({&alice}, kNow);
     CHECK(broadcasts(alice).empty());
     // One state once it stands, with the title as it was typed the last time.
