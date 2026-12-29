@@ -3,6 +3,7 @@
 #include <bmc/clock.h>
 #include <bmc/delivery.h>
 #include <bmc/error.h>
+#include <bmc/group_store.h>
 #include <bmc/groups.h>
 #include <bmc/hash.h>
 #include <bmc/json.h>
@@ -61,13 +62,32 @@ void saveKey(Mailbox &m, const PublicIdentity &key, int64_t expires) {
                      std::max<uint64_t>(1000, key.nonceTrials),
                      std::max<uint64_t>(1000, key.extraBytes), key.behaviors, expires});
 }
-// A public key that has come in the object: of somebody whom a letter waits for, and of somebody
-// whom a group waits for, whose key is kept as a sender's is.
+// The id of a letter about a group, as GroupStore::addLetter() makes it.
+bool isGroupLetter(const std::string &id) {
+    return id.rfind("group-", 0) == 0;
+}
+// The letters about a group whose delivery is not over. The body of a key holds a content key, so
+// the bodies are wiped when they go.
+struct GroupLetters {
+    std::vector<OutboxItem> items;
+    explicit GroupLetters(const Mailbox &m) : items(m.groupLetters()) {}
+    ~GroupLetters() {
+        for (auto &item : items)
+            sodium_memzero(item.message.body.data(), item.message.body.size());
+    }
+};
+// A public key that has come in the object: of somebody whom a letter waits for, also a letter
+// about a group, and of somebody whom a group waits for, whose key is kept as a sender's is.
 void takeKey(Mailbox &m, ByteView object, int64_t expires, int64_t time, Groups::Reading *reading) {
     for (const auto &item : m.outbox())
         if (!terminal(item.state))
             if (auto key = Wire::decodePubkey(object, item.message.to))
                 saveKey(m, *key, expires);
+    // One about a group that has failed is tried again, so its key is kept too.
+    const GroupLetters letters(m);
+    for (const auto &item : letters.items)
+        if (auto key = Wire::decodePubkey(object, item.message.to))
+            saveKey(m, *key, expires);
     if (!reading)
         return;
     if (const std::string *address = reading->wanted(object))
@@ -246,26 +266,14 @@ void Delivery::retry(Mailbox &m, const std::string &id) {
 }
 
 void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
-    for (auto item : m.outbox()) {
-        if (terminal(item.state))
-            continue;
-        if (item.expires <= time) {
-            // Finite retries, then an explicit user-action state; never silently discard a letter.
-            if (!item.chat && item.attempts < 3) {
-                retry(m, item.id);
-                continue;
-            }
-            m.setDelivery(item.id, "expired",
-                          item.chat ? "Chat expired after 24 hours."
-                                    : "No delivery receipt before expiry. Retry is available.");
-            continue;
-        }
+    // What a letter or a chat needs next while its time runs, and a letter about a group the same.
+    const auto carryOn = [&](OutboxItem &item) {
         if (item.state == "publishing" || item.state == "awaiting_ack" || item.state == "ready")
-            continue;
+            return;
         const auto sender = identity(v, item.message.from);
         if (!sender) {
             m.setDelivery(item.id, "failed", "Sender identity is missing from this vault");
-            continue;
+            return;
         }
         try {
             if (item.kind == "broadcast") {
@@ -275,7 +283,7 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
                 if (item.state != "calculating_message")
                     m.setDelivery(item.id, "calculating_message",
                                   "Calculating broadcast proof of work");
-                continue;
+                return;
             }
             std::optional<PublicIdentity> recipient;
             if (auto local = identity(v, item.message.to))
@@ -295,7 +303,7 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
                     m.setDelivery(item.id, "awaiting_pubkey", "Requesting recipient encryption key",
                                   time + 3600);
                 }
-                continue;
+                return;
             }
             const bool ack = !recipient->chan && (recipient->behaviors & 1);
             m.recordMilestone(item.id, "key_available",
@@ -312,7 +320,7 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
                 if (item.state != "calculating_ack")
                     m.setDelivery(item.id, "calculating_ack",
                                   "Preparing a private delivery receipt");
-                continue;
+                return;
             }
             addJob(m, item.id, "message", item.message.to,
                    Wire::encodeMessage(*sender, *recipient, item.message.subject, item.message.body,
@@ -324,6 +332,37 @@ void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
         } catch (const std::exception &e) {
             m.setDelivery(item.id, "failed", e.what());
         }
+    };
+    for (auto item : m.outbox()) {
+        if (terminal(item.state))
+            continue;
+        if (item.expires <= time) {
+            // Finite retries, then an explicit user-action state; never silently discard a letter.
+            if (!item.chat && item.attempts < 3) {
+                retry(m, item.id);
+                continue;
+            }
+            m.setDelivery(item.id, "expired",
+                          item.chat ? "Chat expired after 24 hours."
+                                    : "No delivery receipt before expiry. Retry is available.");
+            continue;
+        }
+        carryOn(item);
+    }
+    // Letters about a group are in no list, so nobody is there to press Retry: one that has failed
+    // is tried again too, when its four days are over.
+    GroupLetters letters(m);
+    for (auto &item : letters.items) {
+        if (item.expires > time) {
+            if (item.state != "failed")
+                carryOn(item);
+        } else if (item.attempts <= 3) { // it has been renewed less than three times
+            for (const auto &j : m.jobs())
+                if (j.owner == item.id)
+                    removeSpooled(root_, j.id);
+            m.renewLetter(item.id, time + GroupStore::kLetterTry);
+        } else
+            m.setDelivery(item.id, "expired", "No delivery receipt before expiry.");
     }
 }
 
@@ -356,7 +395,12 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups
             continue;
         }
         if (!j.owner.empty()) {
-            const auto state = m.outgoing(j.owner).state;
+            // A letter about a group goes with its group, and then only its job is left.
+            std::string state = "cancelled";
+            if (!isGroupLetter(j.owner))
+                state = m.outgoing(j.owner).state;
+            else if (const auto letter = GroupStore(m).letter(j.owner))
+                state = letter->state;
             if (terminal(state)) {
                 std::filesystem::remove(path(root_ + "/publish/" + j.id + ".object"), ignored);
                 m.removeJob(j.id);
@@ -423,11 +467,14 @@ void Delivery::processJobs(Mailbox &m, bool online, int64_t time, Groups *groups
         // Recreate an absent job after a relay crash, but never expose ack templates.
         if (!std::filesystem::exists(path(spool), ignored)) {
             // What goes to a group is handed over only while its row may go, and the row says that
-            // it is out before the node can see the object.
-            if (j.kind == "group") {
+            // it is out before the node can see the object. The object of a letter about a group
+            // waits in the same way, and has no such row.
+            const bool letter = j.kind == "message" && isGroupLetter(j.owner);
+            if (j.kind == "group" || letter) {
                 if (!groups || !groups->mayGo(m, j, time))
                     continue;
-                groups->handedOver(m, j, time);
+                if (!letter)
+                    groups->handedOver(m, j, time);
             }
             std::filesystem::create_directories(path(root_ + "/publish"), ignored);
             try {
@@ -683,6 +730,14 @@ int Delivery::scan(Cache &cache, Mailbox &m, const Vault &v, int64_t time, int l
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
             const bool service =
                 !d.broadcast && !chanBroadcast && serviceAddresses_.count(d.message.to);
+            // What people tell each other about a group is no mail: nothing of it is stored or
+            // counted, and whoever sent it becomes nothing by it.
+            if (!d.broadcast && !toChan && !service && reading && reading->letter(d, o, *h)) {
+                // That of a key holds a content key.
+                sodium_memzero(d.message.body.data(), d.message.body.size());
+                passed = o.sequence;
+                continue;
+            }
             const std::string folder =
                 service ? "Service"
                         : (chanBroadcast ? "Channels"

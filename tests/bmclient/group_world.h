@@ -317,6 +317,11 @@ struct Reader {
                 return;
         CHECK(!"the reading does not end");
     }
+    // It shows groups from now on, so that what is about one is no mail; also after restart().
+    void takeLetters() {
+        shows_ = true;
+        client->groups().takeLetters(true);
+    }
     void restart() { // closes the mailbox, and all of it anew
         client.reset();
         mailbox->close();
@@ -341,9 +346,11 @@ struct Reader {
     }
 
   private:
+    bool shows_ = false; // groups
     void start() {
         client = std::make_unique<bmc::Client>(vault, mailbox, folder);
         client->bindMailboxToCache();
+        client->groups().takeLetters(shows_);
     }
 };
 

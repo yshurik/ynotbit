@@ -273,6 +273,28 @@ class GroupStore {
     // now, in their order, or where the last line before them is later than that, at its time.
     void moveLines(const std::string &group, const std::string &person, int64_t from, int64_t to);
 
+    // A letter about a group from one person to another. The mailbox delivers it as it delivers a
+    // letter, and no list of letters has it. Its rows are made and changed by the Mailbox too,
+    // which runs their delivery.
+    struct Letter {
+        // Key stays the last one: rows are checked against it.
+        enum class What { Invite, Accept, Key };
+        std::string id; // "group-" and a uuid: addLetter() gives it
+        std::string group, from, to, subject, body;
+        What what = What::Invite;
+        Bytes of;          // of a key: the SHA-256 of the state that it opens
+        std::string state; // of the delivery, as in OutboxItem
+    };
+    // One try of such a letter, in seconds: its first four days begin with addLetter().
+    static constexpr int64_t kLetterTry = 4 * 86400;
+    std::string addLetter(const Letter &letter, int64_t now); // gives its id
+    // Those of one group, in their order, without the bodies.
+    std::vector<Letter> letters(const std::string &group) const;
+    // One by its id, without the body. nullopt: there is no such letter.
+    std::optional<Letter> letter(const std::string &id) const;
+    // Removes those whose delivery is over and whose last try ended 30 days ago or earlier.
+    void forgetLetters(int64_t now);
+
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.
     int64_t addOut(const GroupOut &out); // gives its row

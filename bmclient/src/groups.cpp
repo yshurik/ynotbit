@@ -18,8 +18,6 @@
 
 namespace bmc {
 namespace {
-// A setting "group-skip:<hash>" names a network object that ended the program once.
-constexpr std::string_view kSkip = "group-skip:";
 // What readState() gives for the object of a row, with the content key of the row. nullptr for a
 // row that cannot be read.
 std::shared_ptr<const group::State> stateOf(const std::string &coordinator,

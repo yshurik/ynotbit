@@ -220,6 +220,13 @@ class Mailbox {
     // The messages the scan filed under "Service" (Delivery::setServiceAddresses), oldest first, at
     // most limit: returned and deleted together, in one transaction. Nothing else is touched.
     std::vector<Message> takeService(int limit);
+    // The letters about a group whose delivery is not over, in the form of outbox(), with their
+    // bodies. Only for Delivery: no list of letters has them. The body of a key holds a content
+    // key, so the caller wipes it.
+    std::vector<OutboxItem> groupLetters() const;
+    // Another try of such a letter: until `expires`, with another acknowledgment object of the same
+    // token, as retry() does it. The scan does not start again.
+    void renewLetter(const std::string &id, int64_t expires);
     // Changes affecting the desktop message snapshot, excluding scan checkpoints/jobs.
     uint64_t messageRevision() const {
         return messageRevision_;

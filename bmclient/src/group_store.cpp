@@ -204,7 +204,22 @@ void GroupStore::migrate(sqlite3 *db) {
           // The second since when each tag has stood in the states (noteTags()).
           "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,tag INTEGER NOT NULL,since INTEGER NOT NULL,"
-          "PRIMARY KEY(group_address,tag))"}) {
+          "PRIMARY KEY(group_address,tag))",
+          // The letters about a group from one person to another (GroupStore::Letter). `what` is
+          // the number of Letter::What, and `opens` the SHA-256 of the state that a key opens. The
+          // columns from `state` to `attempts` are those of the delivery of a chat.
+          "CREATE TABLE IF NOT EXISTS group_letters(id TEXT PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,what INTEGER NOT NULL,sender "
+          "TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,opens BLOB NOT NULL,state "
+          "TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',object_hash TEXT NOT NULL DEFAULT '',"
+          "ack_token BLOB NOT NULL DEFAULT X'',ack_object BLOB NOT NULL DEFAULT X'',expires "
+          "INTEGER NOT NULL,next_attempt INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL "
+          "DEFAULT 1,body TEXT NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS group_letters_group ON group_letters(group_address)",
+          // Those whose delivery is not over are read at every step of the program, however many
+          // old ones are there (Mailbox::groupLetters()).
+          "CREATE INDEX IF NOT EXISTS group_letters_going ON group_letters(id) WHERE state NOT IN "
+          "('acknowledged','published','cancelled','expired')"}) {
         Statement s(db, table);
         s.row();
     }

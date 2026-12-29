@@ -21,6 +21,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -71,6 +72,9 @@ class Groups {
     void forget();
     // Whether something that the scan has passed is still looked through for any group.
     bool catchingUp() const;
+    // Whether this program shows groups. Only then are invites, and what people tell each other
+    // about a group, taken out of the mail. false when it starts.
+    void takeLetters(bool takes);
     // What stands behind a line of folded messages, read again from the node's store and stored
     // nowhere. What the node has no more is left out. Nothing for a group that is not open.
     std::vector<GroupMessage> unfold(Cache &cache, Mailbox &mailbox, const Vault &vault,
@@ -118,7 +122,8 @@ class Groups {
     // For Delivery, about a job of the kind "group". mayGo() is the last look before the node
     // gets its object, and handedOver() says that it is about to. That is committed at once, so
     // it must not be called inside a batch. Both do nothing, and rejected() too, for a job that
-    // is not the one in its row.
+    // is not the one in its row. mayGo() is also the last look for the object of a letter about a
+    // group, whose job is of the kind "message" and has the letter as its owner.
     bool mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now);
     void handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now);
     // For Delivery: the node has refused the object. It is made anew after an hour.
@@ -176,7 +181,11 @@ class Groups {
         size_t bytes = 0;     // of the object
     };
 
+    // A setting "group-skip:<hash>" names a network object that ended the program once.
+    static constexpr std::string_view kSkip = "group-skip:";
+
     std::string root_;
+    bool takesLetters_ = false;            // takeLetters()
     std::map<std::string, Entry> entries_; // by address
     std::set<std::string> skipped_;        // objects that ended the program once
     std::unique_ptr<ReadingNote> note_;    // of the mailbox opened as `noted_`
@@ -262,6 +271,10 @@ class Groups {
         bool broadcast(const CachedObject &object, const ObjectHeader &header);
         // The same for a message that no identity could open.
         bool message(const CachedObject &object, const ObjectHeader &header);
+        // A message that an identity of the vault has opened, and no chan. true: it is about a
+        // group, so it is no mail. It also works in a mailbox without groups.
+        bool letter(const DecodedEnvelope &read, const CachedObject &object,
+                    const ObjectHeader &header);
         // Works in what was given since the last time, and reads again a slice of what was dropped
         // and may be said now. How many chats and posts were stored since this was asked last.
         int settle();

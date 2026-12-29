@@ -256,6 +256,16 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     if (!mailbox.isOpen())
         return false;
     load(mailbox); // ahead of the next line: it forgets what memory had of another mailbox
+    if (job.kind != "group") {
+        // The object of a letter about a group, which the job has as its owner: of a group that is
+        // open here. A key opens a state of the group, so it waits like what goes into a chan.
+        const auto letter = GroupStore(mailbox).letter(job.owner);
+        if (!letter)
+            return false;
+        const auto found = entries_.find(letter->group);
+        return found != entries_.end() && (letter->what != GroupStore::Letter::What::Key ||
+                                           (caughtUp_ && !found->second.group.catchingUp));
+    }
     const auto row = GroupStore(mailbox).outAt(rowOf(job));
     if (!row || row->job != job.id ||
         (row->state != GroupOut::State::Works && row->state != GroupOut::State::Out))
@@ -363,6 +373,7 @@ bool Groups::Sending::pending(int64_t next) const {
 
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
     entry.turn = {false, caughtUp(entry), holdsIdentity(entry), now_, std::nullopt};
+    store.forgetLetters(now_); // what was said from person to person long ago
     auto rows = store.outs(entry.group.address);
     // What has come back is gone, and what the node never had works again.
     for (GroupOut &row : rows) {

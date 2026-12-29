@@ -93,7 +93,8 @@ Groups::Reading::Reading(Groups &groups, Cache &cache, Mailbox &mailbox, const V
       exceptions_(std::uncaught_exceptions()) {
     groups_.load(mailbox_);
     // Before the batch of the scan, so that what is skipped stays skipped if the batch rolls back.
-    if (!groups_.entries_.empty())
+    // Letters are noted too, also in a mailbox without groups (letter()).
+    if (!groups_.entries_.empty() || groups_.takesLetters_)
         groups_.note(mailbox_, now_);
 }
 
