@@ -219,7 +219,26 @@ void GroupStore::migrate(sqlite3 *db) {
           // Those whose delivery is not over are read at every step of the program, however many
           // old ones are there (Mailbox::groupLetters()).
           "CREATE INDEX IF NOT EXISTS group_letters_going ON group_letters(id) WHERE state NOT IN "
-          "('acknowledged','published','cancelled','expired')"}) {
+          "('acknowledged','published','cancelled','expired')",
+          // Whom this program has invited (GroupStore::Invited): one row for each invite. `made`
+          // is in seconds and `letter` the id of its letter.
+          "CREATE TABLE IF NOT EXISTS group_invited(id INTEGER PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,token BLOB "
+          "NOT NULL,made INTEGER NOT NULL,letter TEXT NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS group_invited_group ON group_invited(group_address)",
+          // The invites that have come here (GroupStore::Invitation), one for each letter. Their
+          // groups are mostly not open here, so no reference to group_list. `state` is the number
+          // of Invitation::State and `accept` the id of the letter that says that it is joined.
+          // AUTOINCREMENT: the number of a removed row is not given to another one, as a program
+          // knows a row by it. `words` is last, as it can be long.
+          "CREATE TABLE IF NOT EXISTS group_invitations(id INTEGER PRIMARY KEY AUTOINCREMENT,me "
+          "TEXT NOT NULL,group_address TEXT NOT NULL,inviter TEXT NOT NULL,token BLOB NOT NULL,"
+          "title TEXT NOT NULL,name TEXT NOT NULL,kind INTEGER NOT NULL,until INTEGER NOT NULL,"
+          "state INTEGER NOT NULL,accept TEXT NOT NULL,subject TEXT NOT NULL,words TEXT NOT NULL,"
+          "UNIQUE(token,group_address,inviter,me))",
+          "CREATE INDEX IF NOT EXISTS group_invitations_group ON "
+          "group_invitations(group_address,state,until)",
+          "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)"}) {
         Statement s(db, table);
         s.row();
     }
@@ -300,6 +319,13 @@ std::vector<GroupStore::Row> GroupStore::groups() const {
                         {s.number(4), s.number(5)},
                         {s.number(6), s.number(7)}});
     return rows;
+}
+
+void GroupStore::setMe(const std::string &group, const std::string &me) {
+    Statement s(db_, "UPDATE group_list SET me=? WHERE address=?");
+    s.text(1, me);
+    s.text(2, group);
+    s.row();
 }
 
 void GroupStore::setTitle(const std::string &group, const std::string &title) {

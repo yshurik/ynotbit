@@ -373,7 +373,10 @@ bool Groups::Sending::pending(int64_t next) const {
 
 void Groups::Sending::look(GroupStore &store, Entry &entry) {
     entry.turn = {false, caughtUp(entry), holdsIdentity(entry), now_, std::nullopt};
-    store.forgetLetters(now_); // what was said from person to person long ago
+    // What was said from person to person long ago, and what became of invites long ago.
+    store.forgetLetters(now_);
+    store.forgetInvited(now_);
+    store.forgetInvitations(now_);
     auto rows = store.outs(entry.group.address);
     // What has come back is gone, and what the node never had works again.
     for (GroupOut &row : rows) {
@@ -401,6 +404,8 @@ void Groups::Sending::look(GroupStore &store, Entry &entry) {
         resettle(store, entry);
         tellLines(store, entry, was);
     }
+    // With the list as it is now, some letters about the group are no longer waited for.
+    groups_.tidyInvites(mailbox_, store, entry, now_);
     // Then the chats, the posts and the hides by themselves, with the list as it is now, so that
     // only what is left then is counted.
     for (GroupOut &row : rows)

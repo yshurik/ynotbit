@@ -1,8 +1,9 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
 // the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
-// who came and who went, who asks to get in, what was dropped for who sent it, how far the scan
-// still has to go back, and what this program has still to send. Rows only. Which of two states is
-// newer is the one rule of a group that is looked at here.
+// who came and who went, who asks to get in, whom this program has invited and what invites have
+// come to it, what was dropped for who sent it, how far the scan still has to go back, and what
+// this program has still to send. Rows only. Which of two states is newer is the one rule of a
+// group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -132,6 +133,7 @@ class GroupStore {
     // the mailbox's.
     bool add(const Row &row);
     std::vector<Row> groups() const;
+    void setMe(const std::string &group, const std::string &me);
     void setTitle(const std::string &group, const std::string &title);
     void setPass(const std::string &group, GroupPass pass);
     void setLetters(const std::string &group, GroupPass pass);
@@ -277,7 +279,8 @@ class GroupStore {
     // letter, and no list of letters has it. Its rows are made and changed by the Mailbox too,
     // which runs their delivery.
     struct Letter {
-        // Key stays the last one: rows are checked against it.
+        // A new kind comes in at the end, and the check of the range in letterFrom()
+        // (group_store_people.cpp) goes with it.
         enum class What { Invite, Accept, Key };
         std::string id; // "group-" and a uuid: addLetter() gives it
         std::string group, from, to, subject, body;
@@ -294,6 +297,57 @@ class GroupStore {
     std::optional<Letter> letter(const std::string &id) const;
     // Removes those whose delivery is over and whose last try ended 30 days ago or earlier.
     void forgetLetters(int64_t now);
+
+    // The row of an invite goes this long after it was made.
+    static constexpr int64_t kInvitedKept = 30 * 86400;
+    // An invitation that is declined or joined, or whose identity is on the list, goes this long
+    // after its end: no object of its letter is alive then.
+    static constexpr int64_t kAnsweredKept = 16 * 86400;
+    // Somebody whom this program has invited: one row for each invite.
+    struct Invited {
+        std::string group, person;
+        Bytes token;        // 16 bytes
+        int64_t made = 0;   // seconds
+        std::string letter; // the id of its letter
+    };
+    void addInvited(const Invited &invited);
+    std::vector<Invited> invited(const std::string &group) const; // the latest first
+    void removeInvited(const std::string &group, const std::string &person);
+    void forgetInvited(int64_t now); // those made kInvitedKept ago or earlier
+
+    // An invite that has come here: one row for each letter, which the identity, the group, the
+    // inviter and the token name. It keeps all that the letter says. Its group is mostly not open
+    // here.
+    struct Invitation {
+        // The numbers are those of the rows.
+        enum class State { Waits, Declined, Joined };
+        int64_t row = 0;
+        std::string me, group, inviter;
+        Bytes token;
+        std::string title, name;
+        group::Kind kind = group::Kind::Private;
+        int64_t until = 0; // seconds
+        State state = State::Waits;
+        std::string accept; // the id of the letter that says that it is joined
+        std::string subject, words;
+    };
+    bool hasInvitation(const std::string &me, const std::string &group, const std::string &inviter,
+                       ByteView token) const;
+    void addInvitation(const Invitation &invitation); // `row` is given to it
+    std::optional<Invitation> invitation(int64_t row) const;
+    std::vector<Invitation> invitations() const; // those that are not declined, the newest first
+    // Whether the address is in the address book.
+    bool inBook(const std::string &address) const;
+    // Of the invitations that wait and have not run out at `now`, those whose inviter is not in the
+    // address book: the identity and the group of each.
+    std::vector<std::pair<std::string, std::string>> strangers(int64_t now) const;
+    // Of those that wait about this group and ended at `end` or before: the row and the identity.
+    std::vector<std::pair<int64_t, std::string>> waitingEnded(const std::string &group,
+                                                              int64_t end) const;
+    void setInvitation(int64_t row, Invitation::State state, const std::string &accept);
+    void removeInvitation(int64_t row);
+    // Removes what is declined or joined and ended kAnsweredKept ago or earlier.
+    void forgetInvitations(int64_t now);
 
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.

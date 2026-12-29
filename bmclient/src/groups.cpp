@@ -53,6 +53,55 @@ bool Groups::open(Mailbox &mailbox, const std::string &address, const std::strin
     return true;
 }
 
+void Groups::takePart(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                      const std::string &me, int64_t now) {
+    load(mailbox);
+    GroupStore store(mailbox);
+    // What the scan has passed is read again, by the passes of the group: a state that stayed
+    // closed to `me`, or to nobody, opens with the key of `me`.
+    const GroupPass unread{0, mailbox.checkpoint()};
+    const auto found = entries_.find(group);
+    if (found == entries_.end()) {
+        store.add({group, me, "", now, unread, unread});
+        return;
+    }
+    const Group &shown = found->second.group;
+    if (shown.me != me && !shown.me.empty()) {
+        if (identityOf(vault, shown.me) && onList(group, shown.me))
+            throw Error(Code::State, "another identity of this vault takes part in the group");
+        dropSaid(mailbox, store, group);
+    }
+    store.setMe(group, me);
+    store.setPass(group, unread);
+    store.setLetters(group, unread);
+}
+
+void Groups::dropSaid(Mailbox &mailbox, GroupStore &store, const std::string &group) {
+    using State = GroupOut::State;
+    for (GroupOut &row : store.outs(group)) {
+        // An order for a state is the owner's, and nobody else takes their place.
+        if (!row.cmd || row.cmd == group::Cmd::Order || row.state == State::Failed)
+            continue;
+        const bool statement = Sending::isStatement(row);
+        const bool waiting = row.state == State::Waits || row.state == State::Works;
+        // A chat, a post or a hide that is out is signed already: it comes back, or is lost.
+        if (!waiting && !statement)
+            continue;
+        Sending::endJob(mailbox, root_, row);
+        // A statement that others have heard goes without a word: it would be said again, with the
+        // new identity.
+        if (statement && (!waiting || row.out || row.earlier)) {
+            store.removeOut(row.row);
+            continue;
+        }
+        row.state = State::Failed;
+        row.why = GroupOut::Why::Gone;
+        row.next = 0;
+        row.body.clear(); // setOut() keeps the one that is stored
+        store.setOut(row);
+    }
+}
+
 const Groups::Group *Groups::find(Mailbox &mailbox, const Vault &vault,
                                   const std::string &address) {
     // Neither a closed mailbox nor a locked vault leaves keys or lists in memory.

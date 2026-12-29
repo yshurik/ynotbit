@@ -36,6 +36,29 @@ struct GroupRequest {
     std::string object; // the hash of the object it came in
 };
 
+// Somebody who was invited from this program and has not answered yet.
+struct GroupInvited {
+    std::string person;
+    int64_t until = 0;     // seconds: then the invite has run out
+    bool received = false; // their program has the letter
+};
+// An invite that has come here: one for each letter.
+struct GroupInvitation {
+    enum class State {
+        Waits,  // for the user, also when it has run out: then it can only be declined
+        Joined, // the user has joined, and the group has not let them in yet
+        NoRight // the same, and whoever invited them may not let anybody in
+    };
+    int64_t row = 0;                // of the mailbox: join() and decline() know it by this
+    std::string subject, words;     // of the letter, without the line about the group
+    std::string group, title, name; // as that line says it; name: empty for none
+    group::Kind kind = group::Kind::Private;
+    std::string me, inviter; // which identity is invited, and by whom
+    int64_t until = 0;       // seconds
+    State state = State::Waits;
+    bool received = false; // the inviter's program has the answer
+};
+
 class Groups {
   public:
     struct Group {
@@ -91,6 +114,31 @@ class Groups {
     // They wait no more, until they ask again.
     void refuse(Mailbox &mailbox, const std::string &group, const std::string &person);
     void refuseAll(Mailbox &mailbox, const std::string &group);
+
+    // Invites somebody. `subject` and `words` are what a program without groups shows of the
+    // letter; the line about the group is put under them. Throws Error(State) while no list of the
+    // group is known here, for who is neither the owner nor an admin, for a closed group, and for
+    // somebody who is on the list or banned, and Error(Argument) for what is no address, for an
+    // address of this vault and for a letter that says nothing or cannot be sent as it is.
+    void invite(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                const std::string &person, const std::string &subject, const std::string &words,
+                int64_t nowMs);
+    // Who was invited from this program and is not on the list, as long as an invite to them can be
+    // answered: each once, the latest first.
+    std::vector<GroupInvited> invited(Mailbox &mailbox, const Vault &vault,
+                                      const std::string &group, int64_t now);
+    // Ends the letters of the invites to this person, and their tokens are not known any more.
+    void uninvite(Mailbox &mailbox, const std::string &group, const std::string &person);
+    // The invites that have come, the newest first, without what was declined and what is about a
+    // group in which the identity is on the list by now.
+    std::vector<GroupInvitation> invitations(Mailbox &mailbox, const Vault &vault, int64_t now);
+    // Takes part in the group from now on as the identity that was invited, and tells the inviter.
+    // Throws Error(State) when the invite has run out or does not wait any more, and when another
+    // identity takes part in the group already.
+    void join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &invitation,
+              int64_t nowMs);
+    // It waits no more.
+    void decline(Mailbox &mailbox, const GroupInvitation &invitation);
     // The number of the current chan of a private group when its key has got out: somebody with no
     // right to it wrote into it a day ago or longer. Who is on the list, was a member under this
     // number, or is named by an `add` that came from this chan has that right. 0: nobody did, and
@@ -224,6 +272,27 @@ class Groups {
     static const Identity *identityOf(const Vault &vault, const std::string &address);
     // The next tick looks at this group, if it is in memory.
     void mark(const std::string &group);
+    // Whether this program sees `identity`, one of the vault's, on the list of the group. A newest
+    // state that stays closed to it has put it out, whatever the older list says.
+    bool onList(const std::string &group, const std::string &identity) const;
+    // The delivery of a letter about a group ends, with its jobs and what the node would still send
+    // of it. Nothing for one that is over.
+    void endLetter(Mailbox &mailbox, const std::string &id);
+    // What a look does for the invites about a group. It ends the letters that nobody waits for
+    // any more: the invites to whoever is on the list or banned, all of them in a closed group,
+    // and the accept of whoever is on the list. And what waits about a group in which its identity
+    // is on the list goes, kAnsweredKept after its end.
+    void tidyInvites(Mailbox &mailbox, GroupStore &store, const Entry &entry, int64_t now);
+    // From now on `me`, an identity of this vault, takes part in the group, which is opened if it
+    // is not, and what the node has kept of it is read with its key. Rows only, in the commit of
+    // the caller, which then drops memory (forget()). Throws Error(State) when another identity of
+    // the vault takes part and is on the list.
+    void takePart(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                  const std::string &me, int64_t now);
+    // Another identity takes the place of `me`: what `me` has said here and is not out fails, and
+    // no statement of it is said again. A row has no writer of its own, so whatever is made from
+    // it later is signed by the new one, which must not speak for the old.
+    void dropSaid(Mailbox &mailbox, GroupStore &store, const std::string &group);
 
     // Whether something that the scan has passed is still looked through for a group, or what was
     // dropped is to be read again. All of it from memory: an idle step reads no rows.
@@ -317,6 +386,9 @@ class Groups {
         std::optional<std::map<Bytes, std::string>> marks_;
         bool old_ = false;
         const std::vector<std::pair<std::string, std::string>> &awaited();
+        // The part of letter() for an invite: whether it is taken, and its row is there then.
+        bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
+                        const CachedObject &object, const ObjectHeader &header);
 
         // Notes the list of a group that is about to change, unless it is noted already.
         void remember(const Entry &entry);
