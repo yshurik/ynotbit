@@ -240,7 +240,8 @@ An **invite** is a letter from a person to a person. After its words it has the 
     group: {"v":1,"cmd":"invite","group":"BM-...","title":"Friends","name":"+friends","kind":"private","token":"..."}
 
 `name` is left out when the group has none. An invite that its reader cannot take stays the letter that it is, above all one to a
-group in which they are on the list: whoever answers an invite may quote it at the end of their own words.
+group in which they are on the list, and one whose `token` was there before in a letter with other words: people quote an invite
+below words of their own.
 
 With a **group-recover** broadcast, which has an empty subject like a state, the coordinator asks the members for a newer state
 than the one it names, or for any (0 and 0):

@@ -171,7 +171,8 @@ struct GroupInvited {
 // An invite that has come here: one for each letter.
 struct GroupInvitation {
     enum class State {
-        Waits,  // for the user, also when it has run out: then it can only be declined
+        Waits,  // for the user. When it has run out, or the identity is on the list by now, it can
+                // only be declined
         Joined, // the user has joined, and the group has not let them in yet
         NoRight // the same, and whoever invited them may not let anybody in
     };
@@ -208,20 +209,24 @@ void join(Mailbox &mailbox, const Vault &vault, const GroupInvitation &invitatio
 void decline(Mailbox &mailbox, const GroupInvitation &invitation);
 ```
 
-**The sender's side.** Each invite has a new token and a row with the person, the moment and its letter. An earlier one to the same person stays good, as either letter may be the one that is answered. An invite can be answered for 14 days, and `invited()` has each person once until then, unless they are on the list. `uninvite()` ends the letters and makes the tokens unknown. Rows go 30 days after they were written. A look at the group ends the letters of invites to whoever is on the list or banned by now, and all of them once the group is closed.
+**The sender's side.** Each invite has a new token and a row with the person, the moment and its letter. An earlier one to the same person stays good, as either letter may be the one that is answered. An invite can be answered for 14 days, and `invited()` has each person once until then, unless they are on the list or banned. `uninvite()` ends the letters and makes the tokens unknown. Rows go 30 days after they were written. A look at the group ends the letters of invites to whoever is on the list or banned by now, and all of them once the group is closed.
 
-**The reader's side.** One row for each letter: the identity, the group, the inviter and the token name it. It keeps all that the letter says. `until` is 14 days after the earlier of its arrival and its signed end less 4 days. The first line that fits:
+**The reader's side.** One row for each letter: the identity, the group, the inviter and the token name it. It keeps all that the letter says, and the SHA-256 of its subject, a line break and its whole body. `until` is 14 days after the earlier of its arrival and its signed end less 4 days. The first line that fits:
 
-1. The token is that of such a row: taken, and nothing changes. So neither the second object of the same letter nor a new scan brings back what was answered.
+1. The token is that of such a row: when it is the same letter, which is one with the same SHA-256, it is taken, and nothing changes. With other words it is not taken. So neither the second object of a letter nor a new scan brings back what was answered, and whoever quotes an invite below new words, the inviter too, has written a letter.
 2. It has run out, or is about a group in which this identity is on the list here, or is by this identity itself: not taken.
 3. 50 invites that have not run out wait here whose inviters are not in the address book, and this inviter is not in it either: not taken.
 4. Otherwise the row is written, and waits: taken.
 
-What is not taken stays the letter that it is, for `letter()` says false. Somebody who answers an invite with a program that quotes below its own words sends a letter whose last line is that invite, and it goes to whoever wrote it, who is on the list. Nobody's words may be lost, so the row keeps the words of the letter too, and what has run out waits until the user declines it.
+What is not taken stays the letter that it is, for `letter()` says false. Somebody who answers an invite with a program that quotes below its own words sends a letter whose last line is that invite, and it goes to whoever wrote it, who is on the list. Nobody's words may be lost, so the row keeps the words of the letter too, and what waits stays until the user declines it: also when it has run out, and when the identity is on the list by now because of another invite.
 
-`invitations()` leaves out what was declined and what is about a group in which the identity is on the list by now. Such a row, and one that was joined, goes 16 days after its end, when no object of its letter can come any more. One that waits stays. The `accept` ends once the identity is on the list.
+A row is over when the user has declined it, and when it was joined and the identity is on the list. Its subject, its words, its title and its name go then, and what names it stays for good: the node keeps objects for 90 days, or as long as the user has set, and a new identity has them all read again. That is a small row for each click of the user.
 
-`join()` writes in one commit: the group, opened with the identity (or the identity is set where the group is only read or where the one that is set is not on the list), the `accept` with the token, and that the row is joined. The title of the letter is the inviter's word: the group has none until a state tells it. The part that sets the identity is a function of its own, `takePart()`, that Tasks 4 and 5 use: it opens the passes over the broadcasts and over what was sent to the coordinator again, so that every state that the node has is read with the new key.
+`invitations()` has the rows that are not over. One that was joined stays `Joined` until the identity is on the list or the user declines it, however long that takes; `decline()` takes its answer back, as far as that has not gone out. The `accept` ends once the identity is on the list.
+
+**One identity of a vault takes part in a group.** So `join()` throws `Error(State)` while another one is on the list here, while another one has joined and waits to be let in (that one can be declined), and while a `leave` of another one still has to go out, for what the user has said is not dropped without a word. These checks are a function of their own, `checkPart()`, that Task 4 uses too.
+
+`join()` writes in one commit: the group, opened with the identity (or the identity is set where the group is only read or where the one that is set is not on the list), the `accept` with the token, and that the row is joined. The title of the letter is the inviter's word: the group has none until a state tells it. The part that sets the identity is a function of its own, `takePart()`, that Tasks 4 and 5 use. It checks nothing, for in Task 5 the owner takes the place of whoever had it. It opens the passes over the broadcasts and over what was sent to the coordinator again, so that every state that the node has is read with the new key.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -239,16 +244,26 @@ TEST(groups_inviting_over)      // three letters nobody has acknowledged: dave i
 TEST(groups_inviting_waits)     // dave sees one invitation with all that it says, the words too; no letter, no contact, no
                                 // pending subscription. The same letter in another object, and all objects read again
                                 // from the first one: still one. A second invite by alice with other words: two
-TEST(groups_inviting_answers)   // declined: gone, also after a new scan and when the last object of the letter comes on day
-                                // 15; a new invite waits again. Joined: `Joined`, an accept with the token goes to alice,
-                                // the group is open with dave. Joined twice: State. `received` when alice's program has it
+TEST(groups_inviting_answers)   // declined: gone, also when the last object of the letter comes on day 15 and after a new
+                                // scan on day 80; a new invite waits again. Joined: `Joined`, an accept with the token goes
+                                // to alice, the group is open with dave. Joined twice: State. `received` when alice's
+                                // program has it. On the list: gone, also after a new scan on day 80
 TEST(groups_inviting_quoted)    // dave's program knows no groups. He answers with a letter that has the invite at its end,
                                 // below a line of dashes: it is in alice's Inbox, unread, word by word. He sends the same
                                 // on to erin: she has an invitation with all these words
+TEST(groups_inviting_quotes_itself) // alice writes to dave again, with the line of her first invite below new words: it is in
+                                // his Inbox, unread, word by word, whether that invitation waits, was joined or is over,
+                                // and nothing changes about it. The same after a new scan
 TEST(groups_inviting_runs_out)  // day 15: it is still there, join() throws State, and it takes none of the 50 places.
-                                // Declined: gone. 16 days after its end the row is gone too, and one that waits is not
-TEST(groups_inviting_two)       // alice and ben both invite dave: two invitations; he joins by one of them, and once he
-                                // is on the list there is none
+                                // Declined: gone. One that was joined and never answered is there on day 60, and can be
+                                // declined
+TEST(groups_inviting_two)       // alice and ben both invite dave: two invitations; he joins by one of them. Once he is
+                                // on the list it is gone. The other one is there with its words: join() throws State, and
+                                // declined it is gone
+TEST(groups_inviting_second)    // two identities of dave are invited. Joined as the first: State for the second. The first is
+                                // declined: its accept does not go out any more, and the second joins
+TEST(groups_inviting_left)      // dave has left, and the leave has not gone out: State for his other identity, and the leave
+                                // goes out. Then the other one joins
 TEST(groups_inviting_strangers) // 50 of strangers wait: the 51st is a letter in the Inbox, one of a contact is an
                                 // invitation; one is declined: the next stranger's is taken
 TEST(groups_inviting_follower)  // dave reads a public group; he joins by an invite: the same group with him, and what
@@ -332,7 +347,7 @@ TEST(groups_letting_stopped)  // stopped after every step: one add, one key, and
 - Test: `tests/bmclient/groups_requests_test.cpp`
 
 **Interfaces:**
-- Consumes: Tasks 2 and 3 (`takePart`, `letIn`, the rule of the `key`).
+- Consumes: Tasks 2 and 3 (`checkPart`, `takePart`, `letIn`, the rule of the `key`).
 - Produces:
 
 ```cpp
@@ -416,7 +431,7 @@ void remove(Mailbox &mailbox, const std::string &group);
 
 **When one comes** to an identity of the vault that is no chan, it counts if its sender is the group that it names, and that is the coordinator of this identity and this title. If the group is here, the P is kept, and the owner takes part from now on, whoever did before: a group of one's own has to be run. If it is not here, and the user has not removed it, it is opened with the identity as the owner and the title, with both passes. A reading is at work at that moment and points into memory, so the group comes in when that is through.
 
-**Removing.** The jobs of its rows and letters end, with what the node would still send of them. All rows of the group go, its waiting invitations count as declined, and its address is noted. `create()`, `restore()`, `open()` and `join()` take the note away.
+**Removing.** The jobs of its rows and letters end, with what the node would still send of them. All rows of the group go, an invitation to it that was joined is over, one that waits stays, and its address is noted. `create()`, `restore()`, `open()` and `join()` take the note away.
 
 **A creation that is taken back** (`cancel()` of the order without a kind, while the group has no state) removes the group in the same way, but for the note. A group without a state and without such an order is a restore from now on, so `create()` throws `Error(State)` for every group that is here.
 
@@ -746,6 +761,6 @@ Done by whoever runs the plan, not by a worker.
 
 ## For the plans after this one
 
-The app (step 5): calls `takeLetters(true)`; invitations from people who are not in the address book go to *Requests*, without a notification; says while the group is silent since when the members are asked, whose list it is and of which day, and offers *Go on* (an order `takeOver` with the SHA-256 of `Group::state`); shows the coordinator's address when a group is restored; offers *Take it over* only when `canTakeOver` is true; warns before `remove()` of a group that this program runs; says, when nobody has given anything back for weeks, that the group can be removed and made anew with the same title. When a joined group does not open, `GroupInvitation` says whether the inviter has the answer.
+The app (step 5): calls `takeLetters(true)`; invitations from people who are not in the address book go to *Requests*, without a notification; says while the group is silent since when the members are asked, whose list it is and of which day, and offers *Go on* (an order `takeOver` with the SHA-256 of `Group::state`); shows the coordinator's address when a group is restored; offers *Take it over* only when `canTakeOver` is true; warns before `remove()` of a group that this program runs; says, when nobody has given anything back for weeks, that the group can be removed and made anew with the same title. When a joined group does not open, `GroupInvitation` says whether the inviter has the answer. A letter in the Inbox that ends with an invite does not bring its sender into the address book (`Session::addArrivedPeople`), else the 51st invite of a stranger makes them a contact, and no more of theirs are counted.
 
 A coordinator on a server (step 7): says the `owner` message, but cannot see it come back, so it goes by the time when it has said it. The owner's program does not ask the members while the newest state names a server; *Run it here* has to go on from a state that has run out.
