@@ -682,6 +682,129 @@ TEST(group_book_went_out_histories) {
     }
 }
 
+// By what was said, in seconds: a remove or a ban from `put` on, a leave from `went` on. By the
+// states only while no such word is here.
+TEST(group_book_out_since) {
+    const int64_t never = 100000;
+    const auto since = [](const Builder &b, int64_t put, int64_t went) {
+        return outSince(b.book, settle(b.book), "dave", put, went);
+    };
+    { // nothing
+        Builder b;
+        b.state(1, 1000);
+        CHECK(!since(b, 0, 0));
+    }
+    // A remove and a ban count, also of somebody whom no state has had.
+    for (const Cmd act : {Cmd::Remove, Cmd::Ban}) {
+        Builder b;
+        b.state(1, 1000);
+        b.say(act, "owner", "dave", 2000);
+        CHECK_EQ(settle(b.book).fates[0], Fate::Counts);
+        CHECK(since(b, 2000, never));
+        CHECK(!since(b, 2001, 0));
+    }
+    { // the time of a statement is cut off to seconds
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Remove, "owner", "dave", 2000);
+        b.book.statements[0].statement.time += 900;
+        CHECK(since(b, 2000, never));
+        CHECK(!since(b, 2001, never));
+    }
+    { // a leave goes by `went`
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        CHECK(since(b, never, 2000));
+        CHECK(!since(b, 0, 2001));
+    }
+    { // a ban that has been lifted counts, and the unban is no way out
+        Builder b;
+        b.state(1, 1000);
+        b.say(Cmd::Ban, "owner", "dave", 2000);
+        b.say(Cmd::Unban, "owner", "dave", 3000);
+        CHECK(since(b, 1500, never));
+        CHECK(!since(b, 2500, never));
+    }
+    { // a remove that a state has taken in
+        Builder b;
+        b.state(1, 1000);
+        b.state(2, 5000);
+        b.say(Cmd::Remove, "owner", "dave", 2000);
+        b.book.state.applied = {b.book.statements[0].statement.tag};
+        CHECK_EQ(settle(b.book).fates[0], Fate::Done);
+        CHECK(since(b, 2000, never));
+        CHECK(!since(b, 2001, never));
+    }
+    { // one that waits, one that is refused, one of a stranger and one about another say nothing
+        Builder b;
+        b.book.state.admins = {"ben", "carol"};
+        b.state(1, 1000, {"carol", "dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        b.book.state.held = {b.book.statements[0].statement.tag};
+        b.say(Cmd::Remove, "ben", "carol", 2000);
+        b.say(Cmd::Remove, "erin", "dave", 2000);
+        b.say(Cmd::Remove, "owner", "erin", 2000);
+        CHECK(settle(b.book).fates ==
+              (std::vector<Fate>{Fate::Waits, Fate::Refused, Fate::Ignored, Fate::Counts}));
+        CHECK(!since(b, 0, 0));
+        CHECK(!outSince(b.book, settle(b.book), "carol", 0, 0));
+    }
+    { // only the states tell it, as after an undo: by `put`
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 5000);
+        CHECK(since(b, 5000, never));
+        CHECK(!since(b, 5001, 0));
+    }
+    { // a state that was made before its program had heard the leave brings them in once more, and
+      // the next one puts them out: the leave says when they went
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.state(2, 3000, {"dave"});
+        b.state(3, 4000);
+        b.say(Cmd::Add, "ben", "dave", 1500);
+        b.say(Cmd::Leave, "dave", "dave", 2000);
+        b.book.state.applied = {b.book.statements[0].statement.tag,
+                                b.book.statements[1].statement.tag};
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Done, Fate::Done}));
+        CHECK_EQ(daveWentOut(b), 4000);
+        CHECK(since(b, never, 2000));
+        CHECK(!since(b, 2001, 2001));
+    }
+    { // let in again after the word, and put out by a state: the word tells nothing of that
+        Builder b;
+        b.state(1, 1000);
+        b.state(2, 4000);
+        b.say(Cmd::Remove, "owner", "dave", 2000);
+        b.say(Cmd::Add, "owner", "dave", 3000);
+        b.book.state.applied = {b.book.statements[0].statement.tag,
+                                b.book.statements[1].statement.tag};
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Done, Fate::Done}));
+        CHECK_EQ(daveWentOut(b), 4000);
+        CHECK(since(b, 4000, never));
+        CHECK(!since(b, 4001, 0));
+    }
+    { // a leave that judge() has dropped is their own word all the same
+        Builder b;
+        b.state(1, 1000, {"dave"}, "a");
+        b.state(2, 5000, {"dave"}, "b");
+        const size_t late = b.say(Cmd::Leave, "dave", "dave", 2000, "a");
+        b.book.statements[late].expires = 5000 + 35 * kDay + 1;
+        CHECK(settle(b.book).fates == std::vector<Fate>{Fate::Ignored});
+        CHECK(since(b, never, 2000));
+        CHECK(!since(b, 0, 2001));
+    }
+    { // one fate for each statement, or it is the caller's mistake
+        Builder b;
+        b.state(1, 1000, {"dave"});
+        b.say(Cmd::Remove, "ben", "dave", 2000);
+        Settled settled = settle(b.book);
+        settled.fates.pop_back();
+        CHECK_THROWS(outSince(b.book, settled, "dave", 0, 0));
+    }
+}
+
 TEST(group_book_sent_to_coordinator) {
     // Of what is sent to the coordinator only a `leave` is a statement.
     Builder b;

@@ -203,6 +203,34 @@ std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const
     return out;
 }
 
+bool outSince(const Book &book, const Settled &settled, const std::string &who, int64_t put,
+              int64_t went) {
+    if (settled.fates.size() != book.statements.size())
+        throw Error(Code::Argument, "outSince() wants one fate for each statement");
+    // A word says when it was said. What the states say can be later than that: one that was made
+    // before its program had heard the word brings them in once more. So the words come first,
+    // unless they were let in again after the last of them: how they went out then, none tells.
+    std::optional<int64_t> lastOut, lastIn; // milliseconds
+    for (size_t i = 0; i < book.statements.size(); ++i) {
+        const Statement &s = book.statements[i].statement;
+        const bool counted = settled.fates[i] == Fate::Done || settled.fates[i] == Fate::Counts;
+        const bool leave = s.act == Cmd::Leave;
+        if (s.address != who)
+            continue;
+        if (leave || (counted && (s.act == Cmd::Remove || s.act == Cmd::Ban))) {
+            if (s.time / 1000 >= (leave ? went : put)) // cut off to seconds, as in wentOutAt()
+                return true;
+            lastOut = std::max(s.time, lastOut.value_or(s.time));
+        } else if (counted && s.act == Cmd::Add) {
+            lastIn = std::max(s.time, lastIn.value_or(s.time));
+        }
+    }
+    if (lastOut && !(lastIn && *lastIn > *lastOut))
+        return false;
+    const auto out = wentOutAt(book, settled, who);
+    return out && *out >= put;
+}
+
 Place placeOf(const Book &book, const Settled &settled, std::string_view chan,
               const std::string &sender, bool boss) {
     return {.list = settled.list,

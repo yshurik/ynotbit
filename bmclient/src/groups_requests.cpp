@@ -35,8 +35,8 @@ bool Groups::stillWaits(const Group &shown, const GroupStore::RequestRow &row, i
         return false;
     // Who has gone out since they asked had been let in meanwhile: the request is answered. This
     // walks through all that was said, so it is asked last.
-    const auto out = group::wentOutAt(shown.book, shown.settled, row.person);
-    return !out || *out < row.until - group::lifeOf(group::Cmd::Request);
+    const int64_t asked = row.until - group::lifeOf(group::Cmd::Request);
+    return !group::outSince(shown.book, shown.settled, row.person, asked, asked);
 }
 
 void Groups::Reading::keepRequest(GroupStore &store, const Entry &entry, const Heard &heard,
