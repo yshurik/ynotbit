@@ -1,4 +1,5 @@
 // Runs the tests registered by bmc/test.h: `bmclient_tests [--list] [--filter text]`.
+#include "key_rounds.h"
 #include <bmc/clock.h>
 #include <bmc/test.h>
 #include <chrono>
@@ -18,6 +19,7 @@ int main(int argc, char **argv) {
         if (!std::strcmp(argv[i], "--filter") && i + 1 < argc)
             filter = argv[++i];
     }
+    fake::setKeyRounds(fake::kFewRounds);
     int ran = 0, failed = 0;
     for (const auto &c : bmc::test::cases()) {
         if (filter && !std::strstr(c.name, filter))

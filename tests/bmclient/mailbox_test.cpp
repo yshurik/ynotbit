@@ -1,3 +1,4 @@
+#include "key_rounds.h"
 #include "storage_fixtures.h"
 #include <bmc/clock.h>
 #include <bmc/mailbox.h>
@@ -768,6 +769,7 @@ TEST(a_backup_is_a_usable_mailbox) {
 }
 
 TEST(the_golden_v1_mailbox_of_the_previous_release_migrates) {
+    const fake::ReleaseRounds rounds; // the file is one of a release
     const auto path = aNewMailbox("golden1.bmmail");
     bmc::test::writeFile(path, fixtures::goldenMailbox1());
     auto key = fixtures::goldenMailboxKey();
@@ -782,6 +784,7 @@ TEST(the_golden_v1_mailbox_of_the_previous_release_migrates) {
 }
 
 TEST(the_golden_v2_mailbox_of_the_previous_release_opens) {
+    const fake::ReleaseRounds rounds; // the file is one of a release
     const auto path = aNewMailbox("golden2.bmmail");
     bmc::test::writeFile(path, fixtures::goldenMailbox2());
     auto key = fixtures::goldenMailboxKey();
