@@ -1559,3 +1559,97 @@ TEST(groups_asking_kept_key) {
     CHECK(!keyLetters(ben, friends).empty());
     CHECK(keyLetters(ben, friends) != "erin:awaiting_pubkey");
 }
+
+// erin asks once more while the `asks` about her first request has not gone out. The row is made
+// anew in the same look, so the admins get what she says now and until when she waits now.
+TEST(groups_asking_anew) {
+    const EasyWork easy;
+    auto friends = welcoming(Kind::Private, {"ben"});
+    const auto first = friends.state(kCreated + kHour);
+    fake::Reader alice(bmc::test::tempDir(), "alice"), ben(bmc::test::tempDir(), "ben");
+    takesPart(alice, friends, first);
+    takesPart(ben, friends, first);
+    give(alice, {friends.tell("erin", request("first"), kNow)}, kNow);
+    tick(alice, kNow);
+    CHECK_EQ(outbox(alice, friends.address()), std::string("asks works"));
+    const int64_t later = kNow + kHour;
+    alice.get(friends.tell("erin", request("second"), later), later);
+    scanned(alice, later);
+    tick(alice, later);
+    const auto rows = rowsOf(alice, friends.address());
+    CHECK_EQ(rows.size(), size_t(1));
+    CHECK_EQ(bmc::group::readMessage(rows.at(0).body)->words, std::string("second"));
+    goOn({&alice, &ben}, later);
+    CHECK(asksIn(ben, friends) == std::vector<std::string>{"erin"});
+    CHECK_EQ(words(ben, friends.address(), later), std::string("erin: second"));
+    CHECK_EQ(requestsOf(ben, friends.address(), later).at(0).until, later + 7 * kDay);
+}
+
+// The object of an `asks` outlives a request that ends sooner. The next request of the same person
+// is passed on when the first has run out, not when the object has.
+TEST(groups_asking_next) {
+    const EasyWork easy;
+    auto friends = welcoming(Kind::Private, {"ben"});
+    const auto first = friends.state(kCreated + kHour);
+    fake::Reader alice(bmc::test::tempDir(), "alice"), ben(bmc::test::tempDir(), "ben");
+    takesPart(alice, friends, first);
+    takesPart(ben, friends, first);
+    // Made 5 days ago, so it ends in 2 days.
+    give(alice, {friends.tell("erin", request("first"), kNow - 5 * kDay)}, kNow);
+    goOn({&alice, &ben}, kNow);
+    CHECK_EQ(asksIn(ben, friends).size(), size_t(1));
+    alice.get(friends.tell("erin", request("second"), kNow + kDay), kNow + kDay);
+    goOn({&alice, &ben}, kNow + kDay);
+    CHECK_EQ(asksIn(ben, friends).size(), size_t(1)); // the first still waits
+    goOn({&alice, &ben}, kNow + 2 * kDay);
+    CHECK_EQ(asksIn(ben, friends).size(), size_t(2));
+    CHECK_EQ(words(ben, friends.address(), kNow + 2 * kDay), std::string("erin: second"));
+}
+
+// The owner switches requests off while an `asks` has not gone out: it goes, and nothing is passed
+// on until they are on again.
+TEST(groups_asking_off) {
+    const EasyWork easy;
+    auto friends = welcoming(Kind::Private, {"ben"});
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    takesPart(alice, friends, friends.state(kCreated + kHour));
+    give(alice, {friends.tell("erin", request("Let me in"), kNow)}, kNow);
+    tick(alice, kNow);
+    CHECK_EQ(outbox(alice, friends.address()), std::string("asks works"));
+    const auto turned = [&](bool on, int64_t published) {
+        friends.draft.requests = on;
+        alice.get(friends.state(published), kNow);
+        scanned(alice, kNow);
+    };
+    turned(false, kCreated + 2 * kHour);
+    handOut(alice, kNow);
+    CHECK(rowsOf(alice, friends.address()).empty());
+    CHECK(groupJobs(alice).empty());
+    CHECK(spooled(alice).empty());
+    turned(true, kCreated + 3 * kHour);
+    goOn({&alice}, kNow);
+    CHECK(asksIn(alice, friends) == std::vector<std::string>{"erin"});
+}
+
+// No identity opens a request, so the scan keeps no key of who asks. allow() keeps the one that
+// came with it: the `key` goes out at once, and nobody is asked for a public key.
+TEST(groups_asking_key) {
+    const EasyWork easy;
+    auto friends = welcoming(Kind::Private, {});
+    fake::Reader alice(bmc::test::tempDir(), "alice");
+    takesPart(alice, friends, friends.state(kCreated + kHour));
+    const auto erin = fake::person("erin");
+    give(alice, {friends.tell("erin", request("Let me in"), kNow)}, kNow);
+    CHECK(!alice.mailbox->publicKey(erin.address, kNow));
+    allows(alice, friends, "erin");
+    goOn({&alice}, kNow);
+    int asked = 0;
+    for (const auto &object : alice.client->cache().after(0, 2000))
+        asked += bmc::Wire::header(object.payload)->type == 0;
+    CHECK_EQ(asked, 0); // no getpubkey
+    std::vector<Cmd> hers;
+    for (const auto &object : arrived(alice))
+        if (opensWith(erin, object))
+            hers.push_back(opened(erin, object).cmd);
+    CHECK(hers == std::vector<Cmd>{Cmd::Key});
+}

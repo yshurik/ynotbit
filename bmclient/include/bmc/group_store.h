@@ -234,8 +234,9 @@ class GroupStore {
     void refuseRequests(const std::string &group);              // all of them
     void forgetRequests(const std::string &group, int64_t now); // those that have run out
 
-    // The `asks` about somebody that has come from the chan runs until `until` (seconds, the end of
-    // its object). Of two the later one stays.
+    // The `asks` about somebody that has come from the chan runs until `until` (seconds: the end of
+    // its object, or of the request that it passes on if that is earlier). Of two the later one
+    // stays.
     void hearAsks(const std::string &group, const std::string &person, int64_t until);
     std::map<std::string, int64_t> asked(const std::string &group) const; // that, by person
     void forgetAsked(const std::string &group, int64_t now);              // those that have run out
