@@ -7,8 +7,8 @@
 
 namespace bmc {
 namespace {
-// What a row holds in place of a command, for a state, and in place of a kind, for a group that had
-// no state yet: a number that neither enum has.
+// What a row holds in place of a command, for a state or the question about a newer one, and in
+// place of a kind, for a group that had no state yet: a number that neither enum has.
 constexpr int64_t kNone = -1;
 
 // A SELECT of rows of the outbox: the columns that outFrom() reads, the body last as in the table,
@@ -27,7 +27,7 @@ std::optional<GroupOut> outFrom(const Statement &row) {
     const int64_t cmd = row.number(2), kind = row.number(3), state = row.number(6),
                   why = row.number(7);
     if (!within(cmd, kNone, group::Cmd::Order) || !within(kind, kNone, group::Kind::Public) ||
-        !within(state, 0, GroupOut::State::Failed) || !within(why, 0, GroupOut::Why::NoAnswer))
+        !within(state, 0, GroupOut::State::Failed) || !within(why, 0, GroupOut::Why::Members))
         return {};
     GroupOut out;
     out.row = row.number(0);
@@ -86,15 +86,14 @@ int64_t GroupStore::addOut(const GroupOut &out) {
 
 std::vector<GroupOut> GroupStore::outs(const std::string &group) const {
     std::vector<GroupOut> rows;
-    // The body of a chat, a post and a state is not read: SQLite reads a column only where a CASE
-    // takes it, and the body stands last, so its pages are not touched.
-    Statement s(db_, selectOuts("CASE WHEN cmd IN(?2,?3,?4) THEN X'' ELSE body END",
+    // The body of a chat and a post is not read: SQLite reads a column only where a CASE takes it,
+    // and the body stands last, so its pages are not touched. A state has none.
+    Statement s(db_, selectOuts("CASE WHEN cmd IN(?2,?3) THEN X'' ELSE body END",
                                 "WHERE group_address=?1 ORDER BY id")
                          .c_str());
     s.text(1, group);
-    s.number(2, kNone);
-    s.number(3, int64_t(group::Cmd::Chat));
-    s.number(4, int64_t(group::Cmd::Post));
+    s.number(2, int64_t(group::Cmd::Chat));
+    s.number(3, int64_t(group::Cmd::Post));
     while (s.row())
         if (auto out = outFrom(s))
             rows.push_back(std::move(*out));

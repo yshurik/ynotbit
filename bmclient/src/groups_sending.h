@@ -1,8 +1,8 @@
 // What goes out to the groups of a mailbox, for the core only: one tick of it (Groups::tick()),
 // which looks at the rows of the outboxes, and what a statement is beside a chat, a post and a
 // hide. The tick is in groups_sending.cpp with chats and posts, the statements are in
-// groups_saying.cpp with what send() and cancel() do with them, and the coordinator's part, with
-// the orders, is in groups_running.cpp.
+// groups_saying.cpp with what send() and cancel() do with them, the coordinator's part, with the
+// orders, is in groups_running.cpp, and what a silent group does in groups_asking.cpp.
 #pragma once
 #include <bmc/groups.h>
 #include <cstdint>
@@ -39,6 +39,16 @@ class Groups::Sending {
     static bool isMessage(const GroupOut &row);   // a chat or a post
     static bool isStatement(const GroupOut &row); // add, remove, ban, unban or leave
     static bool isFolding(const GroupOut &row);   // a hide or an unhide
+    // A row without a command is a state, which has no body, or the question about a newer one
+    // that a silent group asks (groups_asking.cpp).
+    static bool isQuestion(const GroupOut &row);
+    static bool isState(const GroupOut &row);
+    // From when a group that this program runs is silent, in seconds: 0 while no state of it is
+    // here. nullopt: never, as for a closed group, one that a server runs, and a new one whose
+    // creation waits.
+    static std::optional<int64_t> silentFrom(const GroupStore &store, const Entry &entry);
+    // The body of the question about a state newer than `newest`; null: about any.
+    static std::string questionFor(const GroupStore::StateRow *newest);
     // The row's job goes, if it has one, with what the node would still send of it.
     static void endJob(Mailbox &mailbox, const std::string &root, GroupOut &row);
     // Where what a row says goes, as the group is now: the address of a chan, empty for the
@@ -96,6 +106,14 @@ class Groups::Sending {
     bool due(const Entry &entry) const;
     bool pending(int64_t next) const; // whether what a row waits for is still to come
     void look(GroupStore &store, Entry &entry);
+    // Whether this program runs the group and whether it is silent, for the look that begins.
+    void noteSilence(const GroupStore &store, Entry &entry);
+    // A row of what goes into the chan of a silent group waits for the members, without an object.
+    void waitForMembers(GroupStore &store, GroupOut &row);
+    // The question, at the end of the coordinator's part: `rows` are those that the outbox has of
+    // it, `keys` the coordinator's and `newest` the newest state here.
+    void askMembers(GroupStore &store, Entry &entry, std::vector<GroupOut> &rows,
+                    const Identity *keys, const GroupStore::StateRow *newest);
     // Carries out the invites that have been accepted: whoever may be let in is, with an `add` of
     // this identity (groups_people.cpp).
     void admit(GroupStore &store, Entry &entry);

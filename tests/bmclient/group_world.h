@@ -552,12 +552,15 @@ inline std::string outbox(Reader &reader, const std::string &group) {
         "chat",   "post", "add",     "remove", "ban", "unban", "leave", "hide",
         "unhide", "asks", "request", "accept", "key", "owner", "state", "order"};
     static const char *const states[] = {"waits", "works", "out", "done", "failed"};
-    static const char *const reasons[] = {"",      "network", "room",    "later", "public",
-                                          "gone",  "closed",  "long",    "old",   "lost",
-                                          "crowd", "exists",  "noanswer"};
+    static const char *const reasons[] = {"",      "network", "room",     "later",  "public",
+                                          "gone",  "closed",  "long",     "old",    "lost",
+                                          "crowd", "exists",  "noanswer", "members"};
     std::string all;
     for (const auto &row : bmc::GroupStore(*reader.mailbox).outs(group)) {
-        all += (all.empty() ? "" : "; ") + std::string(row.cmd ? commands[int(*row.cmd)] : "state");
+        // Without a command it is a state, or with a body the question about a newer one.
+        all += (all.empty() ? "" : "; ") + std::string(row.cmd            ? commands[int(*row.cmd)]
+                                                       : row.body.empty() ? "state"
+                                                                          : "question");
         all += std::string(" ") + states[int(row.state)];
         if (row.why != bmc::GroupOut::Why::None)
             all += std::string(" ") + reasons[int(row.why)];

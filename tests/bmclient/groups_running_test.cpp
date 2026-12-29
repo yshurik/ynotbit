@@ -257,10 +257,12 @@ TEST(groups_create_exists) {
         alice.get(group.state(published), published);
         const std::string address = create(alice, "Yosemite");
         goOn({&alice}, kNow);
-        CHECK_EQ(outbox(alice, address), std::string("order failed exists"));
+        // The one of 40 days ago is silent: its members are asked.
+        CHECK_EQ(outbox(alice, address),
+                 std::string(server ? "order failed exists" : "order failed exists; question out"));
         CHECK(alice.mailbox->jobs().empty());
         CHECK(spooled(alice).empty());
-        CHECK_EQ(broadcasts(alice).size(), size_t(1));
+        CHECK_EQ(broadcasts(alice).size(), size_t(server ? 1 : 2));
         CHECK(openGroup(alice, address).state);
     }
     // So says one whose list is closed to this program; its title stays as it was typed.
@@ -964,7 +966,8 @@ TEST(groups_say_state_loses) {
     CHECK(newestState(r.ben, address).list.members.count(person("erin").address));
 }
 
-// A state of 28 days ago is left to another recovery: nothing is made, and an order waits.
+// A group whose newest state is 28 days old is silent: no state is made, the members are asked,
+// and an order waits for them.
 TEST(groups_run_old) {
     const EasyWork easy;
     const int64_t published = kCreated + kHour;
@@ -972,12 +975,12 @@ TEST(groups_run_old) {
         Run r;
         r.start();
         goOn({&r.alice}, published + 28 * kDay);
-        CHECK_EQ(broadcasts(r.alice).size(), size_t(1));
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(2)); // the first state, and the question
         CHECK(r.alice.mailbox->jobs().empty());
         give(r.alice, r.group, about("x"), published + 28 * kDay);
         goOn({&r.alice}, published + 28 * kDay);
-        CHECK_EQ(outbox(r.alice, r.address()), std::string("order waits network"));
-        CHECK_EQ(broadcasts(r.alice).size(), size_t(1));
+        CHECK_EQ(outbox(r.alice, r.address()), std::string("question out; order waits members"));
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(2));
     }
     {
         Run r;

@@ -71,11 +71,14 @@ class Groups {
         bool catchingUp = false; // something that the scan has passed is still looked through
         group::Book book;        // these two are empty while `state` is null
         group::Settled settled;
-        // These two are those of the owner's program, as its last look knew them: when the next
+        // These three are those of the owner's program, as its last look knew them: when the next
         // state that says something new is to go out (a time that has passed while it is worked
-        // on), and whether the list of what states take in is full (Planned::full).
+        // on), whether the list of what states take in is full (Planned::full), and since when the
+        // members are asked for a newer state, in seconds; 0 until the first question has gone out.
+        // nullopt: the group is not silent.
         std::optional<int64_t> due;
         bool full = false;
+        std::optional<int64_t> asked;
     };
 
     explicit Groups(std::string root);
@@ -227,6 +230,8 @@ class Groups {
         bool reading = false;        // at the last look the group's passes were not through
         int64_t looked = 0;          // when that was, in seconds
         std::optional<int64_t> next; // the earliest time that it noted: then it looks again
+        bool keys = false;           // at the last look the program had the coordinator's keys
+        bool silent = false;         // and the group that it runs with them was silent
     };
     // A group as it is kept in memory.
     struct Entry {

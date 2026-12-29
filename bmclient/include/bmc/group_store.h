@@ -76,20 +76,25 @@ struct GroupOut {
         Lost,  // the node had it, and it never came back. An order: it was carried out, and then
                // such a state of the other computer took the place of ours
         Crowd, // an order: the group has more members than a private one holds
-        Exists,  // a new group: there is one with this title
-        NoAnswer // a request: its 7 days are over
-        // NoAnswer stays the last one: outFrom() (group_store_out.cpp) checks what it reads
+        Exists,   // a new group: there is one with this title
+        NoAnswer, // a request: its 7 days are over
+        // It waits:
+        Members // the group is silent, and its members are asked first
+        // Members stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
     };
     int64_t row = 0;
     std::string group;
-    std::optional<group::Cmd> cmd; // nullopt: a state
+    // nullopt: a state, or the question about a newer one of a silent group, which has a body.
+    std::optional<group::Cmd> cmd;
     // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
     std::string person; // whom an add, a remove, a ban or an unban is about
-    std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
+    // What writeMessage() gives, and writeRecover() for a question; empty for a state, whose job
+    // has the object.
+    std::string body;
     // Milliseconds: when it was written. Of an order the P of the state with it, but never before
-    // it was given.
+    // it was given. Of the question, when it was first handed to the node; 0 until then.
     int64_t time = 0;
     State state = State::Waits;
     Why why = Why::None;
@@ -418,7 +423,7 @@ class GroupStore {
     std::map<std::string, int64_t> awaited(const std::string &group) const;
     // Sets that time; 0: the key is asked for no more.
     void await(const std::string &group, const std::string &person, int64_t next);
-    // By row. `body` is empty in those of a chat, a post and a state: these can be long.
+    // By row. `body` is empty in those of a chat and a post, which can be long; a state has none.
     std::vector<GroupOut> outs(const std::string &group) const;
     std::optional<GroupOut> outAt(int64_t row) const; // with its body
     // Everything but its row, its group and its command. The body stays when `body` is empty.

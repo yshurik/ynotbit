@@ -226,9 +226,9 @@ std::string outsIn(GroupStore &store, const std::string &group) {
         listed += showAll(out);
     return listed;
 }
-// Whether outs() gives the body of this row: that of a chat, a post and a state can be long.
+// Whether outs() gives the body of this row: that of a chat and a post can be long.
 bool shortBody(const bmc::GroupOut &out) {
-    return out.cmd && *out.cmd != bmc::group::Cmd::Chat && *out.cmd != bmc::group::Cmd::Post;
+    return !out.cmd || (*out.cmd != bmc::group::Cmd::Chat && *out.cmd != bmc::group::Cmd::Post);
 }
 // The i-th thing that a group has to send, with its own value in every field: i of 0 is a state,
 // and up to 16 the command goes through all of them, and so do the states, the reasons and the
@@ -244,7 +244,7 @@ bmc::GroupOut anOut(const std::string &group, int i) {
     out.body = "body " + std::to_string(i);
     out.time = 1800000000000 + i; // the numbers are all beyond 32 bits
     out.state = bmc::GroupOut::State(i % 5);
-    out.why = bmc::GroupOut::Why(i % 12);
+    out.why = bmc::GroupOut::Why(i % 14);
     out.next = 5000000000 + i;
     out.chan = "BM-chan-" + std::to_string(i);
     out.message = Bytes(32, uint8_t(i + 1));
@@ -1157,7 +1157,7 @@ TEST(group_store_outbox) {
     // A number that no enum has, as only a damaged mailbox has it: the row is left out.
     box.mailbox.close();
     const char *const damage[] = {"cmd=16",  "cmd=-2",   "kind=2", "kind=-2",
-                                  "state=5", "state=-1", "why=13", "why=-1"};
+                                  "state=5", "state=-1", "why=14", "why=-1"};
     for (size_t k = 0; k < std::size(damage); ++k)
         sqlOn(box.path, ("UPDATE group_outbox SET " + std::string(damage[k]) +
                          " WHERE id=" + std::to_string(others[k].row))

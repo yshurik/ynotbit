@@ -297,7 +297,7 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
         kept.insert(row.person);
     }
     // What goes into the chan waits for the network, and nothing goes into that of a silent group.
-    if (!wanted || !caughtUp(entry) || isSilent(store, entry, vault_, now_))
+    if (!wanted || !caughtUp(entry) || entry.turn.silent)
         return;
     const int64_t day = now_ / kDay;
     int made = store.asksMade(address, day);
