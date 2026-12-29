@@ -89,7 +89,9 @@ struct GroupOut {
     std::optional<group::Cmd> cmd;
     // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
-    std::string person; // whom an add, a remove, a ban or an unban is about
+    // Who has written a chat, a post, a request or a state that is given back; else whom the row
+    // is about, as for an add or an `asks`.
+    std::string person;
     // What writeMessage() gives, and writeRecover() for a question; empty for a state, whose job
     // has the object.
     std::string body;

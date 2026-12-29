@@ -1653,3 +1653,34 @@ TEST(groups_asking_key) {
             hers.push_back(opened(erin, object).cmd);
     CHECK(hers == std::vector<Cmd>{Cmd::Key});
 }
+
+// erin's request has failed, and erin2, who is invited, takes part: erin's words stay in the row,
+// and again() does not ask them under the other name.
+TEST(groups_asking_other) {
+    const EasyWork easy;
+    auto friends = welcoming(Kind::Private, {"ben"});
+    fake::Reader erin(bmc::test::tempDir(), "erin");
+    finds(erin, friends, friends.state(kCreated + kHour));
+    const int64_t row = asksToJoin(erin, friends);
+    turnsBehind(erin);
+    const int64_t later = kNow + 7 * kDay;
+    tick(erin, later);
+    CHECK_EQ(outbox(erin, friends.address()), std::string("request failed noanswer"));
+    const Another second(erin, "erin2");
+    bmc::group::Invite line;
+    line.group = friends.address();
+    line.title = friends.draft.title;
+    line.kind = friends.draft.list.kind;
+    line.token.assign(16, 7);
+    erin.get(fake::mail(bmc::Wire::publicIdentity(fake::person("erin2")), "Friends",
+                        bmc::group::writeInvite(line), later + kDay, "ben"),
+             later);
+    scanned(erin, later);
+    const auto invitations = erin.client->groups().invitations(*erin.mailbox, *erin.vault);
+    erin.client->groups().join(*erin.mailbox, *erin.vault, invitations.at(0), later * 1000);
+    CHECK_EQ(openGroup(erin, friends.address()).me, second.address);
+    const auto before = rowAt(erin, row);
+    CHECK_EQ(refused([&] { askedAgain(erin, row, later); }), Code::State);
+    CHECK_EQ(outbox(erin, friends.address()), std::string("request failed noanswer"));
+    CHECK_EQ(rowAt(erin, row).body, before.body);
+}

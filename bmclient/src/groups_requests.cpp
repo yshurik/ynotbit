@@ -160,6 +160,7 @@ int64_t Groups::ask(Mailbox &mailbox, const Vault &vault, const std::string &gro
     out.group = group;
     out.cmd = request.cmd;
     out.kind = newest->kind;
+    out.person = me;
     out.body = body;
     out.time = nowMs;
     Mailbox::Batch batch(mailbox);

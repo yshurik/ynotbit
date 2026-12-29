@@ -172,6 +172,7 @@ int64_t Groups::send(Mailbox &mailbox, const Vault &vault, const std::string &gr
     out.group = group;
     out.cmd = message.cmd;
     out.kind = shown->settled.list.kind;
+    out.person = shown->me;
     out.body = body;
     out.time = nowMs;
     const int64_t row = GroupStore(mailbox).addOut(out);
@@ -223,6 +224,10 @@ int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t
     const Group *shown = find(mailbox, vault, failed->group);
     if (!shown)
         return 0;
+    // Sent under another name it would show that both are one person, all the more when an object
+    // of it has gone out.
+    if (failed->person != shown->me)
+        throw Error(Code::State, "another identity has written this");
     // A request is asked again by the rules of ask(), with the same words and as the identity that
     // takes part now.
     if (failed->cmd == group::Cmd::Request) {
@@ -236,6 +241,7 @@ int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t
     fresh.group = failed->group;
     fresh.cmd = failed->cmd;
     fresh.kind = shown->settled.list.kind;
+    fresh.person = failed->person;
     fresh.body = failed->body;
     fresh.time = nowMs;
     Mailbox::Batch batch(mailbox);
