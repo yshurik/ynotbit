@@ -1,7 +1,7 @@
 // How many rounds of a hash SQLCipher goes to make the key of a mailbox, each time that one is made
 // or opened. It is 256,000 by default, and that took a large part of the time of all tests: they
-// open thousands of mailboxes of their own, which need no protection. So main.cpp turns it down for
-// the whole program, and a test that opens a file of a release turns it up again.
+// open thousands of mailboxes of their own, which need no protection. So key_rounds.cpp turns it
+// down for the whole program, and a test that opens a file of a release turns it up again.
 #pragma once
 #include <sqlcipher/sqlite3.h>
 #include <string>

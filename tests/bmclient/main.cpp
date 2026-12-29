@@ -1,5 +1,5 @@
-// Runs the tests registered by bmc/test.h: `bmclient_tests [--list] [--filter text]`.
-#include "key_rounds.h"
+// Runs the tests registered by bmc/test.h: `bmclient_tests [--list] [--filter text] [--part 1/4]`.
+// `--part 2/4` runs every fourth of them, from the second on.
 #include <bmc/clock.h>
 #include <bmc/test.h>
 #include <chrono>
@@ -10,6 +10,7 @@
 
 int main(int argc, char **argv) {
     const char *filter = nullptr;
+    int part = 1, parts = 1;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--list")) {
             for (const auto &c : bmc::test::cases())
@@ -18,11 +19,18 @@ int main(int argc, char **argv) {
         }
         if (!std::strcmp(argv[i], "--filter") && i + 1 < argc)
             filter = argv[++i];
+        else if (!std::strcmp(argv[i], "--part") && i + 1 < argc &&
+                 (std::sscanf(argv[++i], "%d/%d", &part, &parts) != 2 || part < 1 ||
+                  part > parts)) {
+            std::puts("--part takes a part and how many there are, as 1/4");
+            return 2;
+        }
     }
-    fake::setKeyRounds(fake::kFewRounds);
-    int ran = 0, failed = 0;
+    int ran = 0, failed = 0, seen = 0;
     for (const auto &c : bmc::test::cases()) {
         if (filter && !std::strstr(c.name, filter))
+            continue;
+        if (seen++ % parts != part - 1)
             continue;
         ++ran;
         const auto started = std::chrono::steady_clock::now();
