@@ -695,6 +695,67 @@ inline void reject(Reader &reader, const bmc::NetworkJob &job, const bmc::Bytes 
     tick(reader, now); // the look after that step
 }
 
+// Letters about a group and other mail, as the tests send them and look at them.
+
+// The reader has the public key of this person. `behaviors` 0: they send no acknowledgments.
+inline void knows(Reader &reader, const std::string &name, uint32_t behaviors = 1) {
+    const auto key = bmc::Wire::publicIdentity(person(name));
+    reader.mailbox->savePublicKey(
+        {key.address, key.signingKey, key.encryptionKey, 1000, 1000, behaviors, kNow + 28 * kDay});
+}
+// The state of the delivery of a letter.
+inline std::string letterState(Reader &reader, const std::string &id) {
+    return reader.mailbox->outgoing(id).state;
+}
+inline std::vector<bmc::NetworkJob> jobsOf(Reader &reader, const std::string &owner) {
+    std::vector<bmc::NetworkJob> found;
+    for (auto &job : reader.mailbox->jobs())
+        if (job.owner == owner)
+            found.push_back(std::move(job));
+    return found;
+}
+// The one job of a letter.
+inline bmc::NetworkJob jobFor(Reader &reader, const std::string &id) {
+    auto found = jobsOf(reader, id);
+    CHECK_EQ(found.size(), size_t(1));
+    return std::move(found[0]);
+}
+inline std::string spoolOf(Reader &reader, const std::string &job) {
+    return reader.folder + "/publish/" + job + ".object";
+}
+inline bool waitsForNode(Reader &reader, const std::string &job) {
+    return std::filesystem::exists(bmc::path(spoolOf(reader, job)));
+}
+// Delivery takes its turns until the node has the object of the letter.
+inline bmc::Bytes given(Reader &reader, const std::string &id, int64_t now) {
+    for (int turn = 0; turn < 20; ++turn) {
+        for (const auto &job : jobsOf(reader, id))
+            if (job.kind == "message" && waitsForNode(reader, job.id))
+                return bmc::test::readFile(spoolOf(reader, job.id));
+        deliver(reader, now);
+    }
+    CHECK(!"the node is not given the object of the letter");
+    return {};
+}
+// The scan alone, to the end of what the node has; how many letters it counts.
+inline int scanned(Reader &reader, int64_t now) {
+    return reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault,
+                                          now, 512, 0, &reader.client->groups());
+}
+inline int lettersIn(Reader &reader, const std::string &folder, bool unreadOnly = false) {
+    return reader.mailbox->messageCount(folder, "", "", unreadOnly);
+}
+// A msg as the program of `from` makes it, which asks for an acknowledgment.
+inline bmc::Bytes mail(const bmc::PublicIdentity &to, const std::string &subject,
+                       const std::string &body, int64_t expires = kNow + kDay,
+                       const std::string &from = "alice") {
+    static int made = 0;
+    const auto token =
+        bmc::hash(bmc::Digest::Sha256, bmc::view("letter " + std::to_string(++made)));
+    return bmc::Wire::encodeMessage(person(from), to, subject, body, expires,
+                                    bmc::Wire::acknowledgment(token, expires));
+}
+
 // The orders of the owner that more than one file of tests gives.
 inline bmc::group::Order about(const std::string &text) {
     bmc::group::Order order;

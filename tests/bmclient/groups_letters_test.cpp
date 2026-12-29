@@ -17,18 +17,28 @@ using bmc::group::Cmd;
 using bmc::group::Kind;
 using fake::deliver;
 using fake::EasyWork;
+using fake::given;
 using fake::goOn;
 using fake::HandmadeGroup;
 using fake::HeldWork;
+using fake::jobFor;
+using fake::jobsOf;
 using fake::kCreated;
 using fake::kDay;
 using fake::kNow;
+using fake::knows;
+using fake::lettersIn;
+using fake::letterState;
+using fake::mail;
 using fake::opens;
 using fake::pass;
 using fake::person;
 using fake::Reader;
+using fake::scanned;
 using fake::spooled;
+using fake::spoolOf;
 using fake::tick;
+using fake::waitsForNode;
 using Letter = bmc::GroupStore::Letter;
 
 namespace {
@@ -85,59 +95,12 @@ std::string letter(Reader &reader, const HandmadeGroup &group, Letter::What what
 
 // --- the programs ---
 
-// The reader has the public key of this person. `behaviors` 0: they send no acknowledgments.
-void knows(Reader &reader, const std::string &name, uint32_t behaviors = 1) {
-    const auto key = bmc::Wire::publicIdentity(person(name));
-    reader.mailbox->savePublicKey(
-        {key.address, key.signingKey, key.encryptionKey, 1000, 1000, behaviors, kNow + 28 * kDay});
-}
-std::string stateOf(Reader &reader, const std::string &id) {
-    return reader.mailbox->outgoing(id).state;
-}
-std::vector<bmc::NetworkJob> jobsOf(Reader &reader, const std::string &owner) {
-    std::vector<bmc::NetworkJob> found;
-    for (auto &job : reader.mailbox->jobs())
-        if (job.owner == owner)
-            found.push_back(std::move(job));
-    return found;
-}
-// The one job of a letter.
-bmc::NetworkJob jobFor(Reader &reader, const std::string &id) {
-    auto found = jobsOf(reader, id);
-    CHECK_EQ(found.size(), size_t(1));
-    return std::move(found[0]);
-}
-std::string spoolOf(Reader &reader, const std::string &job) {
-    return reader.folder + "/publish/" + job + ".object";
-}
-bool waitsForNode(Reader &reader, const std::string &job) {
-    return std::filesystem::exists(bmc::path(spoolOf(reader, job)));
-}
-// Delivery takes its turns until the node has the object of the letter.
-bmc::Bytes given(Reader &reader, const std::string &id, int64_t now) {
-    for (int turn = 0; turn < 20; ++turn) {
-        for (const auto &job : jobsOf(reader, id))
-            if (job.kind == "message" && waitsForNode(reader, job.id))
-                return bmc::test::readFile(spoolOf(reader, job.id));
-        deliver(reader, now);
-    }
-    CHECK(!"the node is not given the object of the letter");
-    return {};
-}
-// The scan alone, to the end of what the node has; how many letters it counts.
-int scanned(Reader &reader, int64_t now) {
-    return reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault,
-                                          now, 512, 0, &reader.client->groups());
-}
 // The jobs that send acknowledgments of what came in.
 int acknowledgments(Reader &reader) {
     int found = 0;
     for (const auto &job : reader.mailbox->jobs())
         found += job.kind == "incoming-ack";
     return found;
-}
-int lettersIn(Reader &reader, const std::string &folder, bool unreadOnly = false) {
-    return reader.mailbox->messageCount(folder, "", "", unreadOnly);
 }
 std::filesystem::path noteOf(Reader &reader) {
     return bmc::path(reader.folder + "/reading-" + reader.mailbox->keyId());
@@ -172,15 +135,6 @@ std::pair<std::string, std::string> queueLetterAndChat(Reader &reader, const std
 
 // A chat that has expired when it is read is not kept, and that goes by the real clock.
 constexpr int64_t kFar = 4102444800; // 2100
-// A msg from alice as her program makes it, which asks for an acknowledgment.
-bmc::Bytes mail(const bmc::PublicIdentity &to, const std::string &subject, const std::string &body,
-                int64_t expires = kNow + kDay) {
-    static int made = 0;
-    const auto token =
-        bmc::hash(bmc::Digest::Sha256, bmc::view("letter " + std::to_string(++made)));
-    return bmc::Wire::encodeMessage(person("alice"), to, subject, body, expires,
-                                    bmc::Wire::acknowledgment(token, expires));
-}
 bmc::Bytes mailToDave(const std::string &subject, const std::string &body) {
     return mail(bmc::Wire::publicIdentity(person("dave")), subject, body);
 }
@@ -252,7 +206,7 @@ TEST(groups_letters_again) {
             // Not before the four days are over.
             deliver(alice, at - 1);
             CHECK_EQ(alice.mailbox->outgoing(id).attempts, tries);
-            CHECK_EQ(stateOf(alice, id), std::string("awaiting_ack"));
+            CHECK_EQ(letterState(alice, id), std::string("awaiting_ack"));
             CHECK(jobsOf(alice, id).empty());
         }
         const auto object = given(alice, id, at);
@@ -271,13 +225,13 @@ TEST(groups_letters_again) {
         acknowledgment = read->acknowledgment;
         CHECK_EQ(pass({&alice}, at), 1);
         deliver(alice, at);
-        CHECK_EQ(stateOf(alice, id), std::string("awaiting_ack"));
+        CHECK_EQ(letterState(alice, id), std::string("awaiting_ack"));
         CHECK_EQ(alice.mailbox->checkpoint(), checkpoint);
     }
     for (const int64_t day : {16, 20}) {
         deliver(alice, kNow + day * kDay);
         deliver(alice, kNow + day * kDay);
-        CHECK_EQ(stateOf(alice, id), std::string("expired"));
+        CHECK_EQ(letterState(alice, id), std::string("expired"));
         CHECK_EQ(alice.mailbox->outgoing(id).attempts, 4);
         CHECK(alice.mailbox->jobs().empty());
         CHECK(spooled(alice).empty());
@@ -288,7 +242,7 @@ TEST(groups_letters_again) {
     // An acknowledgment that comes after all is taken, as one for a letter is.
     alice.get(acknowledgment, kNow + 20 * kDay);
     scanned(alice, kNow + 20 * kDay);
-    CHECK_EQ(stateOf(alice, id), std::string("acknowledged"));
+    CHECK_EQ(letterState(alice, id), std::string("acknowledged"));
 }
 
 // The node is away. The next try begins when this program sees that the four days are over,
@@ -333,11 +287,11 @@ TEST(groups_letters_refused) {
     const auto id = letter(alice, friends, Letter::What::Invite, "dave");
     const auto first = given(alice, id, kNow);
     fake::reject(alice, jobFor(alice, id), first, kNow);
-    CHECK_EQ(stateOf(alice, id), std::string("failed"));
+    CHECK_EQ(letterState(alice, id), std::string("failed"));
     CHECK(alice.mailbox->jobs().empty());
     CHECK(spooled(alice).empty());
     deliver(alice, kNow + 4 * kDay - 1);
-    CHECK_EQ(stateOf(alice, id), std::string("failed"));
+    CHECK_EQ(letterState(alice, id), std::string("failed"));
     CHECK(alice.mailbox->jobs().empty());
     const auto second = given(alice, id, kNow + 4 * kDay);
     CHECK(second != first);
@@ -352,7 +306,7 @@ TEST(groups_letters_refused) {
     CHECK_EQ(asking.kind, std::string("getpubkey"));
     CHECK(waitsForNode(alice, asking.id));
     fake::reject(alice, asking, bmc::test::readFile(spoolOf(alice, asking.id)), kNow);
-    CHECK_EQ(stateOf(alice, unknown), std::string("failed"));
+    CHECK_EQ(letterState(alice, unknown), std::string("failed"));
     CHECK(!alice.mailbox->publicKey(person("carol").address, kNow));
     alice.get(bmc::Wire::encodePubkey(person("carol"), kNow + 28 * kDay), kNow);
     scanned(alice, kNow);
@@ -365,11 +319,11 @@ TEST(groups_letters_refused) {
         const int64_t at = kNow + day * kDay;
         deliver(alice, at); // another try begins, and on day 0 the first is planned
         deliver(alice, at);
-        CHECK_EQ(stateOf(alice, lost), std::string("failed"));
+        CHECK_EQ(letterState(alice, lost), std::string("failed"));
         CHECK_EQ(alice.mailbox->outgoing(lost).attempts, day / 4 + 1);
     }
     deliver(alice, kNow + 16 * kDay);
-    CHECK_EQ(stateOf(alice, lost), std::string("expired"));
+    CHECK_EQ(letterState(alice, lost), std::string("expired"));
     CHECK(jobsOf(alice, lost).empty());
 }
 
@@ -606,7 +560,7 @@ TEST(groups_letters_gates) {
     CHECK_EQ(openedBy("dave"), 1);
     CHECK_EQ(openedBy("ben"), 1);
     CHECK_EQ(openedBy("carol"), 0);
-    CHECK_EQ(stateOf(alice, key), std::string("calculating_message"));
+    CHECK_EQ(letterState(alice, key), std::string("calculating_message"));
     // With the network, but with what was passed still to be looked through.
     turnOfGroups(true);
     deliver(alice, kNow);
@@ -637,7 +591,7 @@ TEST(groups_letters_gates) {
     given(alice, plain, kNow);
     pass({&alice}, kNow);
     deliver(alice, kNow);
-    CHECK_EQ(stateOf(alice, plain), std::string("published"));
+    CHECK_EQ(letterState(alice, plain), std::string("published"));
 }
 
 // Stopped after every step of either program: one letter is taken in the end.
@@ -648,7 +602,7 @@ TEST(groups_letters_stopped) {
     CHECK(opens(alice, friends));
     dave.takeLetters();
     const auto id = letter(alice, friends, Letter::What::Invite, "dave");
-    for (int round = 0; round < 40 && stateOf(alice, id) != "acknowledged"; ++round) {
+    for (int round = 0; round < 40 && letterState(alice, id) != "acknowledged"; ++round) {
         for (Reader *one : {&alice, &dave}) {
             scanned(*one, kNow);
             one->restart();
@@ -664,7 +618,7 @@ TEST(groups_letters_stopped) {
         alice.restart();
         dave.restart();
     }
-    CHECK_EQ(stateOf(alice, id), std::string("acknowledged"));
+    CHECK_EQ(letterState(alice, id), std::string("acknowledged"));
     CHECK(dave.mailbox->messages().empty());
     int taken = 0;
     for (const auto &object : fake::arrived(dave))
@@ -733,7 +687,7 @@ TEST(groups_letters_rows) {
     CHECK_EQ(going.size(), size_t(1));
     CHECK_EQ(going[0].id, second);
     CHECK_EQ(going[0].error, std::string("why"));
-    CHECK_EQ(stateOf(alice, third), std::string("cancelled"));
+    CHECK_EQ(letterState(alice, third), std::string("cancelled"));
     CHECK(alice.mailbox->events(third).empty());
 
     fake::damage(alice, "PRAGMA foreign_keys=ON; DELETE FROM group_list WHERE address='" +
