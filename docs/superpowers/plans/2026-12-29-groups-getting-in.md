@@ -613,7 +613,7 @@ TEST(groups_going_on_stopped)   // stopped after every step: one question, one s
 
 **Files:**
 - Modify: `bmclient/include/bmc/groups.h`, `bmclient/include/bmc/group_next.h`, `bmclient/src/group_next.cpp`, `bmclient/include/bmc/group_store.h`, `bmclient/src/group_store.cpp`, `bmclient/src/group_store_people.cpp`, `bmclient/src/groups_restoring.cpp`, `bmclient/src/groups_reading.cpp`, `bmclient/src/groups_running.cpp`, `bmclient/src/groups_sending.h`, `tests/bmclient/group_world.h`
-- Test: `tests/bmclient/groups_restoring_test.cpp`, `tests/bmclient/group_next_test.cpp`
+- Test: `tests/bmclient/groups_later_test.cpp` (new), `tests/bmclient/group_next_test.cpp`
 
 **Interfaces:**
 - Consumes: Tasks 6 and 7.
@@ -639,15 +639,15 @@ std::optional<GroupSent> sentBack(Mailbox &mailbox, const Vault &vault, const st
 void keepList(Mailbox &mailbox, const std::string &group); // the owner's answer: nothing changes
 ```
 
-**Kept aside.** The program that runs a group keeps two states beside those of the group, with their objects. The *base* is the state that the group went on from: the program that goes on keeps it when it makes the next state, and the owner's other computer when that comes and `wentOnFrom` names its newest one. The *sent* one is the newest that a member has given back and that the group has gone on without (`goneOnWithout` with the newest state here), with its sender. They are no states of the group: no list, no line and no chan follows from them. Each belongs to a gap, by its `next`, and counts only while the newest state has the same one.
+**Kept aside.** The program that runs a group keeps two states beside those of the group, with their objects, for a gap, which is known by its `next`. The *base* is the state that the group went on from. The program that goes on keeps it when it makes the next state, and the owner's other computer when a state comes that went on from its newest one (`wentOnFrom`). The *sent* one is the newest that a member has given back and that the group has gone on without: `goneOnWithout` with the newest state here, or the one that this names in `restored`, unless the group went on from that very one. They are no states of the group: no list, no line and no chan follows from them. They count while the newest state has their `next`, and go when a newer one has another. In a closed group nothing is kept.
 
 A sent state can be taken over only when it comes from the base: both have the same `next` in `restored`, or neither has one. Two computers of the owner that were cut off from each other may have gone on from two different states. What the one had done in between would then look as if the other had taken it back. The owner sees the list and puts it right by hand.
 
 **So that the others stay silent,** the next state names the newest one that has been given back in `restored`, with the same `next`, whatever the owner's answer is. This alone is a reason for a state: at once, but not before an hour after the last P.
 
-***Take it over*** is the order `takeOver` with the SHA-256 of the sent state. The next state is planned from `takenOver()` in place of the newest one, and the book's list is that one's. `restored` stays with the sent one. When it cannot be taken over, or another state has been sent since: failed, `Gone`.
+***Take it over*** is the order `takeOver` with the SHA-256 of the sent state. The next state is planned from `takenOver()` in place of the newest one, and the book's list is that one's. When it cannot be taken over, or another state has been sent since: failed, `Gone`. In everything else it is an order like any: done by its tag, `Closed`, `Old` and `Lost`, and in a silent group it waits for the state that goes on, which carries it out.
 
-**It is over with a sent state** when the order is done, and when a state comes that taking over would leave as it is (`sayTheSame(takenOver(sent, base, it), it)`): the owner's other computer has done it then, or there never was a difference. The sent state becomes the base, so that a still newer one of the same branch can be taken over in its turn, and `sentBack()` has nothing. `keepList()` leaves both and marks the sent one as answered. A newer one waits again.
+**It is over with a sent state** when a newest state comes that taking over would leave as it is (`sayTheSame(takenOver(sent, base, it), it)`): this computer has done it, or the owner's other one, or there never was a difference. It is marked as taken then, and `sentBack()` has nothing. An order about it that was never carried out is done. Both states stay, for another state may still win against that one, and then the order that was done is carried out once more. When a newer one of the same branch is given back, the one that is taken becomes the base, and the newer one waits for an answer. `keepList()` marks a sent one as kept: the base stays the base, and a newer one waits again.
 
 **`takenOver()`**: for each person (member, banned and by whom, or neither) and for each of kind, limits, name, about, requests, history and closed: what `current` has if it differs from `base`, else what `sent` has. A member keeps the day, the `by` and the key of the state that they come from. Who is an admin goes in the same way, person by person; who is no member is none, and beyond 10 admins and 500 bans those of `sent` stay out. `applied` and `held` have the tags of both, those of `sent` first, no tag twice. `created`, `title`, `owner` and `rev` are those of `current`, and so is `server`. The number is the higher one of the two, and the next state takes the one after it if the group is private or if the two differ in number or kind. With more members than its kind has room for there is no such state: the order has failed, `Crowd`. If the result is closed, the next state is the last one.
 
@@ -670,7 +670,12 @@ TEST(groups_later_over)       // *Take it over*: erin, whom 20 has, and frank, w
 TEST(groups_later_keep)       // *Keep the list*: nothing goes out, sentBack() is empty, also after a new scan. mallory
                               // sends an older one: nothing. carol sends 21: it waits again
 TEST(groups_later_two)        // both computers of alice's get it: one state names it in the end. Taken over on one: the
-                              // other has nothing to answer any more, and takes over the next one of the branch rightly
+                              // other has nothing to answer any more, and takes over the next one of the branch rightly:
+                              // whoever alice has put out since does not come back
+TEST(groups_later_rival)      // taken over on one computer, while a state of the other one without it has the same `rev`
+                              // and wins: the next state has it all the same, and the order is done
+TEST(groups_later_silent)     // the group falls silent once more before the owner answers: the order waits for the
+                              // members, and the state that goes on carries it out
 TEST(groups_later_same)       // 20 has the same people and settings as 17: it is named, and nobody is asked
 TEST(groups_later_no_base)    // a computer of alice's that never had 17, one that went on from 20 while 1017 is sent, and
                               // one that saw only the state which names 20: canTakeOver is false, the order: Gone
