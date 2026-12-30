@@ -18,6 +18,7 @@
 #include <bmc/text.h>
 #include <bmc/vault.h>
 #include <cstring>
+#include <map>
 #include <set>
 #include <sodium.h>
 #include <string>
@@ -70,6 +71,23 @@ Secret copyOf(const Secret &key) {
     Secret copy(key.size());
     std::memcpy(copy.data(), key.data(), key.size());
     return copy;
+}
+// Whom `me` has said an `add` about, and when last (seconds), whatever has become of it: the
+// statements that have come back or wait to, and the rows of the outbox, also one that has failed.
+std::map<std::string, int64_t> addedBy(const std::string &me, const group::Book &book,
+                                       const std::vector<GroupOut> &outs) {
+    std::map<std::string, int64_t> found;
+    const auto note = [&found](const std::string &person, int64_t time) {
+        int64_t &last = found[person];
+        last = std::max(last, time);
+    };
+    for (const group::SeenStatement &seen : book.statements)
+        if (seen.statement.act == group::Cmd::Add && seen.statement.author == me)
+            note(seen.statement.address, seen.statement.time / 1000);
+    for (const GroupOut &row : outs)
+        if (row.cmd == group::Cmd::Add)
+            note(row.person, row.time / 1000);
+    return found;
 }
 } // namespace
 
@@ -229,17 +247,21 @@ void Groups::Sending::admit(GroupStore &store, Entry &entry) {
             accepted.push_back(std::move(row));
     if (accepted.empty() || isSilent(store, entry, vault_, now_))
         return;
+    auto said = addedBy(entry.group.me, entry.group.book, store.outs(entry.group.address));
     int added = 0; // `add`s of this look: each is said to the whole group, so only so many
     for (const auto &row : accepted) {
         if (added == kAddsALook)
             return; // what was said has marked the group, so the next tick goes on
         const Group &shown = entry.group; // say() works out what is in it anew
         const group::List &list = shown.settled.list;
-        // Whether the token is used up: they are in, or nobody will let them in.
-        bool used = list.members.count(row.person) ||
-                    row.ends > row.made + GroupStore::kInvitedKept || shown.settled.closed;
-        // Else the program has to know the list.
-        if (!used && shown.receives) {
+        // Whether the token is used up: the invite is too old for an answer to count, nobody gets
+        // in any more, or this identity has said its `add` since and says no other.
+        const auto add = said.find(row.person);
+        bool used = now_ >= row.made + GroupStore::kInvitedKept || shown.settled.closed ||
+                    (add != said.end() && add->second >= row.made);
+        // Else the program has to know the list. Whom somebody else has let in waits: should it
+        // turn out that they had left before they answered, this answer lets them in again.
+        if (!used && shown.receives && !list.members.count(row.person)) {
             const int64_t written = row.ends - GroupStore::kLetterTry;
             used = !isBoss(shown) || isBanned(list, row.person) ||
                    group::outSince(shown.book, shown.settled, row.person, row.made, written);
@@ -248,10 +270,11 @@ void Groups::Sending::admit(GroupStore &store, Entry &entry) {
                 groups_.letIn(mailbox_, entry, row.person, row.keys, now_ * 1000)) {
                 used = true;
                 ++added;
+                said[row.person] = now_; // another answer of theirs is done with it
             }
         }
-        // What the list has not let through waits, for as long as its invite is kept.
-        if (used || now_ >= row.made + GroupStore::kInvitedKept)
+        // What waits, and what the list has not let through yet, is tried again by the next looks.
+        if (used)
             store.useInvited(row.row);
     }
 }
