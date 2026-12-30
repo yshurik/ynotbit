@@ -23,9 +23,22 @@ constexpr int64_t kAnswerKept = 12 * kDay;
 // It goes after a wait of less than this, drawn at random, so that not all members answer at once.
 constexpr int64_t kAnswerWait = kHour;
 // What goneOnWithout() needs of the state that an answer brings, for when that state has given up
-// its object: `created`, `rev` and the `next` of its `restored`, 0 for none, as 8 bytes each. They
-// stand in the `message` of the row.
-constexpr size_t kBrought = 24;
+// its object: `created`, `rev` and the `next` of its `restored`, 0 for none, as 8 bytes each. Then
+// the P of the question that the answer was written for, or of the state that made the program
+// write it unasked. They stand in the `message` of the row.
+constexpr size_t kBrought = 32;
+
+int64_t askedAt(const GroupOut &row) {
+    return row.message.size() == kBrought ? int64_t(getBE(ByteView(row.message).subspan(24, 8)))
+                                          : 0;
+}
+
+// Never 0: the answer would go out in the step in which it is written.
+int64_t drawWait() {
+    uint32_t drawn = 0;
+    randomBytes(&drawn, sizeof drawn);
+    return 1 + drawn % uint32_t(kAnswerWait - 1);
+}
 
 bool goneOnWithoutBrought(const group::State &current, const GroupOut &row) {
     if (row.message.size() != kBrought)
@@ -251,18 +264,19 @@ void Groups::Reading::answerQuestions(GroupStore &store) {
         const group::Version &here = newest->seen.version;
         for (const auto &[published, created, rev] : asked) {
             if (std::pair(here.created, here.rev) <= std::pair(created, rev)) {
-                // The coordinator has that state, so an answer that brings it goes. One that
-                // brings a state which the group has gone on without stays. So does any in the
-                // program that runs the group: the question may be its own, and the answer for
-                // another computer of the owner.
+                // The coordinator has that state, so an answer that brings it goes, unless it was
+                // written for a later question: the coordinator may have lost the state since.
+                // One that brings a state which the group has gone on without stays. So does any
+                // in the program that runs the group: the question may be its own, and the answer
+                // for another computer of the owner.
                 if (!runs(entry))
-                    dropAnswer(store, group, &here.sha256);
+                    dropAnswer(store, group, &here.sha256, published);
                 continue;
             }
             const group::State *state = entry.group.state ? &*entry.group.state : nullptr;
             if (newest->seen.last < published && !gaveSince(store, group, published) &&
                 mayGive(entry, *newest, state))
-                writeAnswer(store, entry, *newest, *state);
+                writeAnswer(store, entry, *newest, *state, published);
         }
     }
     questions_.clear();
@@ -296,9 +310,10 @@ void Groups::Reading::overtake(GroupStore &store, Entry &entry, const Waiting &c
         if (other.state.sha256 == newest->seen.version.sha256)
             here = &other.state;
     }
-    if (here && group::goneOnWithout(coming.state, *here) &&
-        !gaveSince(store, group, std::min(coming.published, now_)) && mayGive(entry, *newest, here))
-        writeAnswer(store, entry, *newest, *here);
+    const int64_t published = std::min(coming.published, now_);
+    if (here && group::goneOnWithout(coming.state, *here) && !gaveSince(store, group, published) &&
+        mayGive(entry, *newest, here))
+        writeAnswer(store, entry, *newest, *here, published);
 }
 
 bool Groups::Reading::runs(Entry &entry) const {
@@ -324,7 +339,7 @@ bool Groups::Reading::gaveSince(GroupStore &store, const std::string &group,
 }
 
 void Groups::Reading::writeAnswer(GroupStore &store, Entry &entry, const GroupStore::StateRow &row,
-                                  const group::State &state) {
+                                  const group::State &state, int64_t asked) {
     const std::string &coordinator = entry.group.address;
     group::Message message;
     message.cmd = group::Cmd::State;
@@ -343,22 +358,23 @@ void Groups::Reading::writeAnswer(GroupStore &store, Entry &entry, const GroupSt
     out.kind = state.list.kind;
     out.person = entry.group.me;
     out.time = now_ * 1000;
-    uint32_t drawn = 0;
-    randomBytes(&drawn, sizeof drawn);
-    out.next = now_ + drawn % uint32_t(kAnswerWait);
+    out.next = now_ + drawWait();
     out.base = state.sha256;
     putBE(out.message, uint64_t(state.created), 8);
     putBE(out.message, uint64_t(state.rev), 8);
     putBE(out.message, uint64_t(state.restored ? state.restored->next : 0), 8);
+    putBE(out.message, uint64_t(asked), 8);
     dropAnswer(store, coordinator); // one for a group
     store.addOut(out);
     store.setGaveState(coordinator, now_);
     groups_.mark(coordinator);
 }
 
-void Groups::Reading::dropAnswer(GroupStore &store, const std::string &group, const Bytes *brings) {
+void Groups::Reading::dropAnswer(GroupStore &store, const std::string &group, const Bytes *brings,
+                                 int64_t published) {
     for (GroupOut &row : store.outs(group))
-        if (row.cmd == group::Cmd::State && (!brings || row.base == *brings)) {
+        if (row.cmd == group::Cmd::State &&
+            (!brings || (row.base == *brings && askedAt(row) <= published))) {
             Sending::endJob(mailbox_, groups_.root_, row);
             store.removeOut(row.row);
         }
@@ -369,12 +385,20 @@ void Groups::Sending::giveBack(GroupStore &store, Entry &entry, std::vector<Grou
     for (GroupOut &row : rows) {
         if (row.cmd != group::Cmd::State || row.state == State::Done)
             continue;
-        const int64_t written = row.time / 1000;
+        int64_t written = row.time / 1000;
         // It goes after 12 days, and when the identity that wrote it no longer takes part here.
         if (row.state == State::Failed || row.person != entry.group.me || !holdsIdentity(entry) ||
-            now_ >= written + kAnswerKept || written - now_ > kAhead) {
+            now_ >= written + kAnswerKept) {
             remove(store, row);
             continue;
+        }
+        // A time of a clock that was far ahead counts as now, as in gaveSince(), and so does the
+        // wait that was drawn then: the answer goes within the hour.
+        if (written - now_ > kAhead) {
+            written = now_;
+            row.time = written * 1000;
+            row.next = std::min(row.next, now_ + drawWait());
+            store.setOut(row);
         }
         wake(entry, written + kAnswerKept);
         if (row.state == State::Out) {

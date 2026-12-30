@@ -491,11 +491,14 @@ class Groups {
                      const group::State *state) const;
         // Whether an answer was written after `published` or less than a day before it.
         bool gaveSince(GroupStore &store, const std::string &group, int64_t published) const;
-        // Writes the answer with the state of `row`, in place of any answer before it.
+        // Writes the answer with the state of `row`, in place of any answer before it. `asked`: the
+        // P of the question that it is for, or of the state that made the program write it.
         void writeAnswer(GroupStore &store, Entry &entry, const GroupStore::StateRow &row,
-                         const group::State &state);
-        // The answer of a group goes; with `brings`, only one that brings that state.
-        void dropAnswer(GroupStore &store, const std::string &group, const Bytes *brings = nullptr);
+                         const group::State &state, int64_t asked);
+        // The answer of a group goes. With `brings`, only one that brings that state and was
+        // written for no question later than `published`.
+        void dropAnswer(GroupStore &store, const std::string &group, const Bytes *brings = nullptr,
+                        int64_t published = 0);
         const std::vector<std::pair<std::string, std::string>> &awaited();
         // The part of letter() for an invite: whether it is taken, and its row is there then.
         bool takeInvite(const group::Invite &invite, const DecodedEnvelope &read,
