@@ -54,51 +54,6 @@ struct Together {
     }
 };
 
-// The node of somebody who was off or cut off gets what another node has and what has not run out
-// yet, all of it arriving now.
-void late(Reader &reader, Reader &from, int64_t now) {
-    std::vector<Bytes> objects;
-    for (auto &object : from.client->cache().after(0, 100000))
-        if (bmc::Wire::header(object.payload)->expires > now)
-            objects.push_back(std::move(object.payload));
-    reader.get(objects, now);
-}
-// The objects with a state of the group that the reader's node has.
-std::vector<Bytes> states(Reader &reader, const std::string &group) {
-    std::vector<Bytes> found;
-    for (auto &object : broadcasts(reader))
-        if (bmc::Wire::decodeBroadcast(object, group))
-            found.push_back(std::move(object));
-    return found;
-}
-// What a plain member of a public group can know of the list. Who is banned and who let whom in is
-// in the box, which is for the owner and the admins (docs/groups.md, "The wraps and the box").
-bmc::group::List inTheClear(bmc::group::List list) {
-    list.banned.reset();
-    for (auto &[address, member] : list.members) {
-        member.by.clear();
-        member.key.clear();
-    }
-    return list;
-}
-// All of these have the same newest state, number, members, admins and settled list, as far as each
-// can know the list.
-void same(std::initializer_list<Reader *> all, const std::string &group) {
-    Reader &first = **all.begin();
-    const Bytes body = newestState(first, group).sha256;
-    const int64_t number = newestState(first, group).number;
-    const std::string members = first.members(group), admins = adminsOf(first, group);
-    const bmc::group::List list = openGroup(first, group).settled.list;
-    for (Reader *one : all) {
-        CHECK(newestState(*one, group).sha256 == body);
-        CHECK_EQ(newestState(*one, group).number, number);
-        CHECK_EQ(one->members(group), members);
-        CHECK_EQ(adminsOf(*one, group), admins);
-        const bool boxOpen = list.kind == Kind::Private || one->me == list.owner ||
-                             std::count(list.admins.begin(), list.admins.end(), one->me) > 0;
-        CHECK(openGroup(*one, group).settled.list == (boxOpen ? list : inTheClear(list)));
-    }
-}
 // The chat or the posts of a reader in one string, "ben hello; carol hi".
 std::string chatAt(Reader &reader, const std::string &group, bool posts = false) {
     std::string all;
