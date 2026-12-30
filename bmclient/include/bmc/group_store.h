@@ -89,7 +89,9 @@ struct GroupOut {
     std::optional<group::Cmd> cmd;
     // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
-    std::string person; // whom an add, a remove, a ban or an unban is about
+    // Who has written a chat, a post, a request or a state that is given back; else whom the row
+    // is about, as for an add or an `asks`.
+    std::string person;
     // What writeMessage() gives, and writeRecover() for a question; empty for a state, whose job
     // has the object.
     std::string body;
@@ -236,8 +238,9 @@ class GroupStore {
     void refuseRequests(const std::string &group);              // all of them
     void forgetRequests(const std::string &group, int64_t now); // those that have run out
 
-    // The `asks` about somebody that has come from the chan runs until `until` (seconds, the end of
-    // its object). Of two the later one stays.
+    // The `asks` about somebody that has come from the chan runs until `until` (seconds: the end of
+    // its object, or of the request that it passes on if that is earlier). Of two the later one
+    // stays.
     void hearAsks(const std::string &group, const std::string &person, int64_t until);
     std::map<std::string, int64_t> asked(const std::string &group) const; // that, by person
     void forgetAsked(const std::string &group, int64_t now);              // those that have run out

@@ -194,7 +194,8 @@ class Groups {
     // Sends a chat or a post that has failed as if it were written now: in a new row, behind all
     // others. Gives that row; 0: this one is no such message, its group is not in memory, or the
     // vault is locked. A request that has failed is asked again with the same words, by the rules
-    // of ask(), and throws as it does.
+    // of ask(), and throws as it does. Throws Error(State), and changes nothing, for what another
+    // identity than the one that takes part has written.
     int64_t again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t nowMs);
     // One turn of what goes out. `caughtUp`: with the network, and the node's store is read to
     // the end.
@@ -364,8 +365,8 @@ class Groups {
     // it (src/groups_restoring.cpp). In the commit of the caller, which then drops memory.
     void discard(Mailbox &mailbox, const std::string &group);
     // Another identity takes the place of `me`: what `me` has said here and is not out fails, and
-    // no statement of it is said again. A row has no writer of its own, so whatever is made from
-    // it later is signed by the new one, which must not speak for the old.
+    // no statement of it is said again. Whatever is made from a row later is signed by the new
+    // one, which must not speak for the old.
     void dropSaid(Mailbox &mailbox, GroupStore &store, const std::string &group);
 
     // Whether something that the scan has passed is still looked through for a group, or what was

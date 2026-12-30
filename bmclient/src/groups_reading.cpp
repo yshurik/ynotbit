@@ -433,10 +433,12 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
         } else if (cmd == Cmd::Asks || cmd == Cmd::Request) {
             keepRequest(store, entry, heard, counted);
             // The program that runs the group passes a request on (Sending::passOn()), and says
-            // nothing more about somebody while an `asks` about them runs.
+            // nothing more about somebody while an `asks` about them runs: until its object ends,
+            // or its request if that is earlier, so that their next request does not wait.
             if (coordinatorKeys(entry, vault_)) {
                 if (cmd == Cmd::Asks)
-                    store.hearAsks(heard.group, heard.message.address, heard.expires);
+                    store.hearAsks(heard.group, heard.message.address,
+                                   std::min(heard.expires, heard.message.until));
                 groups_.mark(heard.group);
             }
         } else {

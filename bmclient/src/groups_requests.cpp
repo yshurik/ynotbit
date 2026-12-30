@@ -160,6 +160,7 @@ int64_t Groups::ask(Mailbox &mailbox, const Vault &vault, const std::string &gro
     out.group = group;
     out.cmd = request.cmd;
     out.kind = newest->kind;
+    out.person = me;
     out.body = body;
     out.time = nowMs;
     Mailbox::Batch batch(mailbox);
@@ -260,10 +261,12 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
     using State = GroupOut::State;
     const Group &shown = entry.group;
     const std::string &address = shown.address;
-    // There is somebody to tell in a private group with admins that this program runs.
+    // There is somebody to tell in a private group with admins that this program runs, while it
+    // takes requests.
     const std::vector<std::string> &admins = shown.settled.list.admins;
     const bool wanted =
         entry.newest && entry.newest->kind == group::Kind::Private && !entry.newest->closed &&
+        entry.newest->requests &&
         std::any_of(admins.begin(), admins.end(),
                     [&](const std::string &one) { return one != shown.settled.list.owner; }) &&
         shown.state && shown.state->server.empty() && holdsIdentity(entry) &&
@@ -277,8 +280,11 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
         if (row.cmd != group::Cmd::Asks || row.state == State::Done)
             continue;
         const auto request = store.request(address, row.person);
+        // One that has not gone out goes also when the person has asked once more since: it has
+        // their old words and their old end. The same look makes it anew below.
+        const auto told = row.state != State::Out ? group::readMessage(row.body) : std::nullopt;
         if (!wanted || row.state == State::Failed || heard.count(row.person) || !request ||
-            !stillWaits(shown, *request, now_)) {
+            !stillWaits(shown, *request, now_) || (told && told->until != request->until)) {
             remove(store, row);
             continue;
         }

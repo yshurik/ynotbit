@@ -325,6 +325,26 @@ TEST(groups_restoring_owner) {
     CHECK_EQ(heard(clock, ahead.address()), kNow + 14 * kDay);
 }
 
+// The message of the owner's other computer comes days after the newest state: this program says
+// its own 14 days after that message, when nothing else is due.
+TEST(groups_restoring_again) {
+    const EasyWork easy;
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    Reader alice{bmc::test::tempDir(), "alice"};
+    alice.takeLetters();
+    join(alice, group);
+    const int64_t said = kNow + 2 * kDay; // 5 days after the state
+    alice.get(ownerOf(group, "Yosemite", said), said);
+    // It runs all the time, and says the newest state once more on the way.
+    for (int day = 0; day < 14; ++day)
+        goOn({&alice}, said + day * kDay);
+    CHECK_EQ(heard(alice, group.address()), said);
+    goOn({&alice}, said + 14 * kDay - 1);
+    CHECK_EQ(owners(alice).size(), size_t(1)); // that of the other computer
+    goOn({&alice}, said + 14 * kDay);
+    CHECK_EQ(owners(alice).size(), size_t(2));
+}
+
 // The node had it and it never came back: another one, an hour later.
 TEST(groups_restoring_lost) {
     const EasyWork easy;
