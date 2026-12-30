@@ -72,14 +72,16 @@ class Groups {
         bool catchingUp = false; // something that the scan has passed is still looked through
         group::Book book;        // these two are empty while `state` is null
         group::Settled settled;
-        // These three are those of the owner's program, as its last look knew them: when the next
+        // These four are those of the owner's program, as its last look knew them: when the next
         // state that says something new is to go out (a time that has passed while it is worked
-        // on), whether the list of what states take in is full (Planned::full), and since when the
-        // members are asked for a newer state, in seconds; 0 until the first question has gone out.
-        // nullopt: the group is not silent.
+        // on; for a silent group when it goes on by itself, nullopt while it waits for the owner's
+        // word), whether the list of what states take in is full (Planned::full), since when the
+        // members are asked for a newer state, in seconds; 0 until the first question has gone out;
+        // nullopt: the group is not silent. And who has given the newest state back.
         std::optional<int64_t> due;
         bool full = false;
         std::optional<int64_t> asked;
+        std::string sentBy; // who has given the newest state back; empty: it came as a broadcast
     };
 
     explicit Groups(std::string root);
@@ -262,6 +264,7 @@ class Groups {
         int64_t published = 0; // P of docs/groups.md
         group::State state;
         Bytes object;
+        std::string sentBy; // who has given it back; empty: the network has brought it
     };
     // A message of a group that was opened and is not stored yet.
     struct Heard {
@@ -539,6 +542,8 @@ class Groups {
         static bool statementsWait(const GroupStore &store, const Entry &entry);
         // Stores a state with what it brings. Whether anything of the group has changed.
         bool keep(GroupStore &store, Group &shown, Waiting &waiting, int64_t passed);
+        // Whether a state that a member has given back is taken as the network's copy of it.
+        bool takesGivenBack(const GroupStore &store, const Waiting &waiting) const;
         // Stores a statement, or where to find it when its author may not say it. Whether the
         // statements of the group have changed.
         bool keepStatement(GroupStore &store, Entry &entry, const Heard &heard);

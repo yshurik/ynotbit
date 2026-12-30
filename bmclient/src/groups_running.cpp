@@ -147,8 +147,13 @@ int64_t Groups::order(Mailbox &mailbox, const Vault &vault, Entry &entry, group:
         throw Error(Code::Argument, "the text about a group is longer than it may be");
     if (asked.undo && asked.undo->admin == list.owner)
         throw Error(Code::Argument, "the owner does not undo themselves");
-    if (!asked.takeOver.empty())
-        throw Error(Code::Argument, "a program takes no group over");
+    // The owner's word to go on from a state is an order of its own: with another wish beside it,
+    // one could not tell what the owner has agreed to.
+    if (!asked.takeOver.empty() &&
+        (asked.admins || asked.name || asked.about || asked.requests || asked.history ||
+         asked.limits || asked.kind || !asked.allow.empty() || !asked.refuse.empty() ||
+         asked.undo || asked.changeKey || asked.close))
+        throw Error(Code::Argument, "an order to go on from a state asks for nothing else");
     giveId(message);
     GroupStore store(mailbox);
     message.time = Sending::timeOf(store, entry, message, nowMs, lastSent_);
@@ -282,6 +287,9 @@ struct Groups::Sending::Running {
     bool runs = false;               // this program runs the group as it is
     std::vector<GroupOut *> live;    // the orders but for those that have failed
     std::vector<GroupOut *> waiting; // those of them that wait to be carried out
+    std::optional<int64_t> silentSince; // silentFrom(), while the group is silent
+    int64_t asked = 0;                  // since when the members are asked; 0: not yet
+    bool goesOn = false;                // the silent group goes on now
 };
 
 // The state row first, then the orders and the keys that are lacked, and then, while nothing stands
@@ -305,6 +313,7 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     run.keys = holdsIdentity(entry) ? coordinatorKeys(entry, vault_) : nullptr;
     const bool served = shown.state && !shown.state->server.empty();
     run.runs = run.keys && !served;
+    shown.sentBy.clear();
     if (!run.runs) {
         shown.due.reset();
         shown.full = false;
@@ -317,15 +326,51 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     }
     run.states = store.states(shown.address);
     std::tie(run.newest, run.listed) = newestRows(run.states);
-    if (run.newest)
+    if (run.newest) {
         run.newestBody = run.newest->seen.version.sha256;
+        if (run.runs)
+            shown.sentBy = run.newest->sentBy;
+    }
+    if (entry.turn.silent) {
+        run.silentSince = silentFrom(store, entry);
+        if (!questions.empty())
+            run.asked = askedSince(questions.front());
+    }
     endStateRow(store, entry, run);
     judgeOrders(store, entry, run);
     askForKeys(store, entry, run);
+    run.goesOn = goesOn(entry, run);
+    // An idle program goes on by itself.
+    if (const auto at = byItself(entry, run); at && *at > now_)
+        wake(entry, *at);
     if (!hindered(store, entry, run))
         planState(store, entry, run);
     tellOwner(store, entry, told, run.runs ? run.keys : nullptr);
     askMembers(store, entry, questions, run.keys, run.newest);
+}
+
+// A day after the members were asked first, if a state was alive while this mailbox had the group.
+std::optional<int64_t> Groups::Sending::byItself(const Entry &entry, const Running &run) const {
+    const bool alive = std::any_of(run.states.begin(), run.states.end(), [&](const auto &row) {
+        return row.seen.last + group::kStateLife > entry.openedAt;
+    });
+    if (!entry.turn.silent || !entry.group.receives || !run.asked || !alive)
+        return {};
+    return run.asked + kDay;
+}
+
+// The one place that says it, which all others ask: once caught up, on an order that takes over the
+// newest state, or when the time to go on by itself has come.
+bool Groups::Sending::goesOn(const Entry &entry, const Running &run) const {
+    if (!entry.turn.silent || !caughtUp(entry) || !entry.group.receives)
+        return false;
+    const auto when = byItself(entry, run);
+    // A done order names no newest state: the state that carried it out is newer.
+    return (when && *when <= now_) ||
+           std::any_of(run.live.begin(), run.live.end(), [&](const GroupOut *order) {
+               const auto said = group::readMessage(order->body);
+               return said && said->order.takeOver == run.newestBody;
+           });
 }
 
 // The state row goes when it is done with.
@@ -336,6 +381,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
         return;
     const int64_t published = madeAt(*state);
     const bool repeat = state->message == state->base; // it says the newest one again
+    const bool fromBefore = isFromBefore(*state, run.silentSince);
     bool gone = true;
     if (run.runs && state->state == State::Out) {
         const bool back = std::any_of(run.states.begin(), run.states.end(), [&](const auto &row) {
@@ -350,7 +396,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
         } else {
             gone = caughtUp(entry); // lost
         }
-    } else if (run.runs && !entry.turn.silent && state->state == State::Works) {
+    } else if (run.runs && !fromBefore && state->state == State::Works) {
         const bool news =
             std::any_of(run.orders.begin(), run.orders.end(),
                         [](const GroupOut &one) { return one.state == State::Waits; });
@@ -360,7 +406,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
             wake(entry, published + kDay);
             gone = false;
         }
-    } else if (run.runs && !entry.turn.silent && state->state == State::Waits &&
+    } else if (run.runs && !fromBefore && state->state == State::Waits &&
                state->why == GroupOut::Why::Later && pending(state->next)) {
         wake(entry, state->next);
         gone = false;
@@ -381,6 +427,14 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
     using Why = GroupOut::Why;
     Group &shown = entry.group;
     const group::Settled was{shown.settled.list, {}, shown.settled.closed};
+    // Whether the newest state has gone on from the one whose body has this hash.
+    const auto wentOn = [&](const Bytes &body) {
+        const auto named = std::find_if(run.states.begin(), run.states.end(), [&](const auto &row) {
+            return row.seen.version.sha256 == body;
+        });
+        return shown.receives && named != run.states.end() &&
+               group::wentOnFrom(*shown.state, named->seen.version);
+    };
     bool failed = false;
     for (GroupOut &order : run.orders) {
         if (order.state == State::Failed)
@@ -392,20 +446,39 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
         }
         const auto said = group::readMessage(order.body);
         const bool valid = said && said->cmd == group::Cmd::Order;
+        // The state that an order to take over names: the owner has agreed to go on from that one.
+        // What fails other orders is not for such an order.
+        const Bytes *takes =
+            valid && !said->order.takeOver.empty() ? &said->order.takeOver : nullptr;
         const auto &applied = shown.book.state.applied;
         // Done: the newest state has it, or had it. A done one stays done when that state may have
-        // dropped its tag: after 28 days, or because `applied` is full.
+        // dropped its tag: after 28 days, or because `applied` is full. One that takes over is done
+        // also when the state went on from what it names, without it: another computer of the owner
+        // was faster.
         if (valid && run.newest &&
             (std::count(applied.begin(), applied.end(), group::tagOf(shown.me, said->id)) ||
              (order.state == State::Done &&
-              (run.newest->seen.first > order.time / 1000 + group::kStateLife ||
-               applied.size() >= group::kMaxApplied)))) {
+              (takes || run.newest->seen.first > order.time / 1000 + group::kStateLife ||
+               applied.size() >= group::kMaxApplied)) ||
+             (takes && wentOn(*takes)))) {
             if (run.newest->seen.last - order.time / 1000 > kOrderKept) {
                 remove(store, order);
                 continue;
             }
             put(store, order, State::Done, Why::None, 0);
             run.live.push_back(&order);
+            continue;
+        }
+        if (takes) {
+            // It waits for the state that goes on from what it names. Else the list that the owner
+            // has agreed to is not the one that would go on.
+            if (run.runs && (!entry.turn.silent || *takes != run.newestBody)) {
+                fail(store, order, Why::Gone);
+                failed = true;
+            } else {
+                run.live.push_back(&order);
+                run.waiting.push_back(&order);
+            }
             continue;
         }
         std::optional<Why> why;
@@ -542,11 +615,13 @@ void Groups::Sending::addKnownKeys(group::Known &known, const std::set<std::stri
 bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &run) {
     using Why = GroupOut::Why;
     Group &shown = entry.group;
-    // No state goes out of a silent group: what waits waits for the members.
-    if (entry.turn.silent) {
+    // Of a silent group no state goes out but the one that it goes on with. Until that one is made,
+    // what waits waits for the members.
+    if (entry.turn.silent &&
+        (!run.goesOn || (run.state && isFromBefore(*run.state, run.silentSince)))) {
         tellWaiting(store, run.waiting, caughtUp(entry) ? Why::Members : Why::Network, 0);
         if (caughtUp(entry)) {
-            shown.due.reset();
+            shown.due = byItself(entry, run);
             shown.full = false;
         }
         return true;
@@ -558,6 +633,8 @@ bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &r
             tellWaiting(store, run.waiting, Why::None, 0);
         return true;
     }
+    if (run.goesOn)
+        return false; // the newest state is as old as the silence, which is no hindrance here
     const bool asked = std::any_of(run.waiting.begin(), run.waiting.end(),
                                    [](const GroupOut *one) { return !one->kind; });
     const GroupStore::StateRow *newest = run.newest;
@@ -670,10 +747,12 @@ void Groups::Sending::planState(GroupStore &store, Entry &entry, Running &run) {
         resettle(store, entry);
         tellLines(store, entry, was);
     }
-    shown.due = planned->at;
+    // A silent group that gets this far goes on: its state is made at once, whatever `at` says.
+    const bool silent = entry.turn.silent;
+    shown.due = silent ? now_ : planned->at;
     shown.full = planned->full;
     // The next state, when it is due; else, 14 days after the last P, the newest one once more.
-    const bool due = planned->at && *planned->at <= now_;
+    const bool due = silent || (planned->at && *planned->at <= now_);
     if (planned->at && !due)
         wake(entry, *planned->at);
     if (!due && !(run.listed && now_ >= run.newest->seen.last + group::kStateAgain)) {
@@ -691,19 +770,23 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
                                 GroupOut row, bool due) {
     if (made_ == kMaking) {
         entry.turn.marked = true; // its turn is the next tick's
-        tellWaiting(store, run.waiting, GroupOut::Why::None, 0);
+        tellWaiting(store, run.waiting,
+                    entry.turn.silent ? GroupOut::Why::Members : GroupOut::Why::None, 0);
         return;
     }
     ++made_;
     const Bytes last = due ? Bytes() : store.stateObject(run.listed->id);
     Bytes object;
+    // The state of a silent group goes far beyond what it goes on from (kGap).
+    const auto next = [&] {
+        group::State state = group::stateFrom(current, planned, *run.keys);
+        return entry.turn.silent ? group::goingOn(std::move(state), current) : std::move(state);
+    };
     try {
-        const std::string body =
-            due ? group::writeState(group::stateFrom(current, planned, *run.keys), *run.keys,
-                                    group::Seal::draw())
-                : Wire::decodeBroadcast(last, entry.group.address)
-                      .value()
-                      .message.body; // as it was
+        const std::string body = due ? group::writeState(next(), *run.keys, group::Seal::draw())
+                                     : Wire::decodeBroadcast(last, entry.group.address)
+                                           .value()
+                                           .message.body; // as it was
         object = Wire::encodeBroadcast(*run.keys, "", body, row.expires);
         row.message = hash(Digest::Sha256, view(body));
     } catch (const std::exception &) {

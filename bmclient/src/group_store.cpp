@@ -122,7 +122,7 @@ void GroupStore::migrate(sqlite3 *db) {
           "INTEGER NOT NULL,sha256 BLOB NOT NULL,number INTEGER NOT NULL,chan TEXT NOT NULL,"
           "listed INTEGER NOT NULL,closed INTEGER NOT NULL,first INTEGER NOT NULL,last INTEGER "
           "NOT NULL,requests INTEGER NOT NULL,content BLOB NOT NULL,object BLOB NOT NULL,"
-          "UNIQUE(group_address,created,rev,sha256))",
+          "sent_by TEXT NOT NULL DEFAULT '',UNIQUE(group_address,created,rev,sha256))",
           // `state` is the newest one that had the person as a member, and `day` and `by` are what
           // it tells of them (group::Member). `encryption` is the key that is known of them.
           "CREATE TABLE IF NOT EXISTS group_people(group_address TEXT NOT NULL REFERENCES "
@@ -277,7 +277,9 @@ void GroupStore::migrate(sqlite3 *db) {
           std::tuple{"group_list", "owner_heard",
                      "ALTER TABLE group_list ADD COLUMN owner_heard INTEGER NOT NULL DEFAULT 0"},
           std::tuple{"group_list", "gave",
-                     "ALTER TABLE group_list ADD COLUMN gave INTEGER NOT NULL DEFAULT 0"}}) {
+                     "ALTER TABLE group_list ADD COLUMN gave INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_states", "sent_by",
+                     "ALTER TABLE group_states ADD COLUMN sent_by TEXT NOT NULL DEFAULT ''"}}) {
         Statement has(db, "SELECT 1 FROM pragma_table_info(?) WHERE name=?");
         has.text(1, table);
         has.text(2, column);
@@ -476,8 +478,8 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
     if (isNew) {
         {
             Statement s(db_, "INSERT INTO group_states(group_address,created,rev,sha256,number,"
-                             "chan,listed,closed,first,last,requests,content,object) "
-                             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                             "chan,listed,closed,first,last,requests,content,object,sent_by) "
+                             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             s.text(1, group);
             s.number(2, seen.version.created);
             s.number(3, seen.version.rev);
@@ -491,6 +493,7 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
             s.number(11, row.requests);
             s.blob(12, ByteView(row.content.data(), row.content.size()));
             s.blob(13, object);
+            s.text(14, row.sentBy);
             s.row();
         }
         id = sqlite3_last_insert_rowid(db_);
@@ -529,7 +532,7 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
 std::vector<GroupStore::StateRow> GroupStore::states(const std::string &group) const {
     std::vector<StateRow> rows;
     Statement s(db_, "SELECT id,created,rev,sha256,number,chan,listed,closed,first,last,requests,"
-                     "content FROM group_states WHERE group_address=? ORDER BY id");
+                     "content,sent_by FROM group_states WHERE group_address=? ORDER BY id");
     s.text(1, group);
     while (s.row()) {
         StateRow row;
@@ -543,6 +546,7 @@ std::vector<GroupStore::StateRow> GroupStore::states(const std::string &group) c
         row.seen.last = s.number(9);
         row.requests = s.number(10) != 0;
         row.content = secretColumn(s, 11);
+        row.sentBy = s.text(12);
         rows.push_back(std::move(row));
     }
     return rows;

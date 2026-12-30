@@ -1,6 +1,7 @@
 // A silent group (docs/groups.md, "The next state"): the program that runs a group whose newest
 // state is 28 days old, or that has none, puts nothing into its chan and asks the members for a
-// newer one with a `group-recover` of the coordinator, until a state that is that new has come.
+// newer one with a `group-recover` of the coordinator, until a state that is that new has come. Or
+// it goes on with what it has: by itself a day later, or on the owner's word.
 #include "group_world.h"
 #include <bmc/group_state.h>
 #include <string>
@@ -78,6 +79,7 @@ TEST(groups_asking_members) {
         r.alice.takeLetters();
         r.start();
         const std::string address = r.address();
+        const Bytes first = newestState(r.alice, address).sha256;
         const int64_t now = kCreated + 40 * kDay;
         r.alice.get(r.group.tell("erin", request("Let me in"), now), now);
         scanned(r.alice, now);
@@ -105,6 +107,31 @@ TEST(groups_asking_members) {
         CHECK(cancel(r.alice, rows.at(3).row)); // the order
         CHECK_EQ(outbox(r.alice, address),
                  std::string("chat waits members; post waits members; question out"));
+
+        // A day after the members were asked first the group goes on by itself, and not before:
+        // one state, a thousand higher, which says so, with all that waited in it. Then what she
+        // said goes into its chan, and nothing is asked any more.
+        say(r.alice, r.group, said(Cmd::Add, "zoe"), now * 1000);
+        give(r.alice, r.group, about("walls"), now);
+        goOn({&r.alice}, now + kDay - 1);
+        CHECK(openGroup(r.alice, address).due == now + kDay);
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(2));
+        goOn({&r.alice, &r.dave}, now + kDay);
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(3));
+        const auto &next = newestState(r.alice, address);
+        CHECK_EQ(next.rev, int64_t(1001));
+        CHECK(next.restored);
+        CHECK_EQ(next.restored->rev, int64_t(1));
+        CHECK(next.restored->sha256 == first);
+        CHECK_EQ(next.restored->next, int64_t(1001));
+        CHECK(next.list.members.count(person("zoe").address));
+        CHECK_EQ(next.about, std::string("walls"));
+        CHECK(shown(r.dave, address) == list({"alice hello"}));
+        CHECK(shown(r.dave, address, true) == list({"alice News: text"}));
+        CHECK(!openGroup(r.alice, address).asked);
+        // Nothing more is made of it.
+        goOn({&r.alice}, now + 3 * kDay);
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(3));
     }
     // What was in work when the group turns silent waits as well, and its object goes.
     Run r;
@@ -226,10 +253,13 @@ TEST(groups_asking_members_day) {
     CHECK(openGroup(r.alice, address).asked == later);
     CHECK_EQ(questions(r.alice, address).size(), size_t(1));
     r.alice.restart();
-    goOn({&r.alice}, later + kDay);
+    goOn({&r.alice}, later + kDay - 1); // the second before it goes on by itself
     CHECK_EQ(outbox(r.alice, address), std::string("chat waits members; question out"));
     CHECK(openGroup(r.alice, address).asked == later);
     CHECK_EQ(questions(r.alice, address).size(), size_t(1));
+    // A program that is behind the network goes on with nothing, however late it is.
+    behind(r.alice, later + 2 * kDay);
+    CHECK_EQ(outbox(r.alice, address), std::string("chat waits network; question out"));
 
     // A question that the node refuses has asked nobody: `asked` is that of the next one.
     Run s;
@@ -241,6 +271,7 @@ TEST(groups_asking_members_day) {
     reject(s.alice, job, bmc::test::readFile(spoolOf(s.alice, job.id)), now + 60);
     CHECK_EQ(outbox(s.alice, s.address()), std::string("question waits later"));
     CHECK(openGroup(s.alice, s.address()).asked == 0);
+    CHECK(!openGroup(s.alice, s.address()).due); // nothing goes on: nobody has been asked
     handOut(s.alice, now + 60 + kHour);
     tick(s.alice, now + 60 + kHour);
     CHECK_EQ(outbox(s.alice, s.address()), std::string("question out"));
@@ -252,16 +283,32 @@ TEST(groups_asking_members_day) {
     handOut(t.alice, now + 5 * kHour);
     tick(t.alice, now);
     CHECK(openGroup(t.alice, t.address()).asked == now);
+    CHECK(openGroup(t.alice, t.address()).due == now + kDay);
+
+    // A question that the node has not been given has asked nobody, however old it is.
+    Run u;
+    u.start();
+    tick(u.alice, now);
+    tick(u.alice, now + 5 * kDay);
+    CHECK_EQ(outbox(u.alice, u.address()), std::string("question works"));
+    CHECK(!openGroup(u.alice, u.address()).due);
 }
 
 // A newer state that is old as well is asked about anew, and so is the same one after 28 days,
 // while `asked` stays. A state that is alive ends it all, and what waited goes into its chan.
 TEST(groups_asking_members_again) {
     const EasyWork easy;
+    // alice's program has had the group only since long after that state was made, so it does not
+    // go on by itself: it waits for her word.
     Run r;
-    r.start();
+    r.first = r.group.state(kPublished);
+    CHECK(opensAt(r.alice, r.group, kCreated + 39 * kDay));
+    r.alice.get(r.first, kPublished);
+    r.join(r.dave);
+    goOn({&r.dave}, kNow);
     const std::string address = r.address();
     const int64_t first = kCreated + 40 * kDay;
+    r.alice.read(first);
     say(r.alice, r.group, chat("hello"), first * 1000);
     goOn({&r.alice}, first);
     CHECK(openGroup(r.alice, address).asked == first);
@@ -281,6 +328,7 @@ TEST(groups_asking_members_again) {
     CHECK(questions(r.alice, address) ==
           (std::vector<std::string>{named(kCreated, 1), named(kCreated, 2), named(kCreated, 2)}));
     CHECK(openGroup(r.alice, address).asked == first);
+    CHECK(!openGroup(r.alice, address).due);
 
     const int64_t alive = third + kHour;
     const Bytes state = r.group.state(alive);
@@ -322,6 +370,9 @@ TEST(groups_asking_members_none) {
         goOn({&laptop}, kSilent);
         CHECK(questions(laptop, address) == std::vector<std::string>{named(kCreated, 1)});
         CHECK(openGroup(laptop, address).asked == kSilent);
+        goOn({&laptop}, kSilent + 2 * kDay); // there is nothing that it could go on from
+        CHECK_EQ(outbox(laptop, address), std::string("question out"));
+        CHECK(!openGroup(laptop, address).due);
     }
     {
         Reader alice{bmc::test::tempDir(), "alice"};
@@ -449,4 +500,282 @@ TEST(groups_asking_members_stopped) {
         CHECK_EQ(questions(r.alice, address).size(), size_t(1));
         CHECK(openGroup(r.alice, address).asked == asked);
     }
+}
+
+// carol has a newer state than alice's program, and gives it back: the group goes on from that one,
+// a day after the members were asked first.
+TEST(groups_asking_members_newer) {
+    const EasyWork easy;
+    Run r;
+    r.group.letIn("carol", kDayMade);
+    r.group.nextChan();
+    r.start();
+    Reader carol{bmc::test::tempDir(), "carol"};
+    r.join(carol);
+    carol.read(kNow);
+    const std::string address = r.address();
+    // erin was let in by a state that has not come to alice's program.
+    r.group.letIn("erin", kDayMade);
+    r.group.nextChan();
+    const Bytes second = r.group.state(kCreated + 2 * kHour);
+    carol.get(second, kCreated + 2 * kHour);
+    carol.read(kNow);
+
+    const int64_t now = kCreated + 40 * kDay;
+    goOn({&r.alice, &carol}, now);
+    CHECK(openGroup(r.alice, address).sentBy.empty()); // it came as a broadcast
+    goOn({&r.alice, &carol}, now + kHour);
+    CHECK_EQ(newestState(r.alice, address).rev, int64_t(2));
+    CHECK(openGroup(r.alice, address).sentBy == carol.me);
+    CHECK(questions(r.alice, address) ==
+          (std::vector<std::string>{named(kCreated, 1), named(kCreated, 2)}));
+    CHECK(openGroup(r.alice, address).asked == now);
+    CHECK(openGroup(r.alice, address).due == now + kDay);
+    goOn({&r.alice}, now + kDay - 1);
+    CHECK_EQ(newestState(r.alice, address).rev, int64_t(2));
+    goOn({&r.alice}, now + kDay);
+    const auto &next = newestState(r.alice, address);
+    CHECK_EQ(next.rev, int64_t(1002));
+    CHECK(next.restored);
+    CHECK_EQ(next.restored->rev, int64_t(2));
+    CHECK(next.list.members.count(person("erin").address));
+    CHECK(openGroup(r.alice, address).sentBy.empty());
+}
+
+// Both computers of alice's ask, and no member is on: the one that knows less gets the newer state
+// from the other one, and in the end both have the same one.
+TEST(groups_asking_members_owners) {
+    const EasyWork easy;
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    admit(group, {"dave"});
+    group.draft.rev = 16;
+    const Bytes seventeen = group.state(kCreated + kHour);
+    group.draft.rev = 19;
+    const Bytes twenty = group.state(kCreated + 2 * kHour);
+    const std::string address = group.address();
+    Reader desk{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"};
+    CHECK(opensAt(desk, group, kNow));
+    desk.get(seventeen, kCreated + kHour);
+    CHECK(opensAt(laptop, group, kNow));
+    laptop.get({seventeen, twenty}, kCreated + 2 * kHour);
+    goOn({&desk, &laptop}, kNow);
+    CHECK_EQ(newestState(desk, address).rev, int64_t(17));
+
+    const int64_t now = kCreated + 40 * kDay;
+    goOn({&desk, &laptop}, now);
+    goOn({&desk, &laptop}, now + kHour); // the laptop's answer has gone out
+    CHECK_EQ(newestState(desk, address).rev, int64_t(20));
+    CHECK(openGroup(desk, address).sentBy == laptop.me);
+    CHECK(openGroup(laptop, address).sentBy.empty());
+    goOn({&desk, &laptop}, now + kDay);
+    CHECK_EQ(newestState(desk, address).rev, int64_t(1020));
+    CHECK(newestState(desk, address).sha256 == newestState(laptop, address).sha256);
+    CHECK_EQ(newestState(desk, address).restored->rev, int64_t(20));
+    CHECK(rowsOf(desk, address).empty());
+    CHECK(rowsOf(laptop, address).empty());
+    CHECK(!openGroup(desk, address).asked);
+    CHECK(!openGroup(laptop, address).asked);
+}
+
+// What carol gives back is not 28 days old: the group is silent no more, the question goes, and the
+// next state is one higher as any.
+TEST(groups_asking_members_live) {
+    const EasyWork easy;
+    Run r;
+    r.group.letIn("carol", kDayMade);
+    r.group.nextChan();
+    r.start();
+    Reader carol{bmc::test::tempDir(), "carol"};
+    r.join(carol);
+    carol.read(kNow);
+    const std::string address = r.address();
+    const int64_t now = kCreated + 40 * kDay;
+    const Bytes second = r.group.state(now - 10 * kDay);
+    carol.get(second, now - 10 * kDay);
+    carol.read(now - 10 * kDay);
+    goOn({&r.alice, &carol}, now);
+    CHECK(openGroup(r.alice, address).asked == now);
+    goOn({&r.alice, &carol}, now + kHour);
+    CHECK_EQ(newestState(r.alice, address).rev, int64_t(2));
+    CHECK(!openGroup(r.alice, address).asked);
+    CHECK(rowsOf(r.alice, address).empty());
+    CHECK(openGroup(r.alice, address).sentBy == carol.me);
+    { // a program that does not run the group says nothing of who sent what
+        const Without without(r.alice, "alice");
+        tick(r.alice, now + 2 * kHour);
+        CHECK(openGroup(r.alice, address).sentBy.empty());
+    }
+    give(r.alice, r.group, about("walls"), now + 3 * kHour);
+    goOn({&r.alice}, now + 3 * kHour);
+    CHECK_EQ(newestState(r.alice, address).rev, int64_t(3));
+    CHECK(!newestState(r.alice, address).restored);
+}
+
+// *Go on*: the owner's word that the newest state here is the one to go on from.
+TEST(groups_asking_members_go_on) {
+    const EasyWork easy;
+    const int64_t now = kCreated + 40 * kDay;
+    // The state goes out at once.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        const Bytes first = newestState(r.alice, address).sha256;
+        goOn({&r.alice}, now);
+        CHECK(openGroup(r.alice, address).asked == now);
+        give(r.alice, r.group, takingOver(first), now + 600);
+        goOn({&r.alice, &r.dave}, now + 600);
+        CHECK_EQ(newestState(r.dave, address).rev, int64_t(1001));
+        CHECK(newestState(r.dave, address).restored->sha256 == first);
+        CHECK_EQ(outbox(r.alice, address), std::string("order done"));
+        CHECK(!openGroup(r.alice, address).asked);
+    }
+    // The state before the newest one is not what would go on: the group still waits.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        const Bytes before = newestState(r.alice, address).sha256;
+        r.alice.get(r.group.state(kCreated + 2 * kHour), kCreated + 2 * kHour);
+        goOn({&r.alice}, kNow);
+        goOn({&r.alice}, now);
+        give(r.alice, r.group, takingOver(before), now);
+        goOn({&r.alice}, now);
+        CHECK_EQ(outbox(r.alice, address), std::string("question out; order failed gone"));
+        CHECK_EQ(newestState(r.alice, address).rev, int64_t(2));
+        CHECK(openGroup(r.alice, address).asked == now);
+        CHECK(openGroup(r.alice, address).due == now + kDay);
+    }
+    // On both computers of alice's, before either sees what the other one makes: one list, both
+    // orders done, and still done two states later.
+    {
+        HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+        admit(group, {"dave"});
+        const Bytes first = group.state(kCreated + kHour);
+        const std::string address = group.address();
+        Reader desk{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"};
+        for (Reader *one : {&desk, &laptop}) {
+            CHECK(opensAt(*one, group, kNow));
+            one->get(first, kCreated + kHour);
+        }
+        goOn({&desk, &laptop}, kNow);
+        goOn({&desk, &laptop}, now);
+        const Bytes newest = newestState(desk, address).sha256;
+        give(desk, group, takingOver(newest), now + 600);
+        give(laptop, group, takingOver(newest), now + 600);
+        handOut(desk, now + 600);
+        handOut(laptop, now + 600);
+        goOn({&desk, &laptop}, now + 600);
+        CHECK_EQ(newestState(desk, address).rev, int64_t(1001));
+        CHECK(newestState(desk, address).sha256 == newestState(laptop, address).sha256);
+        CHECK_EQ(outbox(desk, address), std::string("order done"));
+        CHECK_EQ(outbox(laptop, address), std::string("order done"));
+        for (const char *text : {"walls", "trees"}) {
+            give(desk, group, about(text), now + 700);
+            goOn({&desk, &laptop}, now + 700);
+        }
+        CHECK_EQ(newestState(laptop, address).rev, int64_t(1003));
+        CHECK_EQ(outbox(laptop, address), std::string("order done"));
+    }
+    // Taken back before the state is out: the state goes too. While the program is behind, the
+    // word waits.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        goOn({&r.alice}, now);
+        const int64_t row =
+            give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), now);
+        behind(r.alice, now);
+        CHECK_EQ(outbox(r.alice, address), std::string("question out; order waits network"));
+        tick(r.alice, now);
+        CHECK_EQ(outbox(r.alice, address), std::string("question out; order works; state works"));
+        CHECK(cancel(r.alice, row));
+        CHECK_EQ(outbox(r.alice, address), std::string("question out"));
+        goOn({&r.alice}, now);
+        CHECK_EQ(newestState(r.alice, address).rev, int64_t(1));
+        CHECK(r.alice.mailbox->jobs().empty());
+    }
+    // Without the identity nobody can tell whether the group is silent: the word waits.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        goOn({&r.alice}, now);
+        give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), now);
+        const Without without(r.alice, "alice");
+        tick(r.alice, now);
+        CHECK_EQ(outbox(r.alice, address), std::string("order waits network"));
+    }
+    // The other computer's state is here before this one has made its own: done without it, and
+    // done it stays, also when the group goes on once more from a later state.
+    {
+        HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+        admit(group, {"dave"});
+        const Bytes first = group.state(kCreated + kHour);
+        const std::string address = group.address();
+        Reader desk{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"};
+        for (Reader *one : {&desk, &laptop}) {
+            CHECK(opensAt(*one, group, kNow));
+            one->get(first, kCreated + kHour);
+        }
+        goOn({&desk, &laptop}, kNow);
+        goOn({&desk, &laptop}, now);
+        const Bytes newest = newestState(desk, address).sha256;
+        give(desk, group, takingOver(newest), now + 600);
+        give(laptop, group, takingOver(newest), now + 600);
+        handOut(desk, now + 600);
+        pass({&desk, &laptop}, now + 600);
+        goOn({&desk, &laptop}, now + 600);
+        CHECK_EQ(outbox(laptop, address), std::string("order done"));
+        CHECK_EQ(questions(laptop, address).size(), size_t(2));
+        CHECK_EQ(broadcasts(laptop).size(), size_t(4)); // the first state, the questions, desk's
+        const int64_t again = now + 600 + 28 * kDay;
+        goOn({&desk}, again);
+        CHECK_EQ(newestState(desk, address).rev, int64_t(1001)); // the old word counts no more
+        goOn({&desk}, again + kDay);
+        CHECK_EQ(newestState(desk, address).rev, int64_t(2001));
+        laptop.get(broadcasts(desk).back(), again + kDay);
+        goOn({&laptop}, again + kDay);
+        CHECK_EQ(newestState(laptop, address).rev, int64_t(2001));
+        CHECK_EQ(outbox(laptop, address), std::string("order done"));
+    }
+    // It stays done too when the other computer has gone on from a later state than this one had.
+    {
+        HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+        admit(group, {"dave"});
+        const Bytes first = group.state(kCreated + kHour),
+                    second = group.state(kCreated + 2 * kHour);
+        const std::string address = group.address();
+        Reader desk{bmc::test::tempDir(), "alice"}, laptop{bmc::test::tempDir(), "alice"};
+        CHECK(opensAt(desk, group, kNow));
+        desk.get({first, second}, kCreated + 2 * kHour);
+        CHECK(opensAt(laptop, group, kNow));
+        laptop.get(first, kCreated + kHour);
+        for (Reader *one : {&desk, &laptop}) { // apart from each other
+            goOn({one}, kNow);
+            goOn({one}, now);
+            give(*one, group, takingOver(newestState(*one, address).sha256), now);
+            goOn({one}, now);
+            CHECK_EQ(outbox(*one, address), std::string("order done"));
+        }
+        CHECK_EQ(newestState(laptop, address).rev, int64_t(1001));
+        laptop.get(broadcasts(desk).back(), now);
+        goOn({&laptop}, now);
+        CHECK_EQ(newestState(laptop, address).rev, int64_t(1002));
+        // What it had made itself is given back, as the group has gone on without that.
+        CHECK_EQ(outbox(laptop, address), std::string("order done; state waits"));
+    }
+    // A group that is not silent has nothing to go on from, and the word stands alone.
+    Run r;
+    r.start();
+    const std::string address = r.address();
+    const Bytes newest = newestState(r.alice, address).sha256;
+    auto both = takingOver(newest);
+    both.about = "walls";
+    CHECK(refusal(r.alice, address, ordered(both)) == bmc::Code::Argument);
+    give(r.alice, r.group, takingOver(newest), kNow);
+    goOn({&r.alice}, kNow);
+    CHECK_EQ(outbox(r.alice, address), std::string("order failed gone"));
+    CHECK_EQ(newestState(r.alice, address).rev, int64_t(1));
 }

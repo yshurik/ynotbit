@@ -357,7 +357,7 @@ TEST(groups_giving_back_owners) {
     CHECK(row);
     ask(alice, group, kCreated, 20, kNow + 60);
     const auto still = answer(alice, group);
-    CHECK(still && still->row == row->row && still->next == row->next);
+    CHECK(still && still->row == row->row);
     const auto went = handed(alice, group, kNow + kHour);
     CHECK_EQ(went.size(), size_t(1));
     CHECK(brought(group, went[0]) == state);

@@ -165,6 +165,8 @@ class GroupStore {
         group::SeenState seen;
         bool requests = false;
         Secret content; // the key of its box; empty when that stayed closed
+        // Who has given it back to the coordinator; empty: it came as a broadcast.
+        std::string sentBy;
     };
     // A state that came in the broadcast `object`. One that is there already gets the earlier
     // `first` and the later `last` with its object. One whose box opens only now gets what the box

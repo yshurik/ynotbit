@@ -792,6 +792,19 @@ inline bmc::group::Order closing() {
     order.close = true;
     return order;
 }
+// The owner's word to go on from the state whose body has this SHA-256 (*Go on*).
+inline bmc::group::Order takingOver(const bmc::Bytes &sha256) {
+    bmc::group::Order order;
+    order.takeOver = sha256;
+    return order;
+}
+// What a member's program gives back to the coordinator: the broadcast of a state that it has, in a
+// `state` message.
+inline bmc::group::Message givingBack(const bmc::Bytes &object) {
+    auto message = said(bmc::group::Cmd::State);
+    message.object = object;
+    return message;
+}
 // The order of the owner, given at `now` in the owner's program; its row.
 inline int64_t give(Reader &owner, const HandmadeGroup &group, bmc::group::Order order,
                     int64_t now) {

@@ -472,6 +472,7 @@ TEST(groups_run_order_refused) {
     CHECK(refused(r.alice, address, undoing("alice")) == Code::Argument);
     Order taking;
     taking.takeOver = Bytes(32, 1);
+    taking.about = "x";
     CHECK(refused(r.alice, address, taking) == Code::Argument);
     CHECK(refused(r.alice, address, about(std::string(501, 'a'))) == Code::Argument);
     CHECK_EQ(outbox(r.alice, address), std::string(""));
@@ -488,6 +489,9 @@ TEST(groups_run_order_refused) {
     Order key;
     key.changeKey = true;
     CHECK(refused(r.alice, address, key) == Code(0));
+    Order over; // alone it is taken: it fails later, as the group is not silent
+    over.takeOver = Bytes(32, 1);
+    CHECK(refused(r.alice, address, over) == Code(0));
 
     // In a public group there is no key to change, and more than 200 cannot become private.
     HandmadeGroup big{"alice", "Big", Kind::Public, kCreated};
@@ -996,7 +1000,8 @@ TEST(groups_run_old) {
     goOn({&r.alice, &r.ben}, kNow);
     CHECK(openGroup(r.alice, r.address()).due.has_value());
     goOn({&r.alice}, published + 28 * kDay);
-    CHECK(!openGroup(r.alice, r.address()).due);
+    // The group goes on by itself a day after its members are asked, if nothing newer comes.
+    CHECK(openGroup(r.alice, r.address()).due == published + 29 * kDay);
 }
 
 // A clock that is three hours behind the newest state is not trusted.

@@ -51,6 +51,23 @@ ByteView encryptionKeyOf(const Identity *identity) {
         return {};
     return {identity->keys.data() + 32, 32};
 }
+// What a broadcast of a group holds, as the network brings it and as a member gives it back: a
+// state, as `me` can open it, or a question about a newer one.
+struct Held {
+    std::optional<group::State> state;
+    std::optional<group::Recover> recover;
+};
+// Nullopt for what is no broadcast of this coordinator with an empty subject.
+std::optional<Held> heldBy(const Identity *me, const std::string &coordinator, ByteView object) {
+    const auto read = Wire::decodeBroadcast(object, coordinator);
+    if (!read || !read->message.subject.empty())
+        return {};
+    Held held;
+    held.state = group::readState(read->message.body, coordinator, {encryptionKeyOf(me), {}});
+    if (!held.state)
+        held.recover = group::readRecover(read->message.body);
+    return held;
+}
 Secret copyOf(ByteView key) {
     Secret copy(key.size());
     std::memcpy(copy.data(), key.data(), key.size());
@@ -149,22 +166,18 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     if (groups_.skipped_.count(object.hash))
         return true; // nobody else reads it either
     const std::string &coordinator = entry->group.address;
-    const auto read = Wire::decodeBroadcast(object.payload, coordinator);
-    // A state and a group-recover are broadcasts with an empty subject.
-    if (!read || !read->message.subject.empty())
-        return false;
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
-    auto state = group::readState(read->message.body, coordinator,
-                                  {encryptionKeyOf(identityOf(vault_, entry->group.me)), {}});
-    const auto recover = state ? std::nullopt : group::readRecover(read->message.body);
+    auto held = heldBy(identityOf(vault_, entry->group.me), coordinator, object.payload);
     note.end();
-    if (recover)
-        noteQuestion(coordinator, *recover, header.expires);
-    if (!state)
-        return recover.has_value();
+    if (!held)
+        return false;
+    if (held->recover)
+        noteQuestion(coordinator, *held->recover, header.expires);
+    if (!held->state)
+        return held->recover.has_value();
     waiting_.push_back(
-        {coordinator, header.expires - group::kStateLife, std::move(*state), object.payload});
+        {coordinator, header.expires - group::kStateLife, std::move(*held->state), object.payload});
     waitingBytes_ += object.payload.size();
     if (full())
         workIn();
@@ -215,6 +228,12 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
     auto message = group::readMessage(read->message.body);
+    // What a member gives back to the coordinator (`chan` is empty then) holds a state, which is
+    // read under the same note, as the broadcast of it is.
+    std::optional<Held> given;
+    if (message && message->cmd == group::Cmd::State && chan.empty() &&
+        message->group == coordinator && read->message.subject.empty())
+        given = heldBy(identityOf(vault_, entry.group.me), coordinator, message->object);
     note.end();
     if (message && message->group != coordinator)
         return Hearing::Elsewhere;
@@ -228,10 +247,22 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     // What the program sent itself has come back: its row in the outbox may be done with.
     if (sender == entry.group.me)
         entry.turn.marked = true;
-    heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
-                      object.hash, header.expires, object.received, object.sequence,
-                      object.payload.size()});
-    waitingBytes_ += object.payload.size();
+    if (message->cmd == group::Cmd::State) {
+        // The state that it gives back is read with the others. Nothing else is kept of it, and in
+        // a chan it is nothing.
+        if (given && given->state) {
+            const int64_t published =
+                Wire::header(message->object)->expires - group::kStateLife; // as it is signed
+            waiting_.push_back({coordinator, published, std::move(*given->state),
+                                std::move(message->object), sender});
+            waitingBytes_ += waiting_.back().object.size();
+        }
+    } else {
+        heard_.push_back({coordinator, chan, sender, std::move(*message), std::move(read->id),
+                          object.hash, header.expires, object.received, object.sequence,
+                          object.payload.size()});
+        waitingBytes_ += object.payload.size();
+    }
     if (full() && !working_)
         workIn();
     return Hearing::Ours;
@@ -271,10 +302,12 @@ void Groups::Reading::takeIn() {
         const auto found = groups_.entries_.find(waiting.address);
         if (found == groups_.entries_.end())
             continue;
-        dated_.insert(waiting.address); // also by a copy that changes nothing
         Group &shown = found->second.group;
         const bool untitled = shown.title.empty();
         tryKeys(store, found->second, waiting); // one of them may open its box
+        if (!waiting.sentBy.empty() && !takesGivenBack(store, waiting))
+            continue;
+        dated_.insert(waiting.address); // also by a copy that changes nothing
         overtake(store, found->second, waiting);
         if (keep(store, shown, waiting, passed))
             states.insert(waiting.address);
@@ -323,6 +356,20 @@ void Groups::Reading::takeIn() {
     waitingBytes_ = 0;
     for (const Heard &heard : heard_)
         waitingBytes_ += heard.bytes;
+}
+
+// A state that a member gives back is taken when its box opens here and it is here already, or is
+// newer than the newest one here. Anything else is dropped.
+bool Groups::Reading::takesGivenBack(const GroupStore &store, const Waiting &waiting) const {
+    if (!waiting.state.opened)
+        return false;
+    const auto rows = store.states(waiting.address);
+    const GroupStore::StateRow *newest = newestRows(rows).first;
+    const group::Version version = group::versionOf(waiting.state);
+    return !newest || group::newer(version, newest->seen.version) ||
+           std::any_of(rows.begin(), rows.end(), [&](const GroupStore::StateRow &row) {
+               return row.seen.version == version;
+           });
 }
 
 void Groups::Reading::judgeMessages(GroupStore &store) {
@@ -455,6 +502,7 @@ bool Groups::Reading::keep(GroupStore &store, Group &shown, Waiting &waiting, in
     row.seen.closed = state.closed;
     row.seen.first = row.seen.last = waiting.published;
     row.requests = state.requests;
+    row.sentBy = waiting.sentBy; // written with a new row only
     std::optional<GroupStore::Chan> chan;
     row.seen.chan = chanOf(store, shown.address, state, chan);
     row.content = std::move(state.contentKey);

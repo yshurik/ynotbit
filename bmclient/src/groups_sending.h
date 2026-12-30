@@ -47,6 +47,12 @@ class Groups::Sending {
     // here. nullopt: never, as for a closed group, one that a server runs, and a new one whose
     // creation waits.
     static std::optional<int64_t> silentFrom(const GroupStore &store, const Entry &entry);
+    // Whether a state row is one from before the group fell silent: made before `since`, which is
+    // silentFrom() of a group that is silent. It does not go out any more. One that is as old as
+    // the silence or younger is the state that the group goes on with.
+    static bool isFromBefore(const GroupOut &row, std::optional<int64_t> since) {
+        return since && madeAt(row) < *since;
+    }
     // The body of the question about a state newer than `newest`; null: about any.
     static std::string questionFor(const GroupStore::StateRow *newest);
     // The row's job goes, if it has one, with what the node would still send of it.
@@ -108,6 +114,9 @@ class Groups::Sending {
     void look(GroupStore &store, Entry &entry);
     // Whether this program runs the group and whether it is silent, for the look that begins.
     void noteSilence(const GroupStore &store, Entry &entry);
+    // Since when the members have been asked, by the row of the question: 0 while the node has
+    // not had it.
+    int64_t askedSince(const GroupOut &row) const;
     // A row of what goes into the chan of a silent group waits for the members, without an object.
     void waitForMembers(GroupStore &store, GroupOut &row);
     // The question, at the end of the coordinator's part: `rows` are those that the outbox has of
@@ -133,6 +142,10 @@ class Groups::Sending {
     void makeAnswer(GroupStore &store, Entry &entry, GroupOut &row);
     struct Running;  // what its steps share
     struct Material; // what the planner is given beside the book
+    // When a silent group goes on by itself; nullopt while it waits for the owner's word.
+    std::optional<int64_t> byItself(const Entry &entry, const Running &run) const;
+    // Whether a silent group goes on now (groups_running.cpp).
+    bool goesOn(const Entry &entry, const Running &run) const;
     void endStateRow(GroupStore &store, Entry &entry, Running &run);
     void judgeOrders(GroupStore &store, Entry &entry, Running &run);
     // Asks for the public keys that a private group lacks, after the orders.

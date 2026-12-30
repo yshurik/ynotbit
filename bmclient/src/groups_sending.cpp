@@ -286,14 +286,17 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return false;
     const Entry &entry = found->second;
     const bool caughtUp = caughtUp_ && !entry.group.catchingUp;
-    // Of a silent group nothing but the question goes, also what was made before it was silent:
-    // this is the last chance to see it.
-    const auto silent = [&] {
+    // Of a silent group nothing but the question and the state that it goes on with goes, also
+    // what was made before it was silent: this is the last chance to see it.
+    const auto silentSince = [&]() -> std::optional<int64_t> {
         if (!entry.turn.keys)
-            return false;
+            return {};
         const auto from = Sending::silentFrom(GroupStore(mailbox), entry);
-        return from && now >= *from;
+        if (!from || now < *from)
+            return {};
+        return from;
     };
+    const auto silent = [&] { return silentSince().has_value(); };
     // A question goes while it is silent and asks what there is to ask. A state goes to
     // everybody, and only while nothing newer than what it was made from has come.
     if (!row->cmd) {
@@ -302,7 +305,7 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         if (Sending::isQuestion(*row))
             return caughtUp && row->body == Sending::questionFor(newest) && silent();
         return caughtUp && row->base == (newest ? newest->seen.version.sha256 : Bytes()) &&
-               !silent();
+               !Sending::isFromBefore(*row, silentSince());
     }
     // The `owner` message goes to the owner, from a program that takes it out of the mail again.
     if (row->cmd == group::Cmd::Owner)

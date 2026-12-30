@@ -52,6 +52,13 @@ void Groups::Sending::noteSilence(const GroupStore &store, Entry &entry) {
         wake(entry, *from);
 }
 
+int64_t Groups::Sending::askedSince(const GroupOut &row) const {
+    // A time of a clock that was far ahead counts as now: else the members would not have been
+    // asked for long.
+    const int64_t at = row.time / 1000;
+    return at - now_ >= kAhead ? now_ : at;
+}
+
 void Groups::Sending::waitForMembers(GroupStore &store, GroupOut &row) {
     if (row.state == GroupOut::State::Works)
         unmake(store, row);
@@ -74,9 +81,7 @@ void Groups::Sending::askMembers(GroupStore &store, Entry &entry, std::vector<Gr
             remove(store, one);
     if (!entry.turn.silent)
         return;
-    // A time of a clock that was far ahead counts as now: else the members would not have been
-    // asked for long.
-    if (row && row->time / 1000 - now_ >= kAhead) {
+    if (row && askedSince(*row) != row->time / 1000) { // a time of a clock that was far ahead
         row->time = now_ * 1000;
         store.setOut(*row);
     }
