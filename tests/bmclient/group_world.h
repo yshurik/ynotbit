@@ -304,6 +304,16 @@ struct Reader {
         mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
         start();
     }
+    // A program with a copy of the mailbox of `other` as it is now, and a node that has nothing
+    // yet: as after the mailbox was carried to another computer.
+    Reader(const std::string &folder, const Reader &other)
+        : folder(folder), vault(other.vault), vaultPath(other.vaultPath), password(other.password),
+          mailPath(folder + "/m.bmmail"), mailboxKey(other.mailboxKey), me(other.me),
+          shows_(other.shows_) {
+        std::filesystem::copy_file(bmc::path(other.mailPath), bmc::path(mailPath));
+        mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
+        start();
+    }
     void get(const bmc::Bytes &object, int64_t received) { // into the store of its node
         cacheObject(folder, object, received);
     }
@@ -652,6 +662,73 @@ inline std::vector<bmc::Bytes> arrived(Reader &reader) {
         if (bmc::Wire::header(object.payload)->type == 2)
             found.push_back(std::move(object.payload));
     return found;
+}
+
+// Several programs of one group, and what they know of it.
+
+// A program with a copy of the mailbox of `reader` as it is now, for another day.
+inline Reader copyOf(const Reader &reader) {
+    return Reader(bmc::test::tempDir(), reader);
+}
+// The node of somebody who was off or cut off gets what another node has and what has not run out
+// yet, all of it arriving now.
+inline void late(Reader &reader, Reader &from, int64_t now) {
+    std::vector<bmc::Bytes> objects;
+    for (auto &object : from.client->cache().after(0, 100000))
+        if (bmc::Wire::header(object.payload)->expires > now)
+            objects.push_back(std::move(object.payload));
+    reader.get(objects, now);
+}
+// The nodes of these forget what has run out by `now`, as the network does, so that nothing of it
+// is read later.
+inline void lost(std::initializer_list<Reader *> all, int64_t now) {
+    for (Reader *one : all) {
+        sqlite3 *db = nullptr;
+        // A node that has got nothing yet has no file.
+        if (sqlite3_open_v2((one->folder + "/objects.sqlite").c_str(), &db, SQLITE_OPEN_READWRITE,
+                            nullptr) == SQLITE_OK)
+            CHECK_EQ(sqlite3_exec(
+                         db, ("DELETE FROM objects WHERE expires<=" + std::to_string(now)).c_str(),
+                         nullptr, nullptr, nullptr),
+                     SQLITE_OK);
+        sqlite3_close(db);
+    }
+}
+// The objects with a state of the group that the reader's node has.
+inline std::vector<bmc::Bytes> states(Reader &reader, const std::string &group) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : broadcasts(reader))
+        if (bmc::Wire::decodeBroadcast(object, group))
+            found.push_back(std::move(object));
+    return found;
+}
+// What a plain member of a public group can know of the list. Who is banned and who let whom in is
+// in the box, which is for the owner and the admins (docs/groups.md, "The wraps and the box").
+inline bmc::group::List inTheClear(bmc::group::List list) {
+    list.banned.reset();
+    for (auto &[address, member] : list.members) {
+        member.by.clear();
+        member.key.clear();
+    }
+    return list;
+}
+// All of these have the same newest state, number, members, admins and settled list, as far as each
+// can know the list.
+inline void same(std::initializer_list<Reader *> all, const std::string &group) {
+    Reader &first = **all.begin();
+    const bmc::Bytes body = newestState(first, group).sha256;
+    const int64_t number = newestState(first, group).number;
+    const std::string members = first.members(group), admins = adminsOf(first, group);
+    const bmc::group::List list = openGroup(first, group).settled.list;
+    for (Reader *one : all) {
+        CHECK(newestState(*one, group).sha256 == body);
+        CHECK_EQ(newestState(*one, group).number, number);
+        CHECK_EQ(one->members(group), members);
+        CHECK_EQ(adminsOf(*one, group), admins);
+        const bool boxOpen = list.kind == bmc::group::Kind::Private || one->me == list.owner ||
+                             std::count(list.admins.begin(), list.admins.end(), one->me) > 0;
+        CHECK(openGroup(*one, group).settled.list == (boxOpen ? list : inTheClear(list)));
+    }
 }
 // Whether this identity opens the message in the object.
 inline bool opensWith(const bmc::Identity &identity, const bmc::Bytes &object) {
