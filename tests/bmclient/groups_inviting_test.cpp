@@ -2922,25 +2922,52 @@ TEST(groups_letting_new_admin) {
     CHECK(invitationOf(erin, "carol") == GroupInvitation::State::Joined);
 }
 // alice's removal of erin is older than the invite; after it she is let in again, and an undo puts
-// her out: that she went out since, only the states tell.
+// her out: that she went out since, only the states tell. Also when the admin who let her in, here
+// carol, is dismissed with the undo, so that the `add` counts no more, and when erin had left
+// where alice had removed her.
 TEST(groups_letting_undone) {
     const EasyWork easy;
-    Letting world;
-    Reader &ben = world.ben;
-    auto &group = world.group;
-    ben.get(group.say("alice", fake::said(Cmd::Remove, "erin"), kNow - 10), kNow - 10);
-    fake::readAndLook(ben, kNow);
-    world.invitesErin();
-    ben.get(group.say("alice", fake::said(Cmd::Add, "erin"), kNow + 10), kNow + 10);
-    fake::readAndLook(ben, kNow + 15);
-    for (const auto &seen : openGroup(ben, group.address()).book.statements)
-        if (seen.statement.address == person("erin").address)
-            group.draft.list.applied.push_back(seen.statement.tag);
-    ben.get(group.state(kNow + 20), kNow + 20); // the undo: she is not on it
-    fake::readAndLook(ben, kNow + 30);
-    CHECK_EQ(ben.members(group.address()), std::string("alice ben carol"));
-    world.acceptReachesBen();
-    fake::readAndLook(ben, kNow + 40);
-    CHECK_EQ(addsOf(ben, group), std::string());
-    CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+    for (const std::string adder : {"alice", "carol"})
+        for (const Cmd went : {Cmd::Remove, Cmd::Leave}) {
+            Letting world;
+            Reader &ben = world.ben;
+            auto &group = world.group;
+            const auto heard = [&](const bmc::Bytes &object, int64_t at) {
+                ben.get(object, at);
+                fake::readAndLook(ben, at);
+            };
+            // The next state takes in what was said about erin.
+            const auto taken = [&] {
+                group.draft.list.applied.clear();
+                for (const auto &seen : openGroup(ben, group.address()).book.statements)
+                    if (seen.statement.address == person("erin").address)
+                        group.draft.list.applied.push_back(seen.statement.tag);
+            };
+            group.draft.list.admins = {person("ben").address, person("carol").address};
+            group.letIn("erin", kDayMade); // she was a member once
+            heard(group.state(kNow - 30), kNow - 30);
+            heard(went == Cmd::Leave
+                      ? group.say("erin", fake::said(Cmd::Leave), kNow - 20)
+                      : group.say("alice", fake::said(Cmd::Remove, "erin"), kNow - 20),
+                  kNow - 20);
+            taken();
+            group.putOut("erin");
+            group.nextChan();
+            heard(group.state(kNow - 10), kNow - 10);
+            world.invitesErin(); // at kNow
+            heard(group.say(adder, fake::said(Cmd::Add, "erin"), kNow + 10), kNow + 10);
+            taken();
+            group.letIn("erin", kDayMade);
+            heard(group.state(kNow + 20), kNow + 20);
+            group.putOut("erin"); // the undo
+            if (adder == "carol")
+                group.draft.list.admins = {person("ben").address};
+            group.nextChan();
+            heard(group.state(kNow + 30), kNow + 30);
+            CHECK_EQ(ben.members(group.address()), std::string("alice ben carol"));
+            world.acceptReachesBen();
+            fake::readAndLook(ben, kNow + 40);
+            CHECK_EQ(addsOf(ben, group), std::string());
+            CHECK_EQ(stagesOf(ben, "erin"), std::string("2"));
+        }
 }

@@ -209,7 +209,8 @@ bool outSince(const Book &book, const Settled &settled, const std::string &who, 
         throw Error(Code::Argument, "outSince() wants one fate for each statement");
     // A word says when it was said. What the states say can be later than that: one that was made
     // before its program had heard the word brings them in once more. So the words come first,
-    // unless they were let in again after the last of them: how they went out then, none tells.
+    // unless somebody has let them in again after the last of them: how they went out then, none
+    // may tell. An `add` that counts no more says that too, for an undo takes it back.
     std::optional<int64_t> lastOut, lastIn; // milliseconds
     for (size_t i = 0; i < book.statements.size(); ++i) {
         const Statement &s = book.statements[i].statement;
@@ -221,7 +222,7 @@ bool outSince(const Book &book, const Settled &settled, const std::string &who, 
             if (s.time / 1000 >= (leave ? went : put)) // cut off to seconds, as in wentOutAt()
                 return true;
             lastOut = std::max(s.time, lastOut.value_or(s.time));
-        } else if (counted && s.act == Cmd::Add) {
+        } else if (s.act == Cmd::Add) {
             lastIn = std::max(s.time, lastIn.value_or(s.time));
         }
     }
