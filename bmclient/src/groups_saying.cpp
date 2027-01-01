@@ -260,8 +260,21 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         why = Why::Gone;
     else if (!to)
         why = Why::Public;
-    else if (fate == Fate::Ignored && row.cmd != group::Cmd::Leave)
-        why = Why::Gone;
+    else if (fate == Fate::Ignored && row.cmd != group::Cmd::Leave) {
+        // A copy heard back in a chan that a winning state had already left is dropped by judge()
+        // there. It is gone only when it was judged in `*to` or its author may not ask in the
+        // state's list.
+        const auto &admins = shown.book.state.admins;
+        const bool mayAsk = shown.me == shown.book.state.owner ||
+                            std::count(admins.begin(), admins.end(), shown.me);
+        const bool inTo = std::any_of(shown.book.statements.begin(), shown.book.statements.end(),
+                                      [&](const group::SeenStatement &seen) {
+                                          return seen.statement.author == shown.me &&
+                                                 seen.statement.tag == tag && seen.chan == *to;
+                                      });
+        if (!mayAsk || inTo)
+            why = Why::Gone;
+    }
     if (why) {
         if (handed) {
             stayOut(store, row); // others have it
