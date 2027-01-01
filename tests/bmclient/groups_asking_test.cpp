@@ -234,6 +234,36 @@ TEST(groups_asking_members_late) {
     CHECK_EQ(spooled(r.alice).size(), size_t(1));
 }
 
+// Nothing fails because the group is silent: what cannot go waits for the members, and is judged
+// when there is a state again.
+TEST(groups_asking_members_nothing_fails) {
+    const EasyWork easy;
+    // An `add` that was said so long before the newest state that no list would go by it.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        say(r.alice, r.group, said(Cmd::Add, "zoe"), kNow * 1000);
+        const int64_t published = kNow + 40 * kDay;
+        r.alice.get(r.group.state(published), published);
+        scanned(r.alice, published);
+        tick(r.alice, published + 28 * kDay);
+        CHECK_EQ(outbox(r.alice, address), std::string("add waits members; question works"));
+    }
+    // A chat that was written while the group was private goes into no public chan.
+    Run r;
+    r.start();
+    const std::string address = r.address();
+    say(r.alice, r.group, chat("between us"), kNow * 1000);
+    r.group.draft.list.kind = Kind::Public;
+    ++r.group.draft.number;
+    const int64_t published = kNow + kHour;
+    r.alice.get(r.group.state(published), published);
+    scanned(r.alice, published);
+    tick(r.alice, published + 28 * kDay);
+    CHECK_EQ(outbox(r.alice, address), std::string("chat waits members; question works"));
+}
+
 // The question is made once the program has caught up, and `asked` is when it went out: not a day
 // before, and not again for a program that is closed and opened.
 TEST(groups_asking_members_day) {
@@ -338,6 +368,47 @@ TEST(groups_asking_members_again) {
     CHECK_EQ(outbox(r.alice, address), std::string(""));
     CHECK(!openGroup(r.alice, address).asked);
     CHECK(shown(r.dave, address) == list({"alice hello"}));
+}
+
+// A question that is made anew after the node has had one, and that the node then refuses, or
+// never gets, does not take back that the members were asked.
+TEST(groups_asking_members_refused) {
+    const EasyWork easy;
+    for (const bool refused : {true, false}) {
+        // alice's program has had the group only since long after these states were made, so it
+        // does not go on by itself.
+        Run r;
+        r.first = r.group.state(kPublished);
+        CHECK(opensAt(r.alice, r.group, kCreated + 39 * kDay));
+        r.alice.get(r.first, kPublished);
+        const std::string address = r.address();
+        const int64_t first = kCreated + 40 * kDay;
+        r.alice.read(first);
+        handOut(r.alice, first);
+        tick(r.alice, first);
+        CHECK(openGroup(r.alice, address).asked == first);
+        // A day later a newer state has come that is old as well: the question is made anew.
+        const int64_t second = first + kDay;
+        r.alice.get(r.group.state(second - 32 * kDay), second);
+        scanned(r.alice, second);
+        makeReady(r.alice, second);
+        const int64_t row = rowsOf(r.alice, address).at(0).row;
+        CHECK_EQ(rowAt(r.alice, row).body, bmc::group::writeRecover({kCreated, 2}));
+        const auto job = jobOf(r.alice, row);
+        if (refused) {
+            deliver(r.alice, second); // the node gets it
+            reject(r.alice, job, bmc::test::readFile(spoolOf(r.alice, job.id)), second + 60);
+            CHECK_EQ(outbox(r.alice, address), std::string("question waits later"));
+        } else {
+            // Stopped between handedOver() and the writing of the file: the node never had it.
+            CHECK(r.alice.client->groups().mayGo(*r.alice.mailbox, job, second));
+            r.alice.client->groups().handedOver(*r.alice.mailbox, job, second);
+            r.alice.restart();
+            tick(r.alice, second);
+            CHECK_EQ(outbox(r.alice, address), std::string("question works"));
+        }
+        CHECK(openGroup(r.alice, address).asked == first);
+    }
 }
 
 // By its title with no state in the node, the question asks for any. No question where a group is

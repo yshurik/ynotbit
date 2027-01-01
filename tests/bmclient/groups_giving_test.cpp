@@ -57,6 +57,15 @@ Bytes shaOf(const HandmadeGroup &group, const Bytes &state) {
     CHECK(found);
     return found->sha256;
 }
+// Another identity in the vault of a person, which other tests share, only for as long as this
+// one.
+struct Second {
+    bmc::Vault &vault;
+    const std::string address;
+    ~Second() {
+        vault.deleteIdentity(address);
+    }
+};
 // A group of alice's that has carol, and carol's program, which takes part in it and has read the
 // state `rev` of it.
 struct Member {
@@ -96,13 +105,12 @@ TEST(groups_giving_back) {
     const auto row = answer(carol, group);
     CHECK(row);
     CHECK(row->state == GroupOut::State::Waits);
-    CHECK(row->next >= kNow && row->next < kNow + kHour);
+    CHECK(row->next > kNow && row->next < kNow + kHour);
     CHECK_EQ(GroupStore(*carol.mailbox).gaveState(group.address()), kNow);
     // It is not shown, and nothing is done with it from outside.
     CHECK(carol.client->groups().outgoing(*carol.mailbox, group.address()).empty());
     CHECK(!cancel(carol, row->row));
-    if (row->next > kNow)
-        CHECK(handed(carol, group, row->next - 1).empty());
+    CHECK(handed(carol, group, row->next - 1).empty());
     const auto went = handed(carol, group, row->next);
     CHECK_EQ(went.size(), size_t(1));
     CHECK(brought(group, went[0]) == member.state);
@@ -116,13 +124,13 @@ TEST(groups_giving_back) {
     CHECK_EQ(bmc::Wire::header(went[0])->expires, row->next + 4 * kDay);
     CHECK(answer(carol, group)->state == GroupOut::State::Out);
 
-    // Not in the first second every time: the wait is drawn anew for each answer.
+    // A wait of its own for each answer, and never none.
     std::set<int64_t> waits;
     for (int i = 1; i <= 20; ++i) {
         const int64_t now = kNow + i * 2 * kDay;
         ask(carol, group, 0, 0, now);
         const auto next = answer(carol, group);
-        CHECK(next && next->next >= now && next->next < now + kHour);
+        CHECK(next && next->next > now && next->next < now + kHour);
         waits.insert(next->next - now);
     }
     CHECK(waits.size() > 1);
@@ -310,6 +318,55 @@ TEST(groups_giving_back_silent) {
     CHECK(!answer(carol, group));
 }
 
+// The coordinator may ask about the state that she has and then, having lost that one, for any.
+// Only a question that is not older than the one that her answer was written for takes it away, in
+// whatever order they come and however often they are read.
+TEST(groups_giving_back_order) {
+    const EasyWork easy;
+    // The older one, which names her state, comes after the later one.
+    {
+        Member member{"Yosemite", 2};
+        ask(member.carol, member.group, 0, 0, kNow);
+        member.read(member.group.question(kCreated, 2, kNow - kHour), kNow + 60, kNow + 60);
+        const auto went = handed(member.carol, member.group, kNow + kHour);
+        CHECK_EQ(went.size(), size_t(1));
+        CHECK(brought(member.group, went[0]) == member.state);
+    }
+    // Both in one step, whichever came to the node first.
+    for (const bool older : {true, false}) {
+        Member member{"Yosemite", 2};
+        const Bytes named = member.group.question(kCreated, 2, kNow - kHour);
+        const Bytes any = member.group.question(0, 0, kNow);
+        member.carol.get(older ? std::vector<Bytes>{named, any} : std::vector<Bytes>{any, named},
+                         kNow);
+        member.carol.read(kNow);
+        CHECK_EQ(handed(member.carol, member.group, kNow + kHour).size(), size_t(1));
+    }
+    // Read once more while the answer waits: the whole scan, as for a letter that is sent again,
+    // and the broadcasts alone, as for an address that is watched from now on.
+    for (const bool whole : {true, false}) {
+        Member member{"Yosemite", 2};
+        Reader &carol = member.carol;
+        member.read(member.group.question(kCreated, 2, kNow - kHour), kNow, kNow);
+        ask(carol, member.group, 0, 0, kNow + 60);
+        CHECK(answer(carol, member.group));
+        if (whole)
+            carol.mailbox->advance(0); // what Delivery::retry() does to the scan
+        else
+            bmc::Delivery::rereadKept(*carol.mailbox);
+        carol.read(kNow + 120);
+        CHECK_EQ(handed(carol, member.group, kNow + 2 * kHour).size(), size_t(1));
+    }
+    // One that names her state and is as late as the one that she answered takes it away, and so
+    // does a later one.
+    for (const int64_t after : {int64_t(0), int64_t(60)}) {
+        Member member{"Yosemite", 2};
+        ask(member.carol, member.group, 0, 0, kNow);
+        member.read(member.group.question(kCreated, 2, kNow + after), kNow + 60, kNow + 60);
+        CHECK(!answer(member.carol, member.group));
+    }
+}
+
 // Nobody but the coordinator opens it, so it never comes back: it is made anew when its object has
 // run out, and given up after 12 days.
 TEST(groups_giving_back_again) {
@@ -338,6 +395,62 @@ TEST(groups_giving_back_again) {
     CHECK(answer(carol, group));
     CHECK(handed(carol, group, kNow + 12 * kDay).empty());
     CHECK(!answer(carol, group));
+}
+
+// Her clock was 5 hours ahead when she read the question, and is right at the next look: the
+// answer counts as written then, and goes within the hour.
+TEST(groups_giving_back_clock) {
+    const EasyWork easy;
+    Member member{"Yosemite"};
+    HandmadeGroup &group = member.group;
+    Reader &carol = member.carol;
+    member.read(group.question(0, 0, kNow), kNow + 5 * kHour, kNow + 5 * kHour);
+    CHECK(answer(carol, group));
+    CHECK(handed(carol, group, kNow).empty()); // it is looked at, and waits
+    const auto row = answer(carol, group);
+    CHECK(row && row->time == kNow * 1000 && row->next > kNow && row->next < kNow + kHour);
+    const auto went = handed(carol, group, row->next);
+    CHECK_EQ(went.size(), size_t(1));
+    CHECK(brought(group, went[0]) == member.state);
+}
+
+// The answer goes with the identity that wrote it: when that one leaves the vault, and when
+// another one of the vault takes part. While it waits, and once it is out.
+TEST(groups_giving_back_gone) {
+    const EasyWork easy;
+    for (const bool out : {false, true}) {
+        Member member{"Yosemite"};
+        HandmadeGroup &group = member.group;
+        Reader &carol = member.carol;
+        ask(carol, group, 0, 0, kNow);
+        if (out)
+            CHECK_EQ(handed(carol, group, kNow + kHour).size(), size_t(1));
+        CHECK(answer(carol, group));
+        const Without without(carol, "carol");
+        tick(carol, out ? kNow + kHour : kNow); // ahead of the time for the object
+        CHECK(!answer(carol, group));
+        CHECK(groupJobs(carol).empty());
+    }
+    // The owner restores the group on a computer where another identity of theirs was the member.
+    for (const bool out : {false, true}) {
+        HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+        group.letIn("alice2", kDayMade);
+        group.nextChan();
+        Reader alice{bmc::test::tempDir(), "alice"};
+        const Second second{*alice.vault, alice.vault->addIdentity(person("alice2"))};
+        CHECK(alice.client->groups().open(*alice.mailbox, group.address(), second.address, kNow));
+        alice.get(group.state(kCreated + kHour), kCreated + kHour);
+        alice.read(kNow);
+        ask(alice, group, 0, 0, kNow);
+        if (out)
+            CHECK_EQ(handed(alice, group, kNow + kHour).size(), size_t(1));
+        const auto row = answer(alice, group);
+        CHECK(row && row->person == second.address);
+        alice.client->groups().restore(*alice.mailbox, *alice.vault, alice.me, "Yosemite",
+                                       kNow + kHour);
+        tick(alice, kNow + kHour);
+        CHECK(!answer(alice, group));
+    }
 }
 
 // The program that runs the group hears its own question too: the answer is for another computer of
@@ -379,7 +492,7 @@ TEST(groups_giving_back_late) {
         carol.restart();
         carol.read(back);
         const auto row = answer(carol, group);
-        CHECK(row && row->next >= back && row->next < back + kHour);
+        CHECK(row && row->next > back && row->next < back + kHour);
         carol.read(back + kHour);
         CHECK_EQ(outbox(carol, group.address()), std::string("state waits network"));
         deliver(carol, back + kHour);
@@ -414,7 +527,7 @@ TEST(groups_giving_back_unasked) {
     const Bytes restored = member.goesOn(17, named, kNow + kHour);
     member.read(restored, kNow + kHour, kNow + kHour);
     const auto row = answer(carol, group);
-    CHECK(row && row->next >= kNow + kHour && row->next < kNow + 2 * kHour);
+    CHECK(row && row->next > kNow + kHour && row->next < kNow + 2 * kHour);
     // A question that names the restored state leaves it: the coordinator does not have hers.
     ask(carol, group, kCreated, 1017, kNow + kHour + 1);
     CHECK(answer(carol, group) && answer(carol, group)->row == row->row);
@@ -473,6 +586,21 @@ TEST(groups_giving_back_unasked) {
         const int64_t then = kNow + hours * kHour;
         asked.read(asked.goesOn(17, from, then), then, then);
         CHECK_EQ(bool(answer(asked.carol, asked.group)), hours > 24);
+    }
+    // Her newest state and the one that has gone on without it come in one step: she gives hers
+    // back.
+    {
+        Member both{"Cathedral"};
+        both.group.draft.rev = 19;
+        const Bytes twenty = both.group.state(kCreated + 2 * kHour);
+        both.group.draft.rev = 16;
+        const Bytes from = both.group.state(kCreated + kHour);
+        const Bytes after = both.goesOn(17, from, kNow + kHour);
+        both.carol.get({twenty, after}, kNow + kHour);
+        both.carol.read(kNow + kHour);
+        const auto back = handed(both.carol, both.group, kNow + 2 * kHour);
+        CHECK_EQ(back.size(), size_t(1));
+        CHECK(brought(both.group, back[0]) == twenty);
     }
 }
 
