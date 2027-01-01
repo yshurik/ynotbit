@@ -486,13 +486,16 @@ void GroupAboutDialog::rebuildDetails(const QVariantMap &info) {
     const bool closed = info["closed"].toBool();
     const bool isBoss = info["isBoss"].toBool();
     const bool isOwner = info["isOwner"].toBool();
+    const bool isPublic = info["isPublic"].toBool();
+    const bool isFollower = info["isFollower"].toBool();
     const bool runsHere = info["runsHere"].toBool();
     const qint64 pub = info["published"].toLongLong();
 
     auto titleRow = new QHBoxLayout;
-    auto lock = new QLabel;
-    lock->setPixmap(materialIcon("lock", iconColor(dark_)).pixmap(18, 18));
-    titleRow->addWidget(lock);
+    auto iconLbl = new QLabel;
+    iconLbl->setObjectName("aboutKindIcon");
+    iconLbl->setPixmap(materialIcon(isPublic ? "globe" : "lock", iconColor(dark_)).pixmap(18, 18));
+    titleRow->addWidget(iconLbl);
     auto titleLbl = new QLabel("<b>" + (title.isEmpty() ? group_ : title).toHtmlEscaped() + "</b>");
     titleLbl->setStyleSheet("font-size:15px;");
     titleLbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -526,11 +529,13 @@ void GroupAboutDialog::rebuildDetails(const QVariantMap &info) {
     }
 
     auto meta =
-        new QLabel(tr("Private · %1 members · last updated %2")
+        new QLabel((isPublic ? tr("Public · %1 members · last updated %2")
+                             : tr("Private · %1 members · last updated %2"))
                        .arg(info["memberCount"].toInt())
                        .arg(pub > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(pub).date(),
                                                          QLocale::ShortFormat)
                                     : tr("waiting for first state")));
+    meta->setObjectName("aboutKindMeta");
     meta->setStyleSheet("color:palette(mid);font-size:12px;");
     detailsLayout_->addWidget(meta);
 
@@ -600,35 +605,53 @@ void GroupAboutDialog::rebuildDetails(const QVariantMap &info) {
     detailsLayout_->addStretch();
 
     auto dangerRow = new QHBoxLayout;
-    if (info["isMember"].toBool() && !isOwner && !closed) {
-        auto leaveBtn = new QPushButton(tr("Leave group"));
-        leaveBtn->setObjectName("aboutLeaveGroupButton");
-        connect(leaveBtn, &QPushButton::clicked, this, [this] {
-            if (QMessageBox::question(this, tr("Leave group?"),
-                                      tr("You will stop receiving new messages in this group.")) ==
-                QMessageBox::Yes) {
-                session_.groupSendStatement(group_, "leave", {});
+    if (isFollower) {
+        auto unfollowBtn = new QPushButton(tr("Unfollow"));
+        unfollowBtn->setObjectName("aboutUnfollowGroupButton");
+        connect(unfollowBtn, &QPushButton::clicked, this, [this] {
+            if (QMessageBox::question(
+                    this, tr("Unfollow group?"),
+                    tr("Stop following this group and remove its local history from this "
+                       "mailbox?")) == QMessageBox::Yes) {
+                if (session_.groupRemove(group_)) {
+                    removed_ = true;
+                    accept();
+                }
             }
         });
-        dangerRow->addWidget(leaveBtn);
-    }
-    auto removeBtn = new QPushButton(tr("Remove group"));
-    removeBtn->setObjectName("aboutRemoveGroupButton");
-    connect(removeBtn, &QPushButton::clicked, this, [this, runsHere, closed] {
-        const QString msg =
-            runsHere && !closed
-                ? tr("This app runs this group as its coordinator. Removing it deletes the local "
-                     "copy and stops publishing states until you restore it with its exact title "
-                     "and owner identity. Remove anyway?")
-                : tr("Remove this group and its local history from this mailbox?");
-        if (QMessageBox::question(this, tr("Remove group?"), msg) == QMessageBox::Yes) {
-            if (session_.groupRemove(group_)) {
-                removed_ = true;
-                accept();
-            }
+        dangerRow->addWidget(unfollowBtn);
+    } else {
+        if (info["isMember"].toBool() && !isOwner && !closed) {
+            auto leaveBtn = new QPushButton(tr("Leave group"));
+            leaveBtn->setObjectName("aboutLeaveGroupButton");
+            connect(leaveBtn, &QPushButton::clicked, this, [this] {
+                if (QMessageBox::question(
+                        this, tr("Leave group?"),
+                        tr("You will stop receiving new messages in this group.")) ==
+                    QMessageBox::Yes) {
+                    session_.groupSendStatement(group_, "leave", {});
+                }
+            });
+            dangerRow->addWidget(leaveBtn);
         }
-    });
-    dangerRow->addWidget(removeBtn);
+        auto removeBtn = new QPushButton(tr("Remove group"));
+        removeBtn->setObjectName("aboutRemoveGroupButton");
+        connect(removeBtn, &QPushButton::clicked, this, [this, runsHere, closed] {
+            const QString msg =
+                runsHere && !closed
+                    ? tr("This app runs this group as its coordinator. Removing it deletes the "
+                         "local copy and stops publishing states until you restore it with its "
+                         "exact title and owner identity. Remove anyway?")
+                    : tr("Remove this group and its local history from this mailbox?");
+            if (QMessageBox::question(this, tr("Remove group?"), msg) == QMessageBox::Yes) {
+                if (session_.groupRemove(group_)) {
+                    removed_ = true;
+                    accept();
+                }
+            }
+        });
+        dangerRow->addWidget(removeBtn);
+    }
     dangerRow->addStretch();
     detailsLayout_->addLayout(dangerRow);
 }
@@ -640,6 +663,7 @@ void GroupAboutDialog::rebuildMembers(const QVariantMap &info) {
     const bool isOwner = info["isOwner"].toBool();
     const bool isAdmin = info["isAdmin"].toBool();
     const bool isBoss = info["isBoss"].toBool();
+    const bool isPublic = info["isPublic"].toBool();
 
     if (isAdmin && !isOwner && info.contains("adminAddLimit")) {
         auto headsUp = new QLabel(
@@ -666,6 +690,7 @@ void GroupAboutDialog::rebuildMembers(const QVariantMap &info) {
         const auto role = m["role"].toString();
         const bool isMe = m["isMe"].toBool();
         const bool hasWritten = m["hasWritten"].toBool();
+        const bool keyMissing = m["keyMissing"].toBool();
         const bool muted = m["muted"].toBool();
 
         auto row = new QHBoxLayout;
@@ -676,6 +701,8 @@ void GroupAboutDialog::rebuildMembers(const QVariantMap &info) {
             text += " · " + tr("admin").toHtmlEscaped();
         if (!hasWritten)
             text += " · <i>" + tr("added, has not written yet").toHtmlEscaped() + "</i>";
+        if (!isPublic && keyMissing)
+            text += " · <i>" + tr("waiting for encryption key").toHtmlEscaped() + "</i>";
         if (muted)
             text += " · <i>" + tr("muted").toHtmlEscaped() + "</i>";
         auto lbl = new QLabel(text);
@@ -932,6 +959,7 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
     const bool isOwner = info["isOwner"].toBool();
     const bool hasState = info["hasState"].toBool();
     const bool closed = info["closed"].toBool();
+    const bool isPublic = info["isPublic"].toBool();
     const bool canOrder = isOwner && hasState && !closed;
 
     if (isOwner && !hasState) {
@@ -961,17 +989,21 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
     aboutEdit->setReadOnly(!canOrder);
     form->addRow(tr("Description"), aboutEdit);
 
-    auto reqBox = new QCheckBox(tr("People can ask to join"));
+    auto reqBox =
+        new QCheckBox(isPublic ? tr("People can ask to write") : tr("People can ask to join"));
     reqBox->setObjectName("settingsRequestsBox");
     reqBox->setChecked(curRequests);
     reqBox->setEnabled(canOrder);
     form->addRow(QString(), reqBox);
 
-    auto histBox = new QCheckBox(tr("New members see earlier messages"));
-    histBox->setObjectName("settingsHistoryBox");
-    histBox->setChecked(curHistory);
-    histBox->setEnabled(canOrder);
-    form->addRow(QString(), histBox);
+    QCheckBox *histBox = nullptr;
+    if (!isPublic) {
+        histBox = new QCheckBox(tr("New members see earlier messages"));
+        histBox->setObjectName("settingsHistoryBox");
+        histBox->setChecked(curHistory);
+        histBox->setEnabled(canOrder);
+        form->addRow(QString(), histBox);
+    }
     settingsLayout_->addLayout(form);
 
     auto saveBtn = new QPushButton(tr("Save changes"));
@@ -979,15 +1011,16 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
     saveBtn->setEnabled(false);
     const auto checkDirty = [saveBtn, canOrder, nameEdit, aboutEdit, reqBox, histBox, curName,
                              curAbout, curRequests, curHistory] {
-        const bool dirty = nameEdit->text().trimmed() != curName ||
-                           aboutEdit->text().trimmed() != curAbout ||
-                           reqBox->isChecked() != curRequests || histBox->isChecked() != curHistory;
+        const bool dirty =
+            nameEdit->text().trimmed() != curName || aboutEdit->text().trimmed() != curAbout ||
+            reqBox->isChecked() != curRequests || (histBox && histBox->isChecked() != curHistory);
         saveBtn->setEnabled(canOrder && dirty);
     };
     connect(nameEdit, &QLineEdit::textChanged, this, checkDirty);
     connect(aboutEdit, &QLineEdit::textChanged, this, checkDirty);
     connect(reqBox, &QCheckBox::toggled, this, checkDirty);
-    connect(histBox, &QCheckBox::toggled, this, checkDirty);
+    if (histBox)
+        connect(histBox, &QCheckBox::toggled, this, checkDirty);
     connect(
         saveBtn, &QPushButton::clicked, this,
         [this, nameEdit, aboutEdit, reqBox, histBox, curName, curAbout, curRequests, curHistory] {
@@ -1026,7 +1059,7 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
                 order.requests = reqBox->isChecked();
                 any = true;
             }
-            if (histBox->isChecked() != curHistory) {
+            if (histBox && histBox->isChecked() != curHistory) {
                 order.history = histBox->isChecked();
                 any = true;
             }
@@ -1059,15 +1092,27 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
     actionsRow->addWidget(limitsBtn);
 
     if (isOwner) {
-        auto keyBtn = new QPushButton(tr("Change key"));
-        keyBtn->setObjectName("settingsChangeKeyButton");
-        keyBtn->setEnabled(canOrder);
-        connect(keyBtn, &QPushButton::clicked, this, [this] {
-            bmc::group::Order order;
-            order.changeKey = true;
-            session_.groupSendOrder(group_, order);
+        auto switchBtn =
+            new QPushButton(isPublic ? tr("Switch to private…") : tr("Switch to public…"));
+        switchBtn->setObjectName("settingsSwitchKindButton");
+        switchBtn->setEnabled(canOrder);
+        connect(switchBtn, &QPushButton::clicked, this, [this, isPublic] {
+            SwitchKindDialog dlg(session_, group_, !isPublic, this);
+            dlg.exec();
         });
-        actionsRow->addWidget(keyBtn);
+        actionsRow->addWidget(switchBtn);
+
+        if (!isPublic) {
+            auto keyBtn = new QPushButton(tr("Change key"));
+            keyBtn->setObjectName("settingsChangeKeyButton");
+            keyBtn->setEnabled(canOrder);
+            connect(keyBtn, &QPushButton::clicked, this, [this] {
+                bmc::group::Order order;
+                order.changeKey = true;
+                session_.groupSendOrder(group_, order);
+            });
+            actionsRow->addWidget(keyBtn);
+        }
 
         auto closeBtn = new QPushButton(tr("Close group"));
         closeBtn->setObjectName("settingsCloseGroupButton");
@@ -1121,7 +1166,8 @@ void GroupAboutDialog::openInviteDialog() {
     subjEdit->setObjectName("inviteSubjectEdit");
     form->addRow(tr("Subject"), subjEdit);
 
-    auto wordsEdit = new QPlainTextEdit(tr("Join our private group."));
+    auto wordsEdit = new QPlainTextEdit(info["isPublic"].toBool() ? tr("Join our public group.")
+                                                                  : tr("Join our private group."));
     wordsEdit->setObjectName("inviteWordsEdit");
     wordsEdit->setFixedHeight(72);
     form->addRow(tr("Message"), wordsEdit);
@@ -1152,5 +1198,150 @@ void GroupAboutDialog::openInviteDialog() {
     buttons->addWidget(sendBtn);
     layout->addLayout(buttons);
     dlg.exec();
+}
+
+// --- SwitchKindDialog ----------------------------------------------------------------------------
+
+SwitchKindDialog::SwitchKindDialog(Session &session, const QString &group, bool toPublic,
+                                   QWidget *parent)
+    : QDialog(parent), session_(session), group_(group), toPublic_(toPublic) {
+    setObjectName("switchKindDialog");
+    setWindowTitle(toPublic_ ? tr("Switch to public") : tr("Switch to private"));
+    resize(520, 460);
+
+    auto outer = new QVBoxLayout(this);
+    outer->setSpacing(10);
+
+    auto warn = new QLabel(
+        toPublic_
+            ? tr("Anyone will be able to read the title, the description and everything written "
+                 "from now on, and see who wrote it. Everybody will see the addresses of all "
+                 "members, also of those who have never written, and this cannot be undone. The "
+                 "members are not asked. What was written before stays private.")
+            : tr("Earlier messages and posts stay public."));
+    warn->setObjectName("switchKindWarning");
+    warn->setWordWrap(true);
+    warn->setStyleSheet("color:#c98a1e;font-size:12px;");
+    outer->addWidget(warn);
+
+    auto caption = new QLabel(
+        toPublic_
+            ? tr("Members whose addresses will become public (uncheck to remove first):")
+            : tr("Members who will be able to read and write (uncheck to remove first, up to %1):")
+                  .arg(int(bmc::group::kMaxPrivateMembers)));
+    caption->setWordWrap(true);
+    outer->addWidget(caption);
+
+    membersList_ = new QListWidget;
+    membersList_->setObjectName("switchKindMembersList");
+    auto members = session_.groupInfo(group_)["members"].toList();
+    // Section 9: newest removable members at the top, owner locked at the bottom.
+    std::stable_sort(members.begin(), members.end(), [](const QVariant &a, const QVariant &b) {
+        const auto ma = a.toMap(), mb = b.toMap();
+        const bool oa = ma["role"].toString() == "owner";
+        const bool ob = mb["role"].toString() == "owner";
+        if (oa != ob)
+            return !oa;
+        const qint64 da = ma["day"].toLongLong(), db = mb["day"].toLongLong();
+        if (da != db)
+            return da > db;
+        return ma["displayName"].toString().compare(mb["displayName"].toString(),
+                                                    Qt::CaseInsensitive) < 0;
+    });
+    for (const auto &v : members) {
+        const auto m = v.toMap();
+        const auto addr = m["address"].toString();
+        const auto disp = m["displayName"].toString();
+        const auto role = m["role"].toString();
+        const qint64 day = m["day"].toLongLong();
+        QString label = disp;
+        if (role == "owner")
+            label += QString(" (%1)").arg(tr("owner"));
+        else if (role == "admin")
+            label += QString(" (%1)").arg(tr("admin"));
+        if (day > 0)
+            label += QString(" · %1").arg(formatDay(day));
+        auto item = new QListWidgetItem(label);
+        item->setData(Qt::UserRole, addr);
+        item->setData(Qt::UserRole + 1, role);
+        item->setToolTip(addr);
+        if (role == "owner") {
+            item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
+            item->setCheckState(Qt::Checked);
+        } else {
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(Qt::Checked);
+        }
+        membersList_->addItem(item);
+    }
+    outer->addWidget(membersList_, 1);
+
+    countLabel_ = new QLabel;
+    countLabel_->setObjectName("switchKindCountLabel");
+    countLabel_->setWordWrap(true);
+    outer->addWidget(countLabel_);
+
+    auto buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto cancelBtn = new QPushButton(tr("Cancel"));
+    confirmButton_ = new QPushButton(toPublic_ ? tr("Switch to public") : tr("Switch to private"));
+    confirmButton_->setObjectName("switchKindConfirmButton");
+    confirmButton_->setDefault(true);
+    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
+    connect(confirmButton_, &QPushButton::clicked, this, &SwitchKindDialog::apply);
+    buttons->addWidget(cancelBtn);
+    buttons->addWidget(confirmButton_);
+    outer->addLayout(buttons);
+
+    connect(membersList_, &QListWidget::itemChanged, this, &SwitchKindDialog::updateState);
+    updateState();
+}
+
+void SwitchKindDialog::updateState() {
+    int kept = 0, removed = 0;
+    for (int i = 0; i < membersList_->count(); ++i) {
+        const auto *it = membersList_->item(i);
+        if (it->checkState() == Qt::Checked)
+            ++kept;
+        else
+            ++removed;
+    }
+    const int maxPriv = int(bmc::group::kMaxPrivateMembers);
+    if (!toPublic_ && kept > maxPriv) {
+        countLabel_->setStyleSheet("color:#c62828;font-size:12px;");
+        countLabel_->setText(tr("Selected: %1 of %2 max — uncheck %3 more to switch to private.")
+                                 .arg(kept)
+                                 .arg(maxPriv)
+                                 .arg(kept - maxPriv));
+        confirmButton_->setEnabled(false);
+        return;
+    }
+    countLabel_->setStyleSheet("color:palette(mid);font-size:12px;");
+    countLabel_->setText(removed > 0
+                             ? tr("%1 members will stay, %2 will be removed before switching.")
+                                   .arg(kept)
+                                   .arg(removed)
+                             : tr("%1 members will stay.").arg(kept));
+    confirmButton_->setEnabled(true);
+}
+
+void SwitchKindDialog::apply() {
+    int kept = 0;
+    QStringList toRemove;
+    for (int i = 0; i < membersList_->count(); ++i) {
+        const auto *it = membersList_->item(i);
+        if (it->checkState() == Qt::Checked)
+            ++kept;
+        else if (it->data(Qt::UserRole + 1).toString() != "owner")
+            toRemove << it->data(Qt::UserRole).toString();
+    }
+    if (!toPublic_ && kept > int(bmc::group::kMaxPrivateMembers))
+        return;
+    for (const auto &addr : toRemove)
+        session_.groupSendStatement(group_, "remove", addr);
+    bmc::group::Order order;
+    order.kind = toPublic_ ? bmc::group::Kind::Public : bmc::group::Kind::Private;
+    if (session_.groupSendOrder(group_, order) > 0)
+        accept();
 }
 } // namespace bm

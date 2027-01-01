@@ -64,7 +64,7 @@
         <translation>API 탐색기 열기</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>브라우저에서 REST API 문서를 읽고 직접 써 보기</translation>
     </message>
     <message>
@@ -295,7 +295,7 @@
         <translation>연락처에 추가</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>이 사람의 별명을 닉봇에 묻기</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>한 명의 받는 사람에게 암호화됩니다. 그 사람만 읽을 수 있습니다.</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>채널의 공유 주소로 서명됩니다. 채널 문구를 아는 사람은 누구나 읽을 수 있지만, 누가 썼는지는 아무도 알 수 없습니다.</translation>
     </message>
     <message>
@@ -1073,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>너무 커서 보낼 수 없습니다: Bitmessage는 편지 한 통에 최대 %1까지 전송합니다. 내용을 줄이거나 인용을 줄이세요.</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 편지 크기입니다. 편지가 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>초안을 저장할 수 없습니다: %1</translation>
     </message>
     <message>
@@ -1247,7 +1247,7 @@ Date: %1
         <translation>PyBitmessage 데이터를 이 메일함으로 가져올까요?</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit이 %1에서 PyBitmessage 데이터를 찾았습니다. 신원, 채널, 주소록, 구독, 편지를 가져올 수 있습니다. PyBitmessage의 파일은 읽기만 하며 변경되지 않습니다.</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date: %1
         <translation>나중에</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>다시 묻지 않기</translation>
     </message>
     <message>
@@ -1441,6 +1441,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>New chat or group</source>
         <translation>새 채팅 또는 그룹</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>공개 그룹</translation>
     </message>
 </context>
 <context>
@@ -2189,7 +2193,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>목록 유지</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>그룹의 첫 상태가 게시되면 설정을 변경할 수 있습니다.</translation>
     </message>
     <message>
@@ -2296,6 +2300,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Send invite</source>
         <translation>초대 보내기</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>공개 · 구성원 %1명 · 마지막 업데이트 %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>팔로우 취소</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>그룹 팔로우를 취소할까요?</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>이 그룹 팔로우를 중지하고 이 메일함에서 로컬 기록을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>암호화 키 대기 중</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>쓰기 요청 허용</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>비공개로 전환…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>공개로 전환…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>공개 그룹에 참여하세요.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2378,6 +2418,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Close</source>
         <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>모든 사람이 회원님의 주소를 볼 수 있습니다.</translation>
     </message>
 </context>
 <context>
@@ -2570,7 +2614,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>그룹과 동기화하는 중…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>그룹의 첫 상태를 기다리는 중…</translation>
     </message>
     <message>
@@ -2794,7 +2838,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1의 접힌 메시지</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>이 메시지는 더 이상 노드의 캐시에 남아 있지 않습니다.</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Could not post</source>
         <translation>게시할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>그룹이 이제 공개되었습니다: 누구나 목록에서 회원님의 주소를 보고 작성한 내용을 읽을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>쓰기 요청</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>해당 게시물은 그룹이 비공개일 때 작성되었으므로 제목과 본문을 인용하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>쓰기 요청을 보냈습니다 — 소유자 또는 관리자의 승인을 기다리고 있습니다.</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>이 공개 그룹을 팔로우하고 있습니다.</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>이 공개 그룹을 팔로우하고 있습니다. 쓰기 요청이 닫혀 있으니 구성원에게 초대를 요청하세요.</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>참여 요청</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>이 그룹은 이제 비공개입니다.</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>그룹이 이제 공개되었습니다: 누구나 목록에서 회원님의 주소를 보고 작성한 내용을 읽을 수 있습니다</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>이 그룹은 이제 비공개입니다</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>전송되지 않음: 그룹이 이제 공개되었습니다</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>신원</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>소유자 또는 관리자에게 남길 짧은 메모(선택)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>메시지</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>누구나 요청을 읽을 수 있습니다. 쓰기가 허용되면 회원님의 주소가 공개 구성원 목록에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>모든 구성원이 요청을 읽고 회원님의 주소를 볼 수 있습니다. 소유자가 그룹을 공개로 바꾸면 모든 사람이 볼 수 있게 됩니다.</translation>
     </message>
 </context>
 <context>
@@ -3009,7 +3117,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>이름</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>선택 사항이며, 첫 상태 이후 그룹 자체 주소에서 nickbot에 등록됩니다.</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Create a personal identity first</source>
         <translation>먼저 개인 신원을 만드세요</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>공개 — 누구나 읽기, 구성원만 쓰기</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>쓰기 요청 허용</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>주소</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>무작위, 시스템 엔트로피에서</translation>
     </message>
     <message>
@@ -3303,7 +3419,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>영구 별명입니다</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>채널의 별명은 그 채널 자체에서만 등록할 수 있습니다</translation>
     </message>
     <message>
@@ -3449,7 +3565,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>별명은 @, / 또는 # 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다. #는 채널 전용입니다.</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>등록하면 신원이 닉봇에 메시지 하나를 보내므로 닉봇이 그 신원의 주소를 알게 됩니다. 별명과 주소는 공개됩니다.</translation>
     </message>
     <message>
@@ -3488,10 +3604,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>메시지</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>구성원에게 내 주소가 표시됩니다. 소유자가 그룹을 공개로 전환하면 모든 사람에게 표시됩니다.</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -3520,7 +3632,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>올바른 +name 또는 BM- 그룹 주소를 입력하세요.</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>캐시된 객체에서 그룹 상태를 찾는 중…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>이 주소의 상태를 아직 찾지 못했습니다. 공개 이름이 없는 비공개 그룹이라면 그대로 기다리거나 상태가 도착할 때 요청할 수 있습니다.</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>이 그룹의 상태를 찾기 위해 네트워크 동기화를 기다리는 중…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>이 그룹은 참여 요청을 받지 않습니다. 구성원에게 초대를 요청하세요.</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>모든 구성원이 요청을 읽고 회원님의 주소를 볼 수 있습니다. 소유자가 그룹을 공개로 바꾸면 모든 사람이 볼 수 있게 됩니다.</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>공개 그룹</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>공개 · 구성원 %1명</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>이 그룹은 쓰기 요청을 받지 않습니다. 구성원에게 초대를 요청하세요.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>읽기</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>쓰기 요청</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>누구나 요청을 읽을 수 있습니다. 쓰기가 허용되면 회원님의 주소가 공개 구성원 목록에 표시됩니다.</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>무슨 생각을 하고 계신가요?</translation>
     </message>
     <message>
@@ -3583,7 +3723,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>작성 창에서 열기</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 게시물 크기입니다. 게시물이 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
     </message>
     <message>
@@ -3654,7 +3794,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage 데이터 가져오기</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>PyBitmessage의 신원, 채널, 주소록, 구독, 편지를 열려 있는 보관함과 메일함으로 가져옵니다. PyBitmessage의 파일은 읽기만 하며 변경되지 않습니다.</translation>
     </message>
     <message>
@@ -3782,7 +3922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage는 개인 키를 포함한 데이터를 암호화하지 않고 저장합니다. ynotbit으로 완전히 옮기셨다면 %1 폴더를 삭제하는 것을 고려해 보세요. ynotbit은 이 폴더를 직접 삭제하지 않습니다.</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>PyBitmessage 데이터를 여는 중…</translation>
     </message>
     <message>
@@ -4379,11 +4519,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>시스템 시계가 맞지 않음</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>컴퓨터 시계가 90분 이상 어긋나 있습니다. 그룹이 동기화되도록 시계를 맞추세요.</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>몇 분 동안 연결된 피어가 없습니다. 네트워크 연결과 컴퓨터 시계를 확인하세요.</translation>
     </message>
     <message>
@@ -4622,7 +4762,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>라우터가 포트 포워딩을 거부했습니다: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>라우터의 인터넷 주소 %1은(는) 통신사가 여러 가입자와 공유합니다(캐리어급 NAT). 외부에서 들어오는 연결이 도달할 수 없습니다</translation>
     </message>
     <message>
@@ -4714,7 +4854,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>새 메시지 수신 시 소리 재생</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>새 편지와 채팅이 오면 선택한 테마의 소리를 재생합니다.</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>주소를 구독하면 그 주소가 보내는 브로드캐스트(뉴스, 개인의 게시물, 공지)를 읽을 수 있습니다. ‘구독’ 페이지에 도착합니다.</translation>
     </message>
     <message>
@@ -4815,6 +4955,57 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1에 따르면 %2은(는) %3입니다</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>공개로 전환</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>비공개로 전환</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>앞으로 누구나 제목, 설명, 새로 작성되는 모든 내용과 작성자를 볼 수 있습니다. 한 번도 글을 쓰지 않은 사람을 포함한 모든 구성원의 주소가 공개되며 되돌릴 수 없습니다. 구성원에게 별도로 묻지 않습니다. 이전에 작성된 내용은 비공개로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>이전 메시지와 게시물은 공개 상태로 남습니다.</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>주소가 공개될 구성원(먼저 제외하려면 선택 해제):</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>읽기와 쓰기가 가능한 구성원(먼저 제외하려면 선택 해제, 최대 %1명):</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>소유자</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>관리자</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>선택됨: %1 / 최대 %2 — 비공개로 전환하려면 %3명 더 선택 해제하세요.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>구성원 %1명이 유지되고 전환 전 %2명이 제외됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>구성원 %1명이 유지됩니다.</translation>
     </message>
 </context>
 </TS>

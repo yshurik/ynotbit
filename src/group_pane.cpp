@@ -8,8 +8,10 @@
 #include "session.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
+#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -218,11 +220,49 @@ GroupPane::GroupPane(Session &session, QWidget *parent) : QWidget(parent), sessi
     connect(sendBtn_, &QPushButton::clicked, this, &GroupPane::sendChat);
     cl->addWidget(composer_, 1);
     cl->addWidget(sendBtn_);
+
+    publicSwitchNote_ = new QFrame;
+    publicSwitchNote_->setObjectName("publicSwitchComposerNote");
+    publicSwitchNote_->setStyleSheet(
+        "QFrame#publicSwitchComposerNote{background:#fff4db;border-radius:6px;}");
+    auto psnl = new QHBoxLayout(publicSwitchNote_);
+    psnl->setContentsMargins(10, 5, 10, 5);
+    auto psnLbl = new QLabel(
+        tr("The group is public now: anyone can see your address in the list and read what you "
+           "write."));
+    psnLbl->setWordWrap(true);
+    psnLbl->setStyleSheet("color:#7a4f00;font-size:12px;");
+    psnl->addWidget(psnLbl);
+    publicSwitchNote_->hide();
+    chatPageLayout->addWidget(publicSwitchNote_);
+
     chatPageLayout->addWidget(composeBox_);
+
+    // Follower bar on Chat tab (where composer would be)
+    followerChatBar_ = new QWidget;
+    followerChatBar_->setObjectName("followerChatBar");
+    auto fcbl = new QHBoxLayout(followerChatBar_);
+    fcbl->setContentsMargins(14, 8, 14, 10);
+    fcbl->setSpacing(8);
+    followerChatLabel_ = new QLabel;
+    followerChatLabel_->setWordWrap(true);
+    followerChatLabel_->setStyleSheet("color:palette(mid);font-size:12px;");
+    followerChatAskBtn_ = new QPushButton(tr("Ask to write"));
+    followerChatAskBtn_->setObjectName("followerChatAskButton");
+    connect(followerChatAskBtn_, &QPushButton::clicked, this, [this] { openAskDialog(true); });
+    fcbl->addWidget(followerChatLabel_, 1);
+    fcbl->addWidget(followerChatAskBtn_);
+    followerChatBar_->hide();
+    chatPageLayout->addWidget(followerChatBar_);
 
     stack_->addWidget(chatPage);
 
     // --- Tab 1: Posts ---
+    auto postsPage = new QWidget;
+    auto postsPageLayout = new QVBoxLayout(postsPage);
+    postsPageLayout->setContentsMargins(0, 0, 0, 0);
+    postsPageLayout->setSpacing(0);
+
     auto postsSplit = new QSplitter(Qt::Horizontal);
     postsSplit->setObjectName("groupPostsSplit");
 
@@ -246,6 +286,21 @@ GroupPane::GroupPane(Session &session, QWidget *parent) : QWidget(parent), sessi
     postReplyBtn_->setObjectName("groupPostReplyButton");
     postReplyBtn_->hide();
     connect(postReplyBtn_, &QPushButton::clicked, this, [this] {
+        qint64 postTime = 0;
+        for (const auto &v : postsCache_)
+            if (v.toMap()["seq"].toLongLong() == selectedPostSeq_) {
+                postTime = v.toMap()["time"].toLongLong();
+                break;
+            }
+        // Section 9: replying to an earlier private post after the group became public opens a
+        // fresh post without the private subject or text.
+        if (isPublic_ && switchedToPublicAt_ > 0 && postTime < switchedToPublicAt_) {
+            openNewPostDialog(
+                {}, {},
+                tr("That post was written while the group was private, so its subject and text "
+                   "were not quoted."));
+            return;
+        }
         const auto subj = postSubject_->text().trimmed();
         const auto replySubj =
             subj.startsWith("Re:", Qt::CaseInsensitive) ? subj : QString("Re: ") + subj;
@@ -286,7 +341,26 @@ GroupPane::GroupPane(Session &session, QWidget *parent) : QWidget(parent), sessi
     postsSplit->addWidget(postReader);
     postsSplit->setStretchFactor(0, 1);
     postsSplit->setStretchFactor(1, 2);
-    stack_->addWidget(postsSplit);
+    postsPageLayout->addWidget(postsSplit, 1);
+
+    // Follower bar on Posts tab as well (Section 13: Ask to write in both tabs)
+    followerPostsBar_ = new QWidget;
+    followerPostsBar_->setObjectName("followerPostsBar");
+    auto fpbl = new QHBoxLayout(followerPostsBar_);
+    fpbl->setContentsMargins(14, 8, 14, 10);
+    fpbl->setSpacing(8);
+    followerPostsLabel_ = new QLabel;
+    followerPostsLabel_->setWordWrap(true);
+    followerPostsLabel_->setStyleSheet("color:palette(mid);font-size:12px;");
+    followerPostsAskBtn_ = new QPushButton(tr("Ask to write"));
+    followerPostsAskBtn_->setObjectName("followerPostsAskButton");
+    connect(followerPostsAskBtn_, &QPushButton::clicked, this, [this] { openAskDialog(true); });
+    fpbl->addWidget(followerPostsLabel_, 1);
+    fpbl->addWidget(followerPostsAskBtn_);
+    followerPostsBar_->hide();
+    postsPageLayout->addWidget(followerPostsBar_);
+
+    stack_->addWidget(postsPage);
 }
 
 bool GroupPane::eventFilter(QObject *watched, QEvent *event) {
@@ -329,7 +403,7 @@ void GroupPane::showTab(int tab) {
     stack_->setCurrentIndex(idx);
     chatTabBtn_->setChecked(idx == 0);
     postsTabBtn_->setChecked(idx == 1);
-    newPostBtn_->setVisible(idx == 1);
+    newPostBtn_->setVisible(idx == 1 && canWrite_);
     if (!group_.isEmpty() && isVisible())
         session_.markGroupRead(group_, idx == 1);
 }
@@ -352,12 +426,19 @@ void GroupPane::focusComposer() {
 }
 
 void GroupPane::refresh() {
-    lockIcon_->setPixmap(materialIcon("lock", iconColor(dark_)).pixmap(18, 18));
-    if (group_.isEmpty())
+    if (group_.isEmpty()) {
+        lockIcon_->setPixmap(materialIcon("lock", iconColor(dark_)).pixmap(18, 18));
         return;
+    }
     const auto info = session_.groupInfo(group_);
-    if (info.isEmpty())
+    if (info.isEmpty()) {
+        lockIcon_->setPixmap(materialIcon("lock", iconColor(dark_)).pixmap(18, 18));
         return;
+    }
+    isPublic_ = info["isPublic"].toBool();
+    switchedToPublicAt_ = info["switchedToPublicAt"].toLongLong();
+    lockIcon_->setPixmap(
+        materialIcon(isPublic_ ? "globe" : "lock", iconColor(dark_)).pixmap(18, 18));
 
     const auto title = info["title"].toString();
     const auto gName = info["name"].toString();
@@ -388,6 +469,34 @@ void GroupPane::refresh() {
                 info["isMember"].toBool() && !info["closed"].toBool();
     composeBox_->setVisible(canWrite_);
     newPostBtn_->setEnabled(canWrite_);
+    newPostBtn_->setVisible(currentTab() == 1 && canWrite_);
+
+    const bool showPublicSwitchNote = canWrite_ && isPublic_ && switchedToPublicAt_ > 0 &&
+                                      !info["hasWrittenSincePublicSwitch"].toBool();
+    publicSwitchNote_->setStyleSheet(
+        QString("QFrame#publicSwitchComposerNote{background:%1;border-radius:6px;}")
+            .arg(dark_ ? "#3d2f18" : "#fff4db"));
+    publicSwitchNote_->setVisible(showPublicSwitchNote);
+
+    const bool isFollower = info["isFollower"].toBool() && !info["closed"].toBool();
+    bool hasPendingReq = false;
+    for (const auto &v : session_.groupOutgoing(group_))
+        if (v.toMap()["cmd"].toString() == "request" && v.toMap()["state"].toString() != "failed")
+            hasPendingReq = true;
+    const bool canAskWrite = isFollower && info["requests"].toBool() && !hasPendingReq;
+    const QString followerText =
+        hasPendingReq
+            ? tr("Request to write sent — waiting for the owner or an admin to allow you.")
+            : (info["requests"].toBool()
+                   ? tr("You are following this public group.")
+                   : tr("You are following this public group. Requests to write are closed; ask a "
+                        "member for an invite."));
+    followerChatLabel_->setText(followerText);
+    followerPostsLabel_->setText(followerText);
+    followerChatAskBtn_->setEnabled(canAskWrite);
+    followerPostsAskBtn_->setEnabled(canAskWrite);
+    followerChatBar_->setVisible(isFollower);
+    followerPostsBar_->setVisible(isFollower);
 
     rebuildBanners(info);
     rebuildChat(info);
@@ -509,17 +618,27 @@ void GroupPane::rebuildBanners(const QVariantMap &info) {
                                                  ? tr("Catching up with the group…")
                                                  : tr("Waiting for the group's first state…"),
                                              infoBg, infoFg));
-    } else if (!info["receives"].toBool() || !info["isMember"].toBool()) {
+    } else if (!info["isFollower"].toBool() &&
+               (!info["receives"].toBool() || !info["isMember"].toBool())) {
         bool hasReq = false;
         for (const auto &v : session_.groupOutgoing(group_))
             if (v.toMap()["cmd"].toString() == "request" &&
                 v.toMap()["state"].toString() != "failed")
                 hasReq = true;
+        const bool becamePrivate = info["becamePrivate"].toBool() ||
+                                   (!isPublic_ && info["switchedToPrivateAt"].toLongLong() > 0);
+        QPushButton *askJoinBtn = nullptr;
+        if (becamePrivate && !hasReq && info["requests"].toBool()) {
+            askJoinBtn = new QPushButton(tr("Ask to join"));
+            askJoinBtn->setObjectName("bannerAskToJoinButton");
+            connect(askJoinBtn, &QPushButton::clicked, this, [this] { openAskDialog(false); });
+        }
         bannersLayout_->addWidget(makeBanner(
             "noReceiveBanner",
             hasReq ? tr("Join request sent — waiting for the owner or an admin to allow you in.")
-                   : tr("You no longer receive this group."),
-            infoBg, infoFg));
+                   : (becamePrivate ? tr("This group is now private.")
+                                    : tr("You no longer receive this group.")),
+            infoBg, infoFg, askJoinBtn));
     }
 }
 
@@ -546,6 +665,11 @@ QString GroupPane::lineText(const QVariantMap &line) const {
         return tr("%1 is no longer an admin").arg(person);
     if (change == "limits")
         return tr("Group limits were updated");
+    if (change == "public")
+        return tr("The group is public now: anyone can see your address in the list and read what "
+                  "you write");
+    if (change == "private")
+        return tr("This group is now private");
     if (change == "closed")
         return tr("The group was closed");
     return tr("Group updated");
@@ -572,6 +696,8 @@ QString GroupPane::outgoingStatusText(const QVariantMap &out) const {
     if (state == "done")
         return tr("Done");
     if (state == "failed") {
+        if (why == "public")
+            return tr("Not sent: the group is public now");
         if (why == "closed")
             return tr("Failed: group is closed");
         if (why == "gone")
@@ -813,7 +939,8 @@ void GroupPane::rebuildChat(const QVariantMap &info) {
 
         const qint64 rowId = out["row"].toLongLong();
         if (out["canRetry"].toBool()) {
-            auto retryBtn = new QPushButton(tr("Retry"));
+            const bool wasPublicStop = out["why"].toString() == "public";
+            auto retryBtn = new QPushButton(wasPublicStop ? tr("Send") : tr("Retry"));
             retryBtn->setObjectName("groupOutgoingRetryButton");
             connect(retryBtn, &QPushButton::clicked, this,
                     [this, rowId] { session_.groupRetryOutgoing(rowId); });
@@ -905,7 +1032,7 @@ void GroupPane::showSelectedPost() {
             const auto body = m["body"].toString();
             renderBody(postBody_, body, detectBodyView(subj, body));
         }
-        postReplyBtn_->setVisible(newPostBtn_->isEnabled());
+        postReplyBtn_->setVisible(canWrite_);
         const bool isBoss = postHideBtn_->property("isBoss").toBool();
         postHideBtn_->setVisible(isBoss);
         postHideBtn_->setText(isHidden ? tr("Unhide") : tr("Hide for everyone"));
@@ -957,7 +1084,82 @@ void GroupPane::showUnfolded(const QVariantMap &fold) {
     dlg.exec();
 }
 
-void GroupPane::openNewPostDialog(const QString &initialSubject, const QString &initialBody) {
+void GroupPane::openAskDialog(bool forPublicWrite) {
+    if (group_.isEmpty())
+        return;
+    QDialog dlg(this);
+    dlg.setObjectName("groupAskDialog");
+    dlg.setWindowTitle(forPublicWrite ? tr("Ask to write") : tr("Ask to join"));
+    dlg.resize(440, 260);
+    auto layout = new QVBoxLayout(&dlg);
+    auto form = new QFormLayout;
+
+    auto idCombo = new QComboBox;
+    idCombo->setObjectName("groupAskIdentity");
+    int defIdx = 0;
+    for (const auto &v : session_.identities()) {
+        const auto m = v.toMap();
+        if (m["chan"].toBool())
+            continue;
+        const auto addr = m["address"].toString();
+        const auto lbl = m["label"].toString();
+        if (m["isDefault"].toBool())
+            defIdx = idCombo->count();
+        idCombo->addItem(
+            lbl.isEmpty() || lbl == addr ? addr : QString("%1 (%2)").arg(lbl, addr.left(14)), addr);
+    }
+    if (idCombo->count() > 0)
+        idCombo->setCurrentIndex(defIdx);
+    form->addRow(tr("Identity"), idCombo);
+
+    auto wordsEdit = new QPlainTextEdit;
+    wordsEdit->setObjectName("groupAskWords");
+    wordsEdit->setPlaceholderText(tr("Short note for the owner or admins (optional)"));
+    wordsEdit->setFixedHeight(76);
+    form->addRow(tr("Message"), wordsEdit);
+    layout->addLayout(form);
+
+    auto privacy = new QLabel(
+        forPublicWrite
+            ? tr("Everybody can read your request. If allowed to write, your address will appear "
+                 "in the open member list.")
+            : tr("All members can read your request. The members will see your address. If the "
+                 "owner makes the group public, everybody will see it."));
+    privacy->setWordWrap(true);
+    privacy->setStyleSheet("color:palette(mid);font-size:11px;");
+    layout->addWidget(privacy);
+
+    auto problem = new QLabel;
+    problem->setStyleSheet("color:#c62828;font-size:12px;");
+    problem->hide();
+    layout->addWidget(problem);
+
+    auto buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto cancelBtn = new QPushButton(tr("Cancel"));
+    auto sendBtn = new QPushButton(forPublicWrite ? tr("Ask to write") : tr("Ask to join"));
+    sendBtn->setObjectName("groupAskSubmitButton");
+    sendBtn->setDefault(true);
+    sendBtn->setEnabled(idCombo->count() > 0);
+    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
+    connect(sendBtn, &QPushButton::clicked, &dlg, [&] {
+        if (session_.groupAskToJoin(group_, idCombo->currentData().toString(),
+                                    wordsEdit->toPlainText().trimmed()) > 0) {
+            dlg.accept();
+            refresh();
+        } else if (!session_.error().isEmpty()) {
+            problem->setText(session_.error());
+            problem->show();
+        }
+    });
+    buttons->addWidget(cancelBtn);
+    buttons->addWidget(sendBtn);
+    layout->addLayout(buttons);
+    dlg.exec();
+}
+
+void GroupPane::openNewPostDialog(const QString &initialSubject, const QString &initialBody,
+                                  const QString &note) {
     if (group_.isEmpty())
         return;
     QDialog dlg(this);
@@ -967,6 +1169,14 @@ void GroupPane::openNewPostDialog(const QString &initialSubject, const QString &
 
     auto layout = new QVBoxLayout(&dlg);
     layout->setSpacing(8);
+
+    if (!note.isEmpty()) {
+        auto noteLbl = new QLabel(note);
+        noteLbl->setObjectName("groupPostNoteLabel");
+        noteLbl->setWordWrap(true);
+        noteLbl->setStyleSheet("color:#c98a1e;font-size:12px;");
+        layout->addWidget(noteLbl);
+    }
 
     auto subjEdit = new QLineEdit(initialSubject);
     subjEdit->setObjectName("groupPostSubjectEdit");

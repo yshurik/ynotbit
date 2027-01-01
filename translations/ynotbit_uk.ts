@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>Програми та ШІ-асистенти на цьому комп'ютері можуть користуватися ynotbit: читати вашу пошту і, наскільки ви дозволите, надсилати листи, чати й дописи. Інші комп'ютери та вебсторінки підключитися не можуть.</translation>
+        <translation>Програми та ШІ-асистенти на цьому комп&apos;ютері можуть користуватися ynotbit: читати вашу пошту і, наскільки ви дозволите, надсилати листи, чати й дописи. Інші комп&apos;ютери та вебсторінки підключитися не можуть.</translation>
     </message>
     <message>
         <source>How programs and assistants use it</source>
@@ -64,7 +64,7 @@
         <translation>Відкрити оглядач API</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>Прочитати документацію REST API і випробувати його в браузері</translation>
     </message>
     <message>
@@ -97,7 +97,7 @@
     </message>
     <message>
         <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>Увімкнено: http://127.0.0.1:%1 (лише цей комп'ютер)</translation>
+        <translation>Увімкнено: http://127.0.0.1:%1 (лише цей комп&apos;ютер)</translation>
     </message>
     <message>
         <source>Off</source>
@@ -295,7 +295,7 @@
         <translation>Додати до контактів</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>Запитати в нікбота псевдонім цієї людини</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>Зашифровано для одного одержувача. Прочитати зможе лише він.</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>Підписано спільною адресою каналу: будь-хто, хто знає фразу каналу, зможе прочитати, але ніхто не дізнається, хто написав.</translation>
     </message>
     <message>
@@ -499,7 +499,7 @@
     </message>
     <message>
         <source>Name</source>
-        <translation>Ім'я</translation>
+        <translation>Ім&apos;я</translation>
     </message>
     <message>
         <source>How this person appears in ynotbit</source>
@@ -717,7 +717,7 @@
     </message>
     <message>
         <source>Filter by name or address</source>
-        <translation>Фільтр за ім'ям або адресою</translation>
+        <translation>Фільтр за ім&apos;ям або адресою</translation>
     </message>
     <message>
         <source>File</source>
@@ -849,7 +849,7 @@
     </message>
     <message>
         <source>cached objects: %1 · %2 MB</source>
-        <translation>об'єктів у кеші: %1 · %2 МБ</translation>
+        <translation>об&apos;єктів у кеші: %1 · %2 МБ</translation>
     </message>
     <message>
         <source>Join or create a chan</source>
@@ -1073,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>Завелике для надсилання: Bitmessage передає не більше %1 на лист. Скоротіть його або обріжте цитату.</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
-        <translation>Розмір листа відносно максимуму одного об'єкта Bitmessage. Більші листи також довше готуються (доказ роботи).</translation>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <translation>Розмір листа відносно максимуму одного об&apos;єкта Bitmessage. Більші листи також довше готуються (доказ роботи).</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>Не вдалося зберегти чернетку: %1</translation>
     </message>
     <message>
@@ -1212,11 +1212,11 @@ Date: %1
     </message>
     <message>
         <source>Local name</source>
-        <translation>Локальне ім'я</translation>
+        <translation>Локальне ім&apos;я</translation>
     </message>
     <message>
         <source>Suggested from the address. Type to use your own name.</source>
-        <translation>Ім'я запропоновано за адресою. Введіть власне, щоб замінити його.</translation>
+        <translation>Ім&apos;я запропоновано за адресою. Введіть власне, щоб замінити його.</translation>
     </message>
     <message>
         <source>Show ynotbit</source>
@@ -1247,7 +1247,7 @@ Date: %1
         <translation>Імпортувати дані PyBitmessage в цю поштову скриньку?</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit знайшов дані PyBitmessage в %1. Ваші ідентичності, канали, адресну книгу, підписки та листи можна перенести. Файли PyBitmessage лише читаються і ніколи не змінюються.</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date: %1
         <translation>Не зараз</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>Більше не питати</translation>
     </message>
     <message>
@@ -1292,7 +1292,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Filter by name, nickname or address</source>
-        <translation>Фільтр за ім'ям, псевдонімом або адресою</translation>
+        <translation>Фільтр за ім&apos;ям, псевдонімом або адресою</translation>
     </message>
     <message>
         <source>Register a nickname…</source>
@@ -1442,6 +1442,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>New chat or group</source>
         <translation>Новий чат або група</translation>
     </message>
+    <message>
+        <source>Public group</source>
+        <translation>Публічна група</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1451,11 +1455,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid outgoing object</source>
-        <translation>Неприпустимий вихідний об'єкт</translation>
+        <translation>Неприпустимий вихідний об&apos;єкт</translation>
     </message>
     <message>
         <source>Cannot queue encrypted object for relay</source>
-        <translation>Не вдалося поставити зашифрований об'єкт у чергу на ретрансляцію</translation>
+        <translation>Не вдалося поставити зашифрований об&apos;єкт у чергу на ретрансляцію</translation>
     </message>
     <message>
         <source>Letter is too large</source>
@@ -1519,7 +1523,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid network object size</source>
-        <translation>Неприпустимий розмір мережевого об'єкта</translation>
+        <translation>Неприпустимий розмір мережевого об&apos;єкта</translation>
     </message>
     <message>
         <source>Recipient proof-of-work requirement exceeds supported limits</source>
@@ -1535,7 +1539,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>A contact needs an address and a name</source>
-        <translation>Контакт повинен мати адресу та ім'я</translation>
+        <translation>Контакт повинен мати адресу та ім&apos;я</translation>
     </message>
     <message>
         <source>Invalid destination folder</source>
@@ -1567,7 +1571,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid proof-of-work object</source>
-        <translation>Неприпустимий об'єкт доказу роботи</translation>
+        <translation>Неприпустимий об&apos;єкт доказу роботи</translation>
     </message>
     <message>
         <source>Invalid identity address</source>
@@ -1695,7 +1699,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Insufficient memory to unlock vault</source>
-        <translation>Недостатньо пам'яті для розблокування сховища</translation>
+        <translation>Недостатньо пам&apos;яті для розблокування сховища</translation>
     </message>
     <message>
         <source>Lock the current vault first</source>
@@ -1859,7 +1863,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>Запитайте нікбота. Введіть псевдонім (@ben), ім'я для пошуку (щонайменше 4 літери) або адресу (BM-…). Відповідь приходить за кілька хвилин: вікно можна закрити й повернутися пізніше.</translation>
+        <translation>Запитайте нікбота. Введіть псевдонім (@ben), ім&apos;я для пошуку (щонайменше 4 літери) або адресу (BM-…). Відповідь приходить за кілька хвилин: вікно можна закрити й повернутися пізніше.</translation>
     </message>
     <message>
         <source>Nickbot</source>
@@ -1962,11 +1966,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Unconfirmed group name. Click to ask the nickbot.</source>
-        <translation>Непідтверджене ім'я групи. Натисніть, щоб запитати в nickbot.</translation>
+        <translation>Непідтверджене ім&apos;я групи. Натисніть, щоб запитати в nickbot.</translation>
     </message>
     <message>
         <source>Check group name</source>
-        <translation>Перевірити ім'я групи</translation>
+        <translation>Перевірити ім&apos;я групи</translation>
     </message>
     <message>
         <source>Private · %1 members · last updated %2</source>
@@ -2182,23 +2186,23 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
-        <translation>Цей комп'ютер не знає, у який момент два списки розійшлися. Перевірте відмінності та оновіть список вручну.</translation>
+        <translation>Цей комп&apos;ютер не знає, у який момент два списки розійшлися. Перевірте відмінності та оновіть список вручну.</translation>
     </message>
     <message>
         <source>Keep the list</source>
         <translation>Залишити цей список</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>Налаштування можна змінити після публікації першого стану групи.</translation>
     </message>
     <message>
         <source>+name (optional)</source>
-        <translation>+name (необов'язково)</translation>
+        <translation>+name (необов&apos;язково)</translation>
     </message>
     <message>
         <source>Group name</source>
-        <translation>Ім'я групи</translation>
+        <translation>Ім&apos;я групи</translation>
     </message>
     <message>
         <source>Description</source>
@@ -2218,19 +2222,19 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid group name</source>
-        <translation>Неприпустиме ім'я групи</translation>
+        <translation>Неприпустиме ім&apos;я групи</translation>
     </message>
     <message>
         <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
-        <translation>Ім'я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -.</translation>
+        <translation>Ім&apos;я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -.</translation>
     </message>
     <message>
         <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
-        <translation>Будь-хто зможе одразу зайняти %1, і люди, які користуються старим ім'ям, знаходитимуть ту адресу. Продовжити?</translation>
+        <translation>Будь-хто зможе одразу зайняти %1, і люди, які користуються старим ім&apos;ям, знаходитимуть ту адресу. Продовжити?</translation>
     </message>
     <message>
         <source>Change group name?</source>
-        <translation>Змінити ім'я групи?</translation>
+        <translation>Змінити ім&apos;я групи?</translation>
     </message>
     <message>
         <source>Limits…</source>
@@ -2296,6 +2300,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Send invite</source>
         <translation>Надіслати запрошення</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>Публічна · учасників: %1 · оновлено %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>Відписатися</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>Відписатися від групи?</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>Припинити читати цю групу та видалити її локальну історію з цієї поштової скриньки?</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>очікує ключ шифрування</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Люди можуть просити право писати</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>Зробити приватною…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>Зробити публічною…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>Приєднуйтесь до нашої публічної групи.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2305,11 +2345,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
-        <translation>Це ім'я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
+        <translation>Це ім&apos;я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
     </message>
     <message>
         <source>Check group name</source>
-        <translation>Перевірити ім'я групи</translation>
+        <translation>Перевірити ім&apos;я групи</translation>
     </message>
     <message>
         <source>Group invitations</source>
@@ -2378,6 +2418,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Close</source>
         <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>Усі побачать вашу адресу.</translation>
     </message>
 </context>
 <context>
@@ -2455,11 +2499,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <name>bm::GroupPane</name>
     <message>
         <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
-        <translation>Це ім'я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
+        <translation>Це ім&apos;я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
     </message>
     <message>
         <source>Check group name</source>
-        <translation>Перевірити ім'я групи</translation>
+        <translation>Перевірити ім&apos;я групи</translation>
     </message>
     <message>
         <source>Chat</source>
@@ -2570,7 +2614,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Синхронізація з групою…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>Очікування першого стану групи…</translation>
     </message>
     <message>
@@ -2687,7 +2731,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Failed: never appeared on the network</source>
-        <translation>Помилка: об'єкт так і не з'явився в мережі</translation>
+        <translation>Помилка: об&apos;єкт так і не з&apos;явився в мережі</translation>
     </message>
     <message>
         <source>Failed: too many members for a private group</source>
@@ -2794,7 +2838,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Згорнуті повідомлення від %1</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>Цих повідомлень більше немає в кеші вузла.</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Could not post</source>
         <translation>Не вдалося опублікувати</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>Група стала публічною: кожен може бачити вашу адресу у списку та читати те, що ви пишете.</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Попросити право писати</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>Цей допис був написаний, коли група була приватною, тому його тему й текст не процитовано.</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>Запит на право писати надіслано — очікується рішення власника або адміністратора.</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>Ви читаєте цю публічну групу.</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>Ви читаєте цю публічну групу. Запити на право писати закрито; попросіть запрошення в учасника.</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Попросити про вступ</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>Ця група стала приватною.</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>Група стала публічною: кожен може бачити вашу адресу у списку та читати те, що ви пишете</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>Ця група стала приватною</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>Не надіслано: група тепер публічна</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Ідентичність</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Коротке повідомлення власнику або адміністраторам (необов&apos;язково)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Повідомлення</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Усі зможуть прочитати ваш запит. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Усі учасники зможуть прочитати ваш запит і побачити вашу адресу. Якщо власник зробить групу публічною, її побачать усі.</translation>
     </message>
 </context>
 <context>
@@ -2897,7 +3005,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>The name is the shared phrase: anyone who knows the name can read and post.</source>
-        <translation>Ім'я і є спільною фразою: усі, хто знає ім'я, можуть читати й писати.</translation>
+        <translation>Ім&apos;я і є спільною фразою: усі, хто знає ім&apos;я, можуть читати й писати.</translation>
     </message>
     <message>
         <source>Secret</source>
@@ -2905,7 +3013,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>#name</source>
-        <translation>#ім'я</translation>
+        <translation>#ім&apos;я</translation>
     </message>
     <message>
         <source>Shared secret phrase</source>
@@ -2921,7 +3029,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Only people with the exact phrase can read and post. The name is yours alone and never sent.</source>
-        <translation>Читати й писати можуть лише ті, хто знає точну фразу. Ім'я бачите тільки ви, і воно нікуди не надсилається.</translation>
+        <translation>Читати й писати можуть лише ті, хто знає точну фразу. Ім&apos;я бачите тільки ви, і воно нікуди не надсилається.</translation>
     </message>
     <message>
         <source>Channel</source>
@@ -2929,7 +3037,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>BM-address, optional</source>
-        <translation>BM-адреса, необов'язково</translation>
+        <translation>BM-адреса, необов&apos;язково</translation>
     </message>
     <message>
         <source>To join an existing chan, its address checks the phrase. Left empty, the phrase makes a version 4 chan.</source>
@@ -2982,7 +3090,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
-        <translation>Ім'я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -</translation>
+        <translation>Ім&apos;я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -</translation>
     </message>
     <message>
         <source>New group</source>
@@ -2998,23 +3106,23 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
-        <translation>Постійна: для відновлення цієї групи на іншому комп'ютері знадобляться ця назва та ідентичність власника.</translation>
+        <translation>Постійна: для відновлення цієї групи на іншому комп&apos;ютері знадобляться ця назва та ідентичність власника.</translation>
     </message>
     <message>
         <source>+name (optional)</source>
-        <translation>+name (необов'язково)</translation>
+        <translation>+name (необов&apos;язково)</translation>
     </message>
     <message>
         <source>Name</source>
         <translation>Назва</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
-        <translation>Необов'язково; реєструється через ваш nickbot із власної адреси групи після її першого стану.</translation>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
+        <translation>Необов&apos;язково; реєструється через ваш nickbot із власної адреси групи після її першого стану.</translation>
     </message>
     <message>
         <source>Short description (optional)</source>
-        <translation>Короткий опис (необов'язково)</translation>
+        <translation>Короткий опис (необов&apos;язково)</translation>
     </message>
     <message>
         <source>Description</source>
@@ -3056,6 +3164,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Create a personal identity first</source>
         <translation>Спершу створіть особисту ідентичність</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>Публічна — читають усі, пишуть учасники</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Люди можуть просити право писати</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Адреса</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>Випадкові, з ентропії системи</translation>
     </message>
     <message>
@@ -3217,7 +3333,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Псевдонім — це @ або /, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
+        <translation>Псевдонім — це @ або /, а за ним ім&apos;я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
     </message>
 </context>
 <context>
@@ -3228,7 +3344,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Up to five nickbots can be listed</source>
-        <translation>У списку може бути не більше п'яти нікботів</translation>
+        <translation>У списку може бути не більше п&apos;яти нікботів</translation>
     </message>
     <message>
         <source>That is not a valid Bitmessage address</source>
@@ -3260,7 +3376,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Це неприпустимий псевдонім. Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
+        <translation>Це неприпустимий псевдонім. Псевдонім — це @, / або #, а за ним ім&apos;я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
     </message>
     <message>
         <source>Enter an address</source>
@@ -3303,7 +3419,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Цей псевдонім постійний</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>Псевдонім каналу можна зареєструвати лише від імені самого каналу</translation>
     </message>
     <message>
@@ -3348,7 +3464,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Неприпустиме ім'я групи. Ім'я групи починається з +, далі від 3 до 32 символів: спершу літера, потім літери, цифри, _ або -.</translation>
+        <translation>Неприпустиме ім&apos;я групи. Ім&apos;я групи починається з +, далі від 3 до 32 символів: спершу літера, потім літери, цифри, _ або -.</translation>
     </message>
 </context>
 <context>
@@ -3403,7 +3519,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Five nickbots are listed, the most.</source>
-        <translation>У списку п'ять нікботів — це максимум.</translation>
+        <translation>У списку п&apos;ять нікботів — це максимум.</translation>
     </message>
     <message>
         <source>Moving a nickbot moves its colour.</source>
@@ -3415,11 +3531,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Optional</source>
-        <translation>Необов'язково</translation>
+        <translation>Необов&apos;язково</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation>Ім'я</translation>
+        <translation>Ім&apos;я</translation>
     </message>
     <message>
         <source>Add</source>
@@ -3446,10 +3562,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -. # — лише для каналів.</translation>
+        <translation>Псевдонім — це @, / або #, а за ним ім&apos;я з 3–32 символів: літера, далі літери, цифри, _ або -. # — лише для каналів.</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>Під час реєстрації ідентичність надсилає нікботу одне повідомлення, тому нікбот дізнається її адресу; псевдонім і адреса публічні.</translation>
     </message>
     <message>
@@ -3481,15 +3597,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Short note for the owner or admins (optional)</source>
-        <translation>Коротка нотатка для власника або адміністраторів (необов'язково)</translation>
+        <translation>Коротка нотатка для власника або адміністраторів (необов&apos;язково)</translation>
     </message>
     <message>
         <source>Message</source>
         <translation>Повідомлення</translation>
-    </message>
-    <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>Учасники бачитимуть вашу адресу. Якщо власник зробить групу публічною, її бачитимуть усі.</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -3505,7 +3617,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>No group is registered under that name.</source>
-        <translation>Під цим ім'ям не зареєстровано жодної групи.</translation>
+        <translation>Під цим ім&apos;ям не зареєстровано жодної групи.</translation>
     </message>
     <message>
         <source>Found group address %1</source>
@@ -3520,15 +3632,15 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Введіть коректне +name або BM- адресу групи.</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
-        <translation>Пошук стану групи в об'єктах кешу…</translation>
+        <source>Looking for the group&apos;s state in cached objects…</source>
+        <translation>Пошук стану групи в об&apos;єктах кешу…</translation>
     </message>
     <message>
         <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
         <translation>Стан для цієї адреси поки не знайдено. Для приватної групи без публічного імені ви можете зачекати або надіслати запит, коли надійде стан.</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>Очікування синхронізації з мережею для пошуку стану цієї групи…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>Ця група не приймає запити на вступ; попросіть запрошення в учасника.</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Усі учасники зможуть прочитати ваш запит і побачити вашу адресу. Якщо власник зробить групу публічною, її побачать усі.</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Публічна група</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>Публічна · учасників: %1</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>Ця група не приймає запити на право писати; попросіть запрошення в учасника.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Читати</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Попросити право писати</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Усі зможуть прочитати ваш запит. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>Про що ви думаєте?</translation>
     </message>
     <message>
@@ -3583,8 +3723,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Відкрити в редакторі листів</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>Розмір посту відносно максимуму одного об'єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Розмір посту відносно максимуму одного об&apos;єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
     </message>
     <message>
         <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
@@ -3600,7 +3740,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>Надіслано. Пост з'явиться у стрічці, коли повернеться з мережі.</translation>
+        <translation>Надіслано. Пост з&apos;явиться у стрічці, коли повернеться з мережі.</translation>
     </message>
     <message>
         <source>The post could not be sent.</source>
@@ -3654,7 +3794,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Імпорт даних PyBitmessage</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>Перенесіть ідентичності, канали, адресну книгу, підписки та листи з PyBitmessage у відкриті сховище та поштову скриньку. Файли PyBitmessage лише читаються і ніколи не змінюються.</translation>
     </message>
     <message>
@@ -3735,7 +3875,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>No PyBitmessage data found on this computer. Choose its folder.</source>
-        <translation>На цьому комп'ютері даних PyBitmessage не знайдено. Виберіть їхню теку.</translation>
+        <translation>На цьому комп&apos;ютері даних PyBitmessage не знайдено. Виберіть їхню теку.</translation>
     </message>
     <message>
         <source>Details: %1</source>
@@ -3782,7 +3922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage зберігає свої дані без шифрування, зокрема закриті ключі. Якщо ви повністю перейшли на ynotbit, подумайте про видалення теки %1. ynotbit сам її ніколи не видаляє.</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>Відкриваються дані PyBitmessage…</translation>
     </message>
     <message>
@@ -3891,7 +4031,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Your node now looks for letters to the new identities in the objects it holds; they may take a moment to appear.</source>
-        <translation>Ваш вузол тепер шукає листи для нових ідентичностей серед збережених об'єктів; вони можуть з'явитися не одразу.</translation>
+        <translation>Ваш вузол тепер шукає листи для нових ідентичностей серед збережених об&apos;єктів; вони можуть з&apos;явитися не одразу.</translation>
     </message>
     <message>
         <source>Your mailbox or vault could not be written to.</source>
@@ -3954,7 +4094,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Asking members and scanning cached objects for the latest list…</source>
-        <translation>Опитування учасників і пошук останнього списку в об'єктах кешу…</translation>
+        <translation>Опитування учасників і пошук останнього списку в об&apos;єктах кешу…</translation>
     </message>
     <message>
         <source>unknown date</source>
@@ -4092,19 +4232,19 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Waiting for network objects</source>
-        <translation>Очікування мережевих об'єктів</translation>
+        <translation>Очікування мережевих об&apos;єктів</translation>
     </message>
     <message>
         <source>Offline · outgoing objects stay queued</source>
-        <translation>Не в мережі · вихідні об'єкти залишаються в черзі</translation>
+        <translation>Не в мережі · вихідні об&apos;єкти залишаються в черзі</translation>
     </message>
     <message>
         <source>Node stopped · outgoing objects stay queued</source>
-        <translation>Вузол зупинено · вихідні об'єкти залишаються в черзі</translation>
+        <translation>Вузол зупинено · вихідні об&apos;єкти залишаються в черзі</translation>
     </message>
     <message>
         <source>Node starting · connecting to peers</source>
-        <translation>Вузол запускається · під'єднання до пірів</translation>
+        <translation>Вузол запускається · під&apos;єднання до пірів</translation>
     </message>
     <message>
         <source>Node status unavailable</source>
@@ -4112,15 +4252,15 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Connected peers: %1 · receiving and relaying</source>
-        <translation>Під'єднано пірів: %1 · приймання й ретрансляція</translation>
+        <translation>Під&apos;єднано пірів: %1 · приймання й ретрансляція</translation>
     </message>
     <message>
         <source>No connected peers · waiting for network</source>
-        <translation>Немає під'єднаних пірів · очікування мережі</translation>
+        <translation>Немає під&apos;єднаних пірів · очікування мережі</translation>
     </message>
     <message>
         <source>objects downloading: %1</source>
-        <translation>завантажується об'єктів: %1</translation>
+        <translation>завантажується об&apos;єктів: %1</translation>
     </message>
     <message>
         <source>No mailbox open</source>
@@ -4148,7 +4288,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Vault unlocked. Open a mailbox to inspect cached objects.</source>
-        <translation>Сховище розблоковано. Відкрийте поштову скриньку, щоб перевірити об'єкти в кеші.</translation>
+        <translation>Сховище розблоковано. Відкрийте поштову скриньку, щоб перевірити об&apos;єкти в кеші.</translation>
     </message>
     <message>
         <source>Vault is already unlocked</source>
@@ -4160,7 +4300,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Choose a new filename; existing vaults are never overwritten</source>
-        <translation>Виберіть нове ім'я файлу; наявні сховища ніколи не перезаписуються</translation>
+        <translation>Виберіть нове ім&apos;я файлу; наявні сховища ніколи не перезаписуються</translation>
     </message>
     <message>
         <source>Unlock a vault first</source>
@@ -4176,7 +4316,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Choose a new filename; existing mailbox documents are never overwritten</source>
-        <translation>Виберіть нове ім'я файлу; наявні поштові скриньки ніколи не перезаписуються</translation>
+        <translation>Виберіть нове ім&apos;я файлу; наявні поштові скриньки ніколи не перезаписуються</translation>
     </message>
     <message>
         <source>Mailbox is in use</source>
@@ -4204,7 +4344,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Vault locked. Objects remain cached for later inspection.</source>
-        <translation>Сховище заблоковано. Об'єкти залишаються в кеші для подальшої перевірки.</translation>
+        <translation>Сховище заблоковано. Об&apos;єкти залишаються в кеші для подальшої перевірки.</translation>
     </message>
     <message>
         <source>Label</source>
@@ -4212,11 +4352,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Identity created. Retained objects will be inspected again.</source>
-        <translation>Ідентичність створено. Збережені об'єкти буде перевірено знову.</translation>
+        <translation>Ідентичність створено. Збережені об&apos;єкти буде перевірено знову.</translation>
     </message>
     <message>
         <source>Chan joined. The address appears in Identities.</source>
-        <translation>Ви приєдналися до каналу. Його адреса з'явилася в розділі «Ідентичності».</translation>
+        <translation>Ви приєдналися до каналу. Його адреса з&apos;явилася в розділі «Ідентичності».</translation>
     </message>
     <message>
         <source>Import notbit / PyBitmessage identities</source>
@@ -4260,11 +4400,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Mailbox up to date with retained objects</source>
-        <translation>Поштова скринька відповідає збереженим об'єктам</translation>
+        <translation>Поштова скринька відповідає збереженим об&apos;єктам</translation>
     </message>
     <message>
         <source>Inspecting cached objects · checkpoint %1</source>
-        <translation>Перевірка об'єктів у кеші · контрольна точка %1</translation>
+        <translation>Перевірка об&apos;єктів у кеші · контрольна точка %1</translation>
     </message>
     <message>
         <source>Preparing outgoing proof of work · locking pauses preparation</source>
@@ -4272,7 +4412,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Retention cleanup removed older objects · Some older letters may no longer be recoverable</source>
-        <translation>Очищення видалило старі об'єкти · деякі старі листи вже може бути неможливо відновити</translation>
+        <translation>Очищення видалило старі об&apos;єкти · деякі старі листи вже може бути неможливо відновити</translation>
     </message>
     <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
@@ -4356,7 +4496,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Node stopped: %1 · outgoing objects stay queued</source>
-        <translation>Вузол зупинено: %1 · вихідні об'єкти залишаються в черзі</translation>
+        <translation>Вузол зупинено: %1 · вихідні об&apos;єкти залишаються в черзі</translation>
     </message>
     <message>
         <source>port %1 is taken, listening on %2</source>
@@ -4379,12 +4519,12 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>системний годинник збитий</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
-        <translation>Годинник вашого комп'ютера відстає або поспішає більш ніж на 90 хвилин. Налаштуйте час, щоб групи могли синхронізуватися.</translation>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>Годинник вашого комп&apos;ютера відстає або поспішає більш ніж на 90 хвилин. Налаштуйте час, щоб групи могли синхронізуватися.</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
-        <translation>Немає під'єднаних пірів уже кілька хвилин. Перевірте з'єднання та системний годинник комп'ютера.</translation>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
+        <translation>Немає під&apos;єднаних пірів уже кілька хвилин. Перевірте з&apos;єднання та системний годинник комп&apos;ютера.</translation>
     </message>
     <message>
         <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
@@ -4451,11 +4591,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Incoming connections</source>
-        <translation>Вхідні з'єднання</translation>
+        <translation>Вхідні з&apos;єднання</translation>
     </message>
     <message>
         <source>Accept incoming connections</source>
-        <translation>Приймати вхідні з'єднання</translation>
+        <translation>Приймати вхідні з&apos;єднання</translation>
     </message>
     <message>
         <source>Open the port on the router (UPnP)</source>
@@ -4471,7 +4611,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Empty for a direct connection; Tor is usually 127.0.0.1:9050</source>
-        <translation>Порожньо — пряме з'єднання; Tor зазвичай 127.0.0.1:9050</translation>
+        <translation>Порожньо — пряме з&apos;єднання; Tor зазвичай 127.0.0.1:9050</translation>
     </message>
     <message>
         <source>Enter an IP address and port, e.g. 127.0.0.1:9050</source>
@@ -4507,11 +4647,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Older objects are discarded first; letters saved in the mailbox are kept.</source>
-        <translation>Спершу видаляються старі об'єкти; листи, збережені в поштовій скриньці, лишаються.</translation>
+        <translation>Спершу видаляються старі об&apos;єкти; листи, збережені в поштовій скриньці, лишаються.</translation>
     </message>
     <message>
         <source>Inspect retained objects again</source>
-        <translation>Заново перевірити збережені об'єкти</translation>
+        <translation>Заново перевірити збережені об&apos;єкти</translation>
     </message>
     <message>
         <source>Proof of work on the GPU</source>
@@ -4595,15 +4735,15 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>%1 objects, %2 MB</source>
-        <translation>Об'єктів: %1, %2 МБ</translation>
+        <translation>Об&apos;єктів: %1, %2 МБ</translation>
     </message>
     <message>
         <source>Reachable from outside ✓ (incoming connections: %1)</source>
-        <translation>Доступний ззовні ✓ (вхідних з'єднань: %1)</translation>
+        <translation>Доступний ззовні ✓ (вхідних з&apos;єднань: %1)</translation>
     </message>
     <message>
         <source>No incoming connections yet</source>
-        <translation>Вхідних з'єднань поки немає</translation>
+        <translation>Вхідних з&apos;єднань поки немає</translation>
     </message>
     <message>
         <source>Looking for the router…</source>
@@ -4622,8 +4762,8 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Роутер відмовив у перенаправленні: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
-        <translation>Інтернет-адресу роутера %1 провайдер ділить між абонентами (CGNAT): вхідні з'єднання до нього не дійдуть</translation>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <translation>Інтернет-адресу роутера %1 провайдер ділить між абонентами (CGNAT): вхідні з&apos;єднання до нього не дійдуть</translation>
     </message>
     <message>
         <source>Changes apply at once</source>
@@ -4639,11 +4779,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
-        <translation>Використовувати Tor, поки він працює на цьому комп'ютері, і під'єднуватися напряму, поки не працює</translation>
+        <translation>Використовувати Tor, поки він працює на цьому комп&apos;ютері, і під&apos;єднуватися напряму, поки не працює</translation>
     </message>
     <message>
         <source>Connected peers</source>
-        <translation>Під'єднані піри</translation>
+        <translation>Під&apos;єднані піри</translation>
     </message>
     <message>
         <source>Address</source>
@@ -4667,7 +4807,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Objects</source>
-        <translation>Об'єкти</translation>
+        <translation>Об&apos;єкти</translation>
     </message>
     <message>
         <source>%1 s</source>
@@ -4691,11 +4831,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Tor found on %1: connections go through it</source>
-        <translation>Tor знайдено на %1: з'єднання йдуть через нього</translation>
+        <translation>Tor знайдено на %1: з&apos;єднання йдуть через нього</translation>
     </message>
     <message>
         <source>Tor is not running on %1: connecting directly</source>
-        <translation>Tor не запущено на %1: під'єднання напряму</translation>
+        <translation>Tor не запущено на %1: під&apos;єднання напряму</translation>
     </message>
     <message>
         <source>Off while Tor is in use: listening would reveal your real IP address.</source>
@@ -4714,7 +4854,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Відтворювати звук для нових повідомлень</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>Для нових листів і повідомлень чату відтворюється звук обраної теми.</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>Підпишіться на адресу, щоб читати її розсилки: новини, записи людини, оголошення. Вони надходять на сторінку «Підписки».</translation>
     </message>
     <message>
@@ -4774,7 +4914,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Optional</source>
-        <translation>Необов'язково</translation>
+        <translation>Необов&apos;язково</translation>
     </message>
     <message>
         <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
@@ -4782,7 +4922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Name</source>
-        <translation>Ім'я</translation>
+        <translation>Ім&apos;я</translation>
     </message>
     <message>
         <source>Subscribe</source>
@@ -4815,6 +4955,57 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 повідомляє: %2 — це %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>Зробити публічною</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>Зробити приватною</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>Будь-хто зможе читати назву, опис і все написане надалі, а також бачити, хто це написав. Усі побачать адреси всіх учасників, навіть тих, хто ніколи не писав, і це не можна скасувати. Учасників не запитують. Написане раніше залишається приватним.</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>Попередні повідомлення та дописи залишаться публічними.</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>Учасники, чиї адреси стануть відкритими (зніміть позначку, щоб спершу вилучити):</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>Учасники, які зможуть читати й писати (зніміть позначку, щоб спершу вилучити, до %1):</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>власник</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>адміністратор</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>Обрано: %1 із %2 макс. — зніміть позначку ще з %3, щоб зробити групу приватною.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>Залишиться учасників: %1, перед переходом буде вилучено: %2.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>Залишиться учасників: %1.</translation>
     </message>
 </context>
 </TS>

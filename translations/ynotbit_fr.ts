@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>Les programmes et assistants d’IA de cet ordinateur peuvent utiliser ynotbit : lire votre courrier et, dans la mesure où vous l’autorisez, envoyer des lettres, des discussions et des publications. Les autres ordinateurs et les pages web ne peuvent pas se connecter.</translation>
+        <translation>Les programmes et assistants d’IA de cet ordinateur peuvent utiliser ynotbit&#xa0;: lire votre courrier et, dans la mesure où vous l’autorisez, envoyer des lettres, des discussions et des publications. Les autres ordinateurs et les pages web ne peuvent pas se connecter.</translation>
     </message>
     <message>
         <source>How programs and assistants use it</source>
@@ -64,7 +64,7 @@
         <translation>Ouvrir l’explorateur de l’API</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>Lisez la documentation de l’API REST et essayez-la dans votre navigateur</translation>
     </message>
     <message>
@@ -121,11 +121,11 @@
     </message>
     <message>
         <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>Copiez la clé maintenant et donnez-la au programme : elle n’est affichée que cette fois. ynotbit n’en garde qu’une empreinte.</translation>
+        <translation>Copiez la clé maintenant et donnez-la au programme&#xa0;: elle n’est affichée que cette fois. ynotbit n’en garde qu’une empreinte.</translation>
     </message>
     <message>
         <source>To try it:</source>
-        <translation>Pour l’essayer :</translation>
+        <translation>Pour l’essayer&#xa0;:</translation>
     </message>
     <message>
         <source>Change access</source>
@@ -137,7 +137,7 @@
     </message>
     <message>
         <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>Révoquer la clé « %1 » ? Un programme qui l’utilise ne pourra plus se connecter.</translation>
+        <translation>Révoquer la clé «&#xa0;%1&#xa0;»&#xa0;? Un programme qui l’utilise ne pourra plus se connecter.</translation>
     </message>
     <message>
         <source>Connect an assistant</source>
@@ -145,7 +145,7 @@
     </message>
     <message>
         <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>Créer un nouveau jeton ? L’assistant à qui vous avez donné le précédent ne pourra plus se connecter tant que vous ne lui aurez pas donné le nouveau.</translation>
+        <translation>Créer un nouveau jeton&#xa0;? L’assistant à qui vous avez donné le précédent ne pourra plus se connecter tant que vous ne lui aurez pas donné le nouveau.</translation>
     </message>
     <message>
         <source>Make a new token</source>
@@ -153,11 +153,11 @@
     </message>
     <message>
         <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>Donnez ce jeton à votre assistant : il n’est affiché que cette fois. L’assistant peut utiliser ynotbit tant que l’app tourne avec le coffre déverrouillé.</translation>
+        <translation>Donnez ce jeton à votre assistant&#xa0;: il n’est affiché que cette fois. L’assistant peut utiliser ynotbit tant que l’app tourne avec le coffre déverrouillé.</translation>
     </message>
     <message>
         <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code : à lancer dans un terminal</translation>
+        <translation>Claude Code&#xa0;: à lancer dans un terminal</translation>
     </message>
     <message>
         <source>Assistants that connect over HTTP (a JSON setting)</source>
@@ -173,7 +173,7 @@
     </message>
     <message>
         <source>Allow the assistant?</source>
-        <translation>Autoriser l’assistant ?</translation>
+        <translation>Autoriser l’assistant&#xa0;?</translation>
     </message>
     <message>
         <source>An AI assistant asks to send a chat message</source>
@@ -193,7 +193,7 @@
     </message>
     <message>
         <source>It calls itself “%1”.</source>
-        <translation>Il se présente comme « %1 ».</translation>
+        <translation>Il se présente comme «&#xa0;%1&#xa0;».</translation>
     </message>
     <message>
         <source>Identity</source>
@@ -295,7 +295,7 @@
         <translation>Ajouter aux contacts</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>Demander à un nickbot le pseudo de cette personne</translation>
     </message>
     <message>
@@ -395,15 +395,15 @@
     </message>
     <message>
         <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
-        <translation>Signé avec votre propre adresse : quiconque connaît la phrase du canal peut le lire et voir qui l’a écrit.</translation>
+        <translation>Signé avec votre propre adresse&#xa0;: quiconque connaît la phrase du canal peut le lire et voir qui l’a écrit.</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>Chiffré pour un seul destinataire. Lui seul peut le lire.</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
-        <translation>Signé avec l’adresse partagée du canal : quiconque connaît la phrase du canal peut le lire, et personne ne peut savoir qui l’a écrit.</translation>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>Signé avec l’adresse partagée du canal&#xa0;: quiconque connaît la phrase du canal peut le lire, et personne ne peut savoir qui l’a écrit.</translation>
     </message>
     <message>
         <source>Make an identity of your own to sign posts with it.</source>
@@ -527,7 +527,7 @@
     </message>
     <message>
         <source>Already a contact, as “%1”. Saving renames it.</source>
-        <translation>Déjà un contact, sous le nom « %1 ». Enregistrer le renomme.</translation>
+        <translation>Déjà un contact, sous le nom «&#xa0;%1&#xa0;». Enregistrer le renomme.</translation>
     </message>
     <message>
         <source>Restore</source>
@@ -552,7 +552,7 @@
     <message>
         <source>Open this link in your browser?
 %1</source>
-        <translation>Ouvrir ce lien dans votre navigateur ?
+        <translation>Ouvrir ce lien dans votre navigateur&#xa0;?
 %1</translation>
     </message>
     <message>
@@ -649,7 +649,7 @@
     </message>
     <message>
         <source>Times are local. Received in mailbox is when the object was decrypted and saved, which may be after network arrival while locked. Sent to peers is a relay offer, not a read receipt.</source>
-        <translation>Les heures sont locales. « Reçu dans la boîte aux lettres » indique quand l’objet a été déchiffré et enregistré, parfois après son arrivée par le réseau si le coffre était verrouillé. « Envoyé aux pairs » est une offre de relais, pas un accusé de lecture.</translation>
+        <translation>Les heures sont locales. «&#xa0;Reçu dans la boîte aux lettres&#xa0;» indique quand l’objet a été déchiffré et enregistré, parfois après son arrivée par le réseau si le coffre était verrouillé. «&#xa0;Envoyé aux pairs&#xa0;» est une offre de relais, pas un accusé de lecture.</translation>
     </message>
     <message>
         <source>Choose a vault file and enter its passphrase to unlock.</source>
@@ -849,7 +849,7 @@
     </message>
     <message>
         <source>cached objects: %1 · %2 MB</source>
-        <translation>objets en cache : %1 · %2 Mo</translation>
+        <translation>objets en cache&#xa0;: %1 · %2 Mo</translation>
     </message>
     <message>
         <source>Join or create a chan</source>
@@ -901,7 +901,7 @@
     </message>
     <message>
         <source>Remove “%1” from contacts? Letters to and from this address are kept.</source>
-        <translation>Retirer « %1 » des contacts ? Les lettres échangées avec cette adresse sont conservées.</translation>
+        <translation>Retirer «&#xa0;%1&#xa0;» des contacts&#xa0;? Les lettres échangées avec cette adresse sont conservées.</translation>
     </message>
     <message>
         <source>No contacts yet.
@@ -913,7 +913,7 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>No contact matches “%1”.</source>
-        <translation>Aucun contact ne correspond à « %1 ».</translation>
+        <translation>Aucun contact ne correspond à «&#xa0;%1&#xa0;».</translation>
     </message>
     <message>
         <source>Open in new window</source>
@@ -1010,7 +1010,7 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>On %1, %2 wrote:</source>
-        <translation>Le %1, %2 a écrit :</translation>
+        <translation>Le %1, %2 a écrit&#xa0;:</translation>
     </message>
     <message>
         <source>Paragraph</source>
@@ -1054,15 +1054,15 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>From:</source>
-        <translation>De :</translation>
+        <translation>De&#xa0;:</translation>
     </message>
     <message>
         <source>To:</source>
-        <translation>À :</translation>
+        <translation>À&#xa0;:</translation>
     </message>
     <message>
         <source>Subject:</source>
-        <translation>Objet :</translation>
+        <translation>Objet&#xa0;:</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -1070,19 +1070,19 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Too large to send: Bitmessage carries at most %1 per letter. Shorten it, or trim the quote.</source>
-        <translation>Trop volumineuse pour être envoyée : Bitmessage transporte au plus %1 par lettre. Raccourcissez-la ou coupez la citation.</translation>
+        <translation>Trop volumineuse pour être envoyée&#xa0;: Bitmessage transporte au plus %1 par lettre. Raccourcissez-la ou coupez la citation.</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>La taille de la lettre, par rapport au maximum que transporte un objet Bitmessage. Les lettres plus grandes demandent aussi plus de temps de préparation (preuve de travail).</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
-        <translation>Impossible d’enregistrer ce brouillon : %1</translation>
+        <source>This draft couldn&apos;t be saved: %1</source>
+        <translation>Impossible d’enregistrer ce brouillon&#xa0;: %1</translation>
     </message>
     <message>
         <source>Close anyway? Changes since the last save will be lost.</source>
-        <translation>Fermer quand même ? Les modifications depuis le dernier enregistrement seront perdues.</translation>
+        <translation>Fermer quand même&#xa0;? Les modifications depuis le dernier enregistrement seront perdues.</translation>
     </message>
     <message>
         <source>Close without saving</source>
@@ -1170,8 +1170,8 @@ From: %2
 Date: %1
 </source>
         <translation>-------- Message transféré --------
-De : %2
-Date : %1
+De&#xa0;: %2
+Date&#xa0;: %1
 </translation>
     </message>
     <message>
@@ -1244,10 +1244,10 @@ Date : %1
     </message>
     <message>
         <source>Import your PyBitmessage data into this mailbox?</source>
-        <translation>Importer vos données de PyBitmessage dans cette boîte aux lettres ?</translation>
+        <translation>Importer vos données de PyBitmessage dans cette boîte aux lettres&#xa0;?</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit a trouvé les données de PyBitmessage dans %1. Vos identités, canaux, carnet d’adresses, abonnements et lettres peuvent être repris. Les fichiers de PyBitmessage sont seulement lus, jamais modifiés.</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date : %1
         <translation>Pas maintenant</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>Ne plus demander</translation>
     </message>
     <message>
@@ -1288,7 +1288,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>No identity matches “%1”.</source>
-        <translation>Aucune identité ne correspond à « %1 ».</translation>
+        <translation>Aucune identité ne correspond à «&#xa0;%1&#xa0;».</translation>
     </message>
     <message>
         <source>Filter by name, nickname or address</source>
@@ -1312,7 +1312,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Named by your subscription; not in your contacts</source>
-        <translation>Nom donné par votre abonnement ; absent de vos contacts</translation>
+        <translation>Nom donné par votre abonnement&#xa0;; absent de vos contacts</translation>
     </message>
     <message>
         <source>Check nicknames</source>
@@ -1368,15 +1368,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
-        <translation>« %1 » est un dossier. Joignez les fichiers qu’il contient, ou une archive zip de celui-ci.</translation>
+        <translation>«&#xa0;%1&#xa0;» est un dossier. Joignez les fichiers qu’il contient, ou une archive zip de celui-ci.</translation>
     </message>
     <message>
         <source>“%1” could not be read.</source>
-        <translation>Impossible de lire « %1 ».</translation>
+        <translation>Impossible de lire «&#xa0;%1&#xa0;».</translation>
     </message>
     <message>
         <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
-        <translation>« %1 » fait %2, et il ne reste de la place que pour %3 : un objet Bitmessage transporte au plus %4.</translation>
+        <translation>«&#xa0;%1&#xa0;» fait %2, et il ne reste de la place que pour %3&#xa0;: un objet Bitmessage transporte au plus %4.</translation>
     </message>
     <message>
         <source>Save attachment</source>
@@ -1384,15 +1384,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>“%1” could not be saved: %2</source>
-        <translation>Impossible d’enregistrer « %1 » : %2</translation>
+        <translation>Impossible d’enregistrer «&#xa0;%1&#xa0;»&#xa0;: %2</translation>
     </message>
     <message>
         <source>Save “%1”...</source>
-        <translation>Enregistrer « %1 »...</translation>
+        <translation>Enregistrer «&#xa0;%1&#xa0;»...</translation>
     </message>
     <message>
         <source>Save “%1” (%2)</source>
-        <translation>Enregistrer « %1 » (%2)</translation>
+        <translation>Enregistrer «&#xa0;%1&#xa0;» (%2)</translation>
     </message>
     <message>
         <source>This letter contains a group invitation.</source>
@@ -1442,6 +1442,10 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <source>New chat or group</source>
         <translation>Nouvelle discussion ou nouveau groupe</translation>
     </message>
+    <message>
+        <source>Public group</source>
+        <translation>Groupe public</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1471,7 +1475,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This letter already has a delivery record; duplicate it as a new draft</source>
-        <translation>Cette lettre a déjà un suivi d’envoi ; dupliquez-la en nouveau brouillon</translation>
+        <translation>Cette lettre a déjà un suivi d’envoi&#xa0;; dupliquez-la en nouveau brouillon</translation>
     </message>
     <message>
         <source>Letter no longer exists</source>
@@ -1703,7 +1707,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Vault capacity exceeded; existing vault preserved</source>
-        <translation>Capacité du coffre dépassée ; coffre existant conservé</translation>
+        <translation>Capacité du coffre dépassée&#xa0;; coffre existant conservé</translation>
     </message>
     <message>
         <source>Cannot serialize vault</source>
@@ -1711,7 +1715,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Vault is too large; existing vault preserved</source>
-        <translation>Le coffre est trop volumineux ; coffre existant conservé</translation>
+        <translation>Le coffre est trop volumineux&#xa0;; coffre existant conservé</translation>
     </message>
     <message>
         <source>Invalid vault size</source>
@@ -1803,7 +1807,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>Open this link in your browser?
 %1</source>
-        <translation>Ouvrir ce lien dans votre navigateur ?
+        <translation>Ouvrir ce lien dans votre navigateur&#xa0;?
 %1</translation>
     </message>
     <message>
@@ -1859,7 +1863,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>Demandez à un nickbot. Tapez un pseudo (@ben), un nom à rechercher (au moins 4 lettres) ou une adresse (BM-…). La réponse prend quelques minutes : vous pouvez fermer cette fenêtre et revenir.</translation>
+        <translation>Demandez à un nickbot. Tapez un pseudo (@ben), un nom à rechercher (au moins 4 lettres) ou une adresse (BM-…). La réponse prend quelques minutes&#xa0;: vous pouvez fermer cette fenêtre et revenir.</translation>
     </message>
     <message>
         <source>Nickbot</source>
@@ -1911,15 +1915,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Found: %1. There are more: search for more letters.</source>
-        <translation>Trouvés : %1. Il y en a d’autres : recherchez avec plus de lettres.</translation>
+        <translation>Trouvés&#xa0;: %1. Il y en a d’autres&#xa0;: recherchez avec plus de lettres.</translation>
     </message>
     <message>
         <source>Found: %1.</source>
-        <translation>Trouvés : %1.</translation>
+        <translation>Trouvés&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Added to your contacts: %1.</source>
-        <translation>Ajoutés à vos contacts : %1.</translation>
+        <translation>Ajoutés à vos contacts&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Your identity</source>
@@ -2018,7 +2022,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Leave group?</source>
-        <translation>Quitter le groupe ?</translation>
+        <translation>Quitter le groupe&#xa0;?</translation>
     </message>
     <message>
         <source>You will stop receiving new messages in this group.</source>
@@ -2030,19 +2034,19 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
-        <translation>Cette application gère ce groupe en tant que coordinateur. Le retirer supprime la copie locale et arrête la publication des états jusqu’à sa restauration avec son titre exact et l’identité propriétaire. Retirer quand même ?</translation>
+        <translation>Cette application gère ce groupe en tant que coordinateur. Le retirer supprime la copie locale et arrête la publication des états jusqu’à sa restauration avec son titre exact et l’identité propriétaire. Retirer quand même&#xa0;?</translation>
     </message>
     <message>
         <source>Remove this group and its local history from this mailbox?</source>
-        <translation>Retirer ce groupe et son historique local de cette boîte aux lettres ?</translation>
+        <translation>Retirer ce groupe et son historique local de cette boîte aux lettres&#xa0;?</translation>
     </message>
     <message>
         <source>Remove group?</source>
-        <translation>Retirer le groupe ?</translation>
+        <translation>Retirer le groupe&#xa0;?</translation>
     </message>
     <message>
         <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
-        <translation>Votre quota quotidien d’administrateur : %1 / %2 ajoutés · %3 / %4 retirés ou bannis aujourd’hui.</translation>
+        <translation>Votre quota quotidien d’administrateur&#xa0;: %1 / %2 ajoutés · %3 / %4 retirés ou bannis aujourd’hui.</translation>
     </message>
     <message>
         <source>No member list available yet.</source>
@@ -2146,27 +2150,27 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Added members: %1</source>
-        <translation>Membres ajoutés : %1</translation>
+        <translation>Membres ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Removed members: %1</source>
-        <translation>Membres retirés : %1</translation>
+        <translation>Membres retirés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Added admins: %1</source>
-        <translation>Administrateurs ajoutés : %1</translation>
+        <translation>Administrateurs ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Removed admins: %1</source>
-        <translation>Administrateurs retirés : %1</translation>
+        <translation>Administrateurs retirés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Added bans: %1</source>
-        <translation>Bannissements ajoutés : %1</translation>
+        <translation>Bannissements ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Removed bans: %1</source>
-        <translation>Bannissements levés : %1</translation>
+        <translation>Bannissements levés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Differences in member list</source>
@@ -2189,7 +2193,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Conserver la liste</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>Les paramètres pourront être modifiés une fois le premier état du groupe publié.</translation>
     </message>
     <message>
@@ -2226,11 +2230,11 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
-        <translation>N’importe qui peut prendre %1 immédiatement, et les personnes utilisant l’ancien nom trouveront alors cette adresse. Continuer ?</translation>
+        <translation>N’importe qui peut prendre %1 immédiatement, et les personnes utilisant l’ancien nom trouveront alors cette adresse. Continuer&#xa0;?</translation>
     </message>
     <message>
         <source>Change group name?</source>
-        <translation>Changer le nom du groupe ?</translation>
+        <translation>Changer le nom du groupe&#xa0;?</translation>
     </message>
     <message>
         <source>Limits…</source>
@@ -2246,7 +2250,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Close group permanently?</source>
-        <translation>Fermer le groupe définitivement ?</translation>
+        <translation>Fermer le groupe définitivement&#xa0;?</translation>
     </message>
     <message>
         <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
@@ -2295,6 +2299,42 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>Send invite</source>
         <translation>Envoyer l’invitation</translation>
+    </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>Public · %1 membres · dernière mise à jour %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>Ne plus suivre</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>Ne plus suivre le groupe ?</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>Ne plus suivre ce groupe et supprimer son historique local de cette boîte aux lettres ?</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>en attente de la clé de chiffrement</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Les personnes peuvent demander à écrire</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>Passer en privé…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>Passer en public…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>Rejoignez notre groupe public.</translation>
     </message>
 </context>
 <context>
@@ -2378,6 +2418,10 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>Close</source>
         <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>Tout le monde verra votre adresse.</translation>
     </message>
 </context>
 <context>
@@ -2519,15 +2563,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The key has leaked: an outsider writes into the chan.</source>
-        <translation>La clé a fuité : une personne extérieure écrit dans le chan.</translation>
+        <translation>La clé a fuité&#xa0;: une personne extérieure écrit dans le chan.</translation>
     </message>
     <message>
         <source>This group has been silent; asking members for a newer list since %1.</source>
-        <translation>Ce groupe est resté silencieux ; une liste plus récente est demandée aux membres depuis %1.</translation>
+        <translation>Ce groupe est resté silencieux&#xa0;; une liste plus récente est demandée aux membres depuis %1.</translation>
     </message>
     <message>
         <source>This group has been silent; preparing to ask members for a newer list.</source>
-        <translation>Ce groupe est resté silencieux ; préparation d’une demande de liste plus récente aux membres.</translation>
+        <translation>Ce groupe est resté silencieux&#xa0;; préparation d’une demande de liste plus récente aux membres.</translation>
     </message>
     <message>
         <source>Newest list from %1 (%2).</source>
@@ -2543,11 +2587,11 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Remove silent group?</source>
-        <translation>Retirer le groupe inactif ?</translation>
+        <translation>Retirer le groupe inactif&#xa0;?</translation>
     </message>
     <message>
         <source>No member answered for weeks. Remove this group so you can recreate it?</source>
-        <translation>Aucun membre n’a répondu depuis des semaines. Retirer ce groupe afin de pouvoir le recréer ?</translation>
+        <translation>Aucun membre n’a répondu depuis des semaines. Retirer ce groupe afin de pouvoir le recréer&#xa0;?</translation>
     </message>
     <message>
         <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
@@ -2559,7 +2603,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
-        <translation>L’identité propriétaire a repris ce groupe ; les messages en attente de l’identité précédente ont échoué et peuvent être copiés ci-dessous.</translation>
+        <translation>L’identité propriétaire a repris ce groupe&#xa0;; les messages en attente de l’identité précédente ont échoué et peuvent être copiés ci-dessous.</translation>
     </message>
     <message>
         <source>This group is closed.</source>
@@ -2570,7 +2614,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Synchronisation avec le groupe…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>En attente du premier état du groupe…</translation>
     </message>
     <message>
@@ -2671,35 +2715,35 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Failed: group is closed</source>
-        <translation>Échec : le groupe est fermé</translation>
+        <translation>Échec&#xa0;: le groupe est fermé</translation>
     </message>
     <message>
         <source>Failed: no longer allowed to send</source>
-        <translation>Échec : envoi non autorisé</translation>
+        <translation>Échec&#xa0;: envoi non autorisé</translation>
     </message>
     <message>
         <source>Failed: exceeds current group size limit</source>
-        <translation>Échec : dépasse la taille maximale actuelle du groupe</translation>
+        <translation>Échec&#xa0;: dépasse la taille maximale actuelle du groupe</translation>
     </message>
     <message>
         <source>Failed: expired before sending</source>
-        <translation>Échec : expiré avant l’envoi</translation>
+        <translation>Échec&#xa0;: expiré avant l’envoi</translation>
     </message>
     <message>
         <source>Failed: never appeared on the network</source>
-        <translation>Échec : n’est jamais apparu sur le réseau</translation>
+        <translation>Échec&#xa0;: n’est jamais apparu sur le réseau</translation>
     </message>
     <message>
         <source>Failed: too many members for a private group</source>
-        <translation>Échec : trop de membres pour un groupe privé</translation>
+        <translation>Échec&#xa0;: trop de membres pour un groupe privé</translation>
     </message>
     <message>
         <source>Failed: a group with this title already exists</source>
-        <translation>Échec : un groupe portant ce titre existe déjà</translation>
+        <translation>Échec&#xa0;: un groupe portant ce titre existe déjà</translation>
     </message>
     <message>
         <source>Failed: join request timed out after 7 days</source>
-        <translation>Échec : la demande d’adhésion a expiré après 7 jours</translation>
+        <translation>Échec&#xa0;: la demande d’adhésion a expiré après 7 jours</translation>
     </message>
     <message>
         <source>Failed</source>
@@ -2707,7 +2751,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>%1: %2 more</source>
-        <translation>%1 : %2 de plus</translation>
+        <translation>%1&#xa0;: %2 de plus</translation>
     </message>
     <message>
         <source>Show</source>
@@ -2751,7 +2795,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Post: %1</source>
-        <translation>Publication : %1</translation>
+        <translation>Publication&#xa0;: %1</translation>
     </message>
     <message>
         <source>Join request</source>
@@ -2787,14 +2831,14 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
-        <translation>Ce message fait %1 octets ; les messages de discussion sont limités à %2 KB.</translation>
+        <translation>Ce message fait %1 octets&#xa0;; les messages de discussion sont limités à %2 KB.</translation>
     </message>
     <message>
         <source>Folded messages from %1</source>
         <translation>Messages repliés de %1</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>Ces messages ne sont plus dans le cache du nœud.</translation>
     </message>
     <message>
@@ -2825,6 +2869,70 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <source>Could not post</source>
         <translation>Impossible de publier</translation>
     </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>Le groupe est désormais public : tout le monde peut voir votre adresse dans la liste et lire ce que vous écrivez.</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Demander à écrire</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>Cette publication a été écrite lorsque le groupe était privé ; son objet et son texte n’ont donc pas été cités.</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>Demande d’écriture envoyée — en attente de l’autorisation du propriétaire ou d’un admin.</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>Vous suivez ce groupe public.</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>Vous suivez ce groupe public. Les demandes d’écriture sont fermées ; demandez une invitation à un membre.</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Demander à rejoindre</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>Ce groupe est désormais privé.</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>Le groupe est désormais public : tout le monde peut voir votre adresse dans la liste et lire ce que vous écrivez</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>Ce groupe est désormais privé</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>Non envoyé : le groupe est désormais public</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Identité</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Court message pour le propriétaire ou les admins (facultatif)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Message</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Tout le monde peut lire votre demande. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste publique des membres.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Tous les membres peuvent lire votre demande. Les membres verront votre adresse. Si le propriétaire rend le groupe public, tout le monde la verra.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupUndoDialog</name>
@@ -2838,7 +2946,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Checked actions will be undone (uncheck to keep):</source>
-        <translation>Les actions cochées seront annulées (décochez pour conserver) :</translation>
+        <translation>Les actions cochées seront annulées (décochez pour conserver)&#xa0;:</translation>
     </message>
     <message>
         <source>Also dismiss %1 as admin</source>
@@ -2862,19 +2970,19 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Will come back: %1</source>
-        <translation>Reviendra : %1</translation>
+        <translation>Reviendra&#xa0;: %1</translation>
     </message>
     <message>
         <source>Will be removed: %1</source>
-        <translation>Sera retiré : %1</translation>
+        <translation>Sera retiré&#xa0;: %1</translation>
     </message>
     <message>
         <source>Will be banned again: %1</source>
-        <translation>Sera banni à nouveau : %1</translation>
+        <translation>Sera banni à nouveau&#xa0;: %1</translation>
     </message>
     <message>
         <source>Will be unbanned: %1</source>
-        <translation>Sera débanni : %1</translation>
+        <translation>Sera débanni&#xa0;: %1</translation>
     </message>
     <message>
         <source>No membership changes will result from this undo.</source>
@@ -2897,7 +3005,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The name is the shared phrase: anyone who knows the name can read and post.</source>
-        <translation>Le nom est la phrase partagée : quiconque connaît le nom peut lire et publier.</translation>
+        <translation>Le nom est la phrase partagée&#xa0;: quiconque connaît le nom peut lire et publier.</translation>
     </message>
     <message>
         <source>Secret</source>
@@ -2952,7 +3060,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <name>bm::LocalApi</name>
     <message>
         <source>Port %1 cannot be used: %2</source>
-        <translation>Le port %1 ne peut pas être utilisé : %2</translation>
+        <translation>Le port %1 ne peut pas être utilisé&#xa0;: %2</translation>
     </message>
 </context>
 <context>
@@ -2998,7 +3106,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
-        <translation>Permanent : restaurer ce groupe sur un autre ordinateur nécessite ce titre et l’identité propriétaire.</translation>
+        <translation>Permanent&#xa0;: restaurer ce groupe sur un autre ordinateur nécessite ce titre et l’identité propriétaire.</translation>
     </message>
     <message>
         <source>+name (optional)</source>
@@ -3009,7 +3117,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Nom</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>Facultatif, enregistré auprès de votre nickbot depuis la propre adresse du groupe après son premier état.</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <source>Create a personal identity first</source>
         <translation>Créez d’abord une identité personnelle</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>Public — tout le monde lit, les membres écrivent</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Les personnes peuvent demander à écrire</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Adresse</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>Aléatoires, à partir de l’entropie du système</translation>
     </message>
     <message>
@@ -3113,7 +3229,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This file exists; existing vaults are never overwritten.</source>
-        <translation>Ce fichier existe ; les coffres existants ne sont jamais écrasés.</translation>
+        <translation>Ce fichier existe&#xa0;; les coffres existants ne sont jamais écrasés.</translation>
     </message>
     <message>
         <source>Vault file</source>
@@ -3173,7 +3289,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The same phrase always gives the same address. Anyone who knows or guesses it has your keys: use a long random phrase.</source>
-        <translation>La même phrase donne toujours la même adresse. Quiconque la connaît ou la devine a vos clés : utilisez une longue phrase aléatoire.</translation>
+        <translation>La même phrase donne toujours la même adresse. Quiconque la connaît ou la devine a vos clés&#xa0;: utilisez une longue phrase aléatoire.</translation>
     </message>
     <message>
         <source>Vault</source>
@@ -3189,11 +3305,11 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Trying %1 key pairs a second; next shorter address in about %2.</source>
-        <translation>%1 paires de clés essayées par seconde ; prochaine adresse plus courte dans environ %2.</translation>
+        <translation>%1 paires de clés essayées par seconde&#xa0;; prochaine adresse plus courte dans environ %2.</translation>
     </message>
     <message>
         <source>Key pair %1 of this phrase: note the number with the phrase to rebuild this address.</source>
-        <translation>Paire de clés %1 de cette phrase : notez le numéro avec la phrase pour reconstituer cette adresse.</translation>
+        <translation>Paire de clés %1 de cette phrase&#xa0;: notez le numéro avec la phrase pour reconstituer cette adresse.</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -3217,7 +3333,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Un pseudo est @ ou / suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -.</translation>
+        <translation>Un pseudo est @ ou / suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -.</translation>
     </message>
 </context>
 <context>
@@ -3244,7 +3360,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>Vous avez rejoint vous-même le canal « anonymous », les pseudos ne peuvent donc pas être recherchés par son biais. Quittez-le d’abord.</translation>
+        <translation>Vous avez rejoint vous-même le canal «&#xa0;anonymous&#xa0;», les pseudos ne peuvent donc pas être recherchés par son biais. Quittez-le d’abord.</translation>
     </message>
     <message>
         <source>Nicknames are turned off in Settings</source>
@@ -3260,7 +3376,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Ce n’est pas un pseudo valide. Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -.</translation>
+        <translation>Ce n’est pas un pseudo valide. Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -.</translation>
     </message>
     <message>
         <source>Enter an address</source>
@@ -3292,18 +3408,18 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Too many changes lately; try again tomorrow</source>
-        <translation>Trop de changements récemment ; réessayez demain</translation>
+        <translation>Trop de changements récemment&#xa0;; réessayez demain</translation>
     </message>
     <message>
         <source>The nickbot is busy; try again later</source>
-        <translation>Le nickbot est occupé ; réessayez plus tard</translation>
+        <translation>Le nickbot est occupé&#xa0;; réessayez plus tard</translation>
     </message>
     <message>
         <source>That nickname is permanent</source>
         <translation>Ce pseudo est permanent</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>Le pseudo d’un canal ne peut être enregistré que depuis le canal lui-même</translation>
     </message>
     <message>
@@ -3320,15 +3436,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Asked for %1; waiting for the nickbot</source>
-        <translation>%1 demandé ; en attente du nickbot</translation>
+        <translation>%1 demandé&#xa0;; en attente du nickbot</translation>
     </message>
     <message>
         <source>%1: %2</source>
-        <translation>%1 : %2</translation>
+        <translation>%1&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1: the nickbot did not answer</source>
-        <translation>%1 : le nickbot n’a pas répondu</translation>
+        <translation>%1&#xa0;: le nickbot n’a pas répondu</translation>
     </message>
     <message>
         <source>No nickname</source>
@@ -3348,7 +3464,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Ce nom de groupe n’est pas valide. Un nom de groupe commence par + suivi de 3 à 32 caractères : une lettre, puis des lettres, chiffres, _ ou -.</translation>
+        <translation>Ce nom de groupe n’est pas valide. Un nom de groupe commence par + suivi de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, chiffres, _ ou -.</translation>
     </message>
 </context>
 <context>
@@ -3363,7 +3479,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>Rien n’est demandé à un nickbot sans votre demande : Trouver des personnes… et Vérifier les pseudos se trouvent sur la page Contacts. Une recherche part d’un canal que tout le monde possède, si bien que le nickbot ne peut pas savoir qui demande. Cela prend quelques minutes. Désactivez les nickbots et rien n’est envoyé du tout.</translation>
+        <translation>Rien n’est demandé à un nickbot sans votre demande&#xa0;: Trouver des personnes… et Vérifier les pseudos se trouvent sur la page Contacts. Une recherche part d’un canal que tout le monde possède, si bien que le nickbot ne peut pas savoir qui demande. Cela prend quelques minutes. Désactivez les nickbots et rien n’est envoyé du tout.</translation>
     </message>
     <message>
         <source>Your nickbots</source>
@@ -3399,7 +3515,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>Aucun nickbot n’est répertorié : rien ne peut être recherché ni enregistré.</translation>
+        <translation>Aucun nickbot n’est répertorié&#xa0;: rien ne peut être recherché ni enregistré.</translation>
     </message>
     <message>
         <source>Five nickbots are listed, the most.</source>
@@ -3446,15 +3562,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -. # est réservé aux canaux.</translation>
+        <translation>Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -. # est réservé aux canaux.</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>L’enregistrement envoie un message de l’identité au nickbot, qui connaît alors l’adresse de l’identité ; le pseudo et l’adresse sont publics.</translation>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
+        <translation>L’enregistrement envoie un message de l’identité au nickbot, qui connaît alors l’adresse de l’identité&#xa0;; le pseudo et l’adresse sont publics.</translation>
     </message>
     <message>
         <source>Registered: %1</source>
-        <translation>Enregistré : %1</translation>
+        <translation>Enregistré&#xa0;: %1</translation>
     </message>
     <message>
         <source># is for chans. Start with @ for a person or / for a bot.</source>
@@ -3488,10 +3604,6 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Message</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>Les membres verront votre adresse. Si le propriétaire rend le groupe public, tout le monde la verra.</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -3520,7 +3632,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Saisissez un +name valide ou une adresse BM- de groupe.</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>Recherche de l’état du groupe dans les objets en cache…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Aucun état n’a encore été trouvé pour cette adresse. Pour un groupe privé sans nom public, vous pouvez encore attendre ou vérifier si un état arrive.</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>En attente de synchronisation avec le réseau pour trouver l’état de ce groupe…</translation>
     </message>
     <message>
@@ -3549,14 +3661,42 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This group is not accepting join requests; ask a member for an invite.</source>
-        <translation>Ce groupe n’accepte pas les demandes d’adhésion ; demandez une invitation à un membre.</translation>
+        <translation>Ce groupe n’accepte pas les demandes d’adhésion&#xa0;; demandez une invitation à un membre.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Tous les membres peuvent lire votre demande. Les membres verront votre adresse. Si le propriétaire rend le groupe public, tout le monde la verra.</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Groupe public</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>Public · %1 membres</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>Ce groupe n’accepte pas les demandes d’écriture ; demandez une invitation à un membre.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Demander à écrire</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Tout le monde peut lire votre demande. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste publique des membres.</translation>
     </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
-        <translation>Qu’avez-vous en tête ?</translation>
+        <source>What&apos;s on your mind?</source>
+        <translation>Qu’avez-vous en tête&#xa0;?</translation>
     </message>
     <message>
         <source>No identity to post from. Add one on the Identities page.</source>
@@ -3583,12 +3723,12 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Ouvrir dans l’éditeur de lettres</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>La taille de la publication, par rapport au maximum que transporte un objet Bitmessage. Les publications plus grandes demandent aussi plus de temps de préparation (preuve de travail).</translation>
     </message>
     <message>
         <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>Trop volumineuse pour être envoyée : Bitmessage transporte au plus %1 par publication. Raccourcissez-la.</translation>
+        <translation>Trop volumineuse pour être envoyée&#xa0;: Bitmessage transporte au plus %1 par publication. Raccourcissez-la.</translation>
     </message>
     <message>
         <source>Preparing your post (proof of work)…</source>
@@ -3608,7 +3748,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The post could not be sent: %1</source>
-        <translation>La publication n’a pas pu être envoyée : %1</translation>
+        <translation>La publication n’a pas pu être envoyée&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -3654,7 +3794,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Importer les données de PyBitmessage</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>Reprenez vos identités, canaux, carnet d’adresses, abonnements et lettres de PyBitmessage dans le coffre et la boîte aux lettres ouverts. Les fichiers de PyBitmessage sont seulement lus, jamais modifiés.</translation>
     </message>
     <message>
@@ -3739,19 +3879,19 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Details: %1</source>
-        <translation>Détails : %1</translation>
+        <translation>Détails&#xa0;: %1</translation>
     </message>
     <message>
         <source>%1, chans: %2</source>
-        <translation>%1, canaux : %2</translation>
+        <translation>%1, canaux&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1, unread: %2</source>
-        <translation>%1, non lues : %2</translation>
+        <translation>%1, non lues&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1, not sent: %2</source>
-        <translation>%1, non envoyées : %2</translation>
+        <translation>%1, non envoyées&#xa0;: %2</translation>
     </message>
     <message>
         <source>PyBitmessage seems to be running. You can import now, but closing it first gives a complete copy.</source>
@@ -3767,22 +3907,22 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Switched off in PyBitmessage, active here after the import: %1.</source>
-        <translation>Désactivées dans PyBitmessage, actives ici après l’importation : %1.</translation>
+        <translation>Désactivées dans PyBitmessage, actives ici après l’importation&#xa0;: %1.</translation>
     </message>
     <message>
         <source>Letters keep their dates and whether they were read. Letters PyBitmessage has not sent yet become drafts here; nothing is sent.</source>
-        <translation>Les lettres gardent leurs dates et leur état lu ou non lu. Les lettres que PyBitmessage n’a pas encore envoyées deviennent ici des brouillons ; rien n’est envoyé.</translation>
+        <translation>Les lettres gardent leurs dates et leur état lu ou non lu. Les lettres que PyBitmessage n’a pas encore envoyées deviennent ici des brouillons&#xa0;; rien n’est envoyé.</translation>
     </message>
     <message>
         <source>Not imported: network data, saved public keys, blacklist and whitelist.</source>
-        <translation>Non importés : données réseau, clés publiques enregistrées, liste noire et liste blanche.</translation>
+        <translation>Non importés&#xa0;: données réseau, clés publiques enregistrées, liste noire et liste blanche.</translation>
     </message>
     <message>
         <source>PyBitmessage keeps its data without encryption, your private keys included. If you have fully moved to ynotbit, consider deleting the folder %1. ynotbit never deletes it for you.</source>
         <translation>PyBitmessage conserve ses données sans chiffrement, vos clés privées comprises. Si vous êtes entièrement passé à ynotbit, envisagez de supprimer le dossier %1. ynotbit ne le supprime jamais à votre place.</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>Ouverture des données de PyBitmessage…</translation>
     </message>
     <message>
@@ -3835,55 +3975,55 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Letters added: %1</source>
-        <translation>Lettres ajoutées : %1</translation>
+        <translation>Lettres ajoutées&#xa0;: %1</translation>
     </message>
     <message>
         <source>Letters already here: %1</source>
-        <translation>Lettres déjà présentes : %1</translation>
+        <translation>Lettres déjà présentes&#xa0;: %1</translation>
     </message>
     <message>
         <source>Chat messages added: %1</source>
-        <translation>Messages de discussion ajoutés : %1</translation>
+        <translation>Messages de discussion ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Chat messages already here: %1</source>
-        <translation>Messages de discussion déjà présents : %1</translation>
+        <translation>Messages de discussion déjà présents&#xa0;: %1</translation>
     </message>
     <message>
         <source>Deleted chat messages left out: %1</source>
-        <translation>Messages de discussion supprimés laissés de côté : %1</translation>
+        <translation>Messages de discussion supprimés laissés de côté&#xa0;: %1</translation>
     </message>
     <message>
         <source>Identities and chans added: %1</source>
-        <translation>Identités et canaux ajoutés : %1</translation>
+        <translation>Identités et canaux ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Identities already in the vault: %1</source>
-        <translation>Identités déjà dans le coffre : %1</translation>
+        <translation>Identités déjà dans le coffre&#xa0;: %1</translation>
     </message>
     <message>
         <source>Contacts added: %1</source>
-        <translation>Contacts ajoutés : %1</translation>
+        <translation>Contacts ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Contacts added from the letters: %1</source>
-        <translation>Contacts ajoutés depuis les lettres : %1</translation>
+        <translation>Contacts ajoutés depuis les lettres&#xa0;: %1</translation>
     </message>
     <message>
         <source>Subscriptions added: %1</source>
-        <translation>Abonnements ajoutés : %1</translation>
+        <translation>Abonnements ajoutés&#xa0;: %1</translation>
     </message>
     <message>
         <source>Unsent letters kept as drafts: %1</source>
-        <translation>Lettres non envoyées gardées comme brouillons : %1</translation>
+        <translation>Lettres non envoyées gardées comme brouillons&#xa0;: %1</translation>
     </message>
     <message>
         <source>Identities that could not be used: %1</source>
-        <translation>Identités inutilisables : %1</translation>
+        <translation>Identités inutilisables&#xa0;: %1</translation>
     </message>
     <message>
         <source>You stopped the import. What was imported stays; run it again to carry on.</source>
-        <translation>Vous avez arrêté l’importation. Ce qui a été importé reste ; relancez-la pour continuer.</translation>
+        <translation>Vous avez arrêté l’importation. Ce qui a été importé reste&#xa0;; relancez-la pour continuer.</translation>
     </message>
     <message>
         <source>The import could not be finished.</source>
@@ -3891,7 +4031,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Your node now looks for letters to the new identities in the objects it holds; they may take a moment to appear.</source>
-        <translation>Votre nœud cherche maintenant des lettres pour les nouvelles identités dans les objets qu’il conserve ; elles peuvent mettre un moment à apparaître.</translation>
+        <translation>Votre nœud cherche maintenant des lettres pour les nouvelles identités dans les objets qu’il conserve&#xa0;; elles peuvent mettre un moment à apparaître.</translation>
     </message>
     <message>
         <source>Your mailbox or vault could not be written to.</source>
@@ -3993,7 +4133,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Access:</source>
-        <translation>Accès :</translation>
+        <translation>Accès&#xa0;:</translation>
     </message>
     <message>
         <source>Read</source>
@@ -4033,7 +4173,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Send letters and chats; mark, move and star them</source>
-        <translation>Envoyer des lettres et des discussions ; les marquer, les déplacer et les mettre en favoris</translation>
+        <translation>Envoyer des lettres et des discussions&#xa0;; les marquer, les déplacer et les mettre en favoris</translation>
     </message>
     <message>
         <source>Publish posts to your subscribers</source>
@@ -4088,7 +4228,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Node: %1</source>
-        <translation>Nœud : %1</translation>
+        <translation>Nœud&#xa0;: %1</translation>
     </message>
     <message>
         <source>Waiting for network objects</source>
@@ -4112,7 +4252,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Connected peers: %1 · receiving and relaying</source>
-        <translation>Pairs connectés : %1 · réception et relais</translation>
+        <translation>Pairs connectés&#xa0;: %1 · réception et relais</translation>
     </message>
     <message>
         <source>No connected peers · waiting for network</source>
@@ -4120,7 +4260,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>objects downloading: %1</source>
-        <translation>objets en téléchargement : %1</translation>
+        <translation>objets en téléchargement&#xa0;: %1</translation>
     </message>
     <message>
         <source>No mailbox open</source>
@@ -4160,7 +4300,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Choose a new filename; existing vaults are never overwritten</source>
-        <translation>Choisissez un nouveau nom de fichier ; les coffres existants ne sont jamais écrasés</translation>
+        <translation>Choisissez un nouveau nom de fichier&#xa0;; les coffres existants ne sont jamais écrasés</translation>
     </message>
     <message>
         <source>Unlock a vault first</source>
@@ -4176,7 +4316,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Choose a new filename; existing mailbox documents are never overwritten</source>
-        <translation>Choisissez un nouveau nom de fichier ; les boîtes aux lettres existantes ne sont jamais écrasées</translation>
+        <translation>Choisissez un nouveau nom de fichier&#xa0;; les boîtes aux lettres existantes ne sont jamais écrasées</translation>
     </message>
     <message>
         <source>Mailbox is in use</source>
@@ -4280,7 +4420,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Delete letter permanently?</source>
-        <translation>Supprimer définitivement la lettre ?</translation>
+        <translation>Supprimer définitivement la lettre&#xa0;?</translation>
     </message>
     <message>
         <source>This removes the letter from this mailbox. Backups are unchanged.</source>
@@ -4320,7 +4460,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Delete identity permanently?</source>
-        <translation>Supprimer définitivement l’identité ?</translation>
+        <translation>Supprimer définitivement l’identité&#xa0;?</translation>
     </message>
     <message>
         <source>This permanently removes the private key for this address. Mail already sent or received stays in your mailbox, but you will no longer be able to send as this address or read anything newly sent to it.</source>
@@ -4328,7 +4468,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This letter is %1; Bitmessage carries at most %2. Shorten it, or trim the quote.</source>
-        <translation>Cette lettre fait %1 ; Bitmessage transporte au plus %2. Raccourcissez-la ou coupez la citation.</translation>
+        <translation>Cette lettre fait %1&#xa0;; Bitmessage transporte au plus %2. Raccourcissez-la ou coupez la citation.</translation>
     </message>
     <message>
         <source>ynotbit updates</source>
@@ -4356,7 +4496,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Node stopped: %1 · outgoing objects stay queued</source>
-        <translation>Nœud arrêté : %1 · les objets sortants restent en file d’attente</translation>
+        <translation>Nœud arrêté&#xa0;: %1 · les objets sortants restent en file d’attente</translation>
     </message>
     <message>
         <source>port %1 is taken, listening on %2</source>
@@ -4368,7 +4508,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A chat from %1 was not kept: %2</source>
-        <translation>Une discussion de %1 n’a pas été conservée : %2</translation>
+        <translation>Une discussion de %1 n’a pas été conservée&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 · %2 in all</source>
@@ -4379,18 +4519,18 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>horloge système déréglée</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>L’horloge de votre ordinateur a un décalage de plus de 90 minutes. Réglez l’horloge pour que les groupes puissent se synchroniser.</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>Aucun pair connecté depuis plusieurs minutes. Vérifiez votre connexion et l’horloge de votre ordinateur.</translation>
     </message>
     <message>
         <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
 
 </source>
-        <translation>Cette identité est propriétaire de groupes ouverts : %1. Sa suppression fait perdre définitivement le contrôle de propriétaire sur ces groupes.
+        <translation>Cette identité est propriétaire de groupes ouverts&#xa0;: %1. Sa suppression fait perdre définitivement le contrôle de propriétaire sur ces groupes.
 
 </translation>
     </message>
@@ -4463,7 +4603,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Off while a proxy is set: listening would reveal your real IP address.</source>
-        <translation>Désactivé tant qu’un proxy est défini : écouter révélerait votre véritable adresse IP.</translation>
+        <translation>Désactivé tant qu’un proxy est défini&#xa0;: écouter révélerait votre véritable adresse IP.</translation>
     </message>
     <message>
         <source>SOCKS5 proxy</source>
@@ -4471,7 +4611,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Empty for a direct connection; Tor is usually 127.0.0.1:9050</source>
-        <translation>Vide pour une connexion directe ; Tor est généralement 127.0.0.1:9050</translation>
+        <translation>Vide pour une connexion directe&#xa0;; Tor est généralement 127.0.0.1:9050</translation>
     </message>
     <message>
         <source>Enter an IP address and port, e.g. 127.0.0.1:9050</source>
@@ -4507,7 +4647,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Older objects are discarded first; letters saved in the mailbox are kept.</source>
-        <translation>Les objets les plus anciens sont supprimés en premier ; les lettres enregistrées dans la boîte aux lettres sont conservées.</translation>
+        <translation>Les objets les plus anciens sont supprimés en premier&#xa0;; les lettres enregistrées dans la boîte aux lettres sont conservées.</translation>
     </message>
     <message>
         <source>Inspect retained objects again</source>
@@ -4523,7 +4663,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>CPU workers: %1</source>
-        <translation>Threads CPU : %1</translation>
+        <translation>Threads CPU&#xa0;: %1</translation>
     </message>
     <message>
         <source>System</source>
@@ -4599,7 +4739,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Reachable from outside ✓ (incoming connections: %1)</source>
-        <translation>Joignable de l’extérieur ✓ (connexions entrantes : %1)</translation>
+        <translation>Joignable de l’extérieur ✓ (connexions entrantes&#xa0;: %1)</translation>
     </message>
     <message>
         <source>No incoming connections yet</source>
@@ -4615,15 +4755,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The router does not support UPnP; forward TCP %1 manually</source>
-        <translation>Le routeur ne prend pas en charge l’UPnP ; redirigez manuellement le port TCP %1</translation>
+        <translation>Le routeur ne prend pas en charge l’UPnP&#xa0;; redirigez manuellement le port TCP %1</translation>
     </message>
     <message>
         <source>The router refused the mapping: %1</source>
-        <translation>Le routeur a refusé la redirection : %1</translation>
+        <translation>Le routeur a refusé la redirection&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
-        <translation>L’adresse Internet du routeur, %1, est partagée par le fournisseur (CGNAT) : les connexions entrantes ne peuvent pas l’atteindre</translation>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <translation>L’adresse Internet du routeur, %1, est partagée par le fournisseur (CGNAT)&#xa0;: les connexions entrantes ne peuvent pas l’atteindre</translation>
     </message>
     <message>
         <source>Changes apply at once</source>
@@ -4691,19 +4831,19 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Tor found on %1: connections go through it</source>
-        <translation>Tor trouvé sur %1 : les connexions passent par lui</translation>
+        <translation>Tor trouvé sur %1&#xa0;: les connexions passent par lui</translation>
     </message>
     <message>
         <source>Tor is not running on %1: connecting directly</source>
-        <translation>Tor ne tourne pas sur %1 : connexion directe</translation>
+        <translation>Tor ne tourne pas sur %1&#xa0;: connexion directe</translation>
     </message>
     <message>
         <source>Off while Tor is in use: listening would reveal your real IP address.</source>
-        <translation>Désactivé tant que Tor est utilisé : écouter révélerait votre véritable adresse IP.</translation>
+        <translation>Désactivé tant que Tor est utilisé&#xa0;: écouter révélerait votre véritable adresse IP.</translation>
     </message>
     <message>
         <source>Outgoing: %1 · incoming: %2</source>
-        <translation>Sortantes : %1 · entrantes : %2</translation>
+        <translation>Sortantes&#xa0;: %1 · entrantes&#xa0;: %2</translation>
     </message>
     <message>
         <source>Sounds</source>
@@ -4714,7 +4854,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Jouer un son pour les nouveaux messages</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>Les nouvelles lettres et discussions jouent le son du thème choisi.</translation>
     </message>
     <message>
@@ -4753,8 +4893,8 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
-        <translation>Suivez une adresse pour lire ce qu’elle diffuse : actualités, publications d’une personne, annonces. Elles arrivent sur la page Abonnements.</translation>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>Suivez une adresse pour lire ce qu’elle diffuse&#xa0;: actualités, publications d’une personne, annonces. Elles arrivent sur la page Abonnements.</translation>
     </message>
     <message>
         <source>BM-address or @nickname</source>
@@ -4798,7 +4938,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
-        <translation>Un pseudo est @ suivi de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -</translation>
+        <translation>Un pseudo est @ suivi de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -</translation>
     </message>
     <message>
         <source>%1 is %2</source>
@@ -4815,6 +4955,57 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 dit que %2 est %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>Passer en public</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>Passer en privé</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>Tout le monde pourra lire le titre, la description et tout ce qui sera écrit à partir de maintenant, et voir qui l’a écrit. Tout le monde verra les adresses de tous les membres, y compris de ceux qui n’ont jamais écrit, et cela est irréversible. Les membres ne sont pas consultés. Ce qui a été écrit auparavant reste privé.</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>Les messages et publications antérieurs restent publics.</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>Membres dont l’adresse deviendra publique (décochez pour les retirer d’abord) :</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>Membres qui pourront lire et écrire (décochez pour les retirer d’abord, jusqu’à %1) :</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>propriétaire</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>admin</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>Sélectionnés : %1 sur %2 max — décochez-en %3 de plus pour passer en privé.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>%1 membres resteront, %2 seront retirés avant le changement.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>%1 membres resteront.</translation>
     </message>
 </context>
 </TS>

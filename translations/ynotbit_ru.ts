@@ -64,7 +64,7 @@
         <translation>Открыть обозреватель API</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>Прочитать документацию REST API и опробовать его в браузере</translation>
     </message>
     <message>
@@ -295,7 +295,7 @@
         <translation>Добавить в контакты</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>Спросить у никбота псевдоним этого человека</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>Зашифровано для одного получателя. Прочитать сможет только он.</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>Подписано общим адресом канала: любой, кто знает фразу канала, сможет прочитать, но никто не узнает, кто написал.</translation>
     </message>
     <message>
@@ -1073,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>Слишком большое для отправки: Bitmessage передаёт не более %1 на письмо. Сократите его или урежьте цитату.</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>Размер письма относительно максимума одного объекта Bitmessage. Большие письма также дольше готовятся (доказательство работы).</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>Не удалось сохранить черновик: %1</translation>
     </message>
     <message>
@@ -1247,7 +1247,7 @@ Date: %1
         <translation>Импортировать данные PyBitmessage в этот почтовый ящик?</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit нашёл данные PyBitmessage в %1. Ваши идентичности, каналы, адресную книгу, подписки и письма можно перенести. Файлы PyBitmessage только читаются и никогда не изменяются.</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date: %1
         <translation>Не сейчас</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>Больше не спрашивать</translation>
     </message>
     <message>
@@ -1441,6 +1441,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>New chat or group</source>
         <translation>Новый чат или группа</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Публичная группа</translation>
     </message>
 </context>
 <context>
@@ -2189,7 +2193,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Оставить этот список</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>Настройки можно изменить после публикации первого состояния группы.</translation>
     </message>
     <message>
@@ -2296,6 +2300,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Send invite</source>
         <translation>Отправить приглашение</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>Публичная · участников: %1 · обновлено %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>Отписаться</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>Отписаться от группы?</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>Перестать читать эту группу и удалить её локальную историю из этого почтового ящика?</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>ожидает ключ шифрования</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Люди могут просить право писать</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>Сделать приватной…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>Сделать публичной…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>Присоединяйтесь к нашей публичной группе.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2378,6 +2418,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>Ваш адрес увидят все.</translation>
     </message>
 </context>
 <context>
@@ -2570,7 +2614,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Синхронизация с группой…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>Ожидание первого состояния группы…</translation>
     </message>
     <message>
@@ -2794,7 +2838,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Свёрнутые сообщения от %1</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>Этих сообщений больше нет в кэше узла.</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Could not post</source>
         <translation>Не удалось опубликовать</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>Группа стала публичной: ваш адрес в списке и всё, что вы напишете, видно всем.</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Попросить право писать</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>Этот пост был написан, когда группа была приватной, поэтому его тема и текст не процитированы.</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>Просьба о праве писать отправлена — ожидается решение владельца или администратора.</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>Вы читаете эту публичную группу.</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>Вы читаете эту публичную группу. Просьбы о праве писать закрыты; попросите приглашение у участника.</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Запросить вступление</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>Эта группа стала приватной.</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>Группа стала публичной: ваш адрес в списке и всё, что вы напишете, видно всем</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>Эта группа стала приватной</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>Не отправлено: группа теперь публичная</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Идентичность</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Короткое сообщение владельцу или администраторам (необязательно)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Сообщение</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Вашу просьбу смогут прочитать все. Если вам разрешат писать, ваш адрес появится в открытом списке участников.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Все участники смогут прочитать ваш запрос и увидеть ваш адрес. Если владелец сделает группу публичной, его увидят все.</translation>
     </message>
 </context>
 <context>
@@ -3009,7 +3117,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Название</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>Необязательно; регистрируется через ваш nickbot с собственного адреса группы после её первого состояния.</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Create a personal identity first</source>
         <translation>Сначала создайте личную идентичность</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>Публичная — читают все, пишут участники</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Люди могут просить право писать</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Адрес</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>Случайные, из энтропии системы</translation>
     </message>
     <message>
@@ -3303,7 +3419,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Этот псевдоним постоянный</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>Псевдоним канала можно зарегистрировать только от имени самого канала</translation>
     </message>
     <message>
@@ -3449,7 +3565,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Псевдоним — это @, / или #, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -. # — только для каналов.</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>При регистрации идентичность отправляет никботу одно сообщение, поэтому никбот узнаёт её адрес; псевдоним и адрес публичны.</translation>
     </message>
     <message>
@@ -3488,10 +3604,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Сообщение</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>Участники увидят ваш адрес. Если владелец сделает группу публичной, его увидят все.</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
@@ -3520,7 +3632,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Введите корректное +name или BM- адрес группы.</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>Поиск состояния группы в объектах кэша…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Состояние для этого адреса пока не найдено. Для приватной группы без публичного имени можно подождать или запросить вступление, когда придёт состояние.</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>Ожидание синхронизации с сетью для поиска состояния этой группы…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>Эта группа не принимает запросы на вступление; попросите приглашение у участника.</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Все участники смогут прочитать ваш запрос и увидеть ваш адрес. Если владелец сделает группу публичной, его увидят все.</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Публичная группа</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>Публичная · участников: %1</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>Эта группа не принимает просьбы о праве писать; попросите приглашение у участника.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Читать</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Попросить право писать</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Вашу просьбу смогут прочитать все. Если вам разрешат писать, ваш адрес появится в открытом списке участников.</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>О чём вы думаете?</translation>
     </message>
     <message>
@@ -3583,7 +3723,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Открыть в редакторе писем</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>Размер поста относительно максимума одного объекта Bitmessage. Большие посты также дольше готовятся (доказательство работы).</translation>
     </message>
     <message>
@@ -3654,7 +3794,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Импорт данных PyBitmessage</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>Перенесите идентичности, каналы, адресную книгу, подписки и письма из PyBitmessage в открытые хранилище и почтовый ящик. Файлы PyBitmessage только читаются и никогда не изменяются.</translation>
     </message>
     <message>
@@ -3782,7 +3922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage хранит свои данные без шифрования, в том числе закрытые ключи. Если вы полностью перешли на ynotbit, подумайте об удалении папки %1. ynotbit сам её никогда не удаляет.</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>Открываются данные PyBitmessage…</translation>
     </message>
     <message>
@@ -4379,11 +4519,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>системные часы сбиты</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>Часы вашего компьютера отстают или спешат более чем на 90 минут. Настройте время, чтобы группы могли синхронизироваться.</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>Нет подключённых пиров уже несколько минут. Проверьте подключение и системные часы компьютера.</translation>
     </message>
     <message>
@@ -4622,7 +4762,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Роутер отказал в пробросе: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>Интернет-адрес роутера %1 провайдер делит между абонентами (CGNAT): входящие соединения до него не дойдут</translation>
     </message>
     <message>
@@ -4714,7 +4854,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Воспроизводить звук при новых сообщениях</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>При новых письмах и сообщениях в чате проигрывается звук выбранной темы.</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>Подпишитесь на адрес, чтобы читать его рассылки: новости, записи человека, объявления. Они приходят на страницу «Подписки».</translation>
     </message>
     <message>
@@ -4815,6 +4955,57 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 сообщает: %2 — это %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>Сделать публичной</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>Сделать приватной</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>Любой сможет читать название, описание и всё, что будет написано дальше, и видеть, кто это написал. Все увидят адреса всех участников, в том числе тех, кто ни разу не писал, и это нельзя отменить. Участников не спрашивают. Написанное раньше остаётся приватным.</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>Ранние сообщения и посты останутся публичными.</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>Участники, чьи адреса станут открытыми (снимите галочку, чтобы сначала исключить):</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>Участники, которые смогут читать и писать (снимите галочку, чтобы сначала исключить, не более %1):</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>владелец</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>администратор</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>Выбрано: %1 из %2 макс. — снимите галочку ещё с %3, чтобы сделать группу приватной.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>Останется участников: %1, перед переходом будет исключено: %2.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>Останется участников: %1.</translation>
     </message>
 </context>
 </TS>

@@ -85,4 +85,21 @@ class GroupAboutDialog : public QDialog {
     QVBoxLayout *waitingLayout_ = nullptr;
     QVBoxLayout *settingsLayout_ = nullptr;
 };
+
+class SwitchKindDialog : public QDialog {
+    Q_OBJECT
+  public:
+    SwitchKindDialog(Session &session, const QString &group, bool toPublic,
+                     QWidget *parent = nullptr);
+
+  private:
+    void updateState();
+    void apply();
+    Session &session_;
+    QString group_;
+    bool toPublic_ = false;
+    QListWidget *membersList_ = nullptr;
+    QLabel *countLabel_ = nullptr;
+    QPushButton *confirmButton_ = nullptr;
+};
 } // namespace bm

@@ -531,7 +531,7 @@ Each step gets its own plan and can be merged alone.
 3. Keys, state, rules and limits in `bmclient`, with test vectors. Nothing is sent. Done on 2026-12-23.
 4. The engine: catching up with the network, group keys, the pass for one key, storage, all messages, restoring. Tested without a window. What the node does for catching up can be merged ahead of the rest, because after a sleep it should bring ordinary mail sooner too. Done on 2027-01-01.
 5. Private groups in the app: making, opening and restoring a group, inviting, asking to join, admins and Waiting, the chat, the posts, the link between them and the limits. Done on 2027-01-01.
-6. Public groups in the app: following, asking to write, and the switch.
+6. Public groups in the app: following, asking to write, and the switch. Done on 2027-01-02.
 7. The coordinator on a server: the file, the orders, and a program built on bmbot. The format has `server`, `order` and the coordinator's own wrap from step 3 on. bmbot has its own node, reads its keys from a file, and sends and receives letters and chats. It still has to learn broadcasts and groups.
 8. The join form (`door`), once the cards of the mini apps design are there (its steps 1 and 2); the checker needs its steps 3 and 7 too. Until then a request carries plain words, and against junk there are *Refuse all requests* and the switch that turns requests off.
 

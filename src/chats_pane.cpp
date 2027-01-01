@@ -266,10 +266,11 @@ void ChatRow::setVia(const QString &address, const QString &name) {
     updateTip();
     update();
 }
-void ChatRow::setGroup(bool group) {
-    if (group == group_)
+void ChatRow::setGroup(bool group, bool isPublic) {
+    if (group == group_ && isPublic == groupPublic_)
         return;
     group_ = group;
+    groupPublic_ = isPublic;
     updateTip();
     update();
 }
@@ -340,8 +341,8 @@ void ChatRow::paintEvent(QPaintEvent *) {
         p.setPen(Qt::NoPen);
         p.setBrush(ground);
         p.drawRoundedRect(QRect(x - 2, y - 2, size + 4, size + 4), 4, 4);
-        const auto pix =
-            materialIcon("lock", selected ? text : muted).pixmap(QSize(size, size), ratio);
+        const auto pix = materialIcon(groupPublic_ ? "globe" : "lock", selected ? text : muted)
+                             .pixmap(QSize(size, size), ratio);
         p.drawPixmap(x, y, pix);
     };
     const auto drawAvatar = [&](int x, int y, int size) {

@@ -3249,9 +3249,10 @@ void DesktopWindow::refreshChannels() {
                 label += " ?";
             const auto lastAuthor = g["lastAuthor"].toString();
             const auto lastPreview = g["lastPreview"].toString();
+            const bool isPublic = g["isPublic"].toBool();
             const QString body =
                 lastPreview.isEmpty()
-                    ? tr("Private group")
+                    ? (isPublic ? tr("Public group") : tr("Private group"))
                     : (lastAuthor.isEmpty() ? lastPreview : lastAuthor + ": " + lastPreview);
             combined << QVariantMap{{"key", "group:" + addr},
                                     {"address", addr},
@@ -3263,7 +3264,8 @@ void DesktopWindow::refreshChannels() {
                                     {"outgoing", false},
                                     {"state", QString()},
                                     {"unread", g["unreadTotal"].toInt()},
-                                    {"isGroup", true}};
+                                    {"isGroup", true},
+                                    {"isPublic", isPublic}};
         }
         std::stable_sort(
             combined.begin(), combined.end(), [](const QVariant &a, const QVariant &b) {
@@ -3339,7 +3341,7 @@ void DesktopWindow::refreshChannels() {
         if (auto row = qobject_cast<ChatRow *>(chip)) {
             const auto info = chatInfo.value(chipKey);
             row->setCollapsed(collapsed);
-            row->setGroup(info.value("isGroup").toBool());
+            row->setGroup(info.value("isGroup").toBool(), info.value("isPublic").toBool());
             row->setRequestsRow(info.value("isRequests").toBool());
             row->setVia(severalIdentities && !info.value("isGroup").toBool() &&
                                 !info.value("isRequests").toBool()

@@ -298,13 +298,16 @@ void Session::checkGroupEvents() {
         bool newUnmuted = false;
         for (const auto &row : store.groups()) {
             const auto addr = q(row.address);
+            const auto *g = client_->groups().find(*mailboxCore_, *vaultCore_, row.address);
+            // Followers get unread counts, never notifications (Section 13).
+            const bool notifyMessages = g && g->state && g->settled.list.members.count(g->me) > 0;
             for (const bool post : {false, true}) {
                 const auto msgs = store.messages(row.address, post);
                 for (const auto &m : msgs) {
                     if (quint64(m.seq) > maxSeq) {
                         maxSeq = quint64(m.seq);
-                        if (arrivalsPrimed_ && m.unread && !isGroupMuted(addr, post) &&
-                            !isGroupPersonMuted(addr, q(m.author)))
+                        if (arrivalsPrimed_ && notifyMessages && m.unread &&
+                            !isGroupMuted(addr, post) && !isGroupPersonMuted(addr, q(m.author)))
                             newUnmuted = true;
                     }
                 }
@@ -391,6 +394,11 @@ QVariantList Session::groups() const {
                 hasState && std::find(g->settled.list.admins.begin(), g->settled.list.admins.end(),
                                       g->me) != g->settled.list.admins.end();
             const bool isMember = hasState && g->settled.list.members.count(g->me) > 0;
+            const bool becamePrivate =
+                hasState && g->settled.list.kind == bmc::group::Kind::Public && !g->receives;
+            const bool isPublic =
+                hasState && g->settled.list.kind == bmc::group::Kind::Public && g->receives;
+            const bool isFollower = hasState && isPublic && !isMember;
             const QString gName = hasState ? q(g->state->name) : QString();
             const qint64 published =
                 hasState && !g->book.states.empty() ? bmc::group::currentOf(g->book).last : 0;
@@ -432,10 +440,14 @@ QVariantList Session::groups() const {
                 {"isAdmin", isAdmin},
                 {"isBoss", isOwner || isAdmin},
                 {"isMember", isMember},
+                {"isPublic", isPublic},
+                {"becamePrivate", becamePrivate},
+                {"kind", isPublic ? QString("public") : QString("private")},
+                {"isFollower", isFollower},
                 {"receives", g->receives},
                 {"catchingUp", g->catchingUp},
                 {"closed", g->settled.closed || (hasState && g->state->closed)},
-                {"requests", hasState ? g->state->requests : false},
+                {"requests", hasState ? g->book.requests : false},
                 {"history", hasState ? g->settled.list.history : false},
                 {"hasState", hasState},
                 {"rev", hasState ? qint64(g->state->rev) : qint64(0)},
@@ -513,6 +525,27 @@ QVariantMap Session::groupInfo(const QString &address) const {
         }
         const auto disp = disambiguatedNames(allPeople, localNames, nickMap);
 
+        // Track the latest switch between Private and Public (Section 9).
+        qint64 switchedToPublicAt = 0, switchedToPrivateAt = 0;
+        for (const auto &line : store.lines(st(address))) {
+            if (line.change == bmc::group::Change::Public)
+                switchedToPublicAt = std::max<qint64>(switchedToPublicAt, line.time);
+            else if (line.change == bmc::group::Change::Private)
+                switchedToPrivateAt = std::max<qint64>(switchedToPrivateAt, line.time);
+        }
+        bool hasWrittenSincePublicSwitch = false;
+        if (switchedToPublicAt > 0 && !g->me.empty()) {
+            for (const auto &m : store.messages(st(address), false))
+                if (m.author == g->me && m.time >= switchedToPublicAt)
+                    hasWrittenSincePublicSwitch = true;
+            for (const auto &m : store.messages(st(address), true))
+                if (m.author == g->me && m.time >= switchedToPublicAt)
+                    hasWrittenSincePublicSwitch = true;
+        }
+        info["switchedToPublicAt"] = switchedToPublicAt;
+        info["switchedToPrivateAt"] = switchedToPrivateAt;
+        info["hasWrittenSincePublicSwitch"] = hasWrittenSincePublicSwitch;
+
         // Who has written at least one signed message in this group (chat, post, or statement).
         QSet<QString> writers;
         for (const auto &m : store.messages(st(address), false))
@@ -540,6 +573,7 @@ QVariantMap Session::groupInfo(const QString &address) const {
                     {"by", q(mem.by)},
                     {"byName", mem.by.empty() ? QString() : disp.value(q(mem.by), q(mem.by))},
                     {"hasWritten", own || writers.contains(qa)},
+                    {"keyMissing", list.kind == bmc::group::Kind::Private && mem.key.empty()},
                     {"muted", isGroupPersonMuted(address, qa)},
                     {"isMe", addr == g->me},
                 };
@@ -1200,19 +1234,20 @@ QVariantMap Session::parseInboxInvite(const QString &letterHash) const {
 }
 
 QString Session::groupCreate(const QString &owner, const QString &title, const QString &name,
-                             const QString &about, bool requests, bool history) {
+                             const QString &about, bool requests, bool history, bool isPublic) {
     QString created;
     attempt([&] {
         check(mailboxOpen(), tr("Open a mailbox first"));
         check(unlocked(), tr("Unlock a vault first"));
         bmc::group::Order wishes;
-        wishes.kind = bmc::group::Kind::Private;
+        wishes.kind = isPublic ? bmc::group::Kind::Public : bmc::group::Kind::Private;
         if (!name.trimmed().isEmpty())
             wishes.name = st(name.trimmed());
         if (!about.trimmed().isEmpty())
             wishes.about = st(about.trimmed());
         wishes.requests = requests;
-        wishes.history = history;
+        if (!isPublic)
+            wishes.history = history;
         created =
             q(client_->groups().create(*mailboxCore_, *vaultCore_, st(owner), st(title.trimmed()),
                                        std::move(wishes), bmc::now() * 1000));

@@ -1,5 +1,5 @@
 #pragma once
-// The main view of an open private group: header with Chat and Posts tabs, status banners,
+// The main view of an open group: header with Chat and Posts tabs, status banners,
 // chronological Chat stream (messages, event lines, folded flood lines, inline Post cards,
 // outgoing status rows, 4 KB chat cap with "Make it a post"), and Posts master-detail tab with
 // rich LetterView rendering and Markdown/image/file post composer.
@@ -8,6 +8,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QWidget>
+class QFrame;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
@@ -34,7 +35,9 @@ class GroupPane : public QWidget {
     int currentTab() const; // 0 = Chat, 1 = Posts
     void showTab(int tab);
     void openPostBySeq(qint64 seq);
-    void openNewPostDialog(const QString &initialSubject = {}, const QString &initialBody = {});
+    void openNewPostDialog(const QString &initialSubject = {}, const QString &initialBody = {},
+                           const QString &note = {});
+    void openAskDialog(bool forPublicWrite);
     void openAboutDialog(int initialTab = 0);
 
   signals:
@@ -59,6 +62,8 @@ class GroupPane : public QWidget {
     QString group_;
     bool dark_ = false;
     bool canWrite_ = false;
+    bool isPublic_ = false;
+    qint64 switchedToPublicAt_ = 0;
     qint64 chatByteLimit_ = 4096;
     qint64 postByteLimit_ = 261000;
     QSet<QString> revealedHidden_;
@@ -85,6 +90,10 @@ class GroupPane : public QWidget {
     QPlainTextEdit *composer_ = nullptr;
     QPushButton *sendBtn_ = nullptr;
     QWidget *composeBox_ = nullptr;
+    QFrame *publicSwitchNote_ = nullptr;
+    QWidget *followerChatBar_ = nullptr;
+    QLabel *followerChatLabel_ = nullptr;
+    QPushButton *followerChatAskBtn_ = nullptr;
 
     // Posts tab
     QListWidget *postList_ = nullptr;
@@ -93,5 +102,8 @@ class GroupPane : public QWidget {
     QPushButton *postReplyBtn_ = nullptr;
     QPushButton *postHideBtn_ = nullptr;
     LetterView *postBody_ = nullptr;
+    QWidget *followerPostsBar_ = nullptr;
+    QLabel *followerPostsLabel_ = nullptr;
+    QPushButton *followerPostsAskBtn_ = nullptr;
 };
 } // namespace bm

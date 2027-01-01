@@ -981,6 +981,11 @@ QIcon materialIcon(const QString &name, QColor color) {
         p.setFont(QFont(QApplication::font().family(), 14, QFont::Bold));
         p.setPen(color);
         p.drawText(QRectF(0, 0, 40, 40), Qt::AlignCenter, "0x");
+    } else if (name == "globe") {
+        p.drawEllipse(QPointF(20, 20), 12, 12);
+        p.drawEllipse(QPointF(20, 20), 5.5, 12);
+        p.drawLine(QPointF(8.5, 16), QPointF(31.5, 16));
+        p.drawLine(QPointF(8.5, 24), QPointF(31.5, 24));
     } else if (name == "lock") {
         p.drawRoundedRect(QRectF(10, 18, 20, 14), 3, 3);
         QPainterPath shackle;

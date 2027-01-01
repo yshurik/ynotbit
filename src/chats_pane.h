@@ -31,8 +31,8 @@ class ChatRow : public QPushButton {
     void setSummary(const QString &body, qint64 received, ChatTick tick, int unread);
     // The identity the chat is under, shown when there are several; empty to hide it.
     void setVia(const QString &address, const QString &name);
-    // Group rows carry a lock badge; the Requests row shows the groups icon.
-    void setGroup(bool group);
+    // Group rows carry a lock (private) or globe (public) badge; Requests shows the groups icon.
+    void setGroup(bool group, bool isPublic = false);
     void setRequestsRow(bool requests);
     void setCollapsed(bool collapsed);
     QString preview() const {
@@ -67,6 +67,7 @@ class ChatRow : public QPushButton {
     int unread_ = 0;
     bool collapsed_ = false;
     bool group_ = false;
+    bool groupPublic_ = false;
     bool requestsRow_ = false;
 };
 // The open chat: its peer's name, the thread, and the composer. Navigation belongs to

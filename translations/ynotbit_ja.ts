@@ -64,7 +64,7 @@
         <translation>API エクスプローラーを開く</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>REST API のドキュメントをブラウザーで読み、試す</translation>
     </message>
     <message>
@@ -295,7 +295,7 @@
         <translation>連絡先に追加</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>この人のニックネームをニックボットに尋ねる</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>1 人の受信者宛てに暗号化されます。その人だけが読めます。</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>チャンネルの共有アドレスで署名されます。チャンネルのフレーズを知っている人なら誰でも読めますが、誰が書いたかは誰にもわかりません。</translation>
     </message>
     <message>
@@ -1073,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 通あたり最大 %1 です。短くするか、引用を削ってください。</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>手紙のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな手紙ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>下書きを保存できませんでした：%1</translation>
     </message>
     <message>
@@ -1247,7 +1247,7 @@ Date: %1
         <translation>PyBitmessage のデータをこのメールボックスにインポートしますか？</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit が %1 に PyBitmessage のデータを見つけました。ID、チャンネル、アドレス帳、購読、メールを取り込めます。PyBitmessage 自身のファイルは読み取るだけで、変更されません。</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date: %1
         <translation>今はしない</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>今後は確認しない</translation>
     </message>
     <message>
@@ -1441,6 +1441,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>New chat or group</source>
         <translation>新しいチャットまたはグループ</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>公開グループ</translation>
     </message>
 </context>
 <context>
@@ -2189,7 +2193,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>リストを保持</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>グループの最初の状態が公開されると、設定を変更できるようになります。</translation>
     </message>
     <message>
@@ -2296,6 +2300,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Send invite</source>
         <translation>招待を送信</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>公開 · %1 メンバー · 最終更新 %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>フォロー解除</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>グループのフォローを解除しますか？</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>このグループのフォローを解除し、このメールボックスからローカル履歴を削除しますか？</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>暗号鍵の取得待ち</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>書き込みリクエストを受け付ける</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>非公開に切り替え…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>公開に切り替え…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>公開グループに参加しませんか。</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2378,6 +2418,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Close</source>
         <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>あなたのアドレスは誰でも閲覧できます。</translation>
     </message>
 </context>
 <context>
@@ -2570,7 +2614,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>グループと同期しています…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>グループの最初の状態を待っています…</translation>
     </message>
     <message>
@@ -2794,7 +2838,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>%1 からの折りたたまれたメッセージ</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>これらのメッセージはノードのキャッシュにもう残っていません。</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Could not post</source>
         <translation>投稿できませんでした</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>このグループは公開されました。メンバー一覧のあなたのアドレスや今後の書き込みは誰でも閲覧できます。</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>書き込みをリクエスト</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>その投稿はグループが非公開だった時に書かれたため、件名と本文は引用されませんでした。</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>書き込みリクエストを送信しました — オーナーまたは管理者の承認待ちです。</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>この公開グループをフォローしています。</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>この公開グループをフォローしています。書き込みリクエストは閉じられているため、メンバーに招待を依頼してください。</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>参加をリクエスト</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>このグループは非公開になりました。</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>このグループは公開されました。メンバー一覧のあなたのアドレスや今後の書き込みは誰でも閲覧できます</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>このグループは非公開になりました</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>未送信: グループは現在公開されています</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>オーナーまたは管理者への短いメッセージ（任意）</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>メッセージ</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>リクエストは誰でも読めます。書き込みが許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>すべてのメンバーがリクエストを読め、あなたのアドレスを見ることができます。オーナーがグループを公開すると、誰でも見られるようになります。</translation>
     </message>
 </context>
 <context>
@@ -3009,7 +3117,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>名前</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>任意。最初の状態の後に、グループ自身のアドレスから nickbot に登録されます。</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Create a personal identity first</source>
         <translation>まず個人の ID を作成してください</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>公開 — 誰でも閲覧可、メンバーが書き込み</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>書き込みリクエストを受け付ける</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>アドレス</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>ランダム（システムのエントロピーから）</translation>
     </message>
     <message>
@@ -3303,7 +3419,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>そのニックネームは固定されています</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>チャンネルのニックネームは、そのチャンネル自身からのみ登録できます</translation>
     </message>
     <message>
@@ -3449,7 +3565,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>ニックネームは @、/ または # に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。# はチャンネル専用です。</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>登録すると、IDからニックボットへ1通のメッセージが送られ、ニックボットはそのIDのアドレスを知ることになります。ニックネームとアドレスは公開されます。</translation>
     </message>
     <message>
@@ -3488,10 +3604,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>メッセージ</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>メンバーにはあなたのアドレスが表示されます。オーナーがグループを公開にすると、誰にでも表示されます。</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -3520,7 +3632,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>有効な +name または BM- グループアドレスを入力してください。</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>キャッシュ済みオブジェクトからグループの状態を探しています…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>このアドレスの状態はまだ見つかっていません。公開名のない非公開グループの場合は、そのまま待つか状態が届いたときに問い合わせることができます。</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>このグループの状態を見つけるため、ネットワークとの同期を待っています…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>このグループは参加リクエストを受け付けていません。メンバーに招待を依頼してください。</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>すべてのメンバーがリクエストを読め、あなたのアドレスを見ることができます。オーナーがグループを公開すると、誰でも見られるようになります。</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>公開グループ</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>公開 · %1 メンバー</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>このグループは書き込みリクエストを受け付けていません。メンバーに招待を依頼してください。</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>読む</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>書き込みをリクエスト</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>リクエストは誰でも読めます。書き込みが許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>いま何を考えていますか？</translation>
     </message>
     <message>
@@ -3583,7 +3723,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>作成画面で開く</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>投稿のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな投稿ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
     </message>
     <message>
@@ -3654,7 +3794,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage のデータをインポート</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>PyBitmessage の ID、チャンネル、アドレス帳、購読、メールを、開いている保管庫とメールボックスに取り込みます。PyBitmessage 自身のファイルは読み取るだけで、変更されません。</translation>
     </message>
     <message>
@@ -3782,7 +3922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage はデータ（秘密鍵を含む）を暗号化せずに保存しています。ynotbit に完全に移行した場合は、フォルダー %1 の削除を検討してください。ynotbit が自動で削除することはありません。</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>PyBitmessage のデータを開いています…</translation>
     </message>
     <message>
@@ -4379,11 +4519,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>システム時計にずれがあります</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>コンピューターの時計が 90 分以上ずれています。グループを同期できるよう時計を合わせてください。</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>数分間ピアに接続できていません。ネットワーク接続とコンピューターの時計を確認してください。</translation>
     </message>
     <message>
@@ -4622,7 +4762,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>ルーターがポート転送を拒否しました: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>ルーターのインターネットアドレス %1 はプロバイダーが共有しています（キャリアグレード NAT）。外部からの接続は届きません</translation>
     </message>
     <message>
@@ -4714,7 +4854,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>新しいメッセージでサウンドを再生</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>新しいメールやチャットで選択したテーマのサウンドを再生します。</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>アドレスを購読すると、そのアドレスのブロードキャスト（ニュース、個人の投稿、お知らせなど）を読めます。「購読」ページに届きます。</translation>
     </message>
     <message>
@@ -4815,6 +4955,57 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 によると、%2 は %3 です</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>公開に切り替え</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>非公開に切り替え</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>今後は誰でもタイトル、説明、すべての書き込みと作成者を閲覧できるようになります。一度も書き込んだことがない人も含め全メンバーのアドレスが公開され、元に戻すことはできません。メンバーへの確認は行われません。以前の内容は非公開のままです。</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>以前のメッセージと投稿は公開されたまま残ります。</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>アドレスが公開されるメンバー（先に除外するにはチェックを外してください）:</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>閲覧・書き込みできるメンバー（先に除外するにはチェックを外してください、最大 %1 名）:</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>オーナー</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>管理者</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>選択中: %1 / 最大 %2 — 非公開に切り替えるにはさらに %3 名のチェックを外してください。</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>%1 名のメンバーが残り、切り替え前に %2 名が除外されます。</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>%1 名のメンバーが残ります。</translation>
     </message>
 </context>
 </TS>

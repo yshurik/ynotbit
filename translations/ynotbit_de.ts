@@ -64,7 +64,7 @@
         <translation>API-Explorer öffnen</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>Lies die Dokumentation der REST-API und probiere sie im Browser aus</translation>
     </message>
     <message>
@@ -295,7 +295,7 @@
         <translation>Zu Kontakten hinzufügen</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>Einen nickbot nach dem Nickname dieser Person fragen</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>Für einen einzigen Empfänger verschlüsselt. Nur diese Person kann ihn lesen.</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>Mit der gemeinsamen Adresse des Kanals signiert: Wer die Kanal-Passphrase kennt, kann ihn lesen, und niemand kann erkennen, wer ihn geschrieben hat.</translation>
     </message>
     <message>
@@ -1073,11 +1073,11 @@ Füge einen mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben hinzu o
         <translation>Zu groß zum Senden: Bitmessage transportiert höchstens %1 pro Brief. Kürze ihn oder das Zitat.</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>Die Größe des Briefs im Verhältnis zum Höchstwert, den ein Bitmessage-Objekt transportiert. Größere Briefe brauchen außerdem länger zur Vorbereitung (Arbeitsnachweis).</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>Dieser Entwurf konnte nicht gespeichert werden: %1</translation>
     </message>
     <message>
@@ -1247,7 +1247,7 @@ Datum: %1
         <translation>Deine PyBitmessage-Daten in dieses Postfach importieren?</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit hat PyBitmessage-Daten in %1 gefunden. Deine Identitäten, Kanäle, dein Adressbuch, deine Abonnements und Briefe können übernommen werden. Die Dateien von PyBitmessage werden nur gelesen, nie verändert.</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Datum: %1
         <translation>Nicht jetzt</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>Nicht mehr fragen</translation>
     </message>
     <message>
@@ -1441,6 +1441,10 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
     <message>
         <source>New chat or group</source>
         <translation>Neuer Chat oder neue Gruppe</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Öffentliche Gruppe</translation>
     </message>
 </context>
 <context>
@@ -2189,7 +2193,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Liste behalten</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>Einstellungen können geändert werden, sobald der erste Zustand der Gruppe veröffentlicht wurde.</translation>
     </message>
     <message>
@@ -2296,6 +2300,42 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <source>Send invite</source>
         <translation>Einladung senden</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>Öffentlich · %1 Mitglieder · zuletzt aktualisiert %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>Nicht mehr folgen</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>Gruppe nicht mehr folgen?</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>Dieser Gruppe nicht mehr folgen und ihren lokalen Verlauf aus diesem Postfach entfernen?</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>wartet auf Verschlüsselungsschlüssel</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Personen können Schreibrechte anfragen</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>Auf privat umstellen…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>Auf öffentlich umstellen…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>Tritt unserer öffentlichen Gruppe bei.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2378,6 +2418,10 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>Jeder wird Ihre Adresse sehen.</translation>
     </message>
 </context>
 <context>
@@ -2570,7 +2614,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Gruppe wird synchronisiert…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>Wartet auf den ersten Zustand der Gruppe…</translation>
     </message>
     <message>
@@ -2794,7 +2838,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Eingeklappte Nachrichten von %1</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>Diese Nachrichten befinden sich nicht mehr im Cache des Knotens.</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
     <message>
         <source>Could not post</source>
         <translation>Konnte nicht veröffentlicht werden</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>Die Gruppe ist jetzt öffentlich: Jeder kann Ihre Adresse in der Liste sehen und lesen, was Sie schreiben.</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Schreibrechte anfragen</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>Dieser Beitrag wurde geschrieben, als die Gruppe privat war; Betreff und Text wurden daher nicht zitiert.</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>Anfrage auf Schreibrechte gesendet — wartet auf Freigabe durch Eigentümer oder Admin.</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>Sie folgen dieser öffentlichen Gruppe.</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>Sie folgen dieser öffentlichen Gruppe. Anfragen auf Schreibrechte sind geschlossen; bitten Sie ein Mitglied um eine Einladung.</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Beitritt anfragen</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>Diese Gruppe ist jetzt privat.</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>Die Gruppe ist jetzt öffentlich: Jeder kann Ihre Adresse in der Liste sehen und lesen, was Sie schreiben</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>Diese Gruppe ist jetzt privat</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>Nicht gesendet: Die Gruppe ist jetzt öffentlich</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Identität</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Kurze Nachricht an Eigentümer oder Admins (optional)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Nachricht</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Jeder kann Ihre Anfrage lesen. Wenn Ihnen das Schreiben erlaubt wird, erscheint Ihre Adresse in der offenen Mitgliederliste.</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Alle Mitglieder können Ihre Anfrage lesen. Die Mitglieder sehen Ihre Adresse. Wenn der Eigentümer die Gruppe öffentlich macht, sieht sie jeder.</translation>
     </message>
 </context>
 <context>
@@ -3009,7 +3117,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Name</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>Optional, wird nach dem ersten Zustand über die eigene Adresse der Gruppe bei deinem nickbot registriert.</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <source>Create a personal identity first</source>
         <translation>Erstelle zuerst eine persönliche Identität</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>Öffentlich — alle lesen, Mitglieder schreiben</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>Personen können Schreibrechte anfragen</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Adresse</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>Zufällig, aus der Entropie des Systems</translation>
     </message>
     <message>
@@ -3303,7 +3419,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Dieser Nickname ist dauerhaft</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>Der Nickname eines Kanals kann nur vom Kanal selbst registriert werden</translation>
     </message>
     <message>
@@ -3449,7 +3565,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Ein Nickname ist @, / oder # gefolgt von einem Namen aus 3 bis 32 Zeichen: ein Buchstabe, dann Buchstaben, Ziffern, _ oder -. # ist nur für Kanäle.</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>Beim Registrieren geht eine Nachricht von der Identität an den nickbot, der dann die Adresse der Identität kennt; Nickname und Adresse sind öffentlich.</translation>
     </message>
     <message>
@@ -3488,10 +3604,6 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Nachricht</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>Die Mitglieder werden deine Adresse sehen. Wenn der Eigentümer die Gruppe öffentlich macht, sieht sie jeder.</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
@@ -3520,7 +3632,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Gib einen gültigen +name oder eine BM-Gruppenadresse ein.</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>Suche nach dem Zustand der Gruppe in zwischengespeicherten Objekten…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Für diese Adresse wurde noch kein Zustand gefunden. Bei einer privaten Gruppe ohne öffentlichen Namen kannst du weiter warten oder anfragen, ob ein Zustand eintrifft.</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>Wartet auf die Synchronisierung mit dem Netzwerk, um den Zustand dieser Gruppe zu finden…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>Diese Gruppe nimmt keine Beitrittsanfragen an; bitte ein Mitglied um eine Einladung.</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Alle Mitglieder können Ihre Anfrage lesen. Die Mitglieder sehen Ihre Adresse. Wenn der Eigentümer die Gruppe öffentlich macht, sieht sie jeder.</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>Öffentliche Gruppe</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>Öffentlich · %1 Mitglieder</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>Diese Gruppe nimmt keine Anfragen auf Schreibrechte an; bitten Sie ein Mitglied um eine Einladung.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lesen</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Schreibrechte anfragen</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Jeder kann Ihre Anfrage lesen. Wenn Ihnen das Schreiben erlaubt wird, erscheint Ihre Adresse in der offenen Mitgliederliste.</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>Was beschäftigt dich?</translation>
     </message>
     <message>
@@ -3583,7 +3723,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Im Briefeditor öffnen</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>Die Größe des Beitrags im Verhältnis zum Höchstwert, den ein Bitmessage-Objekt transportiert. Größere Beiträge brauchen außerdem länger zur Vorbereitung (Arbeitsnachweis).</translation>
     </message>
     <message>
@@ -3654,7 +3794,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>PyBitmessage-Daten importieren</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>Übernimm deine Identitäten, Kanäle, dein Adressbuch, deine Abonnements und Briefe aus PyBitmessage in den geöffneten Tresor und das geöffnete Postfach. Die Dateien von PyBitmessage werden nur gelesen, nie verändert.</translation>
     </message>
     <message>
@@ -3782,7 +3922,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>PyBitmessage speichert seine Daten unverschlüsselt, deine privaten Schlüssel eingeschlossen. Wenn du ganz zu ynotbit gewechselt bist, überlege, den Ordner %1 zu löschen. ynotbit löscht ihn nie für dich.</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>PyBitmessage-Daten werden geöffnet…</translation>
     </message>
     <message>
@@ -4379,11 +4519,11 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Systemuhr geht falsch</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>Die Uhr deines Computers weicht um mehr als 90 Minuten ab. Stelle die Uhr richtig, damit Gruppen synchronisiert werden können.</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>Seit mehreren Minuten sind keine Peers verbunden. Prüfe deine Verbindung und die Uhrzeit deines Computers.</translation>
     </message>
     <message>
@@ -4622,7 +4762,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Der Router hat die Weiterleitung abgelehnt: %1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>Die Internetadresse %1 des Routers teilt sich der Anbieter mit anderen (Carrier-Grade-NAT): Eingehende Verbindungen erreichen sie nicht</translation>
     </message>
     <message>
@@ -4714,7 +4854,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
         <translation>Ton bei neuen Nachrichten abspielen</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>Bei neuen Briefen und Chats wird der Ton des gewählten Themas abgespielt.</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>Folge einer Adresse, um zu lesen, was sie rundsendet: Neuigkeiten, Beiträge einer Person, Ankündigungen. Sie kommen auf der Seite Abonnements an.</translation>
     </message>
     <message>
@@ -4815,6 +4955,57 @@ Lege eine mit der Person-Plus-Schaltfläche in der Werkzeugleiste oben an oder t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 sagt, %2 ist %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>Auf öffentlich umstellen</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>Auf privat umstellen</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>Jeder kann den Titel, die Beschreibung und alles ab jetzt Geschriebene lesen und sehen, wer es geschrieben hat. Jeder sieht die Adressen aller Mitglieder, auch derer, die noch nie geschrieben haben, und dies kann nicht rückgängig gemacht werden. Die Mitglieder werden nicht gefragt. Was zuvor geschrieben wurde, bleibt privat.</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>Frühere Nachrichten und Beiträge bleiben öffentlich.</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>Mitglieder, deren Adressen öffentlich werden (abwählen, um sie zuerst zu entfernen):</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>Mitglieder, die lesen und schreiben können (abwählen, um sie zuerst zu entfernen, bis zu %1):</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>Eigentümer</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>Admin</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>Ausgewählt: %1 von max. %2 — wählen Sie %3 weitere ab, um auf privat umzustellen.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>%1 Mitglieder bleiben, %2 werden vor dem Umstellen entfernt.</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>%1 Mitglieder bleiben.</translation>
     </message>
 </context>
 </TS>

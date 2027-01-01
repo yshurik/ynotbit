@@ -17,8 +17,11 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
 #include <QToolButton>
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
@@ -85,47 +88,62 @@ static void putCacheObject(const QString &root, bmc::ByteView payload, int64_t r
     CHECK(ok);
 }
 
-// Publishes a valid signed state broadcast for a group owned by `env.owner` directly into the
-// node's cache and scans it so the group has a real first state without waiting on PoW.
-static void publishFirstState(TestEnv &env, const QString &title, const QString &name,
-                              const std::vector<bmc::IdentityRef> &extraMembers = {},
-                              const std::vector<std::string> &admins = {}) {
+// Publishes a valid signed state broadcast for a group owned by `ownerId` directly into the
+// node's cache and scans it so the group has a real state without waiting on PoW.
+static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QString &title,
+                            const QString &name, bmc::group::Kind kind,
+                            const std::vector<bmc::IdentityRef> &extraMembers = {},
+                            const std::vector<std::string> &admins = {}, int rev = 1,
+                            int number = 1, bool requests = true, bool omitMemberKeys = false,
+                            const std::vector<int> &memberDays = {}) {
     const auto now = bmc::now();
-    const bmc::Identity *ownerId = nullptr;
-    for (const auto &i : env.session->coreVault().identities())
-        if (bridge::fromStd(i.address) == env.owner)
-            ownerId = &i;
-    CHECK(ownerId != nullptr);
-    const auto coord = bmc::group::coordinatorOf(*ownerId, bridge::toStd(title));
-    bmc::group::State st = bmc::group::newGroup(*ownerId, coord, bridge::toStd(title),
-                                                bmc::group::Kind::Private, now - 60);
-    st.rev = 1;
+    const auto coord = bmc::group::coordinatorOf(ownerId, bridge::toStd(title));
+    bmc::group::State st =
+        bmc::group::newGroup(ownerId, coord, bridge::toStd(title), kind, now - 600);
+    st.rev = rev;
+    st.number = number;
     st.name = bridge::toStd(name);
-    st.about = "Private team chat";
-    st.requests = true;
-    st.list.history = true;
+    st.about = kind == bmc::group::Kind::Public ? "Public discussion" : "Private team chat";
+    st.requests = requests;
+    st.list.history = kind == bmc::group::Kind::Private;
     st.list.admins = admins;
-    for (const auto &m : extraMembers) {
+    for (size_t i = 0; i < extraMembers.size(); ++i) {
+        const auto &m = extraMembers[i];
         bmc::group::Member mem;
-        mem.day = int(now / 86400);
-        mem.by = ownerId->address;
-        mem.key = bmc::group::publicKeys(m).encryption;
+        mem.day = i < memberDays.size() ? memberDays[i] : int(now / 86400);
+        mem.by = ownerId.address;
+        if (kind == bmc::group::Kind::Private && !omitMemberKeys)
+            mem.key = bmc::group::publicKeys(m).encryption;
         st.list.members[std::string(m.address)] = mem;
     }
-    std::vector<std::string> memberAddrs;
-    for (const auto &[a, _] : st.list.members)
-        memberAddrs.push_back(a);
-    const auto chan = bmc::group::privateChan(coord, st.created, st.number, memberAddrs);
-    bmc::group::ChanKeys ck;
-    std::memcpy(ck.key.data(), chan.keys.data() + 32, 32);
-    ck.signing = bmc::group::publicKey(bmc::ByteView(chan.keys.data(), 32));
-    st.chan = std::move(ck);
+    if (kind == bmc::group::Kind::Private) {
+        std::vector<std::string> memberAddrs;
+        for (const auto &[a, _] : st.list.members)
+            memberAddrs.push_back(a);
+        const auto chan = bmc::group::privateChan(coord, st.created, st.number, memberAddrs);
+        bmc::group::ChanKeys ck;
+        std::memcpy(ck.key.data(), chan.keys.data() + 32, 32);
+        ck.signing = bmc::group::publicKey(bmc::ByteView(chan.keys.data(), 32));
+        st.chan = std::move(ck);
+    }
 
     const auto seal = bmc::group::Seal::draw();
     const auto body = bmc::group::writeState(st, coord, seal);
     const auto obj = bmc::Wire::encodeBroadcast(coord, {}, body, now + bmc::group::kStateLife);
     putCacheObject(env.session->dataRoot(), obj, now);
     env.session->coreClient().step(now, false, false);
+    return bridge::fromStd(coord.address);
+}
+
+static void publishFirstState(TestEnv &env, const QString &title, const QString &name,
+                              const std::vector<bmc::IdentityRef> &extraMembers = {},
+                              const std::vector<std::string> &admins = {}) {
+    const bmc::Identity *ownerId = nullptr;
+    for (const auto &i : env.session->coreVault().identities())
+        if (bridge::fromStd(i.address) == env.owner)
+            ownerId = &i;
+    CHECK(ownerId != nullptr);
+    publishState(env, *ownerId, title, name, bmc::group::Kind::Private, extraMembers, admins);
 }
 
 static void testSessionAndCoreHooks() {
@@ -415,10 +433,393 @@ static void testDialogsAndPane() {
     }
 }
 
+static void testPublicGroupsAndSwitching() {
+    TestEnv env;
+    auto &s = *env.session;
+    const bmc::Identity *ownerId = nullptr;
+    for (const auto &i : s.coreVault().identities())
+        if (bridge::fromStd(i.address) == env.owner)
+            ownerId = &i;
+    CHECK(ownerId != nullptr);
+
+    const auto bob = makeTestIdentity("PubBob");
+    const auto carol = makeTestIdentity("PubCarol");
+    const auto remoteOwner = makeTestIdentity("RemoteAlice");
+    s.addContact(bridge::fromStd(bob.address), "Bob");
+    s.addContact(bridge::fromStd(carol.address), "Carol");
+    s.addContact(bridge::fromStd(remoteOwner.address), "RemoteAlice");
+
+    // 1. NewGroupDialog Public radio hides history, adapts request label, and creates a public
+    // group.
+    QString createdPub;
+    {
+        NewGroupDialog dlg(s, false);
+        auto *titleEdit = dlg.findChild<QLineEdit *>("newGroupTitle");
+        auto *privRadio = dlg.findChild<QRadioButton *>("newGroupPrivateRadio");
+        auto *pubRadio = dlg.findChild<QRadioButton *>("newGroupPublicRadio");
+        auto *reqBox = dlg.findChild<QCheckBox *>("newGroupRequests");
+        auto *histBox = dlg.findChild<QCheckBox *>("newGroupHistory");
+        auto *createBtn = dlg.findChild<QPushButton *>("newGroupCreateButton");
+        CHECK(titleEdit && privRadio && pubRadio && reqBox && histBox && createBtn);
+        CHECK(privRadio->isChecked());
+        CHECK(!histBox->isHidden());
+        CHECK(reqBox->text().contains("join", Qt::CaseInsensitive));
+
+        pubRadio->setChecked(true);
+        CHECK(histBox->isHidden());
+        CHECK(reqBox->text().contains("write", Qt::CaseInsensitive));
+        titleEdit->setText("Town Square");
+        createBtn->click();
+        createdPub = dlg.createdAddress();
+        CHECK(!createdPub.isEmpty());
+    }
+    publishState(env, *ownerId, "Town Square", "+townsq", bmc::group::Kind::Public, {bob});
+    const auto pubInfo = s.groupInfo(createdPub);
+    CHECK(pubInfo["isPublic"].toBool());
+    CHECK(pubInfo["kind"].toString() == "public");
+    CHECK(!pubInfo["isFollower"].toBool());
+
+    // 2. OpenGroupDialog preview for a public group shows "Read", "Ask to write", and public
+    // privacy wording.
+    const auto remotePub = publishState(env, remoteOwner, "Public Forum", "+pubforum",
+                                        bmc::group::Kind::Public, {bob});
+    {
+        OpenGroupDialog dlg(s, false);
+        auto *target = dlg.findChild<QLineEdit *>("openGroupTarget");
+        auto *findBtn = dlg.findChild<QPushButton *>("openGroupFindButton");
+        auto *openBtn = dlg.findChild<QPushButton *>("openGroupOpenButton");
+        auto *askBtn = dlg.findChild<QPushButton *>("openGroupAskButton");
+        auto *preview = dlg.findChild<QLabel *>("openGroupPreview");
+        auto *privacy = dlg.findChild<QLabel *>("openGroupPrivacy");
+        CHECK(target && findBtn && openBtn && askBtn && preview && privacy);
+        target->setText(remotePub);
+        findBtn->click();
+        QTest::qWait(1200); // let Session::tick() catch up the newly opened group's state
+        CHECK(preview->text().contains("Public", Qt::CaseInsensitive));
+        CHECK(openBtn->text() == "Read");
+        CHECK(askBtn->text() == "Ask to write");
+        CHECK(privacy->text().contains("open member list", Qt::CaseInsensitive));
+        openBtn->click();
+    }
+
+    // 3. Follower UX: counts work, notifications stay silent, Ask to write bar in both Chat &
+    // Posts tabs, full member list & Unfollow button in About dialog.
+    const auto followInfo = s.groupInfo(remotePub);
+    CHECK(followInfo["isPublic"].toBool());
+    CHECK(followInfo["isFollower"].toBool());
+    CHECK(!followInfo["isMember"].toBool());
+    CHECK(followInfo["receives"].toBool());
+    CHECK(followInfo["memberCount"].toInt() == 2);
+
+    int soundSignals = 0;
+    QObject::connect(&s, &Session::incomingChat, &s, [&] { ++soundSignals; });
+    QTest::qWait(1200); // prime arrivals baseline
+    soundSignals = 0;
+    {
+        bmc::GroupStore store(s.coreMailbox());
+        const auto nowMs = bmc::now() * 1000;
+        bmc::GroupMessage m;
+        m.post = false;
+        m.author = bob.address;
+        m.body = "Welcome readers!";
+        m.time = nowMs - 2000;
+        m.arrived = bmc::now() - 2;
+        m.unread = true;
+        m.id = bmc::Bytes(32, 0x61);
+        store.addMessage(bridge::toStd(remotePub), m);
+
+        bmc::GroupMessage p;
+        p.post = true;
+        p.author = remoteOwner.address;
+        p.subject = "Public Welcome";
+        p.body = "Everyone can read this post.";
+        p.time = nowMs - 1000;
+        p.arrived = bmc::now() - 1;
+        p.unread = true;
+        p.id = bmc::Bytes(32, 0x62);
+        store.addMessage(bridge::toStd(remotePub), p);
+    }
+    CHECK(s.unreadCounts().chats == 2);
+    QTest::qWait(1200);       // let Session::tick() run checkGroupEvents()
+    CHECK(soundSignals == 0); // followers get counts and no notifications
+
+    // Verify members DO still get notifications in public groups they belong to.
+    {
+        bmc::GroupStore store(s.coreMailbox());
+        bmc::GroupMessage m;
+        m.post = false;
+        m.author = bob.address;
+        m.body = "Member ping";
+        m.time = bmc::now() * 1000;
+        m.arrived = bmc::now();
+        m.unread = true;
+        m.id = bmc::Bytes(32, 0x63);
+        store.addMessage(bridge::toStd(createdPub), m);
+    }
+    QTest::qWait(1200);
+    CHECK(soundSignals >= 1);
+
+    {
+        GroupPane pane(s);
+        pane.setGroup(remotePub);
+        CHECK(pane.findChild<QWidget *>("groupComposeBox")->isHidden());
+        CHECK(!pane.findChild<QWidget *>("followerChatBar")->isHidden());
+        CHECK(pane.findChild<QPushButton *>("followerChatAskButton")->isEnabled());
+
+        pane.showTab(1);
+        CHECK(pane.findChild<QPushButton *>("groupNewPostButton")->isHidden());
+        CHECK(pane.findChild<QPushButton *>("groupPostReplyButton")->isHidden());
+        CHECK(!pane.findChild<QWidget *>("followerPostsBar")->isHidden());
+        CHECK(pane.findChild<QPushButton *>("followerPostsAskButton")->isEnabled());
+    }
+    {
+        GroupAboutDialog about(s, remotePub, false);
+        CHECK(about.findChild<QLabel *>("aboutKindMeta")->text().contains("Public"));
+        CHECK(about.findChild<QPushButton *>("aboutUnfollowGroupButton") != nullptr);
+        CHECK(about.findChild<QPushButton *>("aboutLeaveGroupButton") == nullptr);
+        CHECK(about.findChild<QPushButton *>("aboutRemoveGroupButton") == nullptr);
+        // Full member list is visible to followers in public groups.
+        bool sawBob = false;
+        for (auto *lbl : about.findChildren<QLabel *>())
+            if (lbl->text().contains("Bob"))
+                sawBob = true;
+        CHECK(sawBob);
+    }
+
+    // 4. Public invite card in GroupInvitesPane shows public privacy note.
+    {
+        bmc::GroupStore store(s.coreMailbox());
+        bmc::GroupStore::Invitation pubInv;
+        pubInv.me = bridge::toStd(env.owner);
+        pubInv.group = bmc::group::coordinatorOf(bob, "Open Talk").address;
+        pubInv.inviter = bob.address;
+        pubInv.token.assign(16, 0x77);
+        pubInv.title = "Open Talk";
+        pubInv.kind = bmc::group::Kind::Public;
+        pubInv.until = bmc::now() + 86400;
+        pubInv.sha.assign(32, 0x77);
+        pubInv.subject = "Join Open Talk";
+        pubInv.words = "Write with us";
+        store.addInvitation(pubInv);
+
+        GroupInvitesPane invPane(s);
+        bool sawPublicNotice = false;
+        for (auto *lbl : invPane.findChildren<QLabel *>())
+            if (lbl->text().contains("Everybody will see your address."))
+                sawPublicNotice = true;
+        CHECK(sawPublicNotice);
+    }
+
+    // 5. Private -> Public switch: SwitchKindDialog warning & member removal + post-switch guards.
+    const auto switchAddr = s.groupCreate(env.owner, "Switch Room", {}, "Going public", true, true);
+    CHECK(!switchAddr.isEmpty());
+    const int today = int(bmc::now() / 86400);
+    publishState(env, *ownerId, "Switch Room", {}, bmc::group::Kind::Private, {bob, carol}, {}, 1,
+                 1, true, false, {today - 10, today - 1});
+
+    {
+        GroupAboutDialog about(s, switchAddr, false, 3);
+        auto *switchBtn = about.findChild<QPushButton *>("settingsSwitchKindButton");
+        CHECK(switchBtn && switchBtn->text().contains("public", Qt::CaseInsensitive));
+        CHECK(about.findChild<QCheckBox *>("settingsHistoryBox") != nullptr);
+        CHECK(about.findChild<QPushButton *>("settingsChangeKeyButton") != nullptr);
+    }
+    {
+        SwitchKindDialog dlg(s, switchAddr, true);
+        auto *warn = dlg.findChild<QLabel *>("switchKindWarning");
+        auto *list = dlg.findChild<QListWidget *>("switchKindMembersList");
+        auto *confirm = dlg.findChild<QPushButton *>("switchKindConfirmButton");
+        CHECK(warn && list && confirm);
+        CHECK(warn->text().contains("Everybody will see the addresses of all members"));
+        CHECK(list->count() == 3);
+        // Newest member (Carol, today-1) must appear above older member (Bob, today-10).
+        CHECK(list->item(0)->data(Qt::UserRole).toString() == bridge::fromStd(carol.address));
+        // Owner item cannot be unchecked.
+        for (int i = 0; i < list->count(); ++i) {
+            if (list->item(i)->data(Qt::UserRole + 1).toString() == "owner")
+                CHECK(!(list->item(i)->flags() & Qt::ItemIsUserCheckable));
+        }
+        // Uncheck Carol before confirming switch.
+        list->item(0)->setCheckState(Qt::Unchecked);
+        confirm->click();
+    }
+    bool sawRemoveCarol = false, sawSwitchOrder = false;
+    for (const auto &v : s.groupOutgoing(switchAddr)) {
+        const auto m = v.toMap();
+        if (m["cmd"].toString() == "remove")
+            sawRemoveCarol = true;
+        if (m["cmd"].toString() == "order")
+            sawSwitchOrder = true;
+    }
+    CHECK(sawRemoveCarol);
+    CHECK(sawSwitchOrder);
+
+    // Simulate the group after switching to Public: rev=2 Public state, Change::Public line,
+    // a pre-switch private post, and a pending private chat failed with why="public".
+    publishState(env, *ownerId, "Switch Room", {}, bmc::group::Kind::Public, {bob}, {}, 2, 2);
+    const qint64 switchMs = s.groupInfo(switchAddr)["switchedToPublicAt"].toLongLong() > 0
+                                ? s.groupInfo(switchAddr)["switchedToPublicAt"].toLongLong()
+                                : (bmc::now() * 1000);
+    {
+        bmc::GroupStore store(s.coreMailbox());
+        if (s.groupInfo(switchAddr)["switchedToPublicAt"].toLongLong() == 0)
+            store.addLine(bridge::toStd(switchAddr),
+                          {bmc::group::Change::Public, {}, {}, switchMs});
+
+        bmc::GroupMessage oldPost;
+        oldPost.post = true;
+        oldPost.author = bob.address;
+        oldPost.subject = "Secret Private Plan";
+        oldPost.body = "Do not leak this!";
+        oldPost.time = switchMs - 10000;
+        oldPost.arrived = bmc::now() - 15;
+        oldPost.unread = false;
+        oldPost.id = bmc::Bytes(32, 0x81);
+        store.addMessage(bridge::toStd(switchAddr), oldPost);
+
+        bmc::group::Message draftMsg;
+        draftMsg.cmd = bmc::group::Cmd::Chat;
+        draftMsg.group = bridge::toStd(switchAddr);
+        draftMsg.id = bmc::Bytes(8, 0x44);
+        draftMsg.time = switchMs - 2000;
+        draftMsg.body = "Private draft message";
+
+        bmc::GroupOut stopped;
+        stopped.group = bridge::toStd(switchAddr);
+        stopped.cmd = bmc::group::Cmd::Chat;
+        stopped.kind = bmc::group::Kind::Private;
+        stopped.body = bmc::group::writeMessage(draftMsg);
+        stopped.time = switchMs - 2000;
+        stopped.state = bmc::GroupOut::State::Failed;
+        stopped.why = bmc::GroupOut::Why::Public;
+        store.addOut(stopped);
+    }
+
+    {
+        GroupPane pane(s);
+        pane.setGroup(switchAddr);
+        // Composer warning visible until user writes in public.
+        CHECK(!pane.findChild<QWidget *>("publicSwitchComposerNote")->isHidden());
+
+        // Outgoing row stopped by public switch shows exact status & "Send" button.
+        bool sawPublicStopText = false, sawSendBtn = false;
+        for (auto *row : pane.findChildren<QFrame *>("groupOutgoingRow")) {
+            for (auto *lbl : row->findChildren<QLabel *>())
+                if (lbl->text().contains("Not sent: the group is public now"))
+                    sawPublicStopText = true;
+            if (auto *btn = row->findChild<QPushButton *>("groupOutgoingRetryButton"))
+                if (btn->text() == "Send")
+                    sawSendBtn = true;
+        }
+        CHECK(sawPublicStopText);
+        CHECK(sawSendBtn);
+
+        // Replying to a pre-switch private post must NOT quote its subject or body.
+        pane.showTab(1);
+        QString replySubj = "NOT_CHECKED";
+        bool sawPrivateNote = false;
+        QTimer::singleShot(0, &pane, [&] {
+            if (auto *dlg = pane.findChild<QDialog *>("groupNewPostDialog")) {
+                if (auto *se = dlg->findChild<QLineEdit *>("groupPostSubjectEdit"))
+                    replySubj = se->text();
+                sawPrivateNote = dlg->findChild<QLabel *>("groupPostNoteLabel") != nullptr;
+                dlg->reject();
+            }
+        });
+        auto *replyBtn = pane.findChild<QPushButton *>("groupPostReplyButton");
+        CHECK(replyBtn != nullptr);
+        replyBtn->click();
+        CHECK(replySubj.isEmpty());
+        CHECK(sawPrivateNote);
+
+        // Settings tab hides history & Change key when public, offers Switch to private.
+        GroupAboutDialog about(s, switchAddr, false, 3);
+        CHECK(about.findChild<QCheckBox *>("settingsHistoryBox") == nullptr);
+        CHECK(about.findChild<QPushButton *>("settingsChangeKeyButton") == nullptr);
+        auto *switchPrivBtn = about.findChild<QPushButton *>("settingsSwitchKindButton");
+        CHECK(switchPrivBtn && switchPrivBtn->text().contains("private", Qt::CaseInsensitive));
+
+        // Once owner writes after switchMs, the composer warning disappears.
+        bmc::GroupStore store(s.coreMailbox());
+        bmc::GroupMessage afterMsg;
+        afterMsg.post = false;
+        afterMsg.author = bridge::toStd(env.owner);
+        afterMsg.body = "First public message";
+        afterMsg.time = switchMs + 1000;
+        afterMsg.arrived = bmc::now();
+        afterMsg.id = bmc::Bytes(32, 0x82);
+        store.addMessage(bridge::toStd(switchAddr), afterMsg);
+        pane.refresh();
+        CHECK(pane.findChild<QWidget *>("publicSwitchComposerNote")->isHidden());
+    }
+
+    // 6. Public -> Private switch: 200-member cap enforcement, missing-key note, and former
+    // follower banner.
+    const auto bigPub = s.groupCreate(env.owner, "Big Public", {}, {}, true, false, true);
+    std::vector<bmc::Identity> crowdIds;
+    std::vector<bmc::IdentityRef> crowdRefs;
+    crowdIds.reserve(201);
+    crowdRefs.reserve(201);
+    for (int i = 0; i < 201; ++i) {
+        crowdIds.push_back(makeTestIdentity("Crowd" + std::to_string(i)));
+        crowdRefs.push_back(crowdIds.back());
+    }
+    publishState(env, *ownerId, "Big Public", {}, bmc::group::Kind::Public, crowdRefs);
+    {
+        SwitchKindDialog dlg(s, bigPub, false);
+        auto *warn = dlg.findChild<QLabel *>("switchKindWarning");
+        auto *list = dlg.findChild<QListWidget *>("switchKindMembersList");
+        auto *confirm = dlg.findChild<QPushButton *>("switchKindConfirmButton");
+        CHECK(warn && list && confirm);
+        CHECK(warn->text().contains("Earlier messages and posts stay public."));
+        CHECK(list->count() == 202);
+        CHECK(!confirm->isEnabled()); // 202 > 200 cap
+        int unchecked = 0;
+        for (int i = 0; i < list->count() && unchecked < 2; ++i) {
+            if (list->item(i)->flags() & Qt::ItemIsUserCheckable) {
+                list->item(i)->setCheckState(Qt::Unchecked);
+                ++unchecked;
+            }
+        }
+        CHECK(confirm->isEnabled()); // 200 <= 200 cap
+    }
+
+    // Former follower sees "This group is now private." + Ask to join button after Public->Private
+    // (detected directly from bmclient receiving the closed private state).
+    publishState(env, remoteOwner, "Public Forum", "+pubforum", bmc::group::Kind::Private, {bob},
+                 {}, 2, 2, true);
+    {
+        GroupPane pane(s);
+        pane.setGroup(remotePub);
+        auto *banner = pane.findChild<QFrame *>("noReceiveBanner");
+        CHECK(banner != nullptr);
+        bool sawNowPrivate = false;
+        for (auto *lbl : banner->findChildren<QLabel *>())
+            if (lbl->text().contains("This group is now private."))
+                sawNowPrivate = true;
+        CHECK(sawNowPrivate);
+        CHECK(banner->findChild<QPushButton *>("bannerAskToJoinButton") != nullptr);
+    }
+
+    // Member missing an encryption key after Public->Private shows "waiting for encryption key".
+    const auto keyWaitAddr = s.groupCreate(env.owner, "Key Wait", {}, {}, true, true);
+    publishState(env, *ownerId, "Key Wait", {}, bmc::group::Kind::Private, {bob}, {}, 1, 1, true,
+                 true);
+    {
+        GroupAboutDialog about(s, keyWaitAddr, false, 1);
+        bool sawWaitingKey = false;
+        for (auto *lbl : about.findChildren<QLabel *>())
+            if (lbl->text().contains("waiting for encryption key"))
+                sawWaitingKey = true;
+        CHECK(sawWaitingKey);
+    }
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     testSessionAndCoreHooks();
     testDialogsAndPane();
+    testPublicGroupsAndSwitching();
     if (gFailures == 0)
         std::cout << "PASS: groups_ui_tests\n";
     return gFailures ? 1 : 0;

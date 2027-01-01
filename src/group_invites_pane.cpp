@@ -15,21 +15,23 @@
 
 namespace bm {
 namespace {
-QString privacyNoticeText() {
-    return GroupInvitesPane::tr(
-        "The members will see your address. If the owner makes the group public, "
-        "everybody will see it.");
+QString privacyNoticeText(bool isPublic) {
+    return isPublic ? GroupInvitesPane::tr("Everybody will see your address.")
+                    : GroupInvitesPane::tr(
+                          "The members will see your address. If the owner makes the group public, "
+                          "everybody will see it.");
 }
 
 QWidget *buildNameRow(Session &session, const QString &groupAddr, const QString &title,
-                      const QString &name, bool confirmed, bool dark, QWidget *parent) {
+                      const QString &name, bool confirmed, bool isPublic, bool dark,
+                      QWidget *parent) {
     auto row = new QWidget(parent);
     auto layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
-    auto lock = new QLabel(row);
-    lock->setPixmap(materialIcon("lock", iconColor(dark)).pixmap(16, 16));
-    layout->addWidget(lock);
+    auto icon = new QLabel(row);
+    icon->setPixmap(materialIcon(isPublic ? "globe" : "lock", iconColor(dark)).pixmap(16, 16));
+    layout->addWidget(icon);
     auto titleLabel =
         new QLabel("<b>" + (title.isEmpty() ? groupAddr : title).toHtmlEscaped() + "</b>", row);
     titleLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -110,7 +112,9 @@ QWidget *GroupInvitesPane::makeCard(const QVariantMap &inv) {
     const auto title = inv["title"].toString();
     const auto gName = inv["name"].toString();
     const bool confirmed = inv["nameConfirmed"].toBool();
-    layout->addWidget(buildNameRow(session_, groupAddr, title, gName, confirmed, dark_, card));
+    const bool isPublic = inv["kind"].toString() == "public";
+    layout->addWidget(
+        buildNameRow(session_, groupAddr, title, gName, confirmed, isPublic, dark_, card));
 
     const auto inviterName = inv["inviterName"].toString();
     const auto inviter = inv["inviter"].toString();
@@ -144,7 +148,7 @@ QWidget *GroupInvitesPane::makeCard(const QVariantMap &inv) {
         layout->addWidget(dup);
     }
 
-    auto privacy = new QLabel(privacyNoticeText());
+    auto privacy = new QLabel(privacyNoticeText(isPublic));
     privacy->setObjectName("invitePrivacyNotice");
     privacy->setWordWrap(true);
     privacy->setStyleSheet("color:palette(mid);font-size:11px;");
@@ -262,9 +266,10 @@ bool GroupInvitesPane::showInboxInviteDialog(Session &session, const QVariantMap
     layout->setSpacing(10);
 
     const auto groupAddr = invite["group"].toString();
+    const bool isPublic = invite["kind"].toString() == "public";
     layout->addWidget(buildNameRow(session, groupAddr, invite["title"].toString(),
                                    invite["name"].toString(), invite["nameConfirmed"].toBool(),
-                                   dark, &dialog));
+                                   isPublic, dark, &dialog));
     auto meta =
         new QLabel(tr("Invited by %1 · for %2")
                        .arg(invite["inviterName"].toString(), invite["meLabel"].toString()));
@@ -277,7 +282,7 @@ bool GroupInvitesPane::showInboxInviteDialog(Session &session, const QVariantMap
         words->setWordWrap(true);
         layout->addWidget(words);
     }
-    auto privacy = new QLabel(privacyNoticeText());
+    auto privacy = new QLabel(privacyNoticeText(isPublic));
     privacy->setWordWrap(true);
     privacy->setStyleSheet("color:palette(mid);font-size:11px;");
     layout->addWidget(privacy);

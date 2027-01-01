@@ -8,6 +8,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QRadioButton;
 namespace bm {
 class Session;
 
@@ -30,6 +31,8 @@ class NewGroupDialog : public QDialog {
     QLineEdit *name_ = nullptr;
     QLineEdit *about_ = nullptr;
     QComboBox *owner_ = nullptr;
+    QRadioButton *privateRadio_ = nullptr;
+    QRadioButton *publicRadio_ = nullptr;
     QCheckBox *requests_ = nullptr;
     QCheckBox *history_ = nullptr;
     QLabel *problem_ = nullptr;
@@ -57,6 +60,7 @@ class OpenGroupDialog : public QDialog {
     QLabel *preview_ = nullptr;
     QComboBox *identity_ = nullptr;
     QPlainTextEdit *words_ = nullptr;
+    QLabel *privacy_ = nullptr;
     QPushButton *askButton_ = nullptr;
     QPushButton *openButton_ = nullptr;
     QString resolvedAddress_;

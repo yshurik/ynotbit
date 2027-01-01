@@ -535,7 +535,8 @@ class Session : public QObject {
     QString groupDisplayName(const QString &group, const QString &person) const;
 
     QString groupCreate(const QString &owner, const QString &title, const QString &name = {},
-                        const QString &about = {}, bool requests = true, bool history = true);
+                        const QString &about = {}, bool requests = true, bool history = true,
+                        bool isPublic = false);
     bool groupOpen(const QString &address, const QString &me = {});
     QString groupRestore(const QString &owner, const QString &title);
     bool groupRemove(const QString &address);

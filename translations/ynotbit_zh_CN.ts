@@ -64,7 +64,7 @@
         <translation>打开 API 浏览器</translation>
     </message>
     <message>
-        <source>Read the REST API's documentation and try it, in your browser</source>
+        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
         <translation>在浏览器中阅读 REST API 的文档并试用</translation>
     </message>
     <message>
@@ -295,7 +295,7 @@
         <translation>添加到联系人</translation>
     </message>
     <message>
-        <source>Ask a nickbot for this person's nickname</source>
+        <source>Ask a nickbot for this person&apos;s nickname</source>
         <translation>向昵称机器人询问此人的昵称</translation>
     </message>
     <message>
@@ -402,7 +402,7 @@
         <translation>为单个收件人加密。只有对方能阅读。</translation>
     </message>
     <message>
-        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>使用频道的共享地址签名：任何知道频道口令的人都能阅读，但没有人能知道是谁写的。</translation>
     </message>
     <message>
@@ -1073,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>太大，无法发送：Bitmessage 每封信最多传送 %1。请缩短内容或删减引用。</translation>
     </message>
     <message>
-        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>信件大小，相对于单个 Bitmessage 对象可承载的上限。信件越大，准备（工作量证明）所需时间也越长。</translation>
     </message>
     <message>
-        <source>This draft couldn't be saved: %1</source>
+        <source>This draft couldn&apos;t be saved: %1</source>
         <translation>无法保存草稿：%1</translation>
     </message>
     <message>
@@ -1247,7 +1247,7 @@ Date: %1
         <translation>要将 PyBitmessage 数据导入此邮箱吗？</translation>
     </message>
     <message>
-        <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
+        <source>ynotbit found PyBitmessage&apos;s data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>ynotbit 在 %1 中找到了 PyBitmessage 的数据。你的身份、频道、通讯录、订阅和信件都可以导入。PyBitmessage 自己的文件只会被读取，不会被修改。</translation>
     </message>
     <message>
@@ -1263,7 +1263,7 @@ Date: %1
         <translation>暂不</translation>
     </message>
     <message>
-        <source>Don't ask again</source>
+        <source>Don&apos;t ask again</source>
         <translation>不再询问</translation>
     </message>
     <message>
@@ -1441,6 +1441,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>New chat or group</source>
         <translation>新建聊天或群组</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>公开群组</translation>
     </message>
 </context>
 <context>
@@ -2189,7 +2193,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>保留此列表</translation>
     </message>
     <message>
-        <source>Settings can be changed once the group's first state has been published.</source>
+        <source>Settings can be changed once the group&apos;s first state has been published.</source>
         <translation>群组首个状态发布后即可更改设置。</translation>
     </message>
     <message>
@@ -2296,6 +2300,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Send invite</source>
         <translation>发送邀请</translation>
     </message>
+    <message>
+        <source>Public · %1 members · last updated %2</source>
+        <translation>公开 · %1 位成员 · 最后更新于 %2</translation>
+    </message>
+    <message>
+        <source>Unfollow</source>
+        <translation>取消关注</translation>
+    </message>
+    <message>
+        <source>Unfollow group?</source>
+        <translation>取消关注群组？</translation>
+    </message>
+    <message>
+        <source>Stop following this group and remove its local history from this mailbox?</source>
+        <translation>停止关注此群组并从此邮箱中删除其本地历史记录？</translation>
+    </message>
+    <message>
+        <source>waiting for encryption key</source>
+        <translation>等待加密密钥</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>允许他人申请发言</translation>
+    </message>
+    <message>
+        <source>Switch to private…</source>
+        <translation>转为私密群组…</translation>
+    </message>
+    <message>
+        <source>Switch to public…</source>
+        <translation>转为公开群组…</translation>
+    </message>
+    <message>
+        <source>Join our public group.</source>
+        <translation>加入我们的公开群组。</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2378,6 +2418,10 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Everybody will see your address.</source>
+        <translation>所有人都会看到你的地址。</translation>
     </message>
 </context>
 <context>
@@ -2570,7 +2614,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>正在同步群组消息…</translation>
     </message>
     <message>
-        <source>Waiting for the group's first state…</source>
+        <source>Waiting for the group&apos;s first state…</source>
         <translation>正在等待群组首个状态…</translation>
     </message>
     <message>
@@ -2794,7 +2838,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>已折叠来自 %1 的消息</translation>
     </message>
     <message>
-        <source>These messages are no longer in the node's cache.</source>
+        <source>These messages are no longer in the node&apos;s cache.</source>
         <translation>这些消息已不在节点缓存中。</translation>
     </message>
     <message>
@@ -2824,6 +2868,70 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Could not post</source>
         <translation>无法发布</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write.</source>
+        <translation>此群组现已公开：任何人都可以在成员列表中看到你的地址并阅读你所写的内容。</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>申请发言</translation>
+    </message>
+    <message>
+        <source>That post was written while the group was private, so its subject and text were not quoted.</source>
+        <translation>该帖子是在群组为私密状态时撰写的，因此未引用其主题和正文。</translation>
+    </message>
+    <message>
+        <source>Request to write sent — waiting for the owner or an admin to allow you.</source>
+        <translation>发言申请已发送 — 正在等待群主或管理员批准。</translation>
+    </message>
+    <message>
+        <source>You are following this public group.</source>
+        <translation>你正在关注此公开群组。</translation>
+    </message>
+    <message>
+        <source>You are following this public group. Requests to write are closed; ask a member for an invite.</source>
+        <translation>你正在关注此公开群组。发言申请已关闭，请向成员索取邀请。</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>申请加入</translation>
+    </message>
+    <message>
+        <source>This group is now private.</source>
+        <translation>此群组现已转为私密。</translation>
+    </message>
+    <message>
+        <source>The group is public now: anyone can see your address in the list and read what you write</source>
+        <translation>此群组现已公开：任何人都可以在成员列表中看到你的地址并阅读你所写的内容</translation>
+    </message>
+    <message>
+        <source>This group is now private</source>
+        <translation>此群组现已转为私密</translation>
+    </message>
+    <message>
+        <source>Not sent: the group is public now</source>
+        <translation>未发送：群组现已公开</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>身份</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>给群主或管理员的简短附言（可选）</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>附言</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>所有人都可以阅读你的申请。如果获准发言，你的地址将出现在公开成员列表中。</translation>
+    </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>所有成员都可以阅读你的申请并看到你的地址。如果群主将群组设为公开，所有人都会看到它。</translation>
     </message>
 </context>
 <context>
@@ -3009,7 +3117,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>名称</translation>
     </message>
     <message>
-        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <source>Optional, registered with your nickbot from the group&apos;s own address after its first state.</source>
         <translation>可选，在群组发布首个状态后，将通过群组自身地址向你的 nickbot 注册。</translation>
     </message>
     <message>
@@ -3056,6 +3164,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Create a personal identity first</source>
         <translation>请先创建个人身份</translation>
     </message>
+    <message>
+        <source>Public — anyone reads, members write</source>
+        <translation>公开 — 任何人可读，成员可发言</translation>
+    </message>
+    <message>
+        <source>People can ask to write</source>
+        <translation>允许他人申请发言</translation>
+    </message>
 </context>
 <context>
     <name>bm::NewVaultDialog</name>
@@ -3092,7 +3208,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>地址</translation>
     </message>
     <message>
-        <source>Random, from the system's entropy</source>
+        <source>Random, from the system&apos;s entropy</source>
         <translation>随机，来自系统熵</translation>
     </message>
     <message>
@@ -3303,7 +3419,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>该昵称是永久的</translation>
     </message>
     <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
+        <source>A chan&apos;s nickname can only be registered from the chan itself</source>
         <translation>频道的昵称只能由该频道本身注册</translation>
     </message>
     <message>
@@ -3449,7 +3565,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>昵称由 @、/ 或 # 加上 3 到 32 个字符的名称组成：先是一个字母，再是字母、数字、_ 或 -。# 仅用于频道。</translation>
     </message>
     <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity&apos;s address; the nickname and the address are public.</source>
         <translation>注册时，该身份会向昵称机器人发送一条消息，昵称机器人因此会知道该身份的地址；昵称和地址都是公开的。</translation>
     </message>
     <message>
@@ -3488,10 +3604,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>附言</translation>
     </message>
     <message>
-        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
-        <translation>群组成员将看到你的地址。如果群主将群组设为公开，所有人都会看到它。</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -3520,7 +3632,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>请输入有效的 +name 或 BM- 群组地址。</translation>
     </message>
     <message>
-        <source>Looking for the group's state in cached objects…</source>
+        <source>Looking for the group&apos;s state in cached objects…</source>
         <translation>正在缓存对象中查找群组状态…</translation>
     </message>
     <message>
@@ -3528,7 +3640,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>尚未找到此地址对应的群组状态。对于没有公开名称的私密群组，你仍可继续等待或在状态到达时再查询。</translation>
     </message>
     <message>
-        <source>Waiting to catch up with the network to find this group's state…</source>
+        <source>Waiting to catch up with the network to find this group&apos;s state…</source>
         <translation>正在等待同步网络以查找此群组的状态…</translation>
     </message>
     <message>
@@ -3551,11 +3663,39 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>This group is not accepting join requests; ask a member for an invite.</source>
         <translation>此群组不接受加入申请；请向群组成员索取邀请。</translation>
     </message>
+    <message>
+        <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>所有成员都可以阅读你的申请并看到你的地址。如果群主将群组设为公开，所有人都会看到它。</translation>
+    </message>
+    <message>
+        <source>Public group</source>
+        <translation>公开群组</translation>
+    </message>
+    <message>
+        <source>Public · %1 members</source>
+        <translation>公开 · %1 位成员</translation>
+    </message>
+    <message>
+        <source>This group is not accepting requests to write; ask a member for an invite.</source>
+        <translation>此群组不接受发言申请，请向成员索取邀请。</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>阅读</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>申请发言</translation>
+    </message>
+    <message>
+        <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
+        <translation>所有人都可以阅读你的申请。如果获准发言，你的地址将出现在公开成员列表中。</translation>
+    </message>
 </context>
 <context>
     <name>bm::PostBox</name>
     <message>
-        <source>What's on your mind?</source>
+        <source>What&apos;s on your mind?</source>
         <translation>你在想什么？</translation>
     </message>
     <message>
@@ -3583,7 +3723,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>在写信窗口中打开</translation>
     </message>
     <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <source>The post&apos;s size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
         <translation>帖子大小，相对于单个 Bitmessage 对象可承载的上限。帖子越大，准备（工作量证明）所需时间也越长。</translation>
     </message>
     <message>
@@ -3654,7 +3794,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>导入 PyBitmessage 数据</translation>
     </message>
     <message>
-        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage's own files are only read, never changed.</source>
+        <source>Bring your identities, chans, address book, subscriptions and letters from PyBitmessage into the open vault and mailbox. PyBitmessage&apos;s own files are only read, never changed.</source>
         <translation>将 PyBitmessage 中的身份、频道、通讯录、订阅和信件导入当前打开的保险库和邮箱。PyBitmessage 自己的文件只会被读取，不会被修改。</translation>
     </message>
     <message>
@@ -3782,7 +3922,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>PyBitmessage 不加密保存其数据，包括你的私钥。如果你已完全迁移到 ynotbit，可以考虑删除文件夹 %1。ynotbit 绝不会替你删除它。</translation>
     </message>
     <message>
-        <source>Opening PyBitmessage's data…</source>
+        <source>Opening PyBitmessage&apos;s data…</source>
         <translation>正在打开 PyBitmessage 的数据…</translation>
     </message>
     <message>
@@ -4379,11 +4519,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>系统时钟不准确</translation>
     </message>
     <message>
-        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <source>Your computer&apos;s clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
         <translation>你的电脑时钟偏差超过 90 分钟。请校准时钟以便群组正常同步。</translation>
     </message>
     <message>
-        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <source>No peers connected for several minutes. Check your connection and your computer&apos;s clock.</source>
         <translation>已连续数分钟未连接到对等节点。请检查网络连接和电脑时钟。</translation>
     </message>
     <message>
@@ -4622,7 +4762,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>路由器拒绝了端口映射：%1</translation>
     </message>
     <message>
-        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>路由器的互联网地址 %1 由运营商共享（运营商级 NAT）：外部的传入连接无法到达</translation>
     </message>
     <message>
@@ -4714,7 +4854,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>收到新消息时播放提示音</translation>
     </message>
     <message>
-        <source>New letters and chats play the chosen theme's sound.</source>
+        <source>New letters and chats play the chosen theme&apos;s sound.</source>
         <translation>收到新信件和聊天消息时播放所选主题的声音。</translation>
     </message>
     <message>
@@ -4753,7 +4893,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <source>Follow an address to read what it broadcasts: news, a person&apos;s posts, announcements. They arrive on the Subscriptions page.</source>
         <translation>订阅一个地址，即可阅读它发送的广播：新闻、个人的帖子、公告。它们会出现在“订阅”页面。</translation>
     </message>
     <message>
@@ -4815,6 +4955,57 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 说 %2 是 %3</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SwitchKindDialog</name>
+    <message>
+        <source>Switch to public</source>
+        <translation>转为公开</translation>
+    </message>
+    <message>
+        <source>Switch to private</source>
+        <translation>转为私密</translation>
+    </message>
+    <message>
+        <source>Anyone will be able to read the title, the description and everything written from now on, and see who wrote it. Everybody will see the addresses of all members, also of those who have never written, and this cannot be undone. The members are not asked. What was written before stays private.</source>
+        <translation>从现在起，任何人都可以阅读标题、简介以及此后撰写的所有内容，并看到作者。所有人都会看到全部成员的地址（包括从未发过言的成员），且此操作无法撤销。不会征求成员意见。此前撰写的内容仍保持私密。</translation>
+    </message>
+    <message>
+        <source>Earlier messages and posts stay public.</source>
+        <translation>此前的消息和帖子仍保持公开。</translation>
+    </message>
+    <message>
+        <source>Members whose addresses will become public (uncheck to remove first):</source>
+        <translation>地址将被公开的成员（取消勾选以先移除）：</translation>
+    </message>
+    <message>
+        <source>Members who will be able to read and write (uncheck to remove first, up to %1):</source>
+        <translation>能够阅读和发言的成员（取消勾选以先移除，最多 %1 位）：</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>群主</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>管理员</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Selected: %1 of %2 max — uncheck %3 more to switch to private.</source>
+        <translation>已选择 %1 位（上限 %2 位）— 请再取消勾选 %3 位以转为私密群组。</translation>
+    </message>
+    <message>
+        <source>%1 members will stay, %2 will be removed before switching.</source>
+        <translation>将保留 %1 位成员，切换前将移除 %2 位成员。</translation>
+    </message>
+    <message>
+        <source>%1 members will stay.</source>
+        <translation>将保留 %1 位成员。</translation>
     </message>
 </context>
 </TS>

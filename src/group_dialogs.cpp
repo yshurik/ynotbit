@@ -116,11 +116,16 @@ NewGroupDialog::NewGroupDialog(Session &session, bool /*dark*/, QWidget *parent)
     fillOwnIdentities(session_, owner_);
     form->addRow(tr("Owner"), owner_);
 
-    auto kindRow = new QHBoxLayout;
-    auto privateRadio = new QRadioButton(tr("Private — only members read and write"));
-    privateRadio->setChecked(true);
-    kindRow->addWidget(privateRadio);
-    form->addRow(tr("Kind"), kindRow);
+    auto kindBox = new QVBoxLayout;
+    kindBox->setSpacing(4);
+    privateRadio_ = new QRadioButton(tr("Private — only members read and write"));
+    privateRadio_->setObjectName("newGroupPrivateRadio");
+    privateRadio_->setChecked(true);
+    publicRadio_ = new QRadioButton(tr("Public — anyone reads, members write"));
+    publicRadio_->setObjectName("newGroupPublicRadio");
+    kindBox->addWidget(privateRadio_);
+    kindBox->addWidget(publicRadio_);
+    form->addRow(tr("Kind"), kindBox);
 
     requests_ = new QCheckBox(tr("People can ask to join"));
     requests_->setObjectName("newGroupRequests");
@@ -131,6 +136,11 @@ NewGroupDialog::NewGroupDialog(Session &session, bool /*dark*/, QWidget *parent)
     history_->setObjectName("newGroupHistory");
     history_->setChecked(true);
     form->addRow(QString(), history_);
+
+    connect(publicRadio_, &QRadioButton::toggled, this, [this](bool isPublic) {
+        requests_->setText(isPublic ? tr("People can ask to write") : tr("People can ask to join"));
+        history_->setVisible(!isPublic);
+    });
 
     outer->addLayout(form);
 
@@ -183,9 +193,9 @@ void NewGroupDialog::validate() {
 
 void NewGroupDialog::create() {
     const auto ownerAddr = owner_->currentData().toString();
-    const auto created = session_.groupCreate(ownerAddr, title_->text().trimmed(),
-                                              name_->text().trimmed(), about_->text().trimmed(),
-                                              requests_->isChecked(), history_->isChecked());
+    const auto created = session_.groupCreate(
+        ownerAddr, title_->text().trimmed(), name_->text().trimmed(), about_->text().trimmed(),
+        requests_->isChecked(), history_->isChecked(), publicRadio_->isChecked());
     if (created.isEmpty()) {
         problem_->setText(session_.error());
         problem_->setVisible(true);
@@ -243,12 +253,13 @@ OpenGroupDialog::OpenGroupDialog(Session &session, bool /*dark*/, QWidget *paren
     form->addRow(tr("Message"), words_);
     outer->addLayout(form);
 
-    auto privacy = new QLabel(
-        tr("The members will see your address. If the owner makes the group public, everybody "
-           "will see it."));
-    privacy->setWordWrap(true);
-    privacy->setStyleSheet("color:palette(mid);font-size:11px;");
-    outer->addWidget(privacy);
+    privacy_ = new QLabel(
+        tr("All members can read your request. The members will see your address. If the owner "
+           "makes the group public, everybody will see it."));
+    privacy_->setObjectName("openGroupPrivacy");
+    privacy_->setWordWrap(true);
+    privacy_->setStyleSheet("color:palette(mid);font-size:11px;");
+    outer->addWidget(privacy_);
 
     outer->addStretch();
 
@@ -359,30 +370,46 @@ void OpenGroupDialog::refreshPreview() {
         return;
     }
 
+    const bool isPublic = info["isPublic"].toBool();
+    const bool isMember = info["isMember"].toBool();
     QString summary;
     if (!title.isEmpty())
         summary += "<b>" + title.toHtmlEscaped() + "</b>";
     else
-        summary += "<b>" + tr("Private group").toHtmlEscaped() + "</b>";
+        summary +=
+            "<b>" + (isPublic ? tr("Public group") : tr("Private group")).toHtmlEscaped() + "</b>";
     if (!gName.isEmpty())
         summary += " · " + gName.toHtmlEscaped();
-    summary += "<br>" + tr("Private");
+    summary += "<br>" + (isPublic ? tr("Public · %1 members").arg(info["memberCount"].toInt())
+                                  : tr("Private"));
     if (!about.isEmpty())
         summary += "<br>" + about.toHtmlEscaped();
     if (closed)
         summary += "<br><i>" + tr("This group is closed.").toHtmlEscaped() + "</i>";
-    else if (receives && info["isMember"].toBool())
+    else if (receives && isMember)
         summary += "<br><i>" + tr("Your identity is already a member.").toHtmlEscaped() + "</i>";
     else if (!requests)
-        summary += "<br><i>" +
-                   tr("This group is not accepting join requests; ask a member for an invite.")
-                       .toHtmlEscaped() +
-                   "</i>";
+        summary +=
+            "<br><i>" +
+            (isPublic
+                 ? tr("This group is not accepting requests to write; ask a member for an invite.")
+                 : tr("This group is not accepting join requests; ask a member for an invite."))
+                .toHtmlEscaped() +
+            "</i>";
     preview_->setText(summary);
     preview_->show();
 
+    openButton_->setText(isPublic && !isMember ? tr("Read") : tr("Open"));
+    askButton_->setText(isPublic ? tr("Ask to write") : tr("Ask to join"));
+    privacy_->setText(
+        isPublic
+            ? tr("Everybody can read your request. If allowed to write, your address will appear "
+                 "in the open member list.")
+            : tr("All members can read your request. The members will see your address. If the "
+                 "owner makes the group public, everybody will see it."));
+
     openButton_->setEnabled(true);
-    askButton_->setEnabled(!closed && requests && !(receives && info["isMember"].toBool()) &&
+    askButton_->setEnabled(!closed && requests && !(receives && isMember) &&
                            identity_->count() > 0);
 }
 
