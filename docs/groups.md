@@ -5,10 +5,10 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`). There it also reads what comes from a group,
-sends chats, posts, statements and hides, and is the coordinator of the groups of its own identities (`bmc/groups.h`). It does not
-send yet what lets somebody in or restores a group (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
-`group-recover`), and no window shows a group.
+ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`) and the full engine in `bmc/groups.h`: it
+reads what comes from a group, sends chats, posts, statements, hides, invites, requests and answers, runs the coordinator for its
+own identities, and restores silent or split groups (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
+`group-recover`). No window shows a group yet.
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).
@@ -243,8 +243,8 @@ An **invite** is a letter from a person to a person. After its words it has the 
 group in which they are on the list, and one whose `token` was there before in a letter with other words: people quote an invite
 below words of their own.
 
-With a **group-recover** broadcast, which has an empty subject like a state, the coordinator asks the members for a newer state
-than the one it names, or for any (0 and 0):
+With a **group-recover** broadcast, which has an empty subject like a state and lives 28 days, the coordinator asks the members
+for a newer state than the one it names, or for any (0 and 0):
 
     {"app":"ynotbit","type":"group-recover","version":1,"created":1797552000,"rev":17}
 
