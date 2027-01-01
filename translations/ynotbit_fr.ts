@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>Les programmes et assistants d’IA de cet ordinateur peuvent utiliser ynotbit : lire votre courrier et, dans la mesure où vous l’autorisez, envoyer des lettres, des discussions et des publications. Les autres ordinateurs et les pages web ne peuvent pas se connecter.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>Comment les programmes et assistants l’utilisent</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>API REST</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>Autoriser les programmes à utiliser l’API REST et le flux d’événements</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>Un programme envoie l’une de ces clés avec chaque requête et ne peut faire que ce que sa clé autorise. Révoquez une clé et le programme ne peut plus se connecter.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Accès</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>Créée</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Dernière utilisation</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>Nouvelle clé…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>Modifier l’accès…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>Révoquer</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>Ouvrir l’explorateur de l’API</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>Lisez la documentation de l’API REST et essayez-la dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>Assistants d’IA (MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>Autoriser les assistants d’IA à utiliser ynotbit (MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude et les autres assistants qui parlent MCP peuvent faire ce que vous autorisez ici. Aucun outil ne peut voir ni créer de clés privées.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>Me demander avant qu’un assistant envoie une lettre, une discussion ou une publication, ou enregistre un pseudo</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>Connecter un assistant…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>Activité récente</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>Les dernières requêtes, conservées jusqu’à la fermeture de l’app</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>Activée, sur http://127.0.0.1:%1 (cet ordinateur uniquement)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Désactivée</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Jamais</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>Ce qui l’utilise, par exemple Script de sauvegarde</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>Nouvelle clé</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>La nouvelle clé</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>Copiez la clé maintenant et donnez-la au programme : elle n’est affichée que cette fois. ynotbit n’en garde qu’une empreinte.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>Pour l’essayer :</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>Modifier l’accès</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>Révoquer la clé</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>Révoquer la clé « %1 » ? Un programme qui l’utilise ne pourra plus se connecter.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>Connecter un assistant</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>Créer un nouveau jeton ? L’assistant à qui vous avez donné le précédent ne pourra plus se connecter tant que vous ne lui aurez pas donné le nouveau.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>Créer un nouveau jeton</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>Donnez ce jeton à votre assistant : il n’est affiché que cette fois. L’assistant peut utiliser ynotbit tant que l’app tourne avec le coffre déverrouillé.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code : à lancer dans un terminal</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>Assistants qui se connectent en HTTP (un réglage JSON)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>Assistants qui lancent un programme, comme Claude Desktop (un réglage JSON)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>votre identité par défaut</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>Autoriser l’assistant ?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>Un assistant d’IA demande à envoyer un message de discussion</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>Un assistant d’IA demande à envoyer une publication à vos abonnés</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>Un assistant d’IA demande à enregistrer un pseudo</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>Un assistant d’IA demande à envoyer une lettre</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>Il se présente comme « %1 ».</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Identité</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Pseudo</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>De</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>À</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Objet</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Fichiers</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>Sans réponse dans les %1 minutes, rien n’est envoyé.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Autoriser</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Refuser</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -164,15 +395,15 @@
     </message>
     <message>
         <source>Signed with your own address: anyone who knows the channel phrase can read it and see who wrote it.</source>
-        <translation>Signé avec votre propre adresse&#xa0;: quiconque connaît la phrase du canal peut le lire et voir qui l’a écrit.</translation>
+        <translation>Signé avec votre propre adresse : quiconque connaît la phrase du canal peut le lire et voir qui l’a écrit.</translation>
     </message>
     <message>
         <source>Encrypted to one recipient. Only they can read it.</source>
         <translation>Chiffré pour un seul destinataire. Lui seul peut le lire.</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
-        <translation>Signé avec l’adresse partagée du canal&#xa0;: quiconque connaît la phrase du canal peut le lire, et personne ne peut savoir qui l’a écrit.</translation>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <translation>Signé avec l’adresse partagée du canal : quiconque connaît la phrase du canal peut le lire, et personne ne peut savoir qui l’a écrit.</translation>
     </message>
     <message>
         <source>Make an identity of your own to sign posts with it.</source>
@@ -296,7 +527,7 @@
     </message>
     <message>
         <source>Already a contact, as “%1”. Saving renames it.</source>
-        <translation>Déjà un contact, sous le nom «&#xa0;%1&#xa0;». Enregistrer le renomme.</translation>
+        <translation>Déjà un contact, sous le nom « %1 ». Enregistrer le renomme.</translation>
     </message>
     <message>
         <source>Restore</source>
@@ -321,7 +552,7 @@
     <message>
         <source>Open this link in your browser?
 %1</source>
-        <translation>Ouvrir ce lien dans votre navigateur&#xa0;?
+        <translation>Ouvrir ce lien dans votre navigateur ?
 %1</translation>
     </message>
     <message>
@@ -418,7 +649,7 @@
     </message>
     <message>
         <source>Times are local. Received in mailbox is when the object was decrypted and saved, which may be after network arrival while locked. Sent to peers is a relay offer, not a read receipt.</source>
-        <translation>Les heures sont locales. «&#xa0;Reçu dans la boîte aux lettres&#xa0;» indique quand l’objet a été déchiffré et enregistré, parfois après son arrivée par le réseau si le coffre était verrouillé. «&#xa0;Envoyé aux pairs&#xa0;» est une offre de relais, pas un accusé de lecture.</translation>
+        <translation>Les heures sont locales. « Reçu dans la boîte aux lettres » indique quand l’objet a été déchiffré et enregistré, parfois après son arrivée par le réseau si le coffre était verrouillé. « Envoyé aux pairs » est une offre de relais, pas un accusé de lecture.</translation>
     </message>
     <message>
         <source>Choose a vault file and enter its passphrase to unlock.</source>
@@ -618,7 +849,7 @@
     </message>
     <message>
         <source>cached objects: %1 · %2 MB</source>
-        <translation>objets en cache&#xa0;: %1 · %2 Mo</translation>
+        <translation>objets en cache : %1 · %2 Mo</translation>
     </message>
     <message>
         <source>Join or create a chan</source>
@@ -665,16 +896,12 @@
         <translation>Fermer</translation>
     </message>
     <message>
-        <source>Write</source>
-        <translation>Écrire</translation>
-    </message>
-    <message>
         <source>Delete contact</source>
         <translation>Supprimer le contact</translation>
     </message>
     <message>
         <source>Remove “%1” from contacts? Letters to and from this address are kept.</source>
-        <translation>Retirer «&#xa0;%1&#xa0;» des contacts&#xa0;? Les lettres échangées avec cette adresse sont conservées.</translation>
+        <translation>Retirer « %1 » des contacts ? Les lettres échangées avec cette adresse sont conservées.</translation>
     </message>
     <message>
         <source>No contacts yet.
@@ -686,7 +913,7 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>No contact matches “%1”.</source>
-        <translation>Aucun contact ne correspond à «&#xa0;%1&#xa0;».</translation>
+        <translation>Aucun contact ne correspond à « %1 ».</translation>
     </message>
     <message>
         <source>Open in new window</source>
@@ -783,7 +1010,7 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>On %1, %2 wrote:</source>
-        <translation>Le %1, %2 a écrit&#xa0;:</translation>
+        <translation>Le %1, %2 a écrit :</translation>
     </message>
     <message>
         <source>Paragraph</source>
@@ -827,15 +1054,15 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>From:</source>
-        <translation>De&#xa0;:</translation>
+        <translation>De :</translation>
     </message>
     <message>
         <source>To:</source>
-        <translation>À&#xa0;:</translation>
+        <translation>À :</translation>
     </message>
     <message>
         <source>Subject:</source>
-        <translation>Objet&#xa0;:</translation>
+        <translation>Objet :</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -843,19 +1070,19 @@ Ajoutez-en un avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Too large to send: Bitmessage carries at most %1 per letter. Shorten it, or trim the quote.</source>
-        <translation>Trop volumineuse pour être envoyée&#xa0;: Bitmessage transporte au plus %1 par lettre. Raccourcissez-la ou coupez la citation.</translation>
+        <translation>Trop volumineuse pour être envoyée : Bitmessage transporte au plus %1 par lettre. Raccourcissez-la ou coupez la citation.</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>La taille de la lettre, par rapport au maximum que transporte un objet Bitmessage. Les lettres plus grandes demandent aussi plus de temps de préparation (preuve de travail).</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
-        <translation>Impossible d’enregistrer ce brouillon&#xa0;: %1</translation>
+        <source>This draft couldn't be saved: %1</source>
+        <translation>Impossible d’enregistrer ce brouillon : %1</translation>
     </message>
     <message>
         <source>Close anyway? Changes since the last save will be lost.</source>
-        <translation>Fermer quand même&#xa0;? Les modifications depuis le dernier enregistrement seront perdues.</translation>
+        <translation>Fermer quand même ? Les modifications depuis le dernier enregistrement seront perdues.</translation>
     </message>
     <message>
         <source>Close without saving</source>
@@ -943,8 +1170,8 @@ From: %2
 Date: %1
 </source>
         <translation>-------- Message transféré --------
-De&#xa0;: %2
-Date&#xa0;: %1
+De : %2
+Date : %1
 </translation>
     </message>
     <message>
@@ -1017,7 +1244,7 @@ Date&#xa0;: %1
     </message>
     <message>
         <source>Import your PyBitmessage data into this mailbox?</source>
-        <translation>Importer vos données de PyBitmessage dans cette boîte aux lettres&#xa0;?</translation>
+        <translation>Importer vos données de PyBitmessage dans cette boîte aux lettres ?</translation>
     </message>
     <message>
         <source>ynotbit found PyBitmessage's data in %1. Your identities, chans, address book, subscriptions and letters can come over. PyBitmessage's own files are only read, never changed.</source>
@@ -1061,7 +1288,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>No identity matches “%1”.</source>
-        <translation>Aucune identité ne correspond à «&#xa0;%1&#xa0;».</translation>
+        <translation>Aucune identité ne correspond à « %1 ».</translation>
     </message>
     <message>
         <source>Filter by name, nickname or address</source>
@@ -1085,7 +1312,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Named by your subscription; not in your contacts</source>
-        <translation>Nom donné par votre abonnement&#xa0;; absent de vos contacts</translation>
+        <translation>Nom donné par votre abonnement ; absent de vos contacts</translation>
     </message>
     <message>
         <source>Check nicknames</source>
@@ -1141,15 +1368,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>“%1” is a folder. Attach the files in it, or a zip of it.</source>
-        <translation>«&#xa0;%1&#xa0;» est un dossier. Joignez les fichiers qu’il contient, ou une archive zip de celui-ci.</translation>
+        <translation>« %1 » est un dossier. Joignez les fichiers qu’il contient, ou une archive zip de celui-ci.</translation>
     </message>
     <message>
         <source>“%1” could not be read.</source>
-        <translation>Impossible de lire «&#xa0;%1&#xa0;».</translation>
+        <translation>Impossible de lire « %1 ».</translation>
     </message>
     <message>
         <source>“%1” is %2, and there is room for %3 more: one Bitmessage object carries at most %4.</source>
-        <translation>«&#xa0;%1&#xa0;» fait %2, et il ne reste de la place que pour %3&#xa0;: un objet Bitmessage transporte au plus %4.</translation>
+        <translation>« %1 » fait %2, et il ne reste de la place que pour %3 : un objet Bitmessage transporte au plus %4.</translation>
     </message>
     <message>
         <source>Save attachment</source>
@@ -1157,15 +1384,63 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>“%1” could not be saved: %2</source>
-        <translation>Impossible d’enregistrer «&#xa0;%1&#xa0;»&#xa0;: %2</translation>
+        <translation>Impossible d’enregistrer « %1 » : %2</translation>
     </message>
     <message>
         <source>Save “%1”...</source>
-        <translation>Enregistrer «&#xa0;%1&#xa0;»...</translation>
+        <translation>Enregistrer « %1 »...</translation>
     </message>
     <message>
         <source>Save “%1” (%2)</source>
-        <translation>Enregistrer «&#xa0;%1&#xa0;» (%2)</translation>
+        <translation>Enregistrer « %1 » (%2)</translation>
+    </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>Cette lettre contient une invitation à un groupe.</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>Afficher l’invitation au groupe</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>Nouveau groupe…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>Ouvrir un groupe…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Restaurer le groupe…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ Nouveau groupe</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>Le nickbot indique que %1 pointe désormais vers une autre adresse (%2). Votre groupe n’a pas été modifié.</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Groupe privé</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>Demandes (%1)</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>Demandes</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Invitations à des groupes</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>Nouvelle discussion ou nouveau groupe</translation>
     </message>
 </context>
 <context>
@@ -1196,7 +1471,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This letter already has a delivery record; duplicate it as a new draft</source>
-        <translation>Cette lettre a déjà un suivi d’envoi&#xa0;; dupliquez-la en nouveau brouillon</translation>
+        <translation>Cette lettre a déjà un suivi d’envoi ; dupliquez-la en nouveau brouillon</translation>
     </message>
     <message>
         <source>Letter no longer exists</source>
@@ -1394,6 +1669,98 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>Les discussions ne peuvent pas être renvoyées après leur expiration de 24 heures</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Ouvrez d’abord une boîte aux lettres</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>Choisissez un expéditeur dans ce coffre</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>Saisissez une adresse Bitmessage de destinataire valide</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>Écrivez un message avant d’envoyer</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>L’objet doit tenir sur une seule ligne</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>Saisissez un mot de passe pour le coffre</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>Mémoire insuffisante pour déverrouiller le coffre</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>Verrouillez d’abord le coffre actuel</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>Capacité du coffre dépassée ; coffre existant conservé</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>Impossible de sérialiser le coffre</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>Le coffre est trop volumineux ; coffre existant conservé</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>Taille du coffre non valide</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>Format de coffre non pris en charge</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>Mot de passe incorrect ou coffre endommagé</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>Trop d’identités dans le coffre</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>Coffre tronqué</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>Trop de clés de boîte aux lettres</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>Clé de coffre tronquée</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>Clé de boîte aux lettres en double</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>Contenu du coffre non valide</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>Les clés de l’identité ne correspondent pas à son adresse</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>Identité déjà présente dans le coffre</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>La clé de la boîte aux lettres n’est pas dans ce coffre</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1436,7 +1803,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>Open this link in your browser?
 %1</source>
-        <translation>Ouvrir ce lien dans votre navigateur&#xa0;?
+        <translation>Ouvrir ce lien dans votre navigateur ?
 %1</translation>
     </message>
     <message>
@@ -1485,6 +1852,1036 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>Trouver des personnes</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>Demandez à un nickbot. Tapez un pseudo (@ben), un nom à rechercher (au moins 4 lettres) ou une adresse (BM-…). La réponse prend quelques minutes : vous pouvez fermer cette fenêtre et revenir.</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Nickbot</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Trouver</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Pseudo</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>Dans les contacts</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>Aucun nickbot n’est répertorié. Ajoutez-en un dans Paramètres &gt; Nickbots.</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>Ajouter aux contacts</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>Question envoyée à %1. La réponse prend quelques minutes.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>oui</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1 ne connaît personne sous ce nom.</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>Trouvés : %1. Il y en a d’autres : recherchez avec plus de lettres.</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>Trouvés : %1.</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>Ajoutés à vos contacts : %1.</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>Votre identité</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>Votre canal</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>Membres</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>En attente</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>À propos de %1</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>En attente (%1)</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>Nom de groupe non confirmé. Cliquez pour interroger le nickbot.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Vérifier le nom du groupe</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>Privé · %1 membres · dernière mise à jour %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>en attente du premier état</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Copier l’adresse</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>Couper les notifications de discussion et le compteur de non-lus</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>Couper les notifications de publications et le compteur de non-lus</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>Ajouter des personnes…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>Invité</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · jusqu’à %3</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>invitation reçue</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>invitation envoyée</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>Annuler l’invitation</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>Quitter le groupe</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>Quitter le groupe ?</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>Vous ne recevrez plus de nouveaux messages dans ce groupe.</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Retirer le groupe</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>Cette application gère ce groupe en tant que coordinateur. Le retirer supprime la copie locale et arrête la publication des états jusqu’à sa restauration avec son titre exact et l’identité propriétaire. Retirer quand même ?</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>Retirer ce groupe et son historique local de cette boîte aux lettres ?</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>Retirer le groupe ?</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>Votre quota quotidien d’administrateur : %1 / %2 ajoutés · %3 / %4 retirés ou bannis aujourd’hui.</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>Aucune liste de membres disponible pour l’instant.</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>propriétaire</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>admin</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>ajouté, n’a pas encore écrit</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>en sourdine</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Réactiver le son</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Mettre en sourdine</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>Nommer administrateur</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>Annuler…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Bannir</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>Banni</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>Débannir</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>Rien n’est en attente de vérification.</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>Demandes d’adhésion (%1)</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>Refuser toutes les demandes</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Autoriser</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Refuser</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>Actions d’administrateur au-delà de la limite quotidienne</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2 (%3 personnes)</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>Détails de l’action en attente</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>Liste plus récente envoyée par un membre</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1 a envoyé une liste plus récente de %2 (%3 membres)</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>Membres ajoutés : %1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>Membres retirés : %1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>Administrateurs ajoutés : %1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>Administrateurs retirés : %1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>Bannissements ajoutés : %1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>Bannissements levés : %1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>Différences dans la liste des membres</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>Aucune différence dans la liste des membres.</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>Reprendre le contrôle</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>Cet ordinateur ne sait pas où les deux listes ont divergé. Examinez les différences et mettez la liste à jour manuellement.</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>Conserver la liste</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>Les paramètres pourront être modifiés une fois le premier état du groupe publié.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (facultatif)</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>Nom du groupe</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Les personnes peuvent demander à rejoindre</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Les nouveaux membres voient les messages précédents</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>Enregistrer les modifications</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>Nom de groupe non valide</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>Le nom du groupe doit commencer par + suivi de 3 à 32 lettres, chiffres, _ ou -.</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>N’importe qui peut prendre %1 immédiatement, et les personnes utilisant l’ancien nom trouveront alors cette adresse. Continuer ?</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>Changer le nom du groupe ?</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>Limites…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Changer de clé</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>Fermer le groupe</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>Fermer le groupe définitivement ?</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>La fermeture du groupe arrête définitivement tout nouveau message, toute invitation et toute modification. Cette action est irréversible.</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>Inviter dans le groupe</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>Adresse BM-</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>Choisir un contact…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>Contact</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>Invitation à %1</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Objet</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>Rejoignez notre groupe privé.</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Message</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>Envoyer l’invitation</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Les membres verront votre adresse. Si le propriétaire rend le groupe public, tout le monde la verra.</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Ce nom n’a pas encore été confirmé par un nickbot. Cliquez pour vérifier.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Vérifier le nom du groupe</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Invitations à des groupes</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>Invité par %1 · pour %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>Vous avez déjà un autre groupe ouvert portant ce titre. Vérifiez l’expéditeur de l’invitation et l’adresse (%1) avant de rejoindre.</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>Rejoint · l’expéditeur de l’invitation a reçu votre réponse, en attente d’ajout</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>Rejoint · en attente de réception de votre réponse par l’expéditeur de l’invitation</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>Cette personne ne peut plus ajouter de membres au groupe.</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>Cette invitation a expiré.</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>Cette identité fait déjà partie du groupe.</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Rejoindre</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>Refuser</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>Aucune invitation de groupe en attente.</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>Depuis les contacts</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>Demandes d’inconnus (%1)</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>Tout refuser</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>Invitation à un groupe</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>Limites de %1</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>Une personne peut écrire</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Discussion</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Publications</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>Par heure</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>Par jour</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>Par jour, première semaine</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>Taille unitaire (KB)</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>Un administrateur peut par jour</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>Accepter (personnes)</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>Retirer et bannir (% / min)</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>Changements automatiques de clé par jour</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>Seul le propriétaire du groupe peut modifier les limites.</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Valeurs par défaut</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Ce nom n’a pas encore été confirmé par un nickbot. Cliquez pour vérifier.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Vérifier le nom du groupe</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Discussion</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Publications</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>Nouvelle publication</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>À propos…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>En faire une publication</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>Écrivez un message…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Envoyer</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Répondre</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>Masquer pour tout le monde</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>Discussion %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>Publications %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>À propos (%1)…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Changer de clé</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>La clé a fuité : une personne extérieure écrit dans le chan.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>Ce groupe est resté silencieux ; une liste plus récente est demandée aux membres depuis %1.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>Ce groupe est resté silencieux ; préparation d’une demande de liste plus récente aux membres.</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>Liste la plus récente de %1 (%2).</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Retirer le groupe</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>Retirer le groupe inactif ?</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>Aucun membre n’a répondu depuis des semaines. Retirer ce groupe afin de pouvoir le recréer ?</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>Le propriétaire n’a donné aucun signe depuis 3 semaines. Dans une semaine, plus personne ne pourra rejoindre le groupe.</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>%1 peut encore lire jusqu’au prochain changement de clé.</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>L’identité propriétaire a repris ce groupe ; les messages en attente de l’identité précédente ont échoué et peuvent être copiés ci-dessous.</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Ce groupe est fermé.</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>Synchronisation avec le groupe…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>En attente du premier état du groupe…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>Demande d’adhésion envoyée — en attente d’approbation par le propriétaire ou un administrateur.</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>Vous ne recevez plus ce groupe.</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1 a rejoint le groupe</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1 a ajouté %2</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1 a été retiré du groupe</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1 a retiré %2</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1 a quitté le groupe</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1 a été banni</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1 a banni %2</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1 a été débanni</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1 a débanni %2</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1 est devenu administrateur</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1 n’est plus administrateur</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>Les limites du groupe ont été mises à jour</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>Le groupe a été fermé</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>Groupe mis à jour</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>En attente du réseau</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>En attente des membres</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>En attente de la limite de débit</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>En attente d’une nouvelle tentative</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>En attente d’envoi</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>Préparation de la preuve de travail…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>Envoyé sur le réseau…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Terminé</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>Échec : le groupe est fermé</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>Échec : envoi non autorisé</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>Échec : dépasse la taille maximale actuelle du groupe</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>Échec : expiré avant l’envoi</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>Échec : n’est jamais apparu sur le réseau</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>Échec : trop de membres pour un groupe privé</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>Échec : un groupe portant ce titre existe déjà</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>Échec : la demande d’adhésion a expiré après 7 jours</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Échec</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1 : %2 de plus</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Publier</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>%1 réponses</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>Masqué par %1</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>Message en sourdine de %1</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>Copier le texte</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>Réactiver cette personne</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>Mettre cette personne en sourdine</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>Publication : %1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>Demande d’adhésion</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>Modification du groupe</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>Action de groupe (%1)</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[Masqué] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>Aucune publication pour l’instant</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>Ce message fait %1 octets ; les messages de discussion sont limités à %2 KB.</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>Messages repliés de %1</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>Ces messages ne sont plus dans le cache du nœud.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>Nouvelle publication de groupe</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>Objet de la publication</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>Ajouter une image…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>Joindre un fichier…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>Impossible de publier</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>Annuler les actions de %1</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>Annuler les actions du jour</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>Les actions cochées seront annulées (décochez pour conserver) :</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>Révoquer aussi le rôle d’administrateur de %1</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>Aperçu de la liste de membres résultante</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>Annuler la sélection</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>Cet administrateur n’a aucune action récente comptabilisée à annuler.</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>Reviendra : %1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>Sera retiré : %1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>Sera banni à nouveau : %1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>Sera débanni : %1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>Cette annulation n’entraînera aucune modification de la liste des membres.</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1500,7 +2897,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The name is the shared phrase: anyone who knows the name can read and post.</source>
-        <translation>Le nom est la phrase partagée&#xa0;: quiconque connaît le nom peut lire et publier.</translation>
+        <translation>Le nom est la phrase partagée : quiconque connaît le nom peut lire et publier.</translation>
     </message>
     <message>
         <source>Secret</source>
@@ -1552,6 +2949,13 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>Le port %1 ne peut pas être utilisé : %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>Créez une identité avant de commencer une discussion</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>Saisissez un titre de groupe</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>Le titre peut contenir au maximum %1 caractères</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>Le titre contient un caractère non pris en charge</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>Le nom du groupe doit commencer par + suivi de 3 à 32 lettres, chiffres, _ ou -</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>Nouveau groupe</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>Titre permanent</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titre</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>Permanent : restaurer ce groupe sur un autre ordinateur nécessite ce titre et l’identité propriétaire.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (facultatif)</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>Facultatif, enregistré auprès de votre nickbot depuis la propre adresse du groupe après son premier état.</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>Courte description (facultatif)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Propriétaire</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>Privé — seuls les membres lisent et écrivent</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Les personnes peuvent demander à rejoindre</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Les nouveaux membres voient les messages précédents</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Restaurer le groupe…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Créer</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>Créez d’abord une identité personnelle</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Adresse</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>Aléatoires, à partir de l’entropie du système</translation>
     </message>
     <message>
@@ -1618,7 +3113,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This file exists; existing vaults are never overwritten.</source>
-        <translation>Ce fichier existe&#xa0;; les coffres existants ne sont jamais écrasés.</translation>
+        <translation>Ce fichier existe ; les coffres existants ne sont jamais écrasés.</translation>
     </message>
     <message>
         <source>Vault file</source>
@@ -1678,7 +3173,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The same phrase always gives the same address. Anyone who knows or guesses it has your keys: use a long random phrase.</source>
-        <translation>La même phrase donne toujours la même adresse. Quiconque la connaît ou la devine a vos clés&#xa0;: utilisez une longue phrase aléatoire.</translation>
+        <translation>La même phrase donne toujours la même adresse. Quiconque la connaît ou la devine a vos clés : utilisez une longue phrase aléatoire.</translation>
     </message>
     <message>
         <source>Vault</source>
@@ -1694,11 +3189,11 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Trying %1 key pairs a second; next shorter address in about %2.</source>
-        <translation>%1 paires de clés essayées par seconde&#xa0;; prochaine adresse plus courte dans environ %2.</translation>
+        <translation>%1 paires de clés essayées par seconde ; prochaine adresse plus courte dans environ %2.</translation>
     </message>
     <message>
         <source>Key pair %1 of this phrase: note the number with the phrase to rebuild this address.</source>
-        <translation>Paire de clés %1 de cette phrase&#xa0;: notez le numéro avec la phrase pour reconstituer cette adresse.</translation>
+        <translation>Paire de clés %1 de cette phrase : notez le numéro avec la phrase pour reconstituer cette adresse.</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -1722,7 +3217,398 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Un pseudo est @ ou / suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -.</translation>
+        <translation>Un pseudo est @ ou / suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Ouvrez d’abord une boîte aux lettres</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>Cinq nickbots au plus peuvent être répertoriés</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>Ce n’est pas une adresse Bitmessage valide</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>Ce nickbot est répertorié deux fois</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>C’est l’une de vos propres adresses</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>Vous avez rejoint vous-même le canal « anonymous », les pseudos ne peuvent donc pas être recherchés par son biais. Quittez-le d’abord.</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>Les pseudos sont désactivés dans les Paramètres</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>Aucun nickbot n’est répertorié</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>Ce nickbot n’est pas dans votre liste</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Ce n’est pas un pseudo valide. Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -.</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>Saisissez une adresse</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>Recherchez au moins %1 lettres, chiffres, _ ou -</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>Un terme de recherche ne contient que des lettres, des chiffres, _ et -</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>Choisissez l’une de vos identités</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>Ce pseudo est déjà pris</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>Ce pseudo est réservé</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>Ce n’est pas un pseudo valide</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>Trop de changements récemment ; réessayez demain</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>Le nickbot est occupé ; réessayez plus tard</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>Ce pseudo est permanent</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>Le pseudo d’un canal ne peut être enregistré que depuis le canal lui-même</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>Ce pseudo appartient à une autre adresse</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>Pas de réponse</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>Le nickbot a refusé (%1)</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>%1 demandé ; en attente du nickbot</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1 : %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1 : le nickbot n’a pas répondu</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>Aucun pseudo</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>Une vérification est déjà en cours</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>Il n’y a aucun contact à vérifier</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>Il n’y a aucune identité à vérifier</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Ce nom de groupe n’est pas valide. Un nom de groupe commence par + suivi de 3 à 32 caractères : une lettre, puis des lettres, chiffres, _ ou -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>Un nickbot attribue aux personnes des pseudos que vous pouvez rechercher et ajouter à vos contacts. Le premier est celui par défaut. Chacun a une couleur, et un pseudo s’affiche dans la couleur du nickbot qui s’en porte garant.</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>Utiliser les nickbots</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>Rien n’est demandé à un nickbot sans votre demande : Trouver des personnes… et Vérifier les pseudos se trouvent sur la page Contacts. Une recherche part d’un canal que tout le monde possède, si bien que le nickbot ne peut pas savoir qui demande. Cela prend quelques minutes. Désactivez les nickbots et rien n’est envoyé du tout.</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>Vos nickbots</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Nickbot</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Ajouter…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Monter</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Descendre</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1 (par défaut)</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>Aucun nickbot n’est répertorié : rien ne peut être recherché ni enregistré.</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>Cinq nickbots sont répertoriés, le maximum.</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>Déplacer un nickbot déplace sa couleur.</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>Ajouter un nickbot</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Facultatif</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Ajouter</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>Pour obtenir un pseudo pour l’une de vos identités, sélectionnez-la sur la page Identités et choisissez Pseudo…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>Pseudo</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Nickbot</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -. # est réservé aux canaux.</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>L’enregistrement envoie un message de l’identité au nickbot, qui connaît alors l’adresse de l’identité ; le pseudo et l’adresse sont publics.</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>Enregistré : %1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation># est réservé aux canaux. Commencez par @ pour une personne ou / pour un bot.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>Ouvrir un groupe</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name ou adresse BM- de groupe</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Trouver</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>Rejoindre en tant que</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Courte note pour le propriétaire ou les administrateurs (facultatif)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Message</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Les membres verront votre adresse. Si le propriétaire rend le groupe public, tout le monde la verra.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Demander à rejoindre</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>Aucun groupe n’est enregistré sous ce nom.</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>Adresse de groupe %1 trouvée</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>Demande au nickbot pour %1…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>Saisissez un +name valide ou une adresse BM- de groupe.</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>Recherche de l’état du groupe dans les objets en cache…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>Aucun état n’a encore été trouvé pour cette adresse. Pour un groupe privé sans nom public, vous pouvez encore attendre ou vérifier si un état arrive.</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>En attente de synchronisation avec le réseau pour trouver l’état de ce groupe…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Groupe privé</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Privé</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Ce groupe est fermé.</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>Votre identité est déjà membre.</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>Ce groupe n’accepte pas les demandes d’adhésion ; demandez une invitation à un membre.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>Qu’avez-vous en tête ?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Aucune identité depuis laquelle publier. Ajoutez-en une sur la page Identités.</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>L’identité depuis laquelle part cette publication</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Publier</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Publier (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>Il ne reste pas assez de place dans cette publication pour cette image.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Ouvrir dans l’éditeur de lettres</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>La taille de la publication, par rapport au maximum que transporte un objet Bitmessage. Les publications plus grandes demandent aussi plus de temps de préparation (preuve de travail).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Trop volumineuse pour être envoyée : Bitmessage transporte au plus %1 par publication. Raccourcissez-la.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Préparation de votre publication (preuve de travail)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Envoi de votre publication…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Envoyée. Elle apparaît dans le Fil d’actualité quand elle revient du réseau.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>La publication n’a pas pu être envoyée.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>La publication n’a pas pu être envoyée : %1</translation>
     </message>
 </context>
 <context>
@@ -1853,19 +3739,19 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Details: %1</source>
-        <translation>Détails&#xa0;: %1</translation>
+        <translation>Détails : %1</translation>
     </message>
     <message>
         <source>%1, chans: %2</source>
-        <translation>%1, canaux&#xa0;: %2</translation>
+        <translation>%1, canaux : %2</translation>
     </message>
     <message>
         <source>%1, unread: %2</source>
-        <translation>%1, non lues&#xa0;: %2</translation>
+        <translation>%1, non lues : %2</translation>
     </message>
     <message>
         <source>%1, not sent: %2</source>
-        <translation>%1, non envoyées&#xa0;: %2</translation>
+        <translation>%1, non envoyées : %2</translation>
     </message>
     <message>
         <source>PyBitmessage seems to be running. You can import now, but closing it first gives a complete copy.</source>
@@ -1881,15 +3767,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Switched off in PyBitmessage, active here after the import: %1.</source>
-        <translation>Désactivées dans PyBitmessage, actives ici après l’importation&#xa0;: %1.</translation>
+        <translation>Désactivées dans PyBitmessage, actives ici après l’importation : %1.</translation>
     </message>
     <message>
         <source>Letters keep their dates and whether they were read. Letters PyBitmessage has not sent yet become drafts here; nothing is sent.</source>
-        <translation>Les lettres gardent leurs dates et leur état lu ou non lu. Les lettres que PyBitmessage n’a pas encore envoyées deviennent ici des brouillons&#xa0;; rien n’est envoyé.</translation>
+        <translation>Les lettres gardent leurs dates et leur état lu ou non lu. Les lettres que PyBitmessage n’a pas encore envoyées deviennent ici des brouillons ; rien n’est envoyé.</translation>
     </message>
     <message>
         <source>Not imported: network data, saved public keys, blacklist and whitelist.</source>
-        <translation>Non importés&#xa0;: données réseau, clés publiques enregistrées, liste noire et liste blanche.</translation>
+        <translation>Non importés : données réseau, clés publiques enregistrées, liste noire et liste blanche.</translation>
     </message>
     <message>
         <source>PyBitmessage keeps its data without encryption, your private keys included. If you have fully moved to ynotbit, consider deleting the folder %1. ynotbit never deletes it for you.</source>
@@ -1949,55 +3835,55 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Letters added: %1</source>
-        <translation>Lettres ajoutées&#xa0;: %1</translation>
+        <translation>Lettres ajoutées : %1</translation>
     </message>
     <message>
         <source>Letters already here: %1</source>
-        <translation>Lettres déjà présentes&#xa0;: %1</translation>
+        <translation>Lettres déjà présentes : %1</translation>
     </message>
     <message>
         <source>Chat messages added: %1</source>
-        <translation>Messages de discussion ajoutés&#xa0;: %1</translation>
+        <translation>Messages de discussion ajoutés : %1</translation>
     </message>
     <message>
         <source>Chat messages already here: %1</source>
-        <translation>Messages de discussion déjà présents&#xa0;: %1</translation>
+        <translation>Messages de discussion déjà présents : %1</translation>
     </message>
     <message>
         <source>Deleted chat messages left out: %1</source>
-        <translation>Messages de discussion supprimés laissés de côté&#xa0;: %1</translation>
+        <translation>Messages de discussion supprimés laissés de côté : %1</translation>
     </message>
     <message>
         <source>Identities and chans added: %1</source>
-        <translation>Identités et canaux ajoutés&#xa0;: %1</translation>
+        <translation>Identités et canaux ajoutés : %1</translation>
     </message>
     <message>
         <source>Identities already in the vault: %1</source>
-        <translation>Identités déjà dans le coffre&#xa0;: %1</translation>
+        <translation>Identités déjà dans le coffre : %1</translation>
     </message>
     <message>
         <source>Contacts added: %1</source>
-        <translation>Contacts ajoutés&#xa0;: %1</translation>
+        <translation>Contacts ajoutés : %1</translation>
     </message>
     <message>
         <source>Contacts added from the letters: %1</source>
-        <translation>Contacts ajoutés depuis les lettres&#xa0;: %1</translation>
+        <translation>Contacts ajoutés depuis les lettres : %1</translation>
     </message>
     <message>
         <source>Subscriptions added: %1</source>
-        <translation>Abonnements ajoutés&#xa0;: %1</translation>
+        <translation>Abonnements ajoutés : %1</translation>
     </message>
     <message>
         <source>Unsent letters kept as drafts: %1</source>
-        <translation>Lettres non envoyées gardées comme brouillons&#xa0;: %1</translation>
+        <translation>Lettres non envoyées gardées comme brouillons : %1</translation>
     </message>
     <message>
         <source>Identities that could not be used: %1</source>
-        <translation>Identités inutilisables&#xa0;: %1</translation>
+        <translation>Identités inutilisables : %1</translation>
     </message>
     <message>
         <source>You stopped the import. What was imported stays; run it again to carry on.</source>
-        <translation>Vous avez arrêté l’importation. Ce qui a été importé reste&#xa0;; relancez-la pour continuer.</translation>
+        <translation>Vous avez arrêté l’importation. Ce qui a été importé reste ; relancez-la pour continuer.</translation>
     </message>
     <message>
         <source>The import could not be finished.</source>
@@ -2005,11 +3891,177 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Your node now looks for letters to the new identities in the objects it holds; they may take a moment to appear.</source>
-        <translation>Votre nœud cherche maintenant des lettres pour les nouvelles identités dans les objets qu’il conserve&#xa0;; elles peuvent mettre un moment à apparaître.</translation>
+        <translation>Votre nœud cherche maintenant des lettres pour les nouvelles identités dans les objets qu’il conserve ; elles peuvent mettre un moment à apparaître.</translation>
     </message>
     <message>
         <source>Your mailbox or vault could not be written to.</source>
         <translation>Impossible d’écrire dans votre boîte aux lettres ou votre coffre.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::RestoreGroupDialog</name>
+    <message>
+        <source>Restore group</source>
+        <translation>Restaurer le groupe</translation>
+    </message>
+    <message>
+        <source>Exact title used when the group was created</source>
+        <translation>Titre exact utilisé lors de la création du groupe</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titre</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Propriétaire</translation>
+    </message>
+    <message>
+        <source>Coordinator</source>
+        <translation>Coordinateur</translation>
+    </message>
+    <message>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>Comparez cette adresse avec celle que les membres voient dans les détails du groupe.</translation>
+    </message>
+    <message>
+        <source>Not restored yet</source>
+        <translation>Pas encore restauré</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Newest list</source>
+        <translation>Liste la plus récente</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaurer</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>Créez d’abord une identité personnelle</translation>
+    </message>
+    <message>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>Interrogation des membres et recherche de la dernière liste dans les objets en cache…</translation>
+    </message>
+    <message>
+        <source>unknown date</source>
+        <translation>date inconnue</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members</source>
+        <translation>%1 · %2 membres</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · %2 membres · envoyé par %3</translation>
+    </message>
+    <message>
+        <source>Members in newest list</source>
+        <translation>Membres dans la liste la plus récente</translation>
+    </message>
+    <message>
+        <source>No members listed.</source>
+        <translation>Aucun membre répertorié.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>Lecture seule</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>Accès complet</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personnalisé</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>Accès :</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lecture</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>Lettres et discussions</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Publications</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>Identités</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>Canaux</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Abonnements</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Contacts</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>Nickbots</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>Voir les lettres, discussions, publications, contacts et identités</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>Envoyer des lettres et des discussions ; les marquer, les déplacer et les mettre en favoris</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>Envoyer des publications à vos abonnés</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>Créer, importer et renommer des identités</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>Rejoindre des canaux</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>S’abonner et se désabonner</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>Ajouter, renommer et retirer des contacts</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>Rechercher des pseudos et en enregistrer un pour une identité</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Rien</translation>
     </message>
 </context>
 <context>
@@ -2036,7 +4088,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Node: %1</source>
-        <translation>Nœud&#xa0;: %1</translation>
+        <translation>Nœud : %1</translation>
     </message>
     <message>
         <source>Waiting for network objects</source>
@@ -2060,7 +4112,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Connected peers: %1 · receiving and relaying</source>
-        <translation>Pairs connectés&#xa0;: %1 · réception et relais</translation>
+        <translation>Pairs connectés : %1 · réception et relais</translation>
     </message>
     <message>
         <source>No connected peers · waiting for network</source>
@@ -2068,7 +4120,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>objects downloading: %1</source>
-        <translation>objets en téléchargement&#xa0;: %1</translation>
+        <translation>objets en téléchargement : %1</translation>
     </message>
     <message>
         <source>No mailbox open</source>
@@ -2108,7 +4160,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Choose a new filename; existing vaults are never overwritten</source>
-        <translation>Choisissez un nouveau nom de fichier&#xa0;; les coffres existants ne sont jamais écrasés</translation>
+        <translation>Choisissez un nouveau nom de fichier ; les coffres existants ne sont jamais écrasés</translation>
     </message>
     <message>
         <source>Unlock a vault first</source>
@@ -2124,7 +4176,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Choose a new filename; existing mailbox documents are never overwritten</source>
-        <translation>Choisissez un nouveau nom de fichier&#xa0;; les boîtes aux lettres existantes ne sont jamais écrasées</translation>
+        <translation>Choisissez un nouveau nom de fichier ; les boîtes aux lettres existantes ne sont jamais écrasées</translation>
     </message>
     <message>
         <source>Mailbox is in use</source>
@@ -2223,28 +4275,12 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
         <translation>Le nettoyage de conservation a supprimé des objets anciens · Certaines lettres anciennes ne sont peut-être plus récupérables</translation>
     </message>
     <message>
-        <source>Choose a sender from this vault</source>
-        <translation>Choisissez un expéditeur de ce coffre</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>Saisissez une adresse de destinataire Bitmessage valide</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>L’objet doit tenir sur une ligne</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>Écrivez un message avant d’envoyer</translation>
-    </message>
-    <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
         <translation>Lettre en file d’attente. Suivez sa progression dans la Boîte d’envoi.</translation>
     </message>
     <message>
         <source>Delete letter permanently?</source>
-        <translation>Supprimer définitivement la lettre&#xa0;?</translation>
+        <translation>Supprimer définitivement la lettre ?</translation>
     </message>
     <message>
         <source>This removes the letter from this mailbox. Backups are unchanged.</source>
@@ -2284,7 +4320,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Delete identity permanently?</source>
-        <translation>Supprimer définitivement l’identité&#xa0;?</translation>
+        <translation>Supprimer définitivement l’identité ?</translation>
     </message>
     <message>
         <source>This permanently removes the private key for this address. Mail already sent or received stays in your mailbox, but you will no longer be able to send as this address or read anything newly sent to it.</source>
@@ -2292,7 +4328,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>This letter is %1; Bitmessage carries at most %2. Shorten it, or trim the quote.</source>
-        <translation>Cette lettre fait %1&#xa0;; Bitmessage transporte au plus %2. Raccourcissez-la ou coupez la citation.</translation>
+        <translation>Cette lettre fait %1 ; Bitmessage transporte au plus %2. Raccourcissez-la ou coupez la citation.</translation>
     </message>
     <message>
         <source>ynotbit updates</source>
@@ -2320,7 +4356,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Node stopped: %1 · outgoing objects stay queued</source>
-        <translation>Nœud arrêté&#xa0;: %1 · les objets sortants restent en file d’attente</translation>
+        <translation>Nœud arrêté : %1 · les objets sortants restent en file d’attente</translation>
     </message>
     <message>
         <source>port %1 is taken, listening on %2</source>
@@ -2332,11 +4368,47 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A chat from %1 was not kept: %2</source>
-        <translation>Une discussion de %1 n’a pas été conservée&#xa0;: %2</translation>
+        <translation>Une discussion de %1 n’a pas été conservée : %2</translation>
     </message>
     <message>
         <source>%1 · %2 in all</source>
         <translation>%1 · %2 au total</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>horloge système déréglée</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>L’horloge de votre ordinateur a un décalage de plus de 90 minutes. Réglez l’horloge pour que les groupes puissent se synchroniser.</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>Aucun pair connecté depuis plusieurs minutes. Vérifiez votre connexion et l’horloge de votre ordinateur.</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>Cette identité est propriétaire de groupes ouverts : %1. Sa suppression fait perdre définitivement le contrôle de propriétaire sur ces groupes.
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>Action de groupe inconnue</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>Invitation introuvable</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>Cette lettre ne contient pas d’invitation de groupe valide</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>Impossible d’ouvrir l’invitation</translation>
     </message>
 </context>
 <context>
@@ -2391,7 +4463,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Off while a proxy is set: listening would reveal your real IP address.</source>
-        <translation>Désactivé tant qu’un proxy est défini&#xa0;: écouter révélerait votre véritable adresse IP.</translation>
+        <translation>Désactivé tant qu’un proxy est défini : écouter révélerait votre véritable adresse IP.</translation>
     </message>
     <message>
         <source>SOCKS5 proxy</source>
@@ -2399,7 +4471,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Empty for a direct connection; Tor is usually 127.0.0.1:9050</source>
-        <translation>Vide pour une connexion directe&#xa0;; Tor est généralement 127.0.0.1:9050</translation>
+        <translation>Vide pour une connexion directe ; Tor est généralement 127.0.0.1:9050</translation>
     </message>
     <message>
         <source>Enter an IP address and port, e.g. 127.0.0.1:9050</source>
@@ -2435,7 +4507,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Older objects are discarded first; letters saved in the mailbox are kept.</source>
-        <translation>Les objets les plus anciens sont supprimés en premier&#xa0;; les lettres enregistrées dans la boîte aux lettres sont conservées.</translation>
+        <translation>Les objets les plus anciens sont supprimés en premier ; les lettres enregistrées dans la boîte aux lettres sont conservées.</translation>
     </message>
     <message>
         <source>Inspect retained objects again</source>
@@ -2451,7 +4523,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>CPU workers: %1</source>
-        <translation>Threads CPU&#xa0;: %1</translation>
+        <translation>Threads CPU : %1</translation>
     </message>
     <message>
         <source>System</source>
@@ -2527,7 +4599,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Reachable from outside ✓ (incoming connections: %1)</source>
-        <translation>Joignable de l’extérieur ✓ (connexions entrantes&#xa0;: %1)</translation>
+        <translation>Joignable de l’extérieur ✓ (connexions entrantes : %1)</translation>
     </message>
     <message>
         <source>No incoming connections yet</source>
@@ -2543,15 +4615,15 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>The router does not support UPnP; forward TCP %1 manually</source>
-        <translation>Le routeur ne prend pas en charge l’UPnP&#xa0;; redirigez manuellement le port TCP %1</translation>
+        <translation>Le routeur ne prend pas en charge l’UPnP ; redirigez manuellement le port TCP %1</translation>
     </message>
     <message>
         <source>The router refused the mapping: %1</source>
-        <translation>Le routeur a refusé la redirection&#xa0;: %1</translation>
+        <translation>Le routeur a refusé la redirection : %1</translation>
     </message>
     <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
-        <translation>L’adresse Internet du routeur, %1, est partagée par le fournisseur (CGNAT)&#xa0;: les connexions entrantes ne peuvent pas l’atteindre</translation>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <translation>L’adresse Internet du routeur, %1, est partagée par le fournisseur (CGNAT) : les connexions entrantes ne peuvent pas l’atteindre</translation>
     </message>
     <message>
         <source>Changes apply at once</source>
@@ -2619,342 +4691,70 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>Tor found on %1: connections go through it</source>
-        <translation>Tor trouvé sur %1&#xa0;: les connexions passent par lui</translation>
+        <translation>Tor trouvé sur %1 : les connexions passent par lui</translation>
     </message>
     <message>
         <source>Tor is not running on %1: connecting directly</source>
-        <translation>Tor ne tourne pas sur %1&#xa0;: connexion directe</translation>
+        <translation>Tor ne tourne pas sur %1 : connexion directe</translation>
     </message>
     <message>
         <source>Off while Tor is in use: listening would reveal your real IP address.</source>
-        <translation>Désactivé tant que Tor est utilisé&#xa0;: écouter révélerait votre véritable adresse IP.</translation>
+        <translation>Désactivé tant que Tor est utilisé : écouter révélerait votre véritable adresse IP.</translation>
     </message>
     <message>
         <source>Outgoing: %1 · incoming: %2</source>
-        <translation>Sortantes&#xa0;: %1 · entrantes&#xa0;: %2</translation>
+        <translation>Sortantes : %1 · entrantes : %2</translation>
     </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
     <message>
-        <source>Find people</source>
-        <translation>Trouver des personnes</translation>
+        <source>Sounds</source>
+        <translation>Sons</translation>
     </message>
     <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>Demandez à un nickbot. Tapez un pseudo (@ben), un nom à rechercher (au moins 4 lettres) ou une adresse (BM-…). La réponse prend quelques minutes&#xa0;: vous pouvez fermer cette fenêtre et revenir.</translation>
+        <source>Play a sound for new messages</source>
+        <translation>Jouer un son pour les nouveaux messages</translation>
     </message>
     <message>
-        <source>Nickbot</source>
-        <translation>Nickbot</translation>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>Les nouvelles lettres et discussions jouent le son du thème choisi.</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>Rechercher</translation>
+        <source>Add theme from ZIP…</source>
+        <translation>Ajouter un thème depuis un ZIP…</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>Trouver</translation>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>Un thème est une archive ZIP contenant new-chat.wav et new-mail.wav, à la racine ou dans un sous-dossier. Les sons doivent être en WAV PCM 16 bits à une fréquence prise en charge par le périphérique de sortie.</translation>
     </message>
     <message>
-        <source>Nickname</source>
-        <translation>Pseudo</translation>
+        <source>New chat message</source>
+        <translation>Nouveau message de discussion</translation>
     </message>
     <message>
-        <source>Address</source>
-        <translation>Adresse</translation>
+        <source>New email</source>
+        <translation>Nouvel e-mail</translation>
     </message>
     <message>
-        <source>In contacts</source>
-        <translation>Dans les contacts</translation>
+        <source>Play</source>
+        <translation>Lire</translation>
     </message>
     <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>Aucun nickbot n’est répertorié. Ajoutez-en un dans Paramètres &gt; Nickbots.</translation>
+        <source>%1 (built-in)</source>
+        <translation>%1 (intégré)</translation>
     </message>
     <message>
-        <source>Add to contacts</source>
-        <translation>Ajouter aux contacts</translation>
+        <source>Add a sound theme</source>
+        <translation>Ajouter un thème sonore</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Fermer</translation>
-    </message>
-    <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>Question envoyée à %1. La réponse prend quelques minutes.</translation>
-    </message>
-    <message>
-        <source>yes</source>
-        <translation>oui</translation>
-    </message>
-    <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1 ne connaît personne sous ce nom.</translation>
-    </message>
-    <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>Trouvés&#xa0;: %1. Il y en a d’autres&#xa0;: recherchez avec plus de lettres.</translation>
-    </message>
-    <message>
-        <source>Found: %1.</source>
-        <translation>Trouvés&#xa0;: %1.</translation>
-    </message>
-    <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>Ajoutés à vos contacts&#xa0;: %1.</translation>
-    </message>
-    <message>
-        <source>Your identity</source>
-        <translation>Votre identité</translation>
-    </message>
-    <message>
-        <source>Your chan</source>
-        <translation>Votre canal</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
-    <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>Un nickbot attribue aux personnes des pseudos que vous pouvez rechercher et ajouter à vos contacts. Le premier est celui par défaut. Chacun a une couleur, et un pseudo s’affiche dans la couleur du nickbot qui s’en porte garant.</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>Utiliser les nickbots</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>Rien n’est demandé à un nickbot sans votre demande&#xa0;: Trouver des personnes… et Vérifier les pseudos se trouvent sur la page Contacts. Une recherche part d’un canal que tout le monde possède, si bien que le nickbot ne peut pas savoir qui demande. Cela prend quelques minutes. Désactivez les nickbots et rien n’est envoyé du tout.</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>Vos nickbots</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Nickbot</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>Adresse</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>Ajouter…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>Monter</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>Descendre</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>Retirer</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1 (par défaut)</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>Aucun nickbot n’est répertorié&#xa0;: rien ne peut être recherché ni enregistré.</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>Cinq nickbots sont répertoriés, le maximum.</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>Déplacer un nickbot déplace sa couleur.</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>Ajouter un nickbot</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>Facultatif</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Nom</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Ajouter</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>Pour obtenir un pseudo pour l’une de vos identités, sélectionnez-la sur la page Identités et choisissez Pseudo…</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>Ouvrez d’abord une boîte aux lettres</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>Cinq nickbots au plus peuvent être répertoriés</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>Ce n’est pas une adresse Bitmessage valide</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>Ce nickbot est répertorié deux fois</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>C’est l’une de vos propres adresses</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>Vous avez rejoint vous-même le canal «&#xa0;anonymous&#xa0;», les pseudos ne peuvent donc pas être recherchés par son biais. Quittez-le d’abord.</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>Les pseudos sont désactivés dans les Paramètres</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>Aucun nickbot n’est répertorié</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>Ce nickbot n’est pas dans votre liste</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Ce n’est pas un pseudo valide. Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -.</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>Saisissez une adresse</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>Recherchez au moins %1 lettres, chiffres, _ ou -</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>Un terme de recherche ne contient que des lettres, des chiffres, _ et -</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>Choisissez l’une de vos identités</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>Ce pseudo est déjà pris</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>Ce pseudo est réservé</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>Ce n’est pas un pseudo valide</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>Trop de changements récemment&#xa0;; réessayez demain</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>Le nickbot est occupé&#xa0;; réessayez plus tard</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>Ce pseudo est permanent</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>Le pseudo d’un canal ne peut être enregistré que depuis le canal lui-même</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>Ce pseudo appartient à une autre adresse</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>Pas de réponse</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>Le nickbot a refusé (%1)</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>%1 demandé&#xa0;; en attente du nickbot</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1&#xa0;: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1&#xa0;: le nickbot n’a pas répondu</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>Aucun pseudo</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>Une vérification est déjà en cours</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>Il n’y a aucun contact à vérifier</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>Il n’y a aucune identité à vérifier</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>Pseudo</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Nickbot</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>Enregistrer</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>Un pseudo est @, / ou # suivi d’un nom de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -. # est réservé aux canaux.</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>L’enregistrement envoie un message de l’identité au nickbot, qui connaît alors l’adresse de l’identité&#xa0;; le pseudo et l’adresse sont publics.</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>Enregistré&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation># est réservé aux canaux. Commencez par @ pour une personne ou / pour un bot.</translation>
+        <source>Sound themes (*.zip)</source>
+        <translation>Thèmes sonores (*.zip)</translation>
     </message>
 </context>
 <context>
     <name>bm::SubscribeDialog</name>
     <message>
         <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
-        <translation>Suivez une adresse pour lire ce qu’elle diffuse&#xa0;: actualités, publications d’une personne, annonces. Elles arrivent sur la page Abonnements.</translation>
+        <translation>Suivez une adresse pour lire ce qu’elle diffuse : actualités, publications d’une personne, annonces. Elles arrivent sur la page Abonnements.</translation>
     </message>
     <message>
         <source>BM-address or @nickname</source>
@@ -2998,7 +4798,7 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     </message>
     <message>
         <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
-        <translation>Un pseudo est @ suivi de 3 à 32 caractères&#xa0;: une lettre, puis des lettres, des chiffres, _ ou -</translation>
+        <translation>Un pseudo est @ suivi de 3 à 32 caractères : une lettre, puis des lettres, des chiffres, _ ou -</translation>
     </message>
     <message>
         <source>%1 is %2</source>
@@ -3015,390 +4815,6 @@ Créez-en une avec le bouton personne-plus de la barre d’outils ci-dessus, ou 
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 dit que %2 est %3</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>Qu’avez-vous en tête&#xa0;?</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>Aucune identité depuis laquelle publier. Ajoutez-en une sur la page Identités.</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>L’identité depuis laquelle part cette publication</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>Publier</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>Publier (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>Il ne reste pas assez de place dans cette publication pour cette image.</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>Ouvrir dans l’éditeur de lettres</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>La taille de la publication, par rapport au maximum que transporte un objet Bitmessage. Les publications plus grandes demandent aussi plus de temps de préparation (preuve de travail).</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>Trop volumineuse pour être envoyée&#xa0;: Bitmessage transporte au plus %1 par publication. Raccourcissez-la.</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>Préparation de votre publication (preuve de travail)…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>Envoi de votre publication…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>Envoyée. Elle apparaît dans le Fil d’actualité quand elle revient du réseau.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>La publication n’a pas pu être envoyée.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>La publication n’a pas pu être envoyée&#xa0;: %1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>Copier</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>Les programmes et assistants d’IA de cet ordinateur peuvent utiliser ynotbit&#xa0;: lire votre courrier et, dans la mesure où vous l’autorisez, envoyer des lettres, des discussions et des publications. Les autres ordinateurs et les pages web ne peuvent pas se connecter.</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>Comment les programmes et assistants l’utilisent</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>Port</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>API REST</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>Autoriser les programmes à utiliser l’API REST et le flux d’événements</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>Un programme envoie l’une de ces clés avec chaque requête et ne peut faire que ce que sa clé autorise. Révoquez une clé et le programme ne peut plus se connecter.</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Nom</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>Accès</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>Créée</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>Dernière utilisation</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>Nouvelle clé…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>Modifier l’accès…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>Révoquer</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>Ouvrir l’explorateur de l’API</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>Lisez la documentation de l’API REST et essayez-la dans votre navigateur</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>Assistants d’IA (MCP)</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>Autoriser les assistants d’IA à utiliser ynotbit (MCP)</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude et les autres assistants qui parlent MCP peuvent faire ce que vous autorisez ici. Aucun outil ne peut voir ni créer de clés privées.</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>Me demander avant qu’un assistant envoie une lettre, une discussion ou une publication, ou enregistre un pseudo</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>Connecter un assistant…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>Activité récente</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>Les dernières requêtes, conservées jusqu’à la fermeture de l’app</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>Activée, sur http://127.0.0.1:%1 (cet ordinateur uniquement)</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Désactivée</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Jamais</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>Ce qui l’utilise, par exemple Script de sauvegarde</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>Nouvelle clé</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>La nouvelle clé</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>Copiez la clé maintenant et donnez-la au programme&#xa0;: elle n’est affichée que cette fois. ynotbit n’en garde qu’une empreinte.</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>Pour l’essayer&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>Modifier l’accès</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>Révoquer la clé</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>Révoquer la clé «&#xa0;%1&#xa0;»&#xa0;? Un programme qui l’utilise ne pourra plus se connecter.</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>Connecter un assistant</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>Créer un nouveau jeton&#xa0;? L’assistant à qui vous avez donné le précédent ne pourra plus se connecter tant que vous ne lui aurez pas donné le nouveau.</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>Créer un nouveau jeton</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>Donnez ce jeton à votre assistant&#xa0;: il n’est affiché que cette fois. L’assistant peut utiliser ynotbit tant que l’app tourne avec le coffre déverrouillé.</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code&#xa0;: à lancer dans un terminal</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>Assistants qui se connectent en HTTP (un réglage JSON)</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>Assistants qui lancent un programme, comme Claude Desktop (un réglage JSON)</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>votre identité par défaut</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>Autoriser l’assistant&#xa0;?</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>Un assistant d’IA demande à envoyer un message de discussion</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>Un assistant d’IA demande à envoyer une publication à vos abonnés</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>Un assistant d’IA demande à enregistrer un pseudo</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>Un assistant d’IA demande à envoyer une lettre</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>Il se présente comme «&#xa0;%1&#xa0;».</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>Identité</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>Pseudo</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>De</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>À</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>Objet</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>Fichiers</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>Sans réponse dans les %1 minutes, rien n’est envoyé.</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>Autoriser</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>Refuser</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>Le port %1 ne peut pas être utilisé&#xa0;: %2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ScopeEditor</name>
-    <message>
-        <source>Read only</source>
-        <translation>Lecture seule</translation>
-    </message>
-    <message>
-        <source>Full access</source>
-        <translation>Accès complet</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>Personnalisé</translation>
-    </message>
-    <message>
-        <source>Access:</source>
-        <translation>Accès&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Read</source>
-        <translation>Lecture</translation>
-    </message>
-    <message>
-        <source>Letters and chats</source>
-        <translation>Lettres et discussions</translation>
-    </message>
-    <message>
-        <source>Posts</source>
-        <translation>Publications</translation>
-    </message>
-    <message>
-        <source>Identities</source>
-        <translation>Identités</translation>
-    </message>
-    <message>
-        <source>Chans</source>
-        <translation>Canaux</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>Abonnements</translation>
-    </message>
-    <message>
-        <source>Contacts</source>
-        <translation>Contacts</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>Nickbots</translation>
-    </message>
-    <message>
-        <source>See letters, chats, posts, contacts and identities</source>
-        <translation>Voir les lettres, discussions, publications, contacts et identités</translation>
-    </message>
-    <message>
-        <source>Send letters and chats; mark, move and star them</source>
-        <translation>Envoyer des lettres et des discussions&#xa0;; les marquer, les déplacer et les mettre en favoris</translation>
-    </message>
-    <message>
-        <source>Publish posts to your subscribers</source>
-        <translation>Envoyer des publications à vos abonnés</translation>
-    </message>
-    <message>
-        <source>Make, import and rename identities</source>
-        <translation>Créer, importer et renommer des identités</translation>
-    </message>
-    <message>
-        <source>Join chans</source>
-        <translation>Rejoindre des canaux</translation>
-    </message>
-    <message>
-        <source>Subscribe and unsubscribe</source>
-        <translation>S’abonner et se désabonner</translation>
-    </message>
-    <message>
-        <source>Add, rename and remove contacts</source>
-        <translation>Ajouter, renommer et retirer des contacts</translation>
-    </message>
-    <message>
-        <source>Look up nicknames, and register one for an identity</source>
-        <translation>Rechercher des pseudos et en enregistrer un pour une identité</translation>
-    </message>
-    <message>
-        <source>Nothing</source>
-        <translation>Rien</translation>
     </message>
 </context>
 </TS>

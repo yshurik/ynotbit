@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_TW">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>這台電腦上的程式和 AI 助理可以使用 ynotbit：閱讀你的郵件，並在你允許的範圍內傳送信件、聊天和貼文。其他電腦和網頁無法連線。</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>程式和助理如何使用它</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>連接埠</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>允許程式使用 REST API 和事件串流</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>程式在每個請求中傳送其中一把金鑰，且只能做該金鑰允許的事。撤銷金鑰後，該程式就無法再連線。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>權限</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>建立於</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>上次使用</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>新增金鑰…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>變更權限…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>撤銷</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>開啟 API 瀏覽器</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>在瀏覽器中閱讀 REST API 的文件並試用</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI 助理（MCP）</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>允許 AI 助理使用 ynotbit（MCP）</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude 以及其他支援 MCP 的助理可以做你在這裡允許的事。任何工具都無法檢視或產生私鑰。</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>在助理傳送信件、聊天或貼文，或註冊暱稱之前先問我</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>連接助理…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>最近活動</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>最近的請求，保留到應用程式結束為止</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>已開啟，位於 http://127.0.0.1:%1（僅限本機）</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>已關閉</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>從未</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>由什麼使用，例如：備份指令碼</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>新增金鑰</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>新金鑰</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>現在就複製這把金鑰並交給程式：它只顯示這一次。ynotbit 只保留它的指紋。</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>試用看看：</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>變更權限</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>撤銷金鑰</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>要撤銷金鑰「%1」嗎？使用它的程式將無法再連線。</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>連接助理</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>要產生新權杖嗎？拿到上一個權杖的助理將無法連線，直到你把新權杖交給它。</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>產生新權杖</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>把這個權杖交給你的助理：它只顯示這一次。只要應用程式在執行且保險庫已解鎖，助理就可以使用 ynotbit。</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code：在終端機中執行</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>透過 HTTP 連線的助理（JSON 設定）</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>啟動程式的助理，例如 Claude Desktop（JSON 設定）</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>你的預設身分</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>允許助理嗎？</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>一個 AI 助理請求傳送聊天訊息</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>一個 AI 助理請求向你的訂閱者發佈貼文</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>一個 AI 助理請求註冊暱稱</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>一個 AI 助理請求傳送信件</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>它自稱「%1」。</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>身分</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>暱稱</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>寄件人</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>收件人</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>主題</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>檔案</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>如果 %1 分鐘內沒有回答，將不會傳送任何內容。</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>允許</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>拒絕</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -171,7 +402,7 @@
         <translation>為單個收件人加密。只有對方能閱讀。</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>使用頻道的共享地址簽署：任何知道頻道通關密語的人都能閱讀，但沒有人能知道是誰寫的。</translation>
     </message>
     <message>
@@ -665,10 +896,6 @@
         <translation>關閉</translation>
     </message>
     <message>
-        <source>Write</source>
-        <translation>寫信</translation>
-    </message>
-    <message>
         <source>Delete contact</source>
         <translation>刪除聯絡人</translation>
     </message>
@@ -846,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>太大，無法傳送：Bitmessage 每封信最多傳送 %1。請縮短內容或刪減引用。</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>信件大小，相對於單一 Bitmessage 物件可承載的上限。信件越大，準備（工作量證明）所需時間也越長。</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
+        <source>This draft couldn't be saved: %1</source>
         <translation>無法儲存草稿：%1</translation>
     </message>
     <message>
@@ -1167,6 +1394,54 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Save “%1” (%2)</source>
         <translation>儲存“%1”（%2）</translation>
     </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>此信件包含群組邀請。</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>檢視群組邀請</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>新建群組…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>開啟群組…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>還原群組…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ 新建群組</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>nickbot 顯示 %1 現已指向另一個地址（%2）。你的群組未被變更。</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>私密群組</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>申請（%1）</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>申請</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>群組邀請</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>新建聊天或群組</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1394,6 +1669,98 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>聊天在 24 小時後到期，無法重試</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>請先開啟信箱</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>請從此保險庫中選擇寄件人</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>請輸入有效的 Bitmessage 收件人地址</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>傳送前請先寫訊息</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>主題必須為單行</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>請輸入保險庫密碼</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>記憶體不足，無法解鎖保險庫</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>請先鎖定當前保險庫</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>超出保險庫容量；已保留現有保險庫</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>無法序列化保險庫</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>保險庫過大；已保留現有保險庫</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>保險庫大小無效</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>不支援的保險庫格式</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>密碼錯誤或保險庫已損毀</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>保險庫中的身分過多</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>保險庫檔案不完整</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>信箱金鑰過多</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>保險庫金鑰不完整</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>信箱金鑰重複</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>保險庫內容無效</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>身分金鑰與其地址不符</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>身分已在保險庫中</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>信箱金鑰不在此保險庫中</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1485,6 +1852,1036 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>尋找使用者</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>向暱稱機器人查詢。輸入暱稱（@ben）、要搜尋的名稱（至少 4 個字母）或地址（BM-…）。回覆需要幾分鐘：你可以先關閉此視窗，稍後再回來。</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>搜尋</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>尋找</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>暱稱</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>已在聯絡人中</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>沒有列出暱稱機器人。請在「設定 &gt; 暱稱機器人」中新增。</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>新增到聯絡人</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>已詢問 %1，回覆需要幾分鐘。</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1 不認識使用該名稱的人。</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>找到：%1。還有更多：請輸入更多字母來搜尋。</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>找到：%1。</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>已新增到聯絡人：%1。</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>你的身分</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>你的頻道</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>詳情</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>成員</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>關於 %1</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>等待中（%1）</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>群組名稱未確認。點擊向 nickbot 查詢。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>檢查群組名稱</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>私密 · %1 位成員 · 最後更新於 %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>等待首個狀態</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>複製地址</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>靜音聊天通知並隱藏未讀計數</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>靜音貼文通知並隱藏未讀計數</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>新增成員…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>已邀請</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · 有效期至 %3</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>已收到邀請</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>已傳送邀請</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>取消邀請</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>退出群組</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>退出群組？</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>你將不再收到此群組的新訊息。</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>移除群組</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>此應用程式正作為該群組的協調器執行。移除它將刪除本機副本並停止發布狀態，直到你使用其確切標題和群主身分將其還原。仍要移除嗎？</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>是否從此信箱中移除此群組及其本機歷史記錄？</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>移除群組？</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>你今日的管理員額度：已新增 %1 / %2 · 已移除或封鎖 %3 / %4。</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>尚無可用的成員清單。</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>群主</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>管理員</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>已加入，尚未發言</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>已靜音</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>取消靜音</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>靜音</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>設為管理員</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>復原…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>封鎖</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>已封鎖</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>解除封鎖</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>沒有待審核的項目。</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>加入申請（%1）</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>拒絕所有申請</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>允許</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>拒絕</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>超出每日限額的管理員操作</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2（%3 人）</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>檢視</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>待審核操作詳情</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>成員傳送的較新清單</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1 傳送了 %2 的較新清單（%3 位成員）</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>新增成員：%1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>移除的成員：%1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>新增管理員：%1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>移除的管理員：%1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>新增封鎖：%1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>解除的封鎖：%1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>成員清單差異</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>成員清單沒有差異。</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>接管群組</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>這台電腦無法確定兩份清單是在何處分叉的。請檢查差異並手動更新清單。</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>保留此清單</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>群組首個狀態發布後即可變更設定。</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name（選填）</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>群組名稱</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>簡介</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>允許他人申請加入</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>新成員可查看歷史訊息</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>儲存變更</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>群組名稱無效</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>群組名稱必須以 + 開頭，後接 3 至 32 個字母、數字、_ 或 -。</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>任何人都可以立即佔用 %1，之後使用舊名稱的人都會找到那個新地址。是否繼續？</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>變更群組名稱？</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>限額…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>更換金鑰</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>關閉群組</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>永久關閉群組？</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>關閉群組將永久停止所有新訊息、邀請和變更。此操作無法復原。</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>邀請加入群組</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>BM- 地址</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>選擇聯絡人…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>聯絡人</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>%1 的邀請</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>主題</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>歡迎加入我們的私密群組。</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>附言</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>傳送邀請</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>群組成員將看到你的地址。如果群主將群組設為公開，所有人都會看到它。</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>此名稱尚未經 nickbot 確認。點擊查詢。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>檢查群組名稱</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>群組邀請</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>由 %1 邀請 · 受邀身分 %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>你已有另一個同名的未關閉群組。加入前請核對邀請人和地址（%1）。</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>已接受邀請 · 邀請人已收到你的回覆，等待新增</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>已接受邀請 · 等待邀請人收到你的回覆</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>此邀請人已無法向群組新增成員。</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>此邀請已過期。</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>此身分已在群組中。</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>加入</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>拒絕</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>沒有待處理的群組邀請。</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>從聯絡人選擇</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>陌生人的加入申請（%1）</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>全部拒絕</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>群組邀請</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>%1 的限額設定</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>單人發言限額</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>貼文</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>每小時</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>每天</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>第一週內每天</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>單則大小（KB）</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>單一管理員每日限額</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>核准加入（人數）</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>移除與封鎖（% / 最少）</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>每日自動更換金鑰次數</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>只有群主可以變更限額。</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>預設值</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>儲存</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>此名稱尚未經 nickbot 確認。點擊查詢。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>檢查群組名稱</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>聊天</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>貼文</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>新貼文</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>關於…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>轉為貼文</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>輸入訊息…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>傳送</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>回覆</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>對所有人隱藏</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>聊天 %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>貼文 %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>關於（%1）…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>更換金鑰</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>金鑰已洩漏：外部人員正在向該 chan 寫入訊息。</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>此群組一直無回應；自 %1 起正在向成員詢問較新清單。</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>此群組一直無回應；正在準備向成員詢問較新清單。</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>來自 %1 的最新清單（%2）。</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>繼續</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>移除群組</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>移除無回應的群組？</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>數週來沒有任何成員回應。是否移除此群組以便重新建立？</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>群主已靜默 3 週。再過一週，將無法有新成員加入。</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>在金鑰更換之前，%1 仍可查看訊息。</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>群主身分已接管此群組；原身分的待傳送訊息已失敗，可在下方複製。</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>此群組已關閉。</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>正在同步群組訊息…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>正在等待群組首個狀態…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>加入申請已傳送——正在等待群主或管理員核准。</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>你不再接收此群組的訊息。</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1 加入了群組</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1 新增了 %2</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1 已被移出群組</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1 移除了 %2</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1 退出了群組</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1 已被封鎖</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1 封鎖了 %2</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1 已被解除封鎖</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1 解除了對 %2 的封鎖</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1 成為了管理員</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1 不再是管理員</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>群組限額已更新</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>群組已關閉</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>群組已更新</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>等待網路</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>等待成員回應</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>等待速率限制</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>等待重試</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>等待傳送</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>正在準備工作量證明…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>已傳送至網路…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>失敗：群組已關閉</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>失敗：不再允許傳送</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>失敗：超出目前群組大小限制</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>失敗：傳送前已過期</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>失敗：未在網路上出現</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>失敗：私密群組成員過多</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>失敗：已存在同名群組</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>失敗：加入申請在 7 天後逾時</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1：還有 %2 項</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>檢視</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>發佈</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>%1 則回覆</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開啟</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>已被 %1 隱藏</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>來自 %1 的已靜音訊息</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>複製文字</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>取消隱藏</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>取消靜音此人</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>靜音此人</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>貼文：%1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>加入申請</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>群組變更</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>群組操作（%1）</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重試</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[已隱藏] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>尚無貼文</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>此訊息大小為 %1 位元組；聊天訊息上限為 %2 KB。</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>已收合來自 %1 的訊息</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>這些訊息已不在節點快取中。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>新群組貼文</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>貼文主旨</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>新增圖片…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>附加檔案…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>無法發布</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>復原 %1 的操作</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>復原該日的操作</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>已勾選的操作將被復原（取消勾選以保留）：</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>同時撤銷 %1 的管理員身分</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>復原後成員清單預覽</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>復原所選</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>該管理員近期沒有可復原的已計數操作。</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>將重新加入：%1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>將被移除：%1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>將被重新封鎖：%1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>將被解除封鎖：%1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>此次復原不會導致任何成員變動。</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1552,6 +2949,13 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>無法使用連接埠 %1：%2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>開始聊天前，請先建立身分</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>請輸入群組標題</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>標題最多 %1 個字元</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>標題包含不支援的字元</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>群組名稱必須以 + 開頭，後接 3 至 32 個字母、數字、_ 或 -</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>新建群組</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>永久標題</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>標題</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>永久生效：在另一台電腦上還原此群組需要此標題和群主身分。</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name（選填）</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>選填，在群組發布首個狀態後，將透過群組自身地址向你的 nickbot 註冊。</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>簡短介紹（選填）</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>簡介</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>群主</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>私密——僅成員可讀寫</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>類型</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>允許他人申請加入</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>新成員可查看歷史訊息</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>還原群組…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>建立</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>請先建立個人身分</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>地址</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>隨機，來自系統熵</translation>
     </message>
     <message>
@@ -1723,6 +3218,397 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
         <translation>暱稱由 @ 或 / 加上 3 到 32 個字元的名稱組成：先是一個字母，再是字母、數字、_ 或 -。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>請先開啟信箱</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>最多可列出五個暱稱機器人</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>這不是有效的 Bitmessage 地址</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>該暱稱機器人重複了</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>這是你自己的地址之一</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>你自己加入了頻道「anonymous」，因此無法透過它查詢暱稱。請先退出該頻道。</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>暱稱功能已在設定中關閉</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>未列出任何暱稱機器人</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>該暱稱機器人不在你的清單中</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>這不是有效的暱稱。暱稱由 @、/ 或 # 加上 3 到 32 個字元的名稱組成：先是一個字母，再是字母、數字、_ 或 -。</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>請輸入地址</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>搜尋至少需要 %1 個字母、數字、_ 或 -</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>搜尋詞只能包含字母、數字、_ 和 -</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>請選擇你的一個身分</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>該暱稱已被佔用</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>該暱稱已被保留</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>這不是有效的暱稱</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>最近變更過於頻繁，請明天再試</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>暱稱機器人忙碌中，請稍後再試</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>該暱稱是永久的</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>頻道的暱稱只能由該頻道本身註冊</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>該暱稱屬於另一個地址</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>沒有回應</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>暱稱機器人拒絕了（%1）</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>已申請 %1，正在等待暱稱機器人回覆</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1：暱稱機器人沒有回應</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>沒有暱稱</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>檢查已在進行中</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>沒有可檢查的聯絡人</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>沒有可檢查的身分</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>這不是有效的群組名稱。群組名稱以 + 開頭，後接 3 至 32 個字元：首字元為字母，之後為字母、數字、_ 或 -。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>暱稱機器人為人們提供暱稱，你可以搜尋並把他們加入聯絡人。清單中的第一個是預設的。每個都有一種顏色，暱稱會以為其擔保的暱稱機器人的顏色顯示。</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>使用暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>除非您主動詢問，否則不會向暱稱機器人詢問任何內容：“尋找使用者…”和“檢查暱稱”在“聯絡人”頁面。查詢會從每個人都有的一個頻道發出，因此暱稱機器人無法得知是誰在詢問。這需要幾分鐘。關閉暱稱機器人後，將不會傳送任何內容。</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>你的暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>新增…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1（預設）</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>沒有列出暱稱機器人，因此無法查詢或註冊。</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>已列出五個暱稱機器人，這是上限。</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>移動暱稱機器人時，它的顏色也隨之移動。</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>新增暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>選填</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名稱</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>新增</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>要為您的某個身分取得暱稱，請在“身分”頁面選取它，然後選擇“暱稱…”。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>暱稱</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>暱稱機器人</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>註冊</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>暱稱由 @、/ 或 # 加上 3 到 32 個字元的名稱組成：先是一個字母，再是字母、數字、_ 或 -。# 僅用於頻道。</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>註冊時，該身分會向暱稱機器人傳送一則訊息，暱稱機器人因此會知道該身分的地址；暱稱和地址都是公開的。</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>已註冊：%1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation># 僅用於頻道。個人請以 @ 開頭，機器人請以 / 開頭。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>開啟群組</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name 或 BM- 群組地址</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>尋找</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>加入身分</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>給群主或管理員的簡短附言（選填）</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>附言</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>群組成員將看到你的地址。如果群主將群組設為公開，所有人都會看到它。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開啟</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>申請加入</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>該名稱下未註冊任何群組。</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>已找到群組地址 %1</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>正在向 nickbot 查詢 %1…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>請輸入有效的 +name 或 BM- 群組地址。</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>正在快取物件中尋找群組狀態…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>尚未找到此地址對應的群組狀態。對於沒有公開名稱的私密群組，你仍可繼續等待或在狀態到達時再查詢。</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>正在等待同步網路以尋找此群組的狀態…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>私密群組</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>私密</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>此群組已關閉。</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>你的身分已是群組成員。</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>此群組不接受加入申請；請向群組成員索取邀請。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>你在想什麼？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>沒有可用於發文的身分。請在「身分」頁面新增。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>發文所用的身分</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>發佈</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>發佈 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>這則貼文已沒有空間放下那張圖片。</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>在寫信視窗中開啟</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>貼文大小，相對於單一 Bitmessage 物件可承載的上限。貼文越大，準備（工作量證明）所需時間也越長。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>太大，無法傳送：Bitmessage 每則貼文最多傳送 %1。請縮短內容。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>正在準備貼文（工作量證明）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>正在傳送貼文…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>已傳送。從網路返回後，它會顯示在動態中。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>無法傳送貼文。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>無法傳送貼文：%1</translation>
     </message>
 </context>
 <context>
@@ -2013,6 +3899,172 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::RestoreGroupDialog</name>
+    <message>
+        <source>Restore group</source>
+        <translation>還原群組</translation>
+    </message>
+    <message>
+        <source>Exact title used when the group was created</source>
+        <translation>建立群組時使用的確切標題</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>標題</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>群主</translation>
+    </message>
+    <message>
+        <source>Coordinator</source>
+        <translation>協調器</translation>
+    </message>
+    <message>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>請將此地址與成員在群組詳情中看到的地址進行核對。</translation>
+    </message>
+    <message>
+        <source>Not restored yet</source>
+        <translation>尚未還原</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>檢視</translation>
+    </message>
+    <message>
+        <source>Newest list</source>
+        <translation>最新清單</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>繼續</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢復</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>請先建立個人身分</translation>
+    </message>
+    <message>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>正在詢問成員並掃描快取物件以取得最新清單…</translation>
+    </message>
+    <message>
+        <source>unknown date</source>
+        <translation>未知日期</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members</source>
+        <translation>%1 · %2 位成員</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · %2 位成員 · 由 %3 傳送</translation>
+    </message>
+    <message>
+        <source>Members in newest list</source>
+        <translation>最新清單中的成員</translation>
+    </message>
+    <message>
+        <source>No members listed.</source>
+        <translation>未列出任何成員。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>唯讀</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>完整存取</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自訂</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>權限：</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>讀取</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>信件與聊天</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>貼文</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>身分</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>頻道</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>訂閱</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>聯絡人</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>暱稱機器人</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>檢視信件、聊天、貼文、聯絡人與身分</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>傳送信件與聊天；標示、移動和加星號</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>向你的訂閱者發佈貼文</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>建立、匯入和重新命名身分</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>加入頻道</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>訂閱和取消訂閱</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>新增、重新命名和移除聯絡人</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>查詢暱稱，並為身分註冊暱稱</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>無</translation>
+    </message>
+</context>
+<context>
     <name>bm::Session</name>
     <message>
         <source>Vault password</source>
@@ -2223,22 +4275,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>保留清理已刪除較舊的物件 · 部分較舊的信件可能無法再恢復</translation>
     </message>
     <message>
-        <source>Choose a sender from this vault</source>
-        <translation>請從此保險庫中選擇寄件人</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>請輸入有效的 Bitmessage 收件人地址</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>主題必須為單行</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>傳送前請先寫訊息</translation>
-    </message>
-    <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
         <translation>信件已排隊。可在寄件匣中檢視進度。</translation>
     </message>
@@ -2337,6 +4373,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 · %2 in all</source>
         <translation>%1 · 共 %2 則</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>系統時鐘不準確</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>你的電腦時鐘偏差超過 90 分鐘。請校準時鐘以便群組正常同步。</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>已連續數分鐘未連線至對等節點。請檢查網路連線和電腦時鐘。</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>此身分擁有以下未關閉的群組：%1。刪除它將永久失去這些群組的群主控制權。
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>未知的群組操作</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>找不到邀請</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>此信件不包含有效的群組邀請</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>無法開啟邀請</translation>
     </message>
 </context>
 <context>
@@ -2550,7 +4622,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>路由器拒絕了連接埠對應：%1</translation>
     </message>
     <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>路由器的網際網路位址 %1 由業者共用（電信級 NAT）：外部的連入連線無法到達</translation>
     </message>
     <message>
@@ -2633,321 +4705,49 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Outgoing: %1 · incoming: %2</source>
         <translation>傳出：%1 · 傳入：%2</translation>
     </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
     <message>
-        <source>Find people</source>
-        <translation>尋找使用者</translation>
+        <source>Sounds</source>
+        <translation>音效</translation>
     </message>
     <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>向暱稱機器人查詢。輸入暱稱（@ben）、要搜尋的名稱（至少 4 個字母）或地址（BM-…）。回覆需要幾分鐘：你可以先關閉此視窗，稍後再回來。</translation>
+        <source>Play a sound for new messages</source>
+        <translation>收到新訊息時播放提示音</translation>
     </message>
     <message>
-        <source>Nickbot</source>
-        <translation>暱稱機器人</translation>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>收到新信件和聊天訊息時播放所選主題的音效。</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>搜尋</translation>
+        <source>Add theme from ZIP…</source>
+        <translation>從 ZIP 新增主題…</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>尋找</translation>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>音效主題是一個包含 new-chat.wav 和 new-mail.wav 的 ZIP 檔案，這兩個檔案應位於壓縮檔頂層或其中的單一資料夾內。音訊必須為輸出裝置支援取樣率的 16 位元 PCM WAV 格式。</translation>
     </message>
     <message>
-        <source>Nickname</source>
-        <translation>暱稱</translation>
+        <source>New chat message</source>
+        <translation>新聊天訊息</translation>
     </message>
     <message>
-        <source>Address</source>
-        <translation>地址</translation>
+        <source>New email</source>
+        <translation>新郵件</translation>
     </message>
     <message>
-        <source>In contacts</source>
-        <translation>已在聯絡人中</translation>
+        <source>Play</source>
+        <translation>播放</translation>
     </message>
     <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>沒有列出暱稱機器人。請在「設定 &gt; 暱稱機器人」中新增。</translation>
+        <source>%1 (built-in)</source>
+        <translation>%1（內建）</translation>
     </message>
     <message>
-        <source>Add to contacts</source>
-        <translation>新增到聯絡人</translation>
+        <source>Add a sound theme</source>
+        <translation>新增音效主題</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>關閉</translation>
-    </message>
-    <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>已詢問 %1，回覆需要幾分鐘。</translation>
-    </message>
-    <message>
-        <source>yes</source>
-        <translation>是</translation>
-    </message>
-    <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1 不認識使用該名稱的人。</translation>
-    </message>
-    <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>找到：%1。還有更多：請輸入更多字母來搜尋。</translation>
-    </message>
-    <message>
-        <source>Found: %1.</source>
-        <translation>找到：%1。</translation>
-    </message>
-    <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>已新增到聯絡人：%1。</translation>
-    </message>
-    <message>
-        <source>Your identity</source>
-        <translation>你的身分</translation>
-    </message>
-    <message>
-        <source>Your chan</source>
-        <translation>你的頻道</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
-    <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>暱稱機器人為人們提供暱稱，你可以搜尋並把他們加入聯絡人。清單中的第一個是預設的。每個都有一種顏色，暱稱會以為其擔保的暱稱機器人的顏色顯示。</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>使用暱稱機器人</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>除非您主動詢問，否則不會向暱稱機器人詢問任何內容：“尋找使用者…”和“檢查暱稱”在“聯絡人”頁面。查詢會從每個人都有的一個頻道發出，因此暱稱機器人無法得知是誰在詢問。這需要幾分鐘。關閉暱稱機器人後，將不會傳送任何內容。</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>你的暱稱機器人</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>暱稱機器人</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>地址</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>新增…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>上移</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>下移</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>移除</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1（預設）</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>沒有列出暱稱機器人，因此無法查詢或註冊。</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>已列出五個暱稱機器人，這是上限。</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>移動暱稱機器人時，它的顏色也隨之移動。</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>新增暱稱機器人</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>選填</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>名稱</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>新增</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>要為您的某個身分取得暱稱，請在“身分”頁面選取它，然後選擇“暱稱…”。</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>請先開啟信箱</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>最多可列出五個暱稱機器人</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>這不是有效的 Bitmessage 地址</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>該暱稱機器人重複了</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>這是你自己的地址之一</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>你自己加入了頻道「anonymous」，因此無法透過它查詢暱稱。請先退出該頻道。</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>暱稱功能已在設定中關閉</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>未列出任何暱稱機器人</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>該暱稱機器人不在你的清單中</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>這不是有效的暱稱。暱稱由 @、/ 或 # 加上 3 到 32 個字元的名稱組成：先是一個字母，再是字母、數字、_ 或 -。</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>請輸入地址</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>搜尋至少需要 %1 個字母、數字、_ 或 -</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>搜尋詞只能包含字母、數字、_ 和 -</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>請選擇你的一個身分</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>該暱稱已被佔用</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>該暱稱已被保留</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>這不是有效的暱稱</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>最近變更過於頻繁，請明天再試</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>暱稱機器人忙碌中，請稍後再試</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>該暱稱是永久的</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>頻道的暱稱只能由該頻道本身註冊</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>該暱稱屬於另一個地址</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>沒有回應</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>暱稱機器人拒絕了（%1）</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>已申請 %1，正在等待暱稱機器人回覆</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1：暱稱機器人沒有回應</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>沒有暱稱</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>檢查已在進行中</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>沒有可檢查的聯絡人</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>沒有可檢查的身分</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>暱稱</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>暱稱機器人</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>註冊</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>暱稱由 @、/ 或 # 加上 3 到 32 個字元的名稱組成：先是一個字母，再是字母、數字、_ 或 -。# 僅用於頻道。</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>註冊時，該身分會向暱稱機器人傳送一則訊息，暱稱機器人因此會知道該身分的地址；暱稱和地址都是公開的。</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>已註冊：%1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation># 僅用於頻道。個人請以 @ 開頭，機器人請以 / 開頭。</translation>
+        <source>Sound themes (*.zip)</source>
+        <translation>音效主題 (*.zip)</translation>
     </message>
 </context>
 <context>
@@ -3015,390 +4815,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 說 %2 是 %3</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>你在想什麼？</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>沒有可用於發文的身分。請在「身分」頁面新增。</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>發文所用的身分</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>發佈</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>發佈 (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>這則貼文已沒有空間放下那張圖片。</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>在寫信視窗中開啟</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>貼文大小，相對於單一 Bitmessage 物件可承載的上限。貼文越大，準備（工作量證明）所需時間也越長。</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>太大，無法傳送：Bitmessage 每則貼文最多傳送 %1。請縮短內容。</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>正在準備貼文（工作量證明）…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>正在傳送貼文…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>已傳送。從網路返回後，它會顯示在動態中。</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>無法傳送貼文。</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>無法傳送貼文：%1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>複製</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>這台電腦上的程式和 AI 助理可以使用 ynotbit：閱讀你的郵件，並在你允許的範圍內傳送信件、聊天和貼文。其他電腦和網頁無法連線。</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>程式和助理如何使用它</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>連接埠</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>REST API</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>允許程式使用 REST API 和事件串流</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>程式在每個請求中傳送其中一把金鑰，且只能做該金鑰允許的事。撤銷金鑰後，該程式就無法再連線。</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>名稱</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>權限</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>建立於</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>上次使用</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>新增金鑰…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>變更權限…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>撤銷</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>開啟 API 瀏覽器</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>在瀏覽器中閱讀 REST API 的文件並試用</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>AI 助理（MCP）</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>允許 AI 助理使用 ynotbit（MCP）</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude 以及其他支援 MCP 的助理可以做你在這裡允許的事。任何工具都無法檢視或產生私鑰。</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>在助理傳送信件、聊天或貼文，或註冊暱稱之前先問我</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>連接助理…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>最近活動</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>最近的請求，保留到應用程式結束為止</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>已開啟，位於 http://127.0.0.1:%1（僅限本機）</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>已關閉</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>從未</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>由什麼使用，例如：備份指令碼</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>新增金鑰</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>新金鑰</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>現在就複製這把金鑰並交給程式：它只顯示這一次。ynotbit 只保留它的指紋。</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>試用看看：</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>變更權限</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>撤銷金鑰</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>要撤銷金鑰「%1」嗎？使用它的程式將無法再連線。</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>連接助理</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>要產生新權杖嗎？拿到上一個權杖的助理將無法連線，直到你把新權杖交給它。</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>產生新權杖</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>把這個權杖交給你的助理：它只顯示這一次。只要應用程式在執行且保險庫已解鎖，助理就可以使用 ynotbit。</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code：在終端機中執行</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>透過 HTTP 連線的助理（JSON 設定）</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>啟動程式的助理，例如 Claude Desktop（JSON 設定）</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>你的預設身分</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>允許助理嗎？</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>一個 AI 助理請求傳送聊天訊息</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>一個 AI 助理請求向你的訂閱者發佈貼文</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>一個 AI 助理請求註冊暱稱</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>一個 AI 助理請求傳送信件</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>它自稱「%1」。</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>身分</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>暱稱</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>寄件人</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>收件人</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>主題</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>檔案</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>如果 %1 分鐘內沒有回答，將不會傳送任何內容。</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>允許</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>拒絕</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>無法使用連接埠 %1：%2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ScopeEditor</name>
-    <message>
-        <source>Read only</source>
-        <translation>唯讀</translation>
-    </message>
-    <message>
-        <source>Full access</source>
-        <translation>完整存取</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>自訂</translation>
-    </message>
-    <message>
-        <source>Access:</source>
-        <translation>權限：</translation>
-    </message>
-    <message>
-        <source>Read</source>
-        <translation>讀取</translation>
-    </message>
-    <message>
-        <source>Letters and chats</source>
-        <translation>信件與聊天</translation>
-    </message>
-    <message>
-        <source>Posts</source>
-        <translation>貼文</translation>
-    </message>
-    <message>
-        <source>Identities</source>
-        <translation>身分</translation>
-    </message>
-    <message>
-        <source>Chans</source>
-        <translation>頻道</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>訂閱</translation>
-    </message>
-    <message>
-        <source>Contacts</source>
-        <translation>聯絡人</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>暱稱機器人</translation>
-    </message>
-    <message>
-        <source>See letters, chats, posts, contacts and identities</source>
-        <translation>檢視信件、聊天、貼文、聯絡人與身分</translation>
-    </message>
-    <message>
-        <source>Send letters and chats; mark, move and star them</source>
-        <translation>傳送信件與聊天；標示、移動和加星號</translation>
-    </message>
-    <message>
-        <source>Publish posts to your subscribers</source>
-        <translation>向你的訂閱者發佈貼文</translation>
-    </message>
-    <message>
-        <source>Make, import and rename identities</source>
-        <translation>建立、匯入和重新命名身分</translation>
-    </message>
-    <message>
-        <source>Join chans</source>
-        <translation>加入頻道</translation>
-    </message>
-    <message>
-        <source>Subscribe and unsubscribe</source>
-        <translation>訂閱和取消訂閱</translation>
-    </message>
-    <message>
-        <source>Add, rename and remove contacts</source>
-        <translation>新增、重新命名和移除聯絡人</translation>
-    </message>
-    <message>
-        <source>Look up nicknames, and register one for an identity</source>
-        <translation>查詢暱稱，並為身分註冊暱稱</translation>
-    </message>
-    <message>
-        <source>Nothing</source>
-        <translation>無</translation>
     </message>
 </context>
 </TS>

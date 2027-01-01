@@ -162,6 +162,14 @@ add_coolname(desktop_tests)
 target_link_libraries(desktop_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME desktop COMMAND desktop_tests)
 set_tests_properties(desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 630)
+qt_add_executable(groups_ui_tests tests/groups_ui_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h
+ assets/icons.qrc
+ third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
+target_include_directories(groups_ui_tests PRIVATE third_party/qrcodegen)
+add_coolname(groups_ui_tests)
+target_link_libraries(groups_ui_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
+add_test(NAME groups-ui COMMAND groups_ui_tests)
+set_tests_properties(groups-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 # README screenshots from demo data; built only on request:
 #   cmake --build build --target readme_screenshots && build/readme_screenshots docs/images
 qt_add_executable(readme_screenshots EXCLUDE_FROM_ALL tools/readme_screenshots.cpp
@@ -187,7 +195,7 @@ qt_add_executable(chat_scroll_bench EXCLUDE_FROM_ALL tools/chat_scroll_bench.cpp
  src/letter_document.cpp src/quoting.cpp src/appearance.cpp src/appearance.h assets/icons.qrc)
 target_include_directories(chat_scroll_bench PRIVATE src)
 target_link_libraries(chat_scroll_bench PRIVATE Qt6::Widgets)
-foreach(desktop_target ynotbit desktop_tests readme_screenshots feed_scroll_bench)
+foreach(desktop_target ynotbit desktop_tests groups_ui_tests readme_screenshots feed_scroll_bench)
  target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/new_chat_dialog.cpp src/new_chat_dialog.h
   src/group_dialogs.cpp src/group_dialogs.h src/group_invites_pane.cpp src/group_invites_pane.h
   src/group_pane.cpp src/group_pane.h src/group_about_dialog.cpp src/group_about_dialog.h
@@ -259,7 +267,7 @@ foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
 endforeach()
 qt_add_lupdate(TS_FILES ${YNOTBIT_TS_FILES}
- SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
+ SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/pybm_import_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
  LUPDATE_TARGET update_translations
  OPTIONS -no-obsolete -locations none)
 qt_add_lrelease(TS_FILES ${YNOTBIT_TS_FILES} QM_FILES_OUTPUT_VARIABLE YNOTBIT_QM_FILES

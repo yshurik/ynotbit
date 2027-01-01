@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ko">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>이 컴퓨터의 프로그램과 AI 어시스턴트는 ynotbit를 사용할 수 있습니다. 메일을 읽고, 허용한 범위에서 편지, 채팅, 게시물을 보낼 수 있습니다. 다른 컴퓨터와 웹 페이지는 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>프로그램과 어시스턴트의 사용 방법</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>포트</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>프로그램이 REST API와 이벤트 스트림을 사용하도록 허용</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>프로그램은 요청마다 이 키 중 하나를 보내며, 그 키가 허용하는 일만 할 수 있습니다. 키를 폐기하면 그 프로그램은 더 이상 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>접근 권한</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>만든 날짜</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>마지막 사용</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>새 키…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>접근 권한 변경…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>폐기</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>API 탐색기 열기</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>브라우저에서 REST API 문서를 읽고 직접 써 보기</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI 어시스턴트(MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>AI 어시스턴트가 ynotbit를 사용하도록 허용(MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude 및 MCP를 지원하는 다른 어시스턴트는 여기서 허용한 일을 할 수 있습니다. 어떤 도구도 개인 키를 보거나 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>어시스턴트가 편지, 채팅, 게시물을 보내거나 별명을 등록하기 전에 묻기</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>어시스턴트 연결…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>최근 활동</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>최근 요청, 앱을 종료할 때까지 보관</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>켜짐, http://127.0.0.1:%1 (이 컴퓨터만)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>사용하는 곳 (예: 백업 스크립트)</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>새 키</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>새로 만든 키</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>지금 키를 복사해 프로그램에 넘겨 주세요. 키는 이번 한 번만 표시됩니다. ynotbit는 키의 지문만 보관합니다.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>사용해 보기:</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>접근 권한 변경</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>키 폐기</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>키 “%1”을(를) 폐기할까요? 이 키를 쓰는 프로그램은 더 이상 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>어시스턴트 연결</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>새 토큰을 만들까요? 이전 토큰을 받은 어시스턴트는 새 토큰을 줄 때까지 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>새 토큰 만들기</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>이 토큰을 어시스턴트에게 주세요. 토큰은 이번 한 번만 표시됩니다. 앱이 실행 중이고 보관함이 잠금 해제되어 있는 동안 어시스턴트는 ynotbit를 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code: 터미널에서 실행</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>HTTP로 연결하는 어시스턴트 (JSON 설정)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>프로그램을 실행하는 어시스턴트, 예: Claude Desktop (JSON 설정)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>기본 신원</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>어시스턴트를 허용할까요?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>AI 어시스턴트가 채팅 메시지를 보내려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>AI 어시스턴트가 구독자에게 게시물을 게시하려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>AI 어시스턴트가 별명을 등록하려고 합니다</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>AI 어시스턴트가 편지를 보내려고 합니다</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>스스로를 “%1”(이)라고 부릅니다.</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>신원</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>별명</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>보낸 사람</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>받는 사람</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>%1분 안에 답하지 않으면 아무것도 보내지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>거부</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -171,7 +402,7 @@
         <translation>한 명의 받는 사람에게 암호화됩니다. 그 사람만 읽을 수 있습니다.</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>채널의 공유 주소로 서명됩니다. 채널 문구를 아는 사람은 누구나 읽을 수 있지만, 누가 썼는지는 아무도 알 수 없습니다.</translation>
     </message>
     <message>
@@ -665,10 +896,6 @@
         <translation>닫기</translation>
     </message>
     <message>
-        <source>Write</source>
-        <translation>쓰기</translation>
-    </message>
-    <message>
         <source>Delete contact</source>
         <translation>연락처 삭제</translation>
     </message>
@@ -846,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>너무 커서 보낼 수 없습니다: Bitmessage는 편지 한 통에 최대 %1까지 전송합니다. 내용을 줄이거나 인용을 줄이세요.</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 편지 크기입니다. 편지가 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
+        <source>This draft couldn't be saved: %1</source>
         <translation>초안을 저장할 수 없습니다: %1</translation>
     </message>
     <message>
@@ -1167,6 +1394,54 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Save “%1” (%2)</source>
         <translation>“%1” 저장 (%2)</translation>
     </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>이 편지에는 그룹 초대가 포함되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>그룹 초대 보기</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>새 그룹…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>그룹 열기…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>그룹 복원…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ 새 그룹</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>nickbot에 따르면 %1은(는) 이제 다른 주소(%2)를 가리킵니다. 그룹은 변경되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>비공개 그룹</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>요청 (%1)</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>요청</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>그룹 초대</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>새 채팅 또는 그룹</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1394,6 +1669,98 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>채팅은 24시간 후 만료되어 다시 시도할 수 없습니다</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>먼저 메일함을 여세요</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>이 보관함에서 보낸 사람을 선택하세요</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>올바른 Bitmessage 받는 사람 주소를 입력하세요</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>보내기 전에 메시지를 쓰세요</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>제목은 한 줄이어야 합니다</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>보관함 암호를 입력하세요</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>보관함 잠금을 해제할 메모리가 부족합니다</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>먼저 현재 보관함을 잠그세요</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>보관함 용량을 초과했습니다. 기존 보관함이 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>보관함을 직렬화할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>보관함이 너무 큽니다. 기존 보관함이 유지됩니다</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>잘못된 보관함 크기</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>지원되지 않는 보관함 형식</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>암호가 잘못되었거나 보관함이 손상되었습니다</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>보관함 신원이 너무 많습니다</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>보관함 데이터가 잘렸습니다</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>메일함 키가 너무 많습니다</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>보관함 키가 잘렸습니다</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>중복된 메일함 키</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>잘못된 보관함 내용</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>신원 키가 주소와 일치하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>이미 보관함에 있는 신원입니다</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>메일함 키가 이 보관함에 없습니다</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1485,6 +1852,1036 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>사람 찾기</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>닉봇에게 물어봅니다. 별명(@ben), 검색할 이름(4자 이상) 또는 주소(BM-…)를 입력하세요. 응답에는 몇 분이 걸립니다. 이 창을 닫았다가 나중에 다시 와도 됩니다.</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>닉봇</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>검색</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>찾을 대상</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>별명</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>주소</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>연락처에 있음</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>등록된 닉봇이 없습니다. 설정 &gt; 닉봇에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>연락처에 추가</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>%1에 물어봤습니다. 응답에는 몇 분이 걸립니다.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1은(는) 그런 이름의 사람을 알지 못합니다.</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>찾음: %1. 더 있습니다. 더 많은 글자로 검색하세요.</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>찾음: %1.</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>연락처에 추가됨: %1.</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>내 신원</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>내 채널</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>세부 정보</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>구성원</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>대기 중</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>설정</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>%1 정보</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>대기 중 (%1)</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>확인되지 않은 그룹 이름입니다. 클릭하여 nickbot에 문의하세요.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>그룹 이름 확인</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>비공개 · 구성원 %1명 · 마지막 업데이트 %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>첫 상태 대기 중</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>주소 복사</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>채팅 알림 및 읽지 않은 수 음소거</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>게시물 알림 및 읽지 않은 수 음소거</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>사람 추가…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>초대됨</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · %3까지</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>초대 받음</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>초대 보냄</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>초대 취소</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>그룹 나가기</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>그룹을 나갈까요?</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>이 그룹의 새 메시지를 더 이상 받지 않게 됩니다.</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>그룹 삭제</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>이 앱은 이 그룹의 코디네이터로 작동하고 있습니다. 삭제하면 로컬 사본이 지워지며 정확한 제목과 소유자 신원으로 복원할 때까지 상태 게시가 중단됩니다. 그래도 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>이 그룹과 로컬 기록을 이 메일함에서 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>그룹을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>오늘의 관리자 한도: 추가 %1 / %2 · 제거 또는 차단 %3 / %4.</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>아직 구성원 목록이 없습니다.</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>소유자</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>관리자</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>추가됨, 아직 글 없음</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>음소거됨</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>음소거 해제</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>음소거</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>관리자로 지정</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>실행 취소…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>차단</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>차단됨</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>차단 해제</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>검토를 기다리는 항목이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>참여 요청 (%1)</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>모든 요청 거부</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>거부</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>하루 관리자 작업 한도 초과</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2 (%3명)</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>대기 중인 작업 세부 정보</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>구성원이 더 최신 목록을 보냈습니다</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1님이 %2의 새 목록(구성원 %3명)을 보냈습니다</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>추가된 구성원: %1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>제거된 구성원: %1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>추가된 관리자: %1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>해제된 관리자: %1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>추가된 차단: %1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>해제된 차단: %1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>구성원 목록의 차이</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>구성원 차이가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>인수하기</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>이 컴퓨터는 두 목록이 어디에서 갈라졌는지 알 수 없습니다. 차이점을 확인하고 목록을 직접 업데이트하세요.</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>목록 유지</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>그룹의 첫 상태가 게시되면 설정을 변경할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (선택 사항)</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>그룹 이름</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>설명</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>참여 요청 허용</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>새 구성원에게 이전 메시지 표시</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>변경 사항 저장</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>잘못된 그룹 이름</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>그룹 이름은 +로 시작하고 그 뒤에 영문자, 숫자, _ 또는 - 3~32자가 와야 합니다.</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>누구나 즉시 %1을(를) 가져갈 수 있으며, 이전 이름을 사용하는 사람들은 그 주소를 찾게 됩니다. 계속할까요?</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>그룹 이름을 바꿀까요?</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>한도…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>키 변경</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>그룹 폐쇄</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>그룹을 영구적으로 폐쇄할까요?</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>그룹을 폐쇄하면 모든 새 메시지, 초대 및 변경이 영구적으로 중단됩니다. 이 작업은 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>그룹에 초대</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>BM- 주소</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>연락처 선택…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>연락처</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>주소</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>%1 초대</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>비공개 그룹에 참여하세요.</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>메시지</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>초대 보내기</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>구성원에게 내 주소가 표시됩니다. 소유자가 그룹을 공개로 전환하면 모든 사람에게 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>이 이름은 아직 nickbot에서 확인되지 않았습니다. 클릭하여 문의하세요.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>그룹 이름 확인</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>그룹 초대</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>%1님이 초대 · 대상 %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>이 제목의 다른 열려 있는 그룹이 이미 있습니다. 참여하기 전에 초대한 사람과 주소(%1)를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>참여함 · 초대한 사람이 응답을 받았습니다. 추가되기를 기다리는 중</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>참여함 · 초대한 사람이 응답을 받기를 기다리는 중</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>이 초대자는 더 이상 그룹에 구성원을 추가할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>이 초대는 만료되었습니다.</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>이 신원은 이미 그룹에 속해 있습니다.</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>참여</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>거절</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>대기 중인 그룹 초대가 없습니다.</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>연락처에서 선택</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>모르는 사람의 요청 (%1)</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>모두 거절</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>그룹 초대</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>%1의 한도</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>한 사람이 쓸 수 있는 수</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>게시물</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>1시간당</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>하루당</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>첫 주 하루당</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>1건 크기 (KB)</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>관리자 1명의 하루 한도</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>수락 (인원)</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>제거 및 차단 (% / 최소)</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>하루 자동 키 변경 횟수</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>그룹 소유자만 한도를 변경할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>기본값</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>이 이름은 아직 nickbot에서 확인되지 않았습니다. 클릭하여 문의하세요.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>그룹 이름 확인</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>채팅</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>게시물</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>새 게시물</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>정보…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>게시물로 작성</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>메시지 입력…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>보내기</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>답장</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>모두에게 숨기기</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>채팅 %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>게시물 %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>정보 (%1)…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>키 변경</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>키가 유출되었습니다: 외부인이 chan에 글을 쓰고 있습니다.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>이 그룹에 응답이 없습니다. %1부터 구성원에게 더 최신 목록을 문의하고 있습니다.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>이 그룹에 응답이 없습니다. 구성원에게 더 최신 목록을 문의할 준비 중입니다.</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>%1의 최신 목록 (%2).</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>계속</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>그룹 삭제</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>응답 없는 그룹을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>몇 주 동안 응답한 구성원이 없습니다. 다시 만들 수 있도록 이 그룹을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>소유자가 3주 동안 응답이 없습니다. 1주가 더 지나면 새 구성원이 참여할 수 없게 됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>키가 바뀔 때까지 %1님은 계속 읽을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>소유자 신원이 이 그룹을 인수했습니다. 이전 신원의 대기 중이던 메시지는 실패했으며 아래에서 복사할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>이 그룹은 폐쇄되었습니다.</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>그룹과 동기화하는 중…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>그룹의 첫 상태를 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>참여 요청을 보냈습니다 — 소유자나 관리자의 승인을 기다리는 중입니다.</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>더 이상 이 그룹을 수신하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1님이 그룹에 참여했습니다</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1님이 %2님을 추가했습니다</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1님이 그룹에서 제거되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1님이 %2님을 제거했습니다</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1님이 그룹을 나갔습니다</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1님이 차단되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1님이 %2님을 차단했습니다</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1님의 차단이 해제되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1님이 %2님의 차단을 해제했습니다</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1님이 관리자가 되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1님은 더 이상 관리자가 아닙니다</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>그룹 한도가 업데이트되었습니다</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>그룹이 폐쇄되었습니다</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>그룹이 업데이트되었습니다</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>네트워크 대기 중</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>구성원 응답 대기 중</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>속도 제한 해제 대기 중</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>재시도 대기 중</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>전송 대기 중</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>작업 증명 계산 중…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>네트워크로 보냄…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>실패: 그룹이 폐쇄되었습니다</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>실패: 더 이상 보낼 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>실패: 현재 그룹 인원 한도를 초과했습니다</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>실패: 보내기 전에 만료되었습니다</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>실패: 네트워크에 나타나지 않았습니다</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>실패: 비공개 그룹의 구성원이 너무 많습니다</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>실패: 이 제목의 그룹이 이미 있습니다</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>실패: 참여 요청이 7일 후 시간 초과되었습니다</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>실패</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1: %2개 더</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>게시</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>답글 %1개</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>%1님이 숨김</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>%1의 음소거된 메시지</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>텍스트 복사</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>숨김 해제</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>이 사람 음소거 해제</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>이 사람 음소거</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>게시물: %1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>참여 요청</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>그룹 변경</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>그룹 작업 (%1)</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[숨김] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>아직 게시물이 없습니다</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>이 메시지는 %1바이트입니다. 채팅 메시지는 최대 %2 KB까지 보낼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>%1의 접힌 메시지</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>이 메시지는 더 이상 노드의 캐시에 남아 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>새 그룹 게시물</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>게시물 제목</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>이미지 추가…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>파일 첨부…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>게시할 수 없습니다</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>%1의 작업 실행 취소</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>작업을 실행 취소할 날짜</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>선택한 작업이 실행 취소됩니다 (유지하려면 선택 해제):</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>%1님의 관리자 권한도 해제</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>변경 후 구성원 미리 보기</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>선택 항목 실행 취소</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>이 관리자에게 실행 취소할 최근 작업이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>다시 참여함: %1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>제거됨: %1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>다시 차단됨: %1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>차단 해제됨: %1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>이 실행 취소로 인한 구성원 변경은 없습니다.</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1552,6 +2949,13 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>포트 %1을(를) 사용할 수 없습니다: %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>채팅을 시작하기 전에 신원을 만드세요</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>그룹 제목을 입력하세요</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>제목은 최대 %1자까지 가능합니다</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>제목에 지원되지 않는 문자가 포함되어 있습니다</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>그룹 이름은 +로 시작하고 그 뒤에 영문자, 숫자, _ 또는 - 3~32자가 와야 합니다</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>새 그룹</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>고정 제목</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>변경 불가: 다른 컴퓨터에서 이 그룹을 복원하려면 이 제목과 소유자 신원이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (선택 사항)</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>선택 사항이며, 첫 상태 이후 그룹 자체 주소에서 nickbot에 등록됩니다.</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>짧은 설명 (선택 사항)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>설명</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>소유자</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>비공개 — 구성원만 읽고 쓸 수 있음</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>종류</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>참여 요청 허용</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>새 구성원에게 이전 메시지 표시</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>그룹 복원…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>만들기</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>먼저 개인 신원을 만드세요</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>주소</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>무작위, 시스템 엔트로피에서</translation>
     </message>
     <message>
@@ -1723,6 +3218,397 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
         <translation>별명은 @ 또는 / 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>먼저 메일함을 여세요</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>닉봇은 최대 5개까지 등록할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>올바른 Bitmessage 주소가 아닙니다</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>그 닉봇이 두 번 등록되어 있습니다</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>그것은 내 주소 중 하나입니다</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>채널 ‘anonymous’에 직접 가입하셨기 때문에 이를 통해 별명을 조회할 수 없습니다. 먼저 탈퇴하세요.</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>별명 기능이 설정에서 꺼져 있습니다</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>등록된 닉봇이 없습니다</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>그 닉봇은 목록에 없습니다</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>올바른 별명이 아닙니다. 별명은 @, / 또는 # 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다.</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>주소를 입력하세요</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>검색하려면 영문자·숫자·_·-를 %1자 이상 입력하세요</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>검색어는 영문자, 숫자, _, -만 쓸 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>내 신원 중 하나를 선택하세요</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>이미 사용 중인 별명입니다</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>예약된 별명입니다</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>올바른 별명이 아닙니다</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>최근 변경이 너무 많습니다. 내일 다시 시도하세요</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>닉봇이 바쁩니다. 나중에 다시 시도하세요</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>영구 별명입니다</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>채널의 별명은 그 채널 자체에서만 등록할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>그 별명은 다른 주소의 것입니다</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>응답 없음</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>닉봇이 거부했습니다(%1)</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>%1을(를) 요청했습니다. 닉봇의 응답을 기다리는 중</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1: 닉봇이 응답하지 않았습니다</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>별명 없음</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>확인이 이미 진행 중입니다</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>확인할 연락처가 없습니다</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>확인할 신원이 없습니다</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>올바른 그룹 이름이 아닙니다. 그룹 이름은 + 뒤에 3~32자가 옵니다. 첫 글자는 영문자, 이후에는 영문자, 숫자, _ 또는 -를 쓸 수 있습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>닉봇은 사람들에게 별명을 부여하며, 별명을 검색해 연락처에 추가할 수 있습니다. 첫 번째가 기본입니다. 각 닉봇에는 색이 있고, 별명은 그것을 보증하는 닉봇의 색으로 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>닉봇 사용</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>직접 요청하지 않는 한 닉봇에는 아무것도 묻지 않습니다. ‘사람 찾기…’와 ‘별명 확인’은 ‘연락처’ 페이지에 있습니다. 조회는 모두가 가진 채널에서 전송되므로 닉봇은 누가 묻는지 알 수 없습니다. 몇 분이 걸립니다. 닉봇을 끄면 아무것도 전송되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>내 닉봇</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>닉봇</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>주소</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>추가…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>위로</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>아래로</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1 (기본)</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>등록된 닉봇이 없어서 조회도 등록도 할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>닉봇이 5개 등록되어 있습니다(최대).</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>닉봇을 옮기면 색도 함께 옮겨집니다.</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>닉봇 추가</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>선택 사항</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>신원의 별명을 받으려면 ‘신원’ 페이지에서 해당 신원을 선택하고 ‘별명…’을 누르세요.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>별명</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>닉봇</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>등록</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>별명은 @, / 또는 # 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다. #는 채널 전용입니다.</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>등록하면 신원이 닉봇에 메시지 하나를 보내므로 닉봇이 그 신원의 주소를 알게 됩니다. 별명과 주소는 공개됩니다.</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>등록됨: %1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation>#는 채널 전용입니다. 사람은 @, 봇은 /로 시작하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>그룹 열기</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name 또는 BM- 그룹 주소</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>찾을 대상</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>참여할 신원</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>소유자나 관리자에게 남길 짧은 메모 (선택 사항)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>메시지</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>구성원에게 내 주소가 표시됩니다. 소유자가 그룹을 공개로 전환하면 모든 사람에게 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>참여 요청</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>그 이름으로 등록된 그룹이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>그룹 주소 %1을(를) 찾았습니다</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>nickbot에 %1을(를) 문의하는 중…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>올바른 +name 또는 BM- 그룹 주소를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>캐시된 객체에서 그룹 상태를 찾는 중…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>이 주소의 상태를 아직 찾지 못했습니다. 공개 이름이 없는 비공개 그룹이라면 그대로 기다리거나 상태가 도착할 때 요청할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>이 그룹의 상태를 찾기 위해 네트워크 동기화를 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>비공개 그룹</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>비공개</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>이 그룹은 폐쇄되었습니다.</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>내 신원이 이미 구성원입니다.</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>이 그룹은 참여 요청을 받지 않습니다. 구성원에게 초대를 요청하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>무슨 생각을 하고 계신가요?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>게시물을 올릴 신원이 없습니다. 신원 페이지에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>이 게시물을 보내는 신원</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>게시</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>게시 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>이 게시물에는 그 그림을 넣을 공간이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>작성 창에서 열기</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 게시물 크기입니다. 게시물이 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>너무 커서 보낼 수 없습니다: Bitmessage는 게시물 하나에 최대 %1까지 전송합니다. 내용을 줄이세요.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>게시물 준비 중(작업 증명)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>게시물을 보내는 중…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>보냈습니다. 네트워크에서 돌아오면 피드에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>게시물을 보내지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>게시물을 보내지 못했습니다: %1</translation>
     </message>
 </context>
 <context>
@@ -2013,6 +3899,172 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::RestoreGroupDialog</name>
+    <message>
+        <source>Restore group</source>
+        <translation>그룹 복원</translation>
+    </message>
+    <message>
+        <source>Exact title used when the group was created</source>
+        <translation>그룹을 만들 때 사용한 정확한 제목</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>소유자</translation>
+    </message>
+    <message>
+        <source>Coordinator</source>
+        <translation>코디네이터</translation>
+    </message>
+    <message>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>이 주소를 구성원에게 표시되는 그룹 세부 정보의 주소와 비교하세요.</translation>
+    </message>
+    <message>
+        <source>Not restored yet</source>
+        <translation>아직 복원되지 않음</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>Newest list</source>
+        <translation>최신 목록</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>계속</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>복원</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>먼저 개인 신원을 만드세요</translation>
+    </message>
+    <message>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>구성원에게 문의하고 캐시된 객체에서 최신 목록을 찾는 중…</translation>
+    </message>
+    <message>
+        <source>unknown date</source>
+        <translation>알 수 없는 날짜</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members</source>
+        <translation>%1 · 구성원 %2명</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · 구성원 %2명 · %3 보냄</translation>
+    </message>
+    <message>
+        <source>Members in newest list</source>
+        <translation>최신 목록의 구성원</translation>
+    </message>
+    <message>
+        <source>No members listed.</source>
+        <translation>표시된 구성원이 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>읽기 전용</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>전체 접근</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>사용자 지정</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>접근 권한:</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>읽기</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>편지와 채팅</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>게시물</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>신원</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>채널</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>구독</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>연락처</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>닉봇</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>편지, 채팅, 게시물, 연락처, 신원 보기</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>편지와 채팅 보내기, 표시·이동·별표 추가</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>구독자에게 게시물 게시</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>신원 만들기, 가져오기, 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>채널 가입</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>구독 및 구독 취소</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>연락처 추가, 이름 바꾸기, 삭제</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>별명 찾기, 신원에 별명 등록</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>없음</translation>
+    </message>
+</context>
+<context>
     <name>bm::Session</name>
     <message>
         <source>Vault password</source>
@@ -2223,22 +4275,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>보존 정리로 오래된 객체를 삭제했습니다 · 일부 오래된 편지는 더 이상 복구하지 못할 수 있습니다</translation>
     </message>
     <message>
-        <source>Choose a sender from this vault</source>
-        <translation>이 보관함에서 보낸 사람을 선택하세요</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>올바른 Bitmessage 받는 사람 주소를 입력하세요</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>제목은 한 줄이어야 합니다</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>보내기 전에 메시지를 쓰세요</translation>
-    </message>
-    <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
         <translation>편지를 대기열에 넣었습니다. 진행 상황은 보낼 편지함에서 확인하세요.</translation>
     </message>
@@ -2337,6 +4373,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 · %2 in all</source>
         <translation>%1 · 총 %2건</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>시스템 시계가 맞지 않음</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>컴퓨터 시계가 90분 이상 어긋나 있습니다. 그룹이 동기화되도록 시계를 맞추세요.</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>몇 분 동안 연결된 피어가 없습니다. 네트워크 연결과 컴퓨터 시계를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>이 신원은 열려 있는 그룹(%1)을 소유하고 있습니다. 삭제하면 해당 그룹의 소유자 권한을 영구적으로 잃게 됩니다.
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>알 수 없는 그룹 작업</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>초대를 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>이 편지에는 올바른 그룹 초대가 포함되어 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>초대를 열 수 없습니다</translation>
     </message>
 </context>
 <context>
@@ -2550,7 +4622,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>라우터가 포트 포워딩을 거부했습니다: %1</translation>
     </message>
     <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>라우터의 인터넷 주소 %1은(는) 통신사가 여러 가입자와 공유합니다(캐리어급 NAT). 외부에서 들어오는 연결이 도달할 수 없습니다</translation>
     </message>
     <message>
@@ -2633,321 +4705,49 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Outgoing: %1 · incoming: %2</source>
         <translation>나가는 연결: %1 · 들어오는 연결: %2</translation>
     </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
     <message>
-        <source>Find people</source>
-        <translation>사람 찾기</translation>
+        <source>Sounds</source>
+        <translation>소리</translation>
     </message>
     <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>닉봇에게 물어봅니다. 별명(@ben), 검색할 이름(4자 이상) 또는 주소(BM-…)를 입력하세요. 응답에는 몇 분이 걸립니다. 이 창을 닫았다가 나중에 다시 와도 됩니다.</translation>
+        <source>Play a sound for new messages</source>
+        <translation>새 메시지 수신 시 소리 재생</translation>
     </message>
     <message>
-        <source>Nickbot</source>
-        <translation>닉봇</translation>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>새 편지와 채팅이 오면 선택한 테마의 소리를 재생합니다.</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>검색</translation>
+        <source>Add theme from ZIP…</source>
+        <translation>ZIP에서 테마 추가…</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>찾을 대상</translation>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>테마는 최상위 또는 내부의 단일 폴더에 new-chat.wav와 new-mail.wav가 들어 있는 ZIP 파일입니다. 소리는 출력 장치가 재생할 수 있는 샘플레이트의 16비트 PCM WAV여야 합니다.</translation>
     </message>
     <message>
-        <source>Nickname</source>
-        <translation>별명</translation>
+        <source>New chat message</source>
+        <translation>새 채팅 메시지</translation>
     </message>
     <message>
-        <source>Address</source>
-        <translation>주소</translation>
+        <source>New email</source>
+        <translation>새 이메일</translation>
     </message>
     <message>
-        <source>In contacts</source>
-        <translation>연락처에 있음</translation>
+        <source>Play</source>
+        <translation>재생</translation>
     </message>
     <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>등록된 닉봇이 없습니다. 설정 &gt; 닉봇에서 추가하세요.</translation>
+        <source>%1 (built-in)</source>
+        <translation>%1 (기본 제공)</translation>
     </message>
     <message>
-        <source>Add to contacts</source>
-        <translation>연락처에 추가</translation>
+        <source>Add a sound theme</source>
+        <translation>사운드 테마 추가</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>닫기</translation>
-    </message>
-    <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>%1에 물어봤습니다. 응답에는 몇 분이 걸립니다.</translation>
-    </message>
-    <message>
-        <source>yes</source>
-        <translation>예</translation>
-    </message>
-    <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1은(는) 그런 이름의 사람을 알지 못합니다.</translation>
-    </message>
-    <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>찾음: %1. 더 있습니다. 더 많은 글자로 검색하세요.</translation>
-    </message>
-    <message>
-        <source>Found: %1.</source>
-        <translation>찾음: %1.</translation>
-    </message>
-    <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>연락처에 추가됨: %1.</translation>
-    </message>
-    <message>
-        <source>Your identity</source>
-        <translation>내 신원</translation>
-    </message>
-    <message>
-        <source>Your chan</source>
-        <translation>내 채널</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
-    <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>닉봇은 사람들에게 별명을 부여하며, 별명을 검색해 연락처에 추가할 수 있습니다. 첫 번째가 기본입니다. 각 닉봇에는 색이 있고, 별명은 그것을 보증하는 닉봇의 색으로 표시됩니다.</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>닉봇 사용</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>직접 요청하지 않는 한 닉봇에는 아무것도 묻지 않습니다. ‘사람 찾기…’와 ‘별명 확인’은 ‘연락처’ 페이지에 있습니다. 조회는 모두가 가진 채널에서 전송되므로 닉봇은 누가 묻는지 알 수 없습니다. 몇 분이 걸립니다. 닉봇을 끄면 아무것도 전송되지 않습니다.</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>내 닉봇</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>닉봇</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>주소</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>추가…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>위로</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>아래로</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>삭제</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1 (기본)</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>등록된 닉봇이 없어서 조회도 등록도 할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>닉봇이 5개 등록되어 있습니다(최대).</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>닉봇을 옮기면 색도 함께 옮겨집니다.</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>닉봇 추가</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>선택 사항</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>이름</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>추가</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>신원의 별명을 받으려면 ‘신원’ 페이지에서 해당 신원을 선택하고 ‘별명…’을 누르세요.</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>먼저 메일함을 여세요</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>닉봇은 최대 5개까지 등록할 수 있습니다</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>올바른 Bitmessage 주소가 아닙니다</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>그 닉봇이 두 번 등록되어 있습니다</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>그것은 내 주소 중 하나입니다</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>채널 ‘anonymous’에 직접 가입하셨기 때문에 이를 통해 별명을 조회할 수 없습니다. 먼저 탈퇴하세요.</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>별명 기능이 설정에서 꺼져 있습니다</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>등록된 닉봇이 없습니다</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>그 닉봇은 목록에 없습니다</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>올바른 별명이 아닙니다. 별명은 @, / 또는 # 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다.</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>주소를 입력하세요</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>검색하려면 영문자·숫자·_·-를 %1자 이상 입력하세요</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>검색어는 영문자, 숫자, _, -만 쓸 수 있습니다</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>내 신원 중 하나를 선택하세요</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>이미 사용 중인 별명입니다</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>예약된 별명입니다</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>올바른 별명이 아닙니다</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>최근 변경이 너무 많습니다. 내일 다시 시도하세요</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>닉봇이 바쁩니다. 나중에 다시 시도하세요</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>영구 별명입니다</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>채널의 별명은 그 채널 자체에서만 등록할 수 있습니다</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>그 별명은 다른 주소의 것입니다</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>응답 없음</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>닉봇이 거부했습니다(%1)</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>%1을(를) 요청했습니다. 닉봇의 응답을 기다리는 중</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1: 닉봇이 응답하지 않았습니다</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>별명 없음</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>확인이 이미 진행 중입니다</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>확인할 연락처가 없습니다</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>확인할 신원이 없습니다</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>별명</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>닉봇</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>등록</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>별명은 @, / 또는 # 뒤에 3~32자의 이름(영문자로 시작하고 이어서 영문자·숫자·_·-)이 오는 형식입니다. #는 채널 전용입니다.</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>등록하면 신원이 닉봇에 메시지 하나를 보내므로 닉봇이 그 신원의 주소를 알게 됩니다. 별명과 주소는 공개됩니다.</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>등록됨: %1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation>#는 채널 전용입니다. 사람은 @, 봇은 /로 시작하세요.</translation>
+        <source>Sound themes (*.zip)</source>
+        <translation>사운드 테마 (*.zip)</translation>
     </message>
 </context>
 <context>
@@ -3015,390 +4815,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1에 따르면 %2은(는) %3입니다</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>무슨 생각을 하고 계신가요?</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>게시물을 올릴 신원이 없습니다. 신원 페이지에서 추가하세요.</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>이 게시물을 보내는 신원</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>게시</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>게시 (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>이 게시물에는 그 그림을 넣을 공간이 없습니다.</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>작성 창에서 열기</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>Bitmessage 객체 하나가 담을 수 있는 최대치 대비 게시물 크기입니다. 게시물이 클수록 준비(작업 증명)에 시간이 더 걸립니다.</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>너무 커서 보낼 수 없습니다: Bitmessage는 게시물 하나에 최대 %1까지 전송합니다. 내용을 줄이세요.</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>게시물 준비 중(작업 증명)…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>게시물을 보내는 중…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>보냈습니다. 네트워크에서 돌아오면 피드에 표시됩니다.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>게시물을 보내지 못했습니다.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>게시물을 보내지 못했습니다: %1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>복사</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>이 컴퓨터의 프로그램과 AI 어시스턴트는 ynotbit를 사용할 수 있습니다. 메일을 읽고, 허용한 범위에서 편지, 채팅, 게시물을 보낼 수 있습니다. 다른 컴퓨터와 웹 페이지는 연결할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>프로그램과 어시스턴트의 사용 방법</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>포트</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>REST API</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>프로그램이 REST API와 이벤트 스트림을 사용하도록 허용</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>프로그램은 요청마다 이 키 중 하나를 보내며, 그 키가 허용하는 일만 할 수 있습니다. 키를 폐기하면 그 프로그램은 더 이상 연결할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>이름</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>접근 권한</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>만든 날짜</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>마지막 사용</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>새 키…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>접근 권한 변경…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>폐기</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>API 탐색기 열기</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>브라우저에서 REST API 문서를 읽고 직접 써 보기</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>AI 어시스턴트(MCP)</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>AI 어시스턴트가 ynotbit를 사용하도록 허용(MCP)</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude 및 MCP를 지원하는 다른 어시스턴트는 여기서 허용한 일을 할 수 있습니다. 어떤 도구도 개인 키를 보거나 만들 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>어시스턴트가 편지, 채팅, 게시물을 보내거나 별명을 등록하기 전에 묻기</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>어시스턴트 연결…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>최근 활동</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>최근 요청, 앱을 종료할 때까지 보관</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>켜짐, http://127.0.0.1:%1 (이 컴퓨터만)</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>꺼짐</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>없음</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>사용하는 곳 (예: 백업 스크립트)</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>새 키</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>새로 만든 키</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>지금 키를 복사해 프로그램에 넘겨 주세요. 키는 이번 한 번만 표시됩니다. ynotbit는 키의 지문만 보관합니다.</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>사용해 보기:</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>접근 권한 변경</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>키 폐기</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>키 “%1”을(를) 폐기할까요? 이 키를 쓰는 프로그램은 더 이상 연결할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>어시스턴트 연결</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>새 토큰을 만들까요? 이전 토큰을 받은 어시스턴트는 새 토큰을 줄 때까지 연결할 수 없습니다.</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>새 토큰 만들기</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>이 토큰을 어시스턴트에게 주세요. 토큰은 이번 한 번만 표시됩니다. 앱이 실행 중이고 보관함이 잠금 해제되어 있는 동안 어시스턴트는 ynotbit를 사용할 수 있습니다.</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code: 터미널에서 실행</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>HTTP로 연결하는 어시스턴트 (JSON 설정)</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>프로그램을 실행하는 어시스턴트, 예: Claude Desktop (JSON 설정)</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>기본 신원</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>어시스턴트를 허용할까요?</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>AI 어시스턴트가 채팅 메시지를 보내려고 합니다</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>AI 어시스턴트가 구독자에게 게시물을 게시하려고 합니다</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>AI 어시스턴트가 별명을 등록하려고 합니다</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>AI 어시스턴트가 편지를 보내려고 합니다</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>스스로를 “%1”(이)라고 부릅니다.</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>신원</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>별명</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>보낸 사람</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>받는 사람</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>제목</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>파일</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>%1분 안에 답하지 않으면 아무것도 보내지 않습니다.</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>허용</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>거부</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>포트 %1을(를) 사용할 수 없습니다: %2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ScopeEditor</name>
-    <message>
-        <source>Read only</source>
-        <translation>읽기 전용</translation>
-    </message>
-    <message>
-        <source>Full access</source>
-        <translation>전체 접근</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>사용자 지정</translation>
-    </message>
-    <message>
-        <source>Access:</source>
-        <translation>접근 권한:</translation>
-    </message>
-    <message>
-        <source>Read</source>
-        <translation>읽기</translation>
-    </message>
-    <message>
-        <source>Letters and chats</source>
-        <translation>편지와 채팅</translation>
-    </message>
-    <message>
-        <source>Posts</source>
-        <translation>게시물</translation>
-    </message>
-    <message>
-        <source>Identities</source>
-        <translation>신원</translation>
-    </message>
-    <message>
-        <source>Chans</source>
-        <translation>채널</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>구독</translation>
-    </message>
-    <message>
-        <source>Contacts</source>
-        <translation>연락처</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>닉봇</translation>
-    </message>
-    <message>
-        <source>See letters, chats, posts, contacts and identities</source>
-        <translation>편지, 채팅, 게시물, 연락처, 신원 보기</translation>
-    </message>
-    <message>
-        <source>Send letters and chats; mark, move and star them</source>
-        <translation>편지와 채팅 보내기, 표시·이동·별표 추가</translation>
-    </message>
-    <message>
-        <source>Publish posts to your subscribers</source>
-        <translation>구독자에게 게시물 게시</translation>
-    </message>
-    <message>
-        <source>Make, import and rename identities</source>
-        <translation>신원 만들기, 가져오기, 이름 바꾸기</translation>
-    </message>
-    <message>
-        <source>Join chans</source>
-        <translation>채널 가입</translation>
-    </message>
-    <message>
-        <source>Subscribe and unsubscribe</source>
-        <translation>구독 및 구독 취소</translation>
-    </message>
-    <message>
-        <source>Add, rename and remove contacts</source>
-        <translation>연락처 추가, 이름 바꾸기, 삭제</translation>
-    </message>
-    <message>
-        <source>Look up nicknames, and register one for an identity</source>
-        <translation>별명 찾기, 신원에 별명 등록</translation>
-    </message>
-    <message>
-        <source>Nothing</source>
-        <translation>없음</translation>
     </message>
 </context>
 </TS>

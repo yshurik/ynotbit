@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ru">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>Программы и ИИ-ассистенты на этом компьютере могут пользоваться ynotbit: читать вашу почту и, насколько вы разрешите, отправлять письма, чаты и посты. Другие компьютеры и веб-страницы подключиться не могут.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>Как программы и ассистенты им пользуются</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>Разрешить программам пользоваться REST API и потоком событий</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>Программа отправляет один из этих ключей с каждым запросом и может делать только то, что разрешает её ключ. Отзовите ключ — и программа больше не сможет подключиться.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Название</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Доступ</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>Создан</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Последнее использование</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>Новый ключ…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>Изменить доступ…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>Отозвать</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>Открыть обозреватель API</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>Прочитать документацию REST API и опробовать его в браузере</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>ИИ-ассистенты (MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>Разрешить ИИ-ассистентам пользоваться ynotbit (MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude и другие ассистенты, работающие по MCP, могут делать то, что вы разрешите здесь. Ни один инструмент не может видеть или создавать закрытые ключи.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>Спрашивать меня, прежде чем ассистент отправит письмо, чат или пост либо зарегистрирует псевдоним</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>Подключить ассистента…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>Недавние запросы</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>Последние запросы; хранятся до выхода из приложения</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>Включено: http://127.0.0.1:%1 (только этот компьютер)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выключено</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Никогда</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>Что им пользуется, например «Скрипт резервного копирования»</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>Новый ключ</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>Ваш новый ключ</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>Скопируйте ключ сейчас и передайте его программе: он показывается только один раз. ynotbit хранит лишь его отпечаток.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>Чтобы попробовать:</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>Изменить доступ</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>Отозвать ключ</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>Отозвать ключ «%1»? Программа, которая им пользуется, больше не сможет подключиться.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>Подключить ассистента</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>Создать новый токен? Ассистент, которому вы дали прежний, не сможет подключиться, пока вы не дадите ему новый.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>Создать новый токен</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>Передайте этот токен ассистенту: он показывается только один раз. Ассистент может пользоваться ynotbit, пока приложение запущено, а хранилище разблокировано.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code: выполните в терминале</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>Ассистенты, подключающиеся по HTTP (настройка в JSON)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>Ассистенты, запускающие программу, например Claude Desktop (настройка в JSON)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>ваша идентичность по умолчанию</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>Разрешить ассистенту?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>ИИ-ассистент просит отправить сообщение в чат</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>ИИ-ассистент просит опубликовать пост для ваших подписчиков</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>ИИ-ассистент просит зарегистрировать псевдоним</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>ИИ-ассистент просит отправить письмо</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>Он называет себя «%1».</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Идентичность</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдоним</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>От</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>Кому</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Файлы</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>Если не ответить за %1 минут, ничего не будет отправлено.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Разрешить</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Запретить</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -171,7 +402,7 @@
         <translation>Зашифровано для одного получателя. Прочитать сможет только он.</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>Подписано общим адресом канала: любой, кто знает фразу канала, сможет прочитать, но никто не узнает, кто написал.</translation>
     </message>
     <message>
@@ -665,10 +896,6 @@
         <translation>Закрыть</translation>
     </message>
     <message>
-        <source>Write</source>
-        <translation>Написать</translation>
-    </message>
-    <message>
         <source>Delete contact</source>
         <translation>Удалить контакт</translation>
     </message>
@@ -846,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>Слишком большое для отправки: Bitmessage передаёт не более %1 на письмо. Сократите его или урежьте цитату.</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>Размер письма относительно максимума одного объекта Bitmessage. Большие письма также дольше готовятся (доказательство работы).</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
+        <source>This draft couldn't be saved: %1</source>
         <translation>Не удалось сохранить черновик: %1</translation>
     </message>
     <message>
@@ -1167,6 +1394,54 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Save “%1” (%2)</source>
         <translation>Сохранить «%1» (%2)</translation>
     </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>Это письмо содержит приглашение в группу.</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>Показать приглашение в группу</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>Новая группа…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>Открыть группу…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Восстановить группу…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ Новая группа</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>nickbot сообщает, что %1 теперь указывает на другой адрес (%2). Ваша группа не изменена.</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Приватная группа</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>Запросы (%1)</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>Запросы</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Приглашения в группы</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>Новый чат или группа</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1394,6 +1669,98 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>После истечения 24 часов повторная отправка чата невозможна</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Сначала откройте почтовый ящик</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>Выберите отправителя из этого хранилища</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>Введите правильный адрес получателя Bitmessage</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>Напишите сообщение перед отправкой</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>Тема должна быть одной строкой</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>Введите пароль хранилища</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>Недостаточно памяти для разблокировки хранилища</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>Сначала заблокируйте текущее хранилище</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>Превышена вместимость хранилища; существующее хранилище сохранено</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>Не удаётся сериализовать хранилище</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>Хранилище слишком велико; существующее хранилище сохранено</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>Недопустимый размер хранилища</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>Неподдерживаемый формат хранилища</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>Неверный пароль или повреждённое хранилище</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>Слишком много идентичностей в хранилище</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>Хранилище обрезано</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>Слишком много ключей почтовых ящиков</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>Ключ хранилища обрезан</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>Дублирующийся ключ почтового ящика</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>Недопустимое содержимое хранилища</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>Ключи идентичности не соответствуют её адресу</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>Идентичность уже есть в хранилище</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>Ключ почтового ящика отсутствует в этом хранилище</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1485,6 +1852,1036 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>Поиск людей</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>Спросите никбота. Введите псевдоним (@ben), имя для поиска (не менее 4 букв) или адрес (BM-…). Ответ приходит через несколько минут: окно можно закрыть и вернуться позже.</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Никбот</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Найти</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Что искать</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдоним</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адрес</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>В контактах</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>Ни одного никбота нет в списке. Добавьте его в Настройки &gt; Никботы.</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>Добавить в контакты</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>Запрос отправлен: %1. Ответ придёт через несколько минут.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>да</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1 никого не знает под таким именем.</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>Найдено: %1. Есть и другие: введите больше букв.</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>Найдено: %1.</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>Добавлено в контакты: %1.</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>Ваша идентичность</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>Ваш канал</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>Подробности</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>Участники</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Ожидание</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>О группе %1</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>Ожидание (%1)</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>Неподтверждённое имя группы. Нажмите, чтобы спросить у nickbot.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Проверить имя группы</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>Приватная · участников: %1 · обновлено %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>ожидание первого состояния</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Копировать адрес</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>Отключить уведомления чата и счётчик непрочитанных</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>Отключить уведомления публикаций и счётчик непрочитанных</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>Добавить людей…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>Приглашённые</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · до %3</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>приглашение получено</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>приглашение отправлено</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>Отменить приглашение</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>Покинуть группу</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>Покинуть группу?</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>Вы перестанете получать новые сообщения в этой группе.</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Удалить группу</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>Это приложение работает как координатор этой группы. Удаление сотрёт локальную копию и остановит публикацию состояний, пока вы не восстановите группу с её точным названием и идентичностью владельца. Всё равно удалить?</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>Удалить эту группу и её локальную историю из этого почтового ящика?</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>Удалить группу?</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>Ваш дневной лимит администратора: добавлено %1 / %2 · исключено или забанено %3 / %4 сегодня.</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>Список участников пока недоступен.</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>владелец</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>администратор</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>добавлен(а), ещё не писал(а)</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>заглушён</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Снять заглушение</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Заглушить</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>Сделать администратором</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>Отменить…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Забанить</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>Забаненные</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>Разбанить</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>Ничего не ожидает проверки.</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>Запросы на вступление (%1)</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>Отказать по всем запросам</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Разрешить</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Отказать</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>Действия администраторов сверх дневного лимита</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2 (%3 чел.)</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>Подробности ожидающего действия</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>Более новый список, отправленный участником</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1 отправил(а) более новый список от %2 (участников: %3)</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>Добавленные участники: %1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>Исключённые участники: %1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>Добавленные администраторы: %1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>Снятые администраторы: %1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>Новые баны: %1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>Снятые баны: %1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>Различия в списке участников</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>Различий в составе участников нет.</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>Принять управление</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>Этот компьютер не знает, в какой момент два списка разошлись. Проверьте различия и обновите список вручную.</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>Оставить этот список</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>Настройки можно изменить после публикации первого состояния группы.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (необязательно)</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>Имя группы</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Описание</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Люди могут запрашивать вступление</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Новые участники видят прежние сообщения</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>Сохранить изменения</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>Недопустимое имя группы</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>Имя группы должно начинаться с +, за которым следуют от 3 до 32 букв, цифр, _ или -.</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>Любой сможет сразу занять %1, и люди, использующие старое имя, будут попадать на этот адрес. Продолжить?</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>Изменить имя группы?</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>Лимиты…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Сменить ключ</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>Закрыть группу</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>Закрыть группу навсегда?</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>Закрытие группы навсегда остановит все новые сообщения, приглашения и изменения. Это действие нельзя отменить.</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>Пригласить в группу</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>BM- адрес</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>Выбрать контакт…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>Контакт</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адрес</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>Приглашение в «%1»</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>Присоединяйтесь к нашей приватной группе.</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Сообщение</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>Отправить приглашение</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Участники увидят ваш адрес. Если владелец сделает группу публичной, его увидят все.</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Это имя ещё не подтверждено через nickbot. Нажмите, чтобы запросить проверку.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Проверить имя группы</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Приглашения в группы</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>Пригласил(а) %1 · для %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>У вас уже есть другая открытая группа с таким названием. Проверьте пригласившего и адрес (%1) перед вступлением.</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>Присоединение · пригласивший получил ваш ответ, ожидание добавления</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>Присоединение · ожидание получения вашего ответа пригласившим</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>Пригласивший больше не может добавлять участников в группу.</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>Срок действия этого приглашения истёк.</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>Эта идентичность уже состоит в группе.</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Вступить</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>Отклонить</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>Нет ожидающих приглашений в группы.</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>Из контактов</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>Запросы от незнакомцев (%1)</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>Отклонить все</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>Приглашение в группу</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>Лимиты группы %1</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>Один участник может написать</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Чат</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публикации</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>В час</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>В день</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>В день, первая неделя</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>Размер одного (KB)</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>Один администратор может за день</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>Принять (человек)</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>Исключить и забанить (% / мин.)</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>Автоматических смен ключа в день</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>Изменять лимиты может только владелец группы.</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Сохранить</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Это имя ещё не подтверждено через nickbot. Нажмите, чтобы запросить проверку.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Проверить имя группы</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Чат</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публикации</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>Новая публикация</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>О группе…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>Оформить как публикацию</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>Напишите сообщение…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Отправить</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Ответить</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>Скрыть для всех</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>Чат %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>Публикации %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>О группе (%1)…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Сменить ключ</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>Ключ утёк: в chan пишет посторонний.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>Группа неактивна; запрашиваем более новый список у участников с %1.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>Группа неактивна; подготовка запроса более нового списка у участников.</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>Самый новый список от %1 (%2).</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Удалить группу</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>Удалить неактивную группу?</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>Ни один участник не отвечал несколько недель. Удалить эту группу, чтобы можно было создать её заново?</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>Владелец неактивен уже 3 недели. Ещё через неделю никто новый не сможет присоединиться.</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>До смены ключа доступ к чтению сохраняется у: %1.</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>Идентичность владельца взяла управление этой группой; ожидавшие отправки сообщения от прежней идентичности не отправлены, их можно скопировать ниже.</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Эта группа закрыта.</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>Синхронизация с группой…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>Ожидание первого состояния группы…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>Запрос на вступление отправлен — ожидается одобрение владельца или администратора.</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>Вы больше не получаете эту группу.</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1 присоединился(лась) к группе</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1 добавил(а) %2</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1 исключён(а) из группы</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1 исключил(а) %2</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1 покинул(а) группу</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1 забанен(а)</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1 забанил(а) %2</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1 разбанен(а)</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1 разбанил(а) %2</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1 стал(а) администратором</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1 больше не администратор</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>Лимиты группы обновлены</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>Группа закрыта</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>Группа обновлена</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>Ожидает сеть</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>Ожидает участников</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>Ожидает лимита скорости</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>Ожидает повтора</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>Ожидает отправки</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>Вычисление доказательства работы…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>Отправлено в сеть…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>Ошибка: группа закрыта</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>Ошибка: больше нет прав на отправку</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>Ошибка: превышен текущий лимит размера группы</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>Ошибка: срок действия истёк до отправки</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>Ошибка: объект так и не появился в сети</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>Ошибка: слишком много участников для приватной группы</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>Ошибка: группа с таким названием уже существует</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>Ошибка: время ожидания запроса на вступление истекло через 7 дней</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Ошибка</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1: ещё %2</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опубликовать</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>Ответов: %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>Скрыто пользователем %1</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>Заглушённое сообщение от %1</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>Копировать текст</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>Показать снова</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>Снять заглушение с участника</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>Заглушить участника</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>Публикация: %1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>Запрос на вступление</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>Изменение группы</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>Действие группы (%1)</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[Скрыто] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>Публикаций пока нет</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>Размер этого сообщения — %1 байт; сообщения чата ограничены %2 KB.</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>Свёрнутые сообщения от %1</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>Этих сообщений больше нет в кэше узла.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>Новая публикация в группе</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>Тема публикации</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>Добавить изображение…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>Прикрепить файл…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>Не удалось опубликовать</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>Отменить действия %1</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>Отменить действия за день</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>Отмеченные действия будут отменены (снимите отметку, чтобы оставить):</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>Также снять %1 с должности администратора</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>Предпросмотр итогового состава</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>Отменить выбранное</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>У этого администратора нет недавних учтённых действий для отмены.</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>Вернутся в группу: %1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>Будут исключены: %1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>Будут снова забанены: %1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>Будут разбанены: %1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>Эта отмена не приведёт к изменениям состава участников.</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1552,6 +2949,13 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>Порт %1 нельзя использовать: %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>Создайте идентичность, прежде чем начать чат</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>Введите название группы</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>Название может содержать не более %1 символов</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>Название содержит неподдерживаемый символ</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>Имя группы должно начинаться с +, за которым следуют от 3 до 32 букв, цифр, _ или -</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>Новая группа</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>Постоянное название</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Название</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>Постоянное: для восстановления этой группы на другом компьютере потребуются это название и идентичность владельца.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (необязательно)</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Название</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>Необязательно; регистрируется через ваш nickbot с собственного адреса группы после её первого состояния.</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>Краткое описание (необязательно)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Описание</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Владелец</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>Приватная — читать и писать могут только участники</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Тип</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Люди могут запрашивать вступление</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Новые участники видят прежние сообщения</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Восстановить группу…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Создать</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>Сначала создайте личную идентичность</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Адрес</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>Случайные, из энтропии системы</translation>
     </message>
     <message>
@@ -1723,6 +3218,397 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
         <translation>Псевдоним — это @ или /, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Сначала откройте почтовый ящик</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>В списке может быть не более пяти никботов</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>Это неправильный адрес Bitmessage</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>Этот никбот указан дважды</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>Это один из ваших собственных адресов</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>Вы сами присоединились к каналу «anonymous», поэтому через него нельзя искать псевдонимы. Сначала покиньте его.</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>Псевдонимы отключены в настройках</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>Ни один никбот не указан</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>Этого никбота нет в вашем списке</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Это недопустимый псевдоним. Псевдоним — это @, / или #, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -.</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>Введите адрес</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>Для поиска нужно не менее %1 букв, цифр, _ или -</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>Поисковый запрос состоит только из букв, цифр, _ и -</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>Выберите одну из ваших идентичностей</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>Этот псевдоним занят</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>Этот псевдоним зарезервирован</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>Это недопустимый псевдоним</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>Слишком много изменений за последнее время; попробуйте завтра</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>Никбот занят; попробуйте позже</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>Этот псевдоним постоянный</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>Псевдоним канала можно зарегистрировать только от имени самого канала</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>Этот псевдоним принадлежит другому адресу</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>Нет ответа</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>Никбот отказал (%1)</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>Запрошено %1; ждём никбота</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1: никбот не ответил</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>Нет псевдонима</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>Проверка уже идёт</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>Нет контактов для проверки</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>Нет идентичностей для проверки</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Недопустимое имя группы. Имя группы начинается с +, далее от 3 до 32 символов: сначала буква, затем буквы, цифры, _ или -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>Никбот присваивает людям псевдонимы, которые можно искать и добавлять в контакты. Первый в списке — по умолчанию. У каждого свой цвет, и псевдоним показывается цветом никбота, который за него ручается.</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>Использовать никботов</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>Никботу ничего не отправляется, пока вы сами не попросите: «Найти людей…» и «Проверить псевдонимы» — на странице «Контакты». Запрос отправляется из канала, который есть у всех, поэтому никбот не знает, кто спрашивает. Это занимает несколько минут. Если выключить никботов, не отправляется ничего.</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>Ваши никботы</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Никбот</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адрес</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Добавить…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Выше</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Ниже</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1 (по умолчанию)</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>Ни одного никбота нет в списке, поэтому нельзя ничего искать и регистрировать.</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>В списке пять никботов — это максимум.</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>Цвет перемещается вместе с никботом.</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>Добавить никбота</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необязательно</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Имя</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Добавить</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>Чтобы получить псевдоним для одной из ваших идентичностей, выберите её на странице «Идентичности» и нажмите «Псевдоним…».</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдоним</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Никбот</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>Зарегистрировать</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>Псевдоним — это @, / или #, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -. # — только для каналов.</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>При регистрации идентичность отправляет никботу одно сообщение, поэтому никбот узнаёт её адрес; псевдоним и адрес публичны.</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>Зарегистрировано: %1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation># — только для каналов. Начните с @ для человека или с / для бота.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>Открыть группу</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name или BM- адрес группы</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Что искать</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>Войти как</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Короткая заметка для владельца или администраторов (необязательно)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Сообщение</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Участники увидят ваш адрес. Если владелец сделает группу публичной, его увидят все.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Запросить вступление</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>Под этим именем не зарегистрирована ни одна группа.</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>Найден адрес группы %1</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>Запрос у nickbot для %1…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>Введите корректное +name или BM- адрес группы.</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>Поиск состояния группы в объектах кэша…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>Состояние для этого адреса пока не найдено. Для приватной группы без публичного имени можно подождать или запросить вступление, когда придёт состояние.</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>Ожидание синхронизации с сетью для поиска состояния этой группы…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Приватная группа</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Приватная</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Эта группа закрыта.</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>Ваша идентичность уже является участником.</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>Эта группа не принимает запросы на вступление; попросите приглашение у участника.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>О чём вы думаете?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Нет идентичности, от имени которой можно публиковать. Добавьте её на странице «Идентичности».</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>Идентичность, от имени которой уйдёт этот пост</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опубликовать</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Опубликовать (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>В этом посте не осталось места для этого изображения.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Открыть в редакторе писем</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Размер поста относительно максимума одного объекта Bitmessage. Большие посты также дольше готовятся (доказательство работы).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Слишком большой для отправки: Bitmessage передаёт не более %1 на пост. Сократите его.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Подготовка поста (доказательство работы)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Отправка поста…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Отправлено. Пост появится в ленте, когда вернётся из сети.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>Не удалось отправить пост.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>Не удалось отправить пост: %1</translation>
     </message>
 </context>
 <context>
@@ -2013,6 +3899,172 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::RestoreGroupDialog</name>
+    <message>
+        <source>Restore group</source>
+        <translation>Восстановить группу</translation>
+    </message>
+    <message>
+        <source>Exact title used when the group was created</source>
+        <translation>Точное название, заданное при создании группы</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Название</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Владелец</translation>
+    </message>
+    <message>
+        <source>Coordinator</source>
+        <translation>Координатор</translation>
+    </message>
+    <message>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>Сравните этот адрес с тем, что участники видят в сведениях о группе.</translation>
+    </message>
+    <message>
+        <source>Not restored yet</source>
+        <translation>Ещё не восстановлено</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <source>Newest list</source>
+        <translation>Самый новый список</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Восстановить</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>Сначала создайте личную идентичность</translation>
+    </message>
+    <message>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>Опрос участников и поиск последнего списка в объектах кэша…</translation>
+    </message>
+    <message>
+        <source>unknown date</source>
+        <translation>неизвестная дата</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members</source>
+        <translation>%1 · участников: %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · участников: %2 · отправил(а) %3</translation>
+    </message>
+    <message>
+        <source>Members in newest list</source>
+        <translation>Участники в самом новом списке</translation>
+    </message>
+    <message>
+        <source>No members listed.</source>
+        <translation>В списке нет участников.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>Только чтение</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>Полный доступ</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Выборочно</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>Доступ:</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Чтение</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>Письма и чаты</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публикации</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>Идентичности</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>Каналы</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Подписки</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Контакты</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>Никботы</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>Видеть письма, чаты, публикации, контакты и идентичности</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>Отправлять письма и чаты; отмечать, перемещать и добавлять в избранное</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>Публиковать посты для ваших подписчиков</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>Создавать, импортировать и переименовывать идентичности</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>Вступать в каналы</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>Подписываться и отписываться</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>Добавлять, переименовывать и удалять контакты</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>Искать псевдонимы и регистрировать псевдоним для идентичности</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>Ничего</translation>
+    </message>
+</context>
+<context>
     <name>bm::Session</name>
     <message>
         <source>Vault password</source>
@@ -2223,22 +4275,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Очистка удалила старые объекты · некоторые старые письма может быть уже не восстановить</translation>
     </message>
     <message>
-        <source>Choose a sender from this vault</source>
-        <translation>Выберите отправителя из этого хранилища</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>Введите правильный адрес получателя Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>Тема должна быть одной строкой</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>Напишите сообщение перед отправкой</translation>
-    </message>
-    <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
         <translation>Письмо поставлено в очередь. Следите за ним в «Исходящих».</translation>
     </message>
@@ -2337,6 +4373,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 · %2 in all</source>
         <translation>%1 · всего %2</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>системные часы сбиты</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>Часы вашего компьютера отстают или спешат более чем на 90 минут. Настройте время, чтобы группы могли синхронизироваться.</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>Нет подключённых пиров уже несколько минут. Проверьте подключение и системные часы компьютера.</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>Эта идентичность владеет открытыми группами: %1. Её удаление навсегда лишит вас прав владельца этих групп.
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>Неизвестное действие группы</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>Приглашение не найдено</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>Это письмо не содержит действительного приглашения в группу</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>Не удалось открыть приглашение</translation>
     </message>
 </context>
 <context>
@@ -2550,7 +4622,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Роутер отказал в пробросе: %1</translation>
     </message>
     <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>Интернет-адрес роутера %1 провайдер делит между абонентами (CGNAT): входящие соединения до него не дойдут</translation>
     </message>
     <message>
@@ -2633,321 +4705,49 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Outgoing: %1 · incoming: %2</source>
         <translation>Исходящих: %1 · входящих: %2</translation>
     </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
     <message>
-        <source>Find people</source>
-        <translation>Поиск людей</translation>
+        <source>Sounds</source>
+        <translation>Звуки</translation>
     </message>
     <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>Спросите никбота. Введите псевдоним (@ben), имя для поиска (не менее 4 букв) или адрес (BM-…). Ответ приходит через несколько минут: окно можно закрыть и вернуться позже.</translation>
+        <source>Play a sound for new messages</source>
+        <translation>Воспроизводить звук при новых сообщениях</translation>
     </message>
     <message>
-        <source>Nickbot</source>
-        <translation>Никбот</translation>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>При новых письмах и сообщениях в чате проигрывается звук выбранной темы.</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>Найти</translation>
+        <source>Add theme from ZIP…</source>
+        <translation>Добавить тему из ZIP…</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>Что искать</translation>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>Тема — это архив ZIP с файлами new-chat.wav и new-mail.wav в корне или в одной вложенной папке. Звуки должны быть 16-битными PCM WAV с частотой, поддерживаемой устройством вывода.</translation>
     </message>
     <message>
-        <source>Nickname</source>
-        <translation>Псевдоним</translation>
+        <source>New chat message</source>
+        <translation>Новое сообщение чата</translation>
     </message>
     <message>
-        <source>Address</source>
-        <translation>Адрес</translation>
+        <source>New email</source>
+        <translation>Новое письмо</translation>
     </message>
     <message>
-        <source>In contacts</source>
-        <translation>В контактах</translation>
+        <source>Play</source>
+        <translation>Воспроизвести</translation>
     </message>
     <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>Ни одного никбота нет в списке. Добавьте его в Настройки &gt; Никботы.</translation>
+        <source>%1 (built-in)</source>
+        <translation>%1 (встроенная)</translation>
     </message>
     <message>
-        <source>Add to contacts</source>
-        <translation>Добавить в контакты</translation>
+        <source>Add a sound theme</source>
+        <translation>Добавить звуковую тему</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Закрыть</translation>
-    </message>
-    <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>Запрос отправлен: %1. Ответ придёт через несколько минут.</translation>
-    </message>
-    <message>
-        <source>yes</source>
-        <translation>да</translation>
-    </message>
-    <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1 никого не знает под таким именем.</translation>
-    </message>
-    <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>Найдено: %1. Есть и другие: введите больше букв.</translation>
-    </message>
-    <message>
-        <source>Found: %1.</source>
-        <translation>Найдено: %1.</translation>
-    </message>
-    <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>Добавлено в контакты: %1.</translation>
-    </message>
-    <message>
-        <source>Your identity</source>
-        <translation>Ваша идентичность</translation>
-    </message>
-    <message>
-        <source>Your chan</source>
-        <translation>Ваш канал</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
-    <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>Никбот присваивает людям псевдонимы, которые можно искать и добавлять в контакты. Первый в списке — по умолчанию. У каждого свой цвет, и псевдоним показывается цветом никбота, который за него ручается.</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>Использовать никботов</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>Никботу ничего не отправляется, пока вы сами не попросите: «Найти людей…» и «Проверить псевдонимы» — на странице «Контакты». Запрос отправляется из канала, который есть у всех, поэтому никбот не знает, кто спрашивает. Это занимает несколько минут. Если выключить никботов, не отправляется ничего.</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>Ваши никботы</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Никбот</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>Адрес</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>Добавить…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>Выше</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>Ниже</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>Удалить</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1 (по умолчанию)</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>Ни одного никбота нет в списке, поэтому нельзя ничего искать и регистрировать.</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>В списке пять никботов — это максимум.</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>Цвет перемещается вместе с никботом.</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>Добавить никбота</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>Необязательно</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Имя</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Добавить</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>Чтобы получить псевдоним для одной из ваших идентичностей, выберите её на странице «Идентичности» и нажмите «Псевдоним…».</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>Сначала откройте почтовый ящик</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>В списке может быть не более пяти никботов</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>Это неправильный адрес Bitmessage</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>Этот никбот указан дважды</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>Это один из ваших собственных адресов</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>Вы сами присоединились к каналу «anonymous», поэтому через него нельзя искать псевдонимы. Сначала покиньте его.</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>Псевдонимы отключены в настройках</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>Ни один никбот не указан</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>Этого никбота нет в вашем списке</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Это недопустимый псевдоним. Псевдоним — это @, / или #, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -.</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>Введите адрес</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>Для поиска нужно не менее %1 букв, цифр, _ или -</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>Поисковый запрос состоит только из букв, цифр, _ и -</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>Выберите одну из ваших идентичностей</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>Этот псевдоним занят</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>Этот псевдоним зарезервирован</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>Это недопустимый псевдоним</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>Слишком много изменений за последнее время; попробуйте завтра</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>Никбот занят; попробуйте позже</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>Этот псевдоним постоянный</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>Псевдоним канала можно зарегистрировать только от имени самого канала</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>Этот псевдоним принадлежит другому адресу</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>Нет ответа</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>Никбот отказал (%1)</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>Запрошено %1; ждём никбота</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1: никбот не ответил</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>Нет псевдонима</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>Проверка уже идёт</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>Нет контактов для проверки</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>Нет идентичностей для проверки</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>Псевдоним</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Никбот</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>Зарегистрировать</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>Псевдоним — это @, / или #, а за ним имя из 3–32 символов: буква, затем буквы, цифры, _ или -. # — только для каналов.</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>При регистрации идентичность отправляет никботу одно сообщение, поэтому никбот узнаёт её адрес; псевдоним и адрес публичны.</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>Зарегистрировано: %1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation># — только для каналов. Начните с @ для человека или с / для бота.</translation>
+        <source>Sound themes (*.zip)</source>
+        <translation>Звуковые темы (*.zip)</translation>
     </message>
 </context>
 <context>
@@ -3015,390 +4815,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 сообщает: %2 — это %3</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>О чём вы думаете?</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>Нет идентичности, от имени которой можно публиковать. Добавьте её на странице «Идентичности».</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>Идентичность, от имени которой уйдёт этот пост</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>Опубликовать</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>Опубликовать (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>В этом посте не осталось места для этого изображения.</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>Открыть в редакторе писем</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>Размер поста относительно максимума одного объекта Bitmessage. Большие посты также дольше готовятся (доказательство работы).</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>Слишком большой для отправки: Bitmessage передаёт не более %1 на пост. Сократите его.</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>Подготовка поста (доказательство работы)…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>Отправка поста…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>Отправлено. Пост появится в ленте, когда вернётся из сети.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>Не удалось отправить пост.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>Не удалось отправить пост: %1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>Копировать</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>Программы и ИИ-ассистенты на этом компьютере могут пользоваться ynotbit: читать вашу почту и, насколько вы разрешите, отправлять письма, чаты и посты. Другие компьютеры и веб-страницы подключиться не могут.</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>Как программы и ассистенты им пользуются</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>Порт</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>REST API</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>Разрешить программам пользоваться REST API и потоком событий</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>Программа отправляет один из этих ключей с каждым запросом и может делать только то, что разрешает её ключ. Отзовите ключ — и программа больше не сможет подключиться.</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Название</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>Доступ</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>Создан</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>Последнее использование</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>Новый ключ…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>Изменить доступ…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>Отозвать</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>Открыть обозреватель API</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>Прочитать документацию REST API и опробовать его в браузере</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>ИИ-ассистенты (MCP)</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>Разрешить ИИ-ассистентам пользоваться ynotbit (MCP)</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude и другие ассистенты, работающие по MCP, могут делать то, что вы разрешите здесь. Ни один инструмент не может видеть или создавать закрытые ключи.</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>Спрашивать меня, прежде чем ассистент отправит письмо, чат или пост либо зарегистрирует псевдоним</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>Подключить ассистента…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>Недавние запросы</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>Последние запросы; хранятся до выхода из приложения</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>Включено: http://127.0.0.1:%1 (только этот компьютер)</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Выключено</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Никогда</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>Что им пользуется, например «Скрипт резервного копирования»</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>Новый ключ</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>Ваш новый ключ</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>Скопируйте ключ сейчас и передайте его программе: он показывается только один раз. ynotbit хранит лишь его отпечаток.</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>Чтобы попробовать:</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>Изменить доступ</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>Отозвать ключ</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>Отозвать ключ «%1»? Программа, которая им пользуется, больше не сможет подключиться.</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>Подключить ассистента</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>Создать новый токен? Ассистент, которому вы дали прежний, не сможет подключиться, пока вы не дадите ему новый.</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>Создать новый токен</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>Передайте этот токен ассистенту: он показывается только один раз. Ассистент может пользоваться ynotbit, пока приложение запущено, а хранилище разблокировано.</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code: выполните в терминале</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>Ассистенты, подключающиеся по HTTP (настройка в JSON)</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>Ассистенты, запускающие программу, например Claude Desktop (настройка в JSON)</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>ваша идентичность по умолчанию</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>Разрешить ассистенту?</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>ИИ-ассистент просит отправить сообщение в чат</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>ИИ-ассистент просит опубликовать пост для ваших подписчиков</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>ИИ-ассистент просит зарегистрировать псевдоним</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>ИИ-ассистент просит отправить письмо</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>Он называет себя «%1».</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>Идентичность</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>Псевдоним</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>От</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>Кому</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>Тема</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>Файлы</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>Если не ответить за %1 минут, ничего не будет отправлено.</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>Разрешить</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>Запретить</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>Порт %1 нельзя использовать: %2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ScopeEditor</name>
-    <message>
-        <source>Read only</source>
-        <translation>Только чтение</translation>
-    </message>
-    <message>
-        <source>Full access</source>
-        <translation>Полный доступ</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>Выборочно</translation>
-    </message>
-    <message>
-        <source>Access:</source>
-        <translation>Доступ:</translation>
-    </message>
-    <message>
-        <source>Read</source>
-        <translation>Чтение</translation>
-    </message>
-    <message>
-        <source>Letters and chats</source>
-        <translation>Письма и чаты</translation>
-    </message>
-    <message>
-        <source>Posts</source>
-        <translation>Публикации</translation>
-    </message>
-    <message>
-        <source>Identities</source>
-        <translation>Идентичности</translation>
-    </message>
-    <message>
-        <source>Chans</source>
-        <translation>Каналы</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>Подписки</translation>
-    </message>
-    <message>
-        <source>Contacts</source>
-        <translation>Контакты</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>Никботы</translation>
-    </message>
-    <message>
-        <source>See letters, chats, posts, contacts and identities</source>
-        <translation>Видеть письма, чаты, публикации, контакты и идентичности</translation>
-    </message>
-    <message>
-        <source>Send letters and chats; mark, move and star them</source>
-        <translation>Отправлять письма и чаты; отмечать, перемещать и добавлять в избранное</translation>
-    </message>
-    <message>
-        <source>Publish posts to your subscribers</source>
-        <translation>Публиковать посты для ваших подписчиков</translation>
-    </message>
-    <message>
-        <source>Make, import and rename identities</source>
-        <translation>Создавать, импортировать и переименовывать идентичности</translation>
-    </message>
-    <message>
-        <source>Join chans</source>
-        <translation>Вступать в каналы</translation>
-    </message>
-    <message>
-        <source>Subscribe and unsubscribe</source>
-        <translation>Подписываться и отписываться</translation>
-    </message>
-    <message>
-        <source>Add, rename and remove contacts</source>
-        <translation>Добавлять, переименовывать и удалять контакты</translation>
-    </message>
-    <message>
-        <source>Look up nicknames, and register one for an identity</source>
-        <translation>Искать псевдонимы и регистрировать псевдоним для идентичности</translation>
-    </message>
-    <message>
-        <source>Nothing</source>
-        <translation>Ничего</translation>
     </message>
 </context>
 </TS>

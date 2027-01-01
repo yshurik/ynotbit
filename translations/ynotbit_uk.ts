@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="uk">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>Копіювати</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>Програми та ШІ-асистенти на цьому комп'ютері можуть користуватися ynotbit: читати вашу пошту і, наскільки ви дозволите, надсилати листи, чати й дописи. Інші комп'ютери та вебсторінки підключитися не можуть.</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>Як програми й асистенти ним користуються</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>Дозволити програмам користуватися REST API і потоком подій</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>Програма надсилає один із цих ключів із кожним запитом і може робити лише те, що дозволяє її ключ. Відкличте ключ — і програма більше не зможе підключитися.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>Доступ</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>Створено</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>Останнє використання</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>Новий ключ…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>Змінити доступ…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>Відкликати</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>Відкрити оглядач API</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>Прочитати документацію REST API і випробувати його в браузері</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>ШІ-асистенти (MCP)</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>Дозволити ШІ-асистентам користуватися ynotbit (MCP)</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude та інші асистенти, що працюють за MCP, можуть робити те, що ви дозволите тут. Жоден інструмент не може бачити чи створювати закриті ключі.</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>Питати мене, перш ніж асистент надішле лист, чат чи допис або зареєструє псевдонім</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>Підключити асистента…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>Нещодавні запити</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>Останні запити; зберігаються до виходу з програми</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>Увімкнено: http://127.0.0.1:%1 (лише цей комп'ютер)</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Ніколи</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>Що ним користується, наприклад «Скрипт резервного копіювання»</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>Новий ключ</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>Ваш новий ключ</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>Скопіюйте ключ зараз і передайте його програмі: він показується лише один раз. ynotbit зберігає тільки його відбиток.</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>Щоб спробувати:</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>Змінити доступ</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>Відкликати ключ</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>Відкликати ключ «%1»? Програма, яка ним користується, більше не зможе підключитися.</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>Підключити асистента</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>Створити новий токен? Асистент, якому ви дали попередній, не зможе підключитися, доки ви не дасте йому новий.</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>Створити новий токен</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>Передайте цей токен асистентові: він показується лише один раз. Асистент може користуватися ynotbit, доки програма працює, а сховище розблоковане.</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code: виконайте в терміналі</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>Асистенти, що підключаються через HTTP (налаштування в JSON)</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>Асистенти, що запускають програму, наприклад Claude Desktop (налаштування в JSON)</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>ваша типова ідентичність</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>Дозволити асистентові?</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>ШІ-асистент просить надіслати повідомлення в чат</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>ШІ-асистент просить опублікувати допис для ваших підписників</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>ШІ-асистент просить зареєструвати псевдонім</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>ШІ-асистент просить надіслати лист</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>Він називає себе «%1».</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>Ідентичність</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдонім</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Від</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>Кому</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Файли</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>Якщо не відповісти за %1 хвилин, нічого не буде надіслано.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Дозволити</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Заборонити</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -171,7 +402,7 @@
         <translation>Зашифровано для одного одержувача. Прочитати зможе лише він.</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>Підписано спільною адресою каналу: будь-хто, хто знає фразу каналу, зможе прочитати, але ніхто не дізнається, хто написав.</translation>
     </message>
     <message>
@@ -268,7 +499,7 @@
     </message>
     <message>
         <source>Name</source>
-        <translation>Ім&apos;я</translation>
+        <translation>Ім'я</translation>
     </message>
     <message>
         <source>How this person appears in ynotbit</source>
@@ -486,7 +717,7 @@
     </message>
     <message>
         <source>Filter by name or address</source>
-        <translation>Фільтр за ім&apos;ям або адресою</translation>
+        <translation>Фільтр за ім'ям або адресою</translation>
     </message>
     <message>
         <source>File</source>
@@ -618,7 +849,7 @@
     </message>
     <message>
         <source>cached objects: %1 · %2 MB</source>
-        <translation>об&apos;єктів у кеші: %1 · %2 МБ</translation>
+        <translation>об'єктів у кеші: %1 · %2 МБ</translation>
     </message>
     <message>
         <source>Join or create a chan</source>
@@ -663,10 +894,6 @@
     <message>
         <source>Close</source>
         <translation>Закрити</translation>
-    </message>
-    <message>
-        <source>Write</source>
-        <translation>Написати</translation>
     </message>
     <message>
         <source>Delete contact</source>
@@ -846,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>Завелике для надсилання: Bitmessage передає не більше %1 на лист. Скоротіть його або обріжте цитату.</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
-        <translation>Розмір листа відносно максимуму одного об&apos;єкта Bitmessage. Більші листи також довше готуються (доказ роботи).</translation>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <translation>Розмір листа відносно максимуму одного об'єкта Bitmessage. Більші листи також довше готуються (доказ роботи).</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
+        <source>This draft couldn't be saved: %1</source>
         <translation>Не вдалося зберегти чернетку: %1</translation>
     </message>
     <message>
@@ -985,11 +1212,11 @@ Date: %1
     </message>
     <message>
         <source>Local name</source>
-        <translation>Локальне ім&apos;я</translation>
+        <translation>Локальне ім'я</translation>
     </message>
     <message>
         <source>Suggested from the address. Type to use your own name.</source>
-        <translation>Ім&apos;я запропоновано за адресою. Введіть власне, щоб замінити його.</translation>
+        <translation>Ім'я запропоновано за адресою. Введіть власне, щоб замінити його.</translation>
     </message>
     <message>
         <source>Show ynotbit</source>
@@ -1167,6 +1394,54 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Save “%1” (%2)</source>
         <translation>Зберегти «%1» (%2)</translation>
     </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>Цей лист містить запрошення до групи.</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>Показати запрошення до групи</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>Нова група…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>Відкрити групу…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Відновити групу…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ Нова група</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>nickbot повідомляє, що %1 тепер вказує на іншу адресу (%2). Вашу групу не змінено.</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Приватна група</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>Запити (%1)</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>Запити</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Запрошення до груп</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>Новий чат або група</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1176,11 +1451,11 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid outgoing object</source>
-        <translation>Неприпустимий вихідний об&apos;єкт</translation>
+        <translation>Неприпустимий вихідний об'єкт</translation>
     </message>
     <message>
         <source>Cannot queue encrypted object for relay</source>
-        <translation>Не вдалося поставити зашифрований об&apos;єкт у чергу на ретрансляцію</translation>
+        <translation>Не вдалося поставити зашифрований об'єкт у чергу на ретрансляцію</translation>
     </message>
     <message>
         <source>Letter is too large</source>
@@ -1244,7 +1519,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid network object size</source>
-        <translation>Неприпустимий розмір мережевого об&apos;єкта</translation>
+        <translation>Неприпустимий розмір мережевого об'єкта</translation>
     </message>
     <message>
         <source>Recipient proof-of-work requirement exceeds supported limits</source>
@@ -1260,7 +1535,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>A contact needs an address and a name</source>
-        <translation>Контакт повинен мати адресу та ім&apos;я</translation>
+        <translation>Контакт повинен мати адресу та ім'я</translation>
     </message>
     <message>
         <source>Invalid destination folder</source>
@@ -1292,7 +1567,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Invalid proof-of-work object</source>
-        <translation>Неприпустимий об&apos;єкт доказу роботи</translation>
+        <translation>Неприпустимий об'єкт доказу роботи</translation>
     </message>
     <message>
         <source>Invalid identity address</source>
@@ -1394,6 +1669,98 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>Після закінчення 24 годин повторне надсилання чату неможливе</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Спершу відкрийте поштову скриньку</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>Виберіть відправника з цього сховища</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>Введіть правильну адресу одержувача Bitmessage</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>Напишіть повідомлення перед надсиланням</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>Тема має бути одним рядком</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>Введіть пароль сховища</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>Недостатньо пам'яті для розблокування сховища</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>Спершу заблокуйте поточне сховище</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>Перевищено місткість сховища; наявне сховище збережено</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>Не вдається серіалізувати сховище</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>Сховище завелике; наявне сховище збережено</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>Неприпустимий розмір сховища</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>Непідтримуваний формат сховища</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>Неправильний пароль або пошкоджене сховище</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>Забагато ідентичностей у сховищі</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>Сховище обрізано</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>Забагато ключів поштових скриньок</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>Ключ сховища обрізано</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>Дубльований ключ поштової скриньки</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>Неприпустимий вміст сховища</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>Ключі ідентичності не відповідають її адресі</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>Ідентичність уже є у сховищі</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>Ключ поштової скриньки відсутній у цьому сховищі</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1485,6 +1852,1036 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>Пошук людей</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>Запитайте нікбота. Введіть псевдонім (@ben), ім'я для пошуку (щонайменше 4 літери) або адресу (BM-…). Відповідь приходить за кілька хвилин: вікно можна закрити й повернутися пізніше.</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Нікбот</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Знайти</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Що шукати</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдонім</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>У контактах</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>У списку немає жодного нікбота. Додайте його в Налаштування &gt; Нікботи.</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>Додати до контактів</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>Запит надіслано: %1. Відповідь прийде за кілька хвилин.</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>так</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1 нікого не знає під таким іменем.</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>Знайдено: %1. Є й інші: введіть більше літер.</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>Знайдено: %1.</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>Додано до контактів: %1.</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>Ваша ідентичність</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>Ваш канал</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>Подробиці</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>Учасники</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>Очікування</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Налаштування</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>Про групу %1</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>Очікування (%1)</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>Непідтверджене ім'я групи. Натисніть, щоб запитати в nickbot.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Перевірити ім'я групи</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>Приватна · учасників: %1 · оновлено %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>очікування першого стану</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Копіювати адресу</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>Вимкнути сповіщення чату й лічильник непрочитаних</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>Вимкнути сповіщення публікацій і лічильник непрочитаних</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>Додати людей…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>Запрошені</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · до %3</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>запрошення отримано</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>запрошення надіслано</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>Скасувати запрошення</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>Залишити групу</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>Залишити групу?</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>Ви перестанете отримувати нові повідомлення в цій групі.</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Видалити групу</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>Цей застосунок працює як координатор цієї групи. Видалення зітре локальну копію та зупинить публікацію станів, доки ви не відновите групу з її точною назвою та ідентичністю власника. Все одно видалити?</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>Видалити цю групу та її локальну історію з цієї поштової скриньки?</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>Видалити групу?</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>Ваш денний ліміт адміністратора: додано %1 / %2 · вилучено або забанено %3 / %4 сьогодні.</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>Список учасників поки недоступний.</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>власник</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>адміністратор</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>додано, ще не писав(ла)</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>заглушено</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Зняти заглушення</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Заглушити</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>Зробити адміністратором</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Сховати</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>Скасувати…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Забанити</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>Забанені</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>Розбанити</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>Нічого не очікує перегляду.</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>Запити на вступ (%1)</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>Відхилити всі запити</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Дозволити</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Відмовити</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>Дії адміністраторів понад денний ліміт</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2 (%3 ос.)</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>Подробиці очікуваної дії</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>Новіший список, надісланий учасником</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1 надіслав(ла) новіший список від %2 (учасників: %3)</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>Додані учасники: %1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>Вилучені учасники: %1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>Додані адміністратори: %1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>Зняті адміністратори: %1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>Нові бани: %1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>Зняті бани: %1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>Відмінності в списку учасників</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>Відмінностей у складі учасників немає.</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>Перейняти керування</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>Цей комп'ютер не знає, у який момент два списки розійшлися. Перевірте відмінності та оновіть список вручну.</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>Залишити цей список</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>Налаштування можна змінити після публікації першого стану групи.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (необов'язково)</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>Ім'я групи</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Опис</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Люди можуть просити про вступ</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Нові учасники бачать попередні повідомлення</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>Зберегти зміни</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>Неприпустиме ім'я групи</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>Ім'я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -.</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>Будь-хто зможе одразу зайняти %1, і люди, які користуються старим ім'ям, знаходитимуть ту адресу. Продовжити?</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>Змінити ім'я групи?</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>Ліміти…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Змінити ключ</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>Закрити групу</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>Закрити групу назавжди?</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>Закриття групи назавжди зупинить усі нові повідомлення, запрошення та зміни. Цю дію неможливо скасувати.</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>Запросити до групи</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>BM- адреса</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>Вибрати контакт…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>Контакт</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>Запрошення до «%1»</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>Приєднуйтеся до нашої приватної групи.</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Повідомлення</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>Надіслати запрошення</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Учасники бачитимуть вашу адресу. Якщо власник зробить групу публічною, її бачитимуть усі.</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Це ім'я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Перевірити ім'я групи</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>Запрошення до груп</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>Запросив(ла) %1 · для %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>У вас уже є інша відкрита група з такою назвою. Перевірте запрошувача та адресу (%1) перед вступом.</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>Приєднання · запрошувач отримав вашу відповідь, очікування додавання</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>Приєднання · очікування отримання вашої відповіді запрошувачем</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>Запрошувач більше не може додавати учасників до групи.</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>Термін дії цього запрошення минув.</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>Ця ідентичність уже є в групі.</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Приєднатися</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>Відхилити</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>Немає очікуваних запрошень до груп.</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>Із контактів</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>Запити від незнайомців (%1)</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>Відхилити всі</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>Запрошення до групи</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>Ліміти групи %1</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>Один учасник може написати</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Чат</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публікації</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>На годину</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>На день</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>На день, перший тиждень</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>Розмір одного (KB)</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>Один адміністратор може за день</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>Прийняти (осіб)</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>Вилучити й забанити (% / мін.)</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>Автоматичних змін ключа на день</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>Змінювати ліміти може лише власник групи.</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Типові</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Зберегти</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>Це ім'я ще не підтверджено через nickbot. Натисніть, щоб запросити перевірку.</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>Перевірити ім'я групи</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>Чат</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Публікації</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>Нова публікація</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>Про групу…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>Оформити як публікацію</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>Напишіть повідомлення…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Надіслати</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Відповісти</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>Сховати для всіх</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>Чат %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>Публікації %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>Про групу (%1)…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Сховати</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>Змінити ключ</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>Ключ витік: у chan пише сторонній.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>Група неактивна; запитуємо новіший список в учасників із %1.</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>Група неактивна; підготовка запиту новішого списку в учасників.</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>Найновіший список від %1 (%2).</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>Продовжити</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>Видалити групу</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>Видалити неактивну групу?</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>Жоден учасник не відповідав кілька тижнів. Видалити цю групу, щоб можна було створити її заново?</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>Власник неактивний уже 3 тижні. Ще за тиждень ніхто новий не зможе приєднатися.</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>До зміни ключа доступ до читання зберігається в: %1.</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>Ідентичність власника перейняла керування цією групою; повідомлення від попередньої ідентичності, що очікували надсилання, не надіслано — їх можна скопіювати нижче.</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Цю групу закрито.</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>Синхронізація з групою…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>Очікування першого стану групи…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>Запит на вступ надіслано — очікування дозволу від власника або адміністратора.</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>Ви більше не отримуєте цю групу.</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1 приєднався(лася) до групи</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1 додав(ла) %2</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1 вилучено з групи</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1 вилучив(ла) %2</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1 залишив(ла) групу</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1 забанено</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1 забанив(ла) %2</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1 розбанено</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1 розбанив(ла) %2</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1 став(ла) адміністратором</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1 більше не адміністратор</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>Ліміти групи оновлено</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>Групу закрито</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>Групу оновлено</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>Очікує мережу</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>Очікує учасників</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>Очікує обмеження швидкості</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>Очікує повтору</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>Очікує надсилання</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>Обчислення доказу роботи…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>Надіслано в мережу…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>Помилка: групу закрито</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>Помилка: більше немає прав на надсилання</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>Помилка: перевищено поточний ліміт розміру групи</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>Помилка: термін дії минув до надсилання</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>Помилка: об'єкт так і не з'явився в мережі</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>Помилка: забагато учасників для приватної групи</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>Помилка: група з такою назвою вже існує</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>Помилка: час очікування запиту на вступ минув через 7 днів</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Помилка</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1: ще %2</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>Відповідей: %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>Сховав(ла) %1</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>Заглушене повідомлення від %1</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>Копіювати текст</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>Показати знову</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>Зняти заглушення з учасника</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>Заглушити учасника</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>Публікація: %1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>Запит на вступ</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>Зміна групи</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>Дія групи (%1)</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Повторити</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копіювати</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[Сховано] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>Публікацій поки немає</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>Розмір цього повідомлення — %1 байт; повідомлення чату обмежені %2 KB.</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>Згорнуті повідомлення від %1</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>Цих повідомлень більше немає в кеші вузла.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>Нова публікація в групі</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>Тема публікації</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>Додати зображення…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>Прикріпити файл…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>Не вдалося опублікувати</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>Скасувати дії %1</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>Скасувати дії за день</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>Позначені дії буде скасовано (зніміть позначку, щоб залишити):</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>Також зняти %1 з посади адміністратора</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>Попередній перегляд підсумкового складу</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>Скасувати вибране</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>У цього адміністратора немає нещодавніх врахованих дій для скасування.</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>Повернуться до групи: %1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>Буде вилучено: %1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>Буде знову забанено: %1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>Буде розбанено: %1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>Це скасування не призведе до змін у складі учасників.</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1500,7 +2897,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>The name is the shared phrase: anyone who knows the name can read and post.</source>
-        <translation>Ім&apos;я і є спільною фразою: усі, хто знає ім&apos;я, можуть читати й писати.</translation>
+        <translation>Ім'я і є спільною фразою: усі, хто знає ім'я, можуть читати й писати.</translation>
     </message>
     <message>
         <source>Secret</source>
@@ -1508,7 +2905,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>#name</source>
-        <translation>#ім&apos;я</translation>
+        <translation>#ім'я</translation>
     </message>
     <message>
         <source>Shared secret phrase</source>
@@ -1524,7 +2921,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>Only people with the exact phrase can read and post. The name is yours alone and never sent.</source>
-        <translation>Читати й писати можуть лише ті, хто знає точну фразу. Ім&apos;я бачите тільки ви, і воно нікуди не надсилається.</translation>
+        <translation>Читати й писати можуть лише ті, хто знає точну фразу. Ім'я бачите тільки ви, і воно нікуди не надсилається.</translation>
     </message>
     <message>
         <source>Channel</source>
@@ -1532,7 +2929,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
     <message>
         <source>BM-address, optional</source>
-        <translation>BM-адреса, необов&apos;язково</translation>
+        <translation>BM-адреса, необов'язково</translation>
     </message>
     <message>
         <source>To join an existing chan, its address checks the phrase. Left empty, the phrase makes a version 4 chan.</source>
@@ -1552,6 +2949,13 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>Порт %1 не можна використати: %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>Створіть ідентичність, перш ніж почати чат</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>Введіть назву групи</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>Назва може містити не більше %1 символів</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>Назва містить непідтримуваний символ</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>Ім'я групи має починатися з +, за яким ідуть від 3 до 32 літер, цифр, _ або -</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>Нова група</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>Постійна назва</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>Постійна: для відновлення цієї групи на іншому комп'ютері знадобляться ця назва та ідентичність власника.</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name (необов'язково)</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>Необов'язково; реєструється через ваш nickbot із власної адреси групи після її першого стану.</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>Короткий опис (необов'язково)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Опис</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Власник</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>Приватна — читати й писати можуть лише учасники</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>Тип</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>Люди можуть просити про вступ</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>Нові учасники бачать попередні повідомлення</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>Відновити групу…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Створити</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>Спершу створіть особисту ідентичність</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>Адреса</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>Випадкові, з ентропії системи</translation>
     </message>
     <message>
@@ -1723,6 +3218,397 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
         <translation>Псевдонім — це @ або /, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Спершу відкрийте поштову скриньку</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>У списку може бути не більше п'яти нікботів</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>Це неправильна адреса Bitmessage</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>Цей нікбот указано двічі</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>Це одна з ваших власних адрес</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>Ви самі приєдналися до каналу «anonymous», тому через нього не можна шукати псевдоніми. Спершу залиште його.</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>Псевдоніми вимкнено в налаштуваннях</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>Жодного нікбота не вказано</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>Цього нікбота немає у вашому списку</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Це неприпустимий псевдонім. Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>Введіть адресу</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>Для пошуку потрібно щонайменше %1 літер, цифр, _ або -</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>Пошуковий запит складається лише з літер, цифр, _ та -</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>Виберіть одну з ваших ідентичностей</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>Цей псевдонім зайнято</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>Цей псевдонім зарезервовано</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>Це неприпустимий псевдонім</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>Забагато змін останнім часом; спробуйте завтра</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>Нікбот зайнятий; спробуйте пізніше</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>Цей псевдонім постійний</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>Псевдонім каналу можна зареєструвати лише від імені самого каналу</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>Цей псевдонім належить іншій адресі</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>Немає відповіді</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>Нікбот відмовив (%1)</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>Запрошено %1; чекаємо на нікбота</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1: нікбот не відповів</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>Немає псевдоніма</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>Перевірка вже триває</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>Немає контактів для перевірки</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>Немає ідентичностей для перевірки</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>Неприпустиме ім'я групи. Ім'я групи починається з +, далі від 3 до 32 символів: спершу літера, потім літери, цифри, _ або -.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>Нікбот присвоює людям псевдоніми, які можна шукати й додавати до контактів. Перший у списку — типовий. Кожен має свій колір, і псевдонім показується кольором нікбота, який за нього ручається.</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>Використовувати нікботів</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>Нікботу нічого не надсилається, доки ви самі не попросите: «Знайти людей…» і «Перевірити псевдоніми» — на сторінці «Контакти». Запит надсилається з каналу, який є в усіх, тому нікбот не знає, хто питає. Це займає кілька хвилин. Якщо вимкнути нікботів, нічого не надсилається.</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>Ваші нікботи</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Нікбот</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Додати…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Вище</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Нижче</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1 (типовий)</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>У списку немає жодного нікбота, тож нічого не можна шукати чи реєструвати.</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>У списку п'ять нікботів — це максимум.</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>Колір переміщується разом із нікботом.</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>Додати нікбота</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необов'язково</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Ім'я</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Додати</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>Щоб отримати псевдонім для однієї з ваших ідентичностей, виберіть її на сторінці «Ідентичності» й натисніть «Псевдонім…».</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>Псевдонім</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>Нікбот</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>Зареєструвати</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -. # — лише для каналів.</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>Під час реєстрації ідентичність надсилає нікботу одне повідомлення, тому нікбот дізнається її адресу; псевдонім і адреса публічні.</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>Зареєстровано: %1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation># — лише для каналів. Почніть з @ для людини або з / для бота.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>Відкрити групу</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name або BM- адреса групи</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Що шукати</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>Приєднатися як</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>Коротка нотатка для власника або адміністраторів (необов'язково)</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Повідомлення</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>Учасники бачитимуть вашу адресу. Якщо власник зробить групу публічною, її бачитимуть усі.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Попросити про вступ</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>Під цим ім'ям не зареєстровано жодної групи.</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>Знайдено адресу групи %1</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>Запит до nickbot щодо %1…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>Введіть коректне +name або BM- адресу групи.</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>Пошук стану групи в об'єктах кешу…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>Стан для цієї адреси поки не знайдено. Для приватної групи без публічного імені ви можете зачекати або надіслати запит, коли надійде стан.</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>Очікування синхронізації з мережею для пошуку стану цієї групи…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>Приватна група</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Приватна</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>Цю групу закрито.</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>Ваша ідентичність уже є учасником.</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>Ця група не приймає запити на вступ; попросіть запрошення в учасника.</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>Про що ви думаєте?</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>Немає ідентичності, від імені якої можна публікувати. Додайте її на сторінці «Ідентичності».</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>Ідентичність, від імені якої піде цей пост</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>Опублікувати (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>У цьому пості не залишилося місця для цього зображення.</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>Відкрити в редакторі листів</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>Розмір посту відносно максимуму одного об'єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>Завеликий для надсилання: Bitmessage передає не більше %1 на пост. Скоротіть його.</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>Підготовка посту (доказ роботи)…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>Надсилання посту…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>Надіслано. Пост з'явиться у стрічці, коли повернеться з мережі.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>Не вдалося надіслати пост.</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>Не вдалося надіслати пост: %1</translation>
     </message>
 </context>
 <context>
@@ -2013,1305 +3899,82 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
-    <name>bm::Session</name>
+    <name>bm::RestoreGroupDialog</name>
     <message>
-        <source>Vault password</source>
-        <translation>Пароль сховища</translation>
+        <source>Restore group</source>
+        <translation>Відновити групу</translation>
     </message>
     <message>
-        <source>Password cannot be empty</source>
-        <translation>Пароль не може бути порожнім</translation>
+        <source>Exact title used when the group was created</source>
+        <translation>Точна назва, вказана під час створення групи</translation>
     </message>
     <message>
-        <source>Repeat password</source>
-        <translation>Повторіть пароль</translation>
-    </message>
-    <message>
-        <source>Passwords do not match</source>
-        <translation>Паролі не збігаються</translation>
-    </message>
-    <message>
-        <source>Another app instance is using this node folder</source>
-        <translation>Цю теку вузла вже використовує інший екземпляр застосунку</translation>
-    </message>
-    <message>
-        <source>Node: %1</source>
-        <translation>Вузол: %1</translation>
-    </message>
-    <message>
-        <source>Waiting for network objects</source>
-        <translation>Очікування мережевих об&apos;єктів</translation>
-    </message>
-    <message>
-        <source>Offline · outgoing objects stay queued</source>
-        <translation>Не в мережі · вихідні об&apos;єкти залишаються в черзі</translation>
-    </message>
-    <message>
-        <source>Node stopped · outgoing objects stay queued</source>
-        <translation>Вузол зупинено · вихідні об&apos;єкти залишаються в черзі</translation>
-    </message>
-    <message>
-        <source>Node starting · connecting to peers</source>
-        <translation>Вузол запускається · під&apos;єднання до пірів</translation>
-    </message>
-    <message>
-        <source>Node status unavailable</source>
-        <translation>Стан вузла недоступний</translation>
-    </message>
-    <message>
-        <source>Connected peers: %1 · receiving and relaying</source>
-        <translation>Під&apos;єднано пірів: %1 · приймання й ретрансляція</translation>
-    </message>
-    <message>
-        <source>No connected peers · waiting for network</source>
-        <translation>Немає під&apos;єднаних пірів · очікування мережі</translation>
-    </message>
-    <message>
-        <source>objects downloading: %1</source>
-        <translation>завантажується об&apos;єктів: %1</translation>
-    </message>
-    <message>
-        <source>No mailbox open</source>
-        <translation>Поштову скриньку не відкрито</translation>
-    </message>
-    <message>
-        <source>Vault is in use by another instance</source>
-        <translation>Сховище використовує інший екземпляр застосунку</translation>
-    </message>
-    <message>
-        <source>Lock the current vault first</source>
-        <translation>Спершу заблокуйте поточне сховище</translation>
-    </message>
-    <message>
-        <source>Bitmessage vault (*.bmvault)</source>
-        <translation>Сховище Bitmessage (*.bmvault)</translation>
-    </message>
-    <message>
-        <source>Open vault</source>
-        <translation>Відкрити сховище</translation>
-    </message>
-    <message>
-        <source>Unlock vault</source>
-        <translation>Розблокувати сховище</translation>
-    </message>
-    <message>
-        <source>Vault unlocked. Open a mailbox to inspect cached objects.</source>
-        <translation>Сховище розблоковано. Відкрийте поштову скриньку, щоб перевірити об&apos;єкти в кеші.</translation>
-    </message>
-    <message>
-        <source>Vault is already unlocked</source>
-        <translation>Сховище вже розблоковано</translation>
-    </message>
-    <message>
-        <source>Choose a vault first</source>
-        <translation>Спершу виберіть сховище</translation>
-    </message>
-    <message>
-        <source>Choose a new filename; existing vaults are never overwritten</source>
-        <translation>Виберіть нове ім&apos;я файлу; наявні сховища ніколи не перезаписуються</translation>
-    </message>
-    <message>
-        <source>Unlock a vault first</source>
-        <translation>Спершу розблокуйте сховище</translation>
-    </message>
-    <message>
-        <source>Create mailbox</source>
-        <translation>Створити поштову скриньку</translation>
-    </message>
-    <message>
-        <source>Bitmessage mailbox (*.bmmail)</source>
-        <translation>Поштова скринька Bitmessage (*.bmmail)</translation>
-    </message>
-    <message>
-        <source>Choose a new filename; existing mailbox documents are never overwritten</source>
-        <translation>Виберіть нове ім&apos;я файлу; наявні поштові скриньки ніколи не перезаписуються</translation>
-    </message>
-    <message>
-        <source>Mailbox is in use</source>
-        <translation>Поштова скринька вже використовується</translation>
-    </message>
-    <message>
-        <source>This location does not support the file locking a mailbox needs. Choose a folder on a local drive.</source>
-        <translation>Це місце не підтримує блокування файлів, потрібне поштовій скриньці. Виберіть теку на локальному диску.</translation>
-    </message>
-    <message>
-        <source>Mailbox is open in another instance</source>
-        <translation>Поштову скриньку відкрито в іншому екземплярі застосунку</translation>
-    </message>
-    <message>
-        <source>Mailbox key identifier mismatch</source>
-        <translation>Ідентифікатор ключа поштової скриньки не збігається</translation>
-    </message>
-    <message>
-        <source>This vault cannot open that mailbox, or the mailbox is damaged</source>
-        <translation>Це сховище не може відкрити цю поштову скриньку, або скриньку пошкоджено</translation>
-    </message>
-    <message>
-        <source>Open mailbox</source>
-        <translation>Відкрити поштову скриньку</translation>
-    </message>
-    <message>
-        <source>Vault locked. Objects remain cached for later inspection.</source>
-        <translation>Сховище заблоковано. Об&apos;єкти залишаються в кеші для подальшої перевірки.</translation>
-    </message>
-    <message>
-        <source>Label</source>
+        <source>Title</source>
         <translation>Назва</translation>
     </message>
     <message>
-        <source>Identity created. Retained objects will be inspected again.</source>
-        <translation>Ідентичність створено. Збережені об&apos;єкти буде перевірено знову.</translation>
+        <source>Owner</source>
+        <translation>Власник</translation>
     </message>
     <message>
-        <source>Chan joined. The address appears in Identities.</source>
-        <translation>Ви приєдналися до каналу. Його адреса з&apos;явилася в розділі «Ідентичності».</translation>
+        <source>Coordinator</source>
+        <translation>Координатор</translation>
     </message>
     <message>
-        <source>Import notbit / PyBitmessage identities</source>
-        <translation>Імпорт ідентичностей notbit / PyBitmessage</translation>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>Порівняйте цю адресу з тим, що учасники бачать у відомостях про групу.</translation>
     </message>
     <message>
-        <source>Key files (*.dat);;All files (*)</source>
-        <translation>Файли ключів (*.dat);;Усі файли (*)</translation>
+        <source>Not restored yet</source>
+        <translation>Ще не відновлено</translation>
     </message>
     <message>
-        <source>Identities imported into the encrypted vault. The source file was preserved.</source>
-        <translation>Ідентичності імпортовано до зашифрованого сховища. Вихідний файл збережено.</translation>
+        <source>Show</source>
+        <translation>Показати</translation>
     </message>
     <message>
-        <source>Change vault password</source>
-        <translation>Зміна пароля сховища</translation>
-    </message>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>Спершу відкрийте поштову скриньку</translation>
-    </message>
-    <message>
-        <source>Choose backup folder</source>
-        <translation>Виберіть теку для резервної копії</translation>
-    </message>
-    <message>
-        <source>Mailbox backed up, but vault copy failed</source>
-        <translation>Копію поштової скриньки створено, але скопіювати сховище не вдалося</translation>
-    </message>
-    <message>
-        <source>Mailbox and vault backup saved to %1</source>
-        <translation>Резервну копію поштової скриньки та сховища збережено в %1</translation>
-    </message>
-    <message>
-        <source>Draft is too large</source>
-        <translation>Чернетка завелика</translation>
-    </message>
-    <message>
-        <source>Draft saved in the encrypted mailbox. It has not been sent.</source>
-        <translation>Чернетку збережено в зашифрованій поштовій скриньці. Її не надіслано.</translation>
-    </message>
-    <message>
-        <source>Mailbox up to date with retained objects</source>
-        <translation>Поштова скринька відповідає збереженим об&apos;єктам</translation>
-    </message>
-    <message>
-        <source>Inspecting cached objects · checkpoint %1</source>
-        <translation>Перевірка об&apos;єктів у кеші · контрольна точка %1</translation>
-    </message>
-    <message>
-        <source>Preparing outgoing proof of work · locking pauses preparation</source>
-        <translation>Обчислення доказу роботи для вихідних · блокування призупиняє підготовку</translation>
-    </message>
-    <message>
-        <source>Retention cleanup removed older objects · Some older letters may no longer be recoverable</source>
-        <translation>Очищення видалило старі об&apos;єкти · деякі старі листи вже може бути неможливо відновити</translation>
-    </message>
-    <message>
-        <source>Choose a sender from this vault</source>
-        <translation>Виберіть відправника з цього сховища</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>Введіть правильну адресу одержувача Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>Тема має бути одним рядком</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>Напишіть повідомлення перед надсиланням</translation>
-    </message>
-    <message>
-        <source>Letter queued. Follow its progress in Outbox.</source>
-        <translation>Лист поставлено в чергу. Стежте за ним у «Вихідних».</translation>
-    </message>
-    <message>
-        <source>Delete letter permanently?</source>
-        <translation>Видалити лист назавжди?</translation>
-    </message>
-    <message>
-        <source>This removes the letter from this mailbox. Backups are unchanged.</source>
-        <translation>Лист буде видалено з цієї поштової скриньки. Резервні копії не зміняться.</translation>
-    </message>
-    <message>
-        <source>Enter a BM- address</source>
-        <translation>Введіть BM-адресу</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>Це неправильна адреса Bitmessage</translation>
-    </message>
-    <message>
-        <source>That is one of your chans</source>
-        <translation>Це один із ваших каналів</translation>
-    </message>
-    <message>
-        <source>That is one of your own identities</source>
-        <translation>Це одна з ваших власних ідентичностей</translation>
-    </message>
-    <message>
-        <source>Contact saved.</source>
-        <translation>Контакт збережено.</translation>
-    </message>
-    <message>
-        <source>Invalid Bitmessage address</source>
-        <translation>Неправильна адреса Bitmessage</translation>
-    </message>
-    <message>
-        <source>Subscription saved. Retained broadcasts will be inspected.</source>
-        <translation>Підписку збережено. Збережені розсилки буде перевірено.</translation>
-    </message>
-    <message>
-        <source>Rename identity</source>
-        <translation>Перейменувати ідентичність</translation>
-    </message>
-    <message>
-        <source>Delete identity permanently?</source>
-        <translation>Видалити ідентичність назавжди?</translation>
-    </message>
-    <message>
-        <source>This permanently removes the private key for this address. Mail already sent or received stays in your mailbox, but you will no longer be able to send as this address or read anything newly sent to it.</source>
-        <translation>Закритий ключ цієї адреси буде видалено назавжди. Уже надіслана й отримана пошта залишиться в поштовій скриньці, але ви більше не зможете надсилати листи з цієї адреси й читати нові листи, що надходять на неї.</translation>
-    </message>
-    <message>
-        <source>This letter is %1; Bitmessage carries at most %2. Shorten it, or trim the quote.</source>
-        <translation>Розмір листа — %1; Bitmessage передає не більше %2. Скоротіть його або обріжте цитату.</translation>
-    </message>
-    <message>
-        <source>ynotbit updates</source>
-        <translation>Оновлення ynotbit</translation>
-    </message>
-    <message>
-        <source>Bitmessage digest</source>
-        <translation>Дайджест Bitmessage</translation>
-    </message>
-    <message>
-        <source>Vault created with %1. Create a mailbox to start.</source>
-        <translation>Сховище створено з %1. Створіть поштову скриньку, щоб почати.</translation>
-    </message>
-    <message>
-        <source>Cannot write %1</source>
-        <translation>Не вдається записати %1</translation>
-    </message>
-    <message>
-        <source>crashed</source>
-        <translation>збій</translation>
-    </message>
-    <message>
-        <source>exit code %1</source>
-        <translation>код виходу %1</translation>
-    </message>
-    <message>
-        <source>Node stopped: %1 · outgoing objects stay queued</source>
-        <translation>Вузол зупинено: %1 · вихідні об&apos;єкти залишаються в черзі</translation>
-    </message>
-    <message>
-        <source>port %1 is taken, listening on %2</source>
-        <translation>порт %1 зайнятий, слухаю на %2</translation>
-    </message>
-    <message>
-        <source>Asked the nickbot for a nickname. The answer takes a few minutes.</source>
-        <translation>Запитали в нікбота псевдонім. Відповідь надійде через кілька хвилин.</translation>
-    </message>
-    <message>
-        <source>A chat from %1 was not kept: %2</source>
-        <translation>Чат від %1 не збережено: %2</translation>
-    </message>
-    <message>
-        <source>%1 · %2 in all</source>
-        <translation>%1 · усього %2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::SettingsPane</name>
-    <message>
-        <source>API &amp; AI</source>
-        <translation>API та ШІ</translation>
-    </message>
-    <message>
-        <source>Settings</source>
-        <translation>Налаштування</translation>
-    </message>
-    <message>
-        <source>Network</source>
-        <translation>Мережа</translation>
-    </message>
-    <message>
-        <source>Storage</source>
-        <translation>Зберігання</translation>
-    </message>
-    <message>
-        <source>Sending</source>
-        <translation>Надсилання</translation>
-    </message>
-    <message>
-        <source>Appearance</source>
-        <translation>Вигляд</translation>
-    </message>
-    <message>
-        <source>Notifications</source>
-        <translation>Сповіщення</translation>
-    </message>
-    <message>
-        <source>Security</source>
-        <translation>Безпека</translation>
-    </message>
-    <message>
-        <source>Network enabled</source>
-        <translation>Мережу ввімкнено</translation>
-    </message>
-    <message>
-        <source>Incoming connections</source>
-        <translation>Вхідні з&apos;єднання</translation>
-    </message>
-    <message>
-        <source>Accept incoming connections</source>
-        <translation>Приймати вхідні з&apos;єднання</translation>
-    </message>
-    <message>
-        <source>Open the port on the router (UPnP)</source>
-        <translation>Відкрити порт на роутері (UPnP)</translation>
-    </message>
-    <message>
-        <source>Off while a proxy is set: listening would reveal your real IP address.</source>
-        <translation>Вимкнено, доки задано проксі: прослуховування розкрило б вашу справжню IP-адресу.</translation>
-    </message>
-    <message>
-        <source>SOCKS5 proxy</source>
-        <translation>Проксі SOCKS5</translation>
-    </message>
-    <message>
-        <source>Empty for a direct connection; Tor is usually 127.0.0.1:9050</source>
-        <translation>Порожньо — пряме з&apos;єднання; Tor зазвичай 127.0.0.1:9050</translation>
-    </message>
-    <message>
-        <source>Enter an IP address and port, e.g. 127.0.0.1:9050</source>
-        <translation>Введіть IP-адресу й порт, наприклад 127.0.0.1:9050</translation>
-    </message>
-    <message>
-        <source>Additional peer</source>
-        <translation>Додатковий пір</translation>
-    </message>
-    <message>
-        <source>Empty for automatic discovery</source>
-        <translation>Порожньо — шукати пірів автоматично</translation>
-    </message>
-    <message>
-        <source>Enter an IP address and port, e.g. 192.0.2.1:8444 or [::1]:8444</source>
-        <translation>Введіть IP-адресу й порт, наприклад 192.0.2.1:8444 або [::1]:8444</translation>
-    </message>
-    <message>
-        <source>Restart node</source>
-        <translation>Перезапустити вузол</translation>
-    </message>
-    <message>
-        <source>Keep at most</source>
-        <translation>Зберігати не більше</translation>
-    </message>
-    <message>
-        <source>Days to keep</source>
-        <translation>Скільки днів зберігати</translation>
-    </message>
-    <message>
-        <source>Now</source>
-        <translation>Зараз</translation>
-    </message>
-    <message>
-        <source>Older objects are discarded first; letters saved in the mailbox are kept.</source>
-        <translation>Спершу видаляються старі об&apos;єкти; листи, збережені в поштовій скриньці, лишаються.</translation>
-    </message>
-    <message>
-        <source>Inspect retained objects again</source>
-        <translation>Заново перевірити збережені об&apos;єкти</translation>
-    </message>
-    <message>
-        <source>Proof of work on the GPU</source>
-        <translation>Доказ роботи на відеокарті</translation>
-    </message>
-    <message>
-        <source>Looking for a GPU…</source>
-        <translation>Пошук відеокарти…</translation>
-    </message>
-    <message>
-        <source>CPU workers: %1</source>
-        <translation>Потоків CPU: %1</translation>
-    </message>
-    <message>
-        <source>System</source>
-        <translation>Як у системі</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>Світле</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Темне</translation>
-    </message>
-    <message>
-        <source>Theme</source>
-        <translation>Тема</translation>
-    </message>
-    <message>
-        <source>System default</source>
-        <translation>Як у системі</translation>
-    </message>
-    <message>
-        <source>Restart ynotbit to use the new language.</source>
-        <translation>Перезапустіть ynotbit, щоб застосувати нову мову.</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>Мова</translation>
-    </message>
-    <message>
-        <source>Comfortable</source>
-        <translation>Просторо</translation>
-    </message>
-    <message>
-        <source>Cozy</source>
-        <translation>Зручно</translation>
-    </message>
-    <message>
-        <source>Compact</source>
-        <translation>Компактно</translation>
-    </message>
-    <message>
-        <source>Letter list</source>
-        <translation>Список листів</translation>
-    </message>
-    <message>
-        <source>Notify about new ynotbit versions</source>
-        <translation>Повідомляти про нові версії ynotbit</translation>
-    </message>
-    <message>
-        <source>Kept in the open mailbox.</source>
-        <translation>Зберігається у відкритій поштовій скриньці.</translation>
-    </message>
-    <message>
-        <source>App icon</source>
-        <translation>Значок застосунку</translation>
-    </message>
-    <message>
-        <source>Show the number of unread letters and chats on the app icon</source>
-        <translation>Показувати на значку застосунку кількість непрочитаних листів і чатів</translation>
-    </message>
-    <message>
-        <source>In the Dock, the taskbar or the launcher, where the system shows one.</source>
-        <translation>У Dock, на панелі завдань або в лаунчері, де це підтримує система.</translation>
-    </message>
-    <message>
-        <source>Change vault password…</source>
-        <translation>Змінити пароль сховища…</translation>
-    </message>
-    <message>
-        <source>%1 objects, %2 MB</source>
-        <translation>Об&apos;єктів: %1, %2 МБ</translation>
-    </message>
-    <message>
-        <source>Reachable from outside ✓ (incoming connections: %1)</source>
-        <translation>Доступний ззовні ✓ (вхідних з&apos;єднань: %1)</translation>
-    </message>
-    <message>
-        <source>No incoming connections yet</source>
-        <translation>Вхідних з&apos;єднань поки немає</translation>
-    </message>
-    <message>
-        <source>Looking for the router…</source>
-        <translation>Пошук роутера…</translation>
-    </message>
-    <message>
-        <source>Port %1 is open on the router, external IP %2</source>
-        <translation>Порт %1 відкрито на роутері, зовнішній IP %2</translation>
-    </message>
-    <message>
-        <source>The router does not support UPnP; forward TCP %1 manually</source>
-        <translation>Роутер не підтримує UPnP; перенаправте TCP %1 вручну</translation>
-    </message>
-    <message>
-        <source>The router refused the mapping: %1</source>
-        <translation>Роутер відмовив у перенаправленні: %1</translation>
-    </message>
-    <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
-        <translation>Інтернет-адресу роутера %1 провайдер ділить між абонентами (CGNAT): вхідні з&apos;єднання до нього не дійдуть</translation>
-    </message>
-    <message>
-        <source>Changes apply at once</source>
-        <translation>Зміни застосовуються одразу</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>Нікбот</translation>
-    </message>
-    <message>
-        <source>Detect Tor</source>
-        <translation>Визначати Tor</translation>
-    </message>
-    <message>
-        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
-        <translation>Використовувати Tor, поки він працює на цьому комп&apos;ютері, і під&apos;єднуватися напряму, поки не працює</translation>
-    </message>
-    <message>
-        <source>Connected peers</source>
-        <translation>Під&apos;єднані піри</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>Адреса</translation>
-    </message>
-    <message>
-        <source>Client</source>
-        <translation>Клієнт</translation>
-    </message>
-    <message>
-        <source>Direction</source>
-        <translation>Напрямок</translation>
-    </message>
-    <message>
-        <source>TLS</source>
-        <translation>TLS</translation>
-    </message>
-    <message>
-        <source>Connected</source>
-        <translation>Тривалість</translation>
-    </message>
-    <message>
-        <source>Objects</source>
-        <translation>Об&apos;єкти</translation>
-    </message>
-    <message>
-        <source>%1 s</source>
-        <translation>%1 с</translation>
-    </message>
-    <message>
-        <source>%1 min</source>
-        <translation>%1 хв</translation>
-    </message>
-    <message>
-        <source>%1 h %2 min</source>
-        <translation>%1 год %2 хв</translation>
-    </message>
-    <message>
-        <source>Outgoing</source>
-        <translation>Вихідне</translation>
-    </message>
-    <message>
-        <source>Incoming</source>
-        <translation>Вхідне</translation>
-    </message>
-    <message>
-        <source>Tor found on %1: connections go through it</source>
-        <translation>Tor знайдено на %1: з&apos;єднання йдуть через нього</translation>
-    </message>
-    <message>
-        <source>Tor is not running on %1: connecting directly</source>
-        <translation>Tor не запущено на %1: під&apos;єднання напряму</translation>
-    </message>
-    <message>
-        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
-        <translation>Вимкнено, доки використовується Tor: прослуховування розкрило б вашу справжню IP-адресу.</translation>
-    </message>
-    <message>
-        <source>Outgoing: %1 · incoming: %2</source>
-        <translation>Вихідних: %1 · вхідних: %2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
-    <message>
-        <source>Find people</source>
-        <translation>Пошук людей</translation>
-    </message>
-    <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>Запитайте нікбота. Введіть псевдонім (@ben), ім'я для пошуку (щонайменше 4 літери) або адресу (BM-…). Відповідь приходить за кілька хвилин: вікно можна закрити й повернутися пізніше.</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Нікбот</translation>
-    </message>
-    <message>
-        <source>Search</source>
-        <translation>Знайти</translation>
-    </message>
-    <message>
-        <source>Find</source>
-        <translation>Що шукати</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>Псевдонім</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>Адреса</translation>
-    </message>
-    <message>
-        <source>In contacts</source>
-        <translation>У контактах</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>У списку немає жодного нікбота. Додайте його в Налаштування &gt; Нікботи.</translation>
-    </message>
-    <message>
-        <source>Add to contacts</source>
-        <translation>Додати до контактів</translation>
+        <source>Newest list</source>
+        <translation>Найновіший список</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Закрити</translation>
     </message>
     <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>Запит надіслано: %1. Відповідь прийде за кілька хвилин.</translation>
+        <source>Go on</source>
+        <translation>Продовжити</translation>
     </message>
     <message>
-        <source>yes</source>
-        <translation>так</translation>
+        <source>Restore</source>
+        <translation>Відновити</translation>
     </message>
     <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1 нікого не знає під таким іменем.</translation>
+        <source>Create a personal identity first</source>
+        <translation>Спершу створіть особисту ідентичність</translation>
     </message>
     <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>Знайдено: %1. Є й інші: введіть більше літер.</translation>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>Опитування учасників і пошук останнього списку в об'єктах кешу…</translation>
     </message>
     <message>
-        <source>Found: %1.</source>
-        <translation>Знайдено: %1.</translation>
+        <source>unknown date</source>
+        <translation>невідома дата</translation>
     </message>
     <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>Додано до контактів: %1.</translation>
+        <source>%1 · %2 members</source>
+        <translation>%1 · учасників: %2</translation>
     </message>
     <message>
-        <source>Your identity</source>
-        <translation>Ваша ідентичність</translation>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · учасників: %2 · надіслав(ла) %3</translation>
     </message>
     <message>
-        <source>Your chan</source>
-        <translation>Ваш канал</translation>
+        <source>Members in newest list</source>
+        <translation>Учасники в найновішому списку</translation>
     </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
     <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>Нікбот присвоює людям псевдоніми, які можна шукати й додавати до контактів. Перший у списку — типовий. Кожен має свій колір, і псевдонім показується кольором нікбота, який за нього ручається.</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>Використовувати нікботів</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>Нікботу нічого не надсилається, доки ви самі не попросите: «Знайти людей…» і «Перевірити псевдоніми» — на сторінці «Контакти». Запит надсилається з каналу, який є в усіх, тому нікбот не знає, хто питає. Це займає кілька хвилин. Якщо вимкнути нікботів, нічого не надсилається.</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>Ваші нікботи</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Нікбот</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>Адреса</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>Додати…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>Вище</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>Нижче</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>Видалити</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1 (типовий)</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>У списку немає жодного нікбота, тож нічого не можна шукати чи реєструвати.</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>У списку п'ять нікботів — це максимум.</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>Колір переміщується разом із нікботом.</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>Додати нікбота</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>Необов'язково</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Ім'я</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Додати</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>Щоб отримати псевдонім для однієї з ваших ідентичностей, виберіть її на сторінці «Ідентичності» й натисніть «Псевдонім…».</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>Спершу відкрийте поштову скриньку</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>У списку може бути не більше п'яти нікботів</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>Це неправильна адреса Bitmessage</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>Цей нікбот указано двічі</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>Це одна з ваших власних адрес</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>Ви самі приєдналися до каналу «anonymous», тому через нього не можна шукати псевдоніми. Спершу залиште його.</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>Псевдоніми вимкнено в налаштуваннях</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>Жодного нікбота не вказано</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>Цього нікбота немає у вашому списку</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>Це неприпустимий псевдонім. Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -.</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>Введіть адресу</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>Для пошуку потрібно щонайменше %1 літер, цифр, _ або -</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>Пошуковий запит складається лише з літер, цифр, _ та -</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>Виберіть одну з ваших ідентичностей</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>Цей псевдонім зайнято</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>Цей псевдонім зарезервовано</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>Це неприпустимий псевдонім</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>Забагато змін останнім часом; спробуйте завтра</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>Нікбот зайнятий; спробуйте пізніше</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>Цей псевдонім постійний</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>Псевдонім каналу можна зареєструвати лише від імені самого каналу</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>Цей псевдонім належить іншій адресі</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>Немає відповіді</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>Нікбот відмовив (%1)</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>Запрошено %1; чекаємо на нікбота</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1: нікбот не відповів</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>Немає псевдоніма</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>Перевірка вже триває</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>Немає контактів для перевірки</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>Немає ідентичностей для перевірки</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>Псевдонім</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>Нікбот</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>Зареєструвати</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>Псевдонім — це @, / або #, а за ним ім'я з 3–32 символів: літера, далі літери, цифри, _ або -. # — лише для каналів.</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>Під час реєстрації ідентичність надсилає нікботу одне повідомлення, тому нікбот дізнається її адресу; псевдонім і адреса публічні.</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>Зареєстровано: %1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation># — лише для каналів. Почніть з @ для людини або з / для бота.</translation>
-    </message>
-</context>
-<context>
-    <name>bm::SubscribeDialog</name>
-    <message>
-        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
-        <translation>Підпишіться на адресу, щоб читати її розсилки: новини, записи людини, оголошення. Вони надходять на сторінку «Підписки».</translation>
-    </message>
-    <message>
-        <source>BM-address or @nickname</source>
-        <translation>BM-адреса або @nickname</translation>
-    </message>
-    <message>
-        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
-        <translation>Вставте адресу або введіть псевдонім, що починається з @. Псевдонім шукає нікбот, відповідь надходить за кілька хвилин.</translation>
-    </message>
-    <message>
-        <source>Look up</source>
-        <translation>Знайти</translation>
-    </message>
-    <message>
-        <source>Publisher</source>
-        <translation>Автор розсилки</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>Необов&apos;язково</translation>
-    </message>
-    <message>
-        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
-        <translation>Як сторінка «Підписки» назве його в списку. Якщо залишити порожнім, буде показано псевдонім або, якщо його немає, адресу.</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Ім&apos;я</translation>
-    </message>
-    <message>
-        <source>Subscribe</source>
-        <translation>Підписатися</translation>
-    </message>
-    <message>
-        <source>Only a nickname that starts with @ can be subscribed to</source>
-        <translation>Підписатися можна лише на псевдонім, що починається з @</translation>
-    </message>
-    <message>
-        <source>Enter a BM- address, or a nickname that starts with @</source>
-        <translation>Введіть адресу BM- або псевдонім, що починається з @</translation>
-    </message>
-    <message>
-        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
-        <translation>Псевдонім — це @ і від 3 до 32 символів: літера, потім літери, цифри, _ або -</translation>
-    </message>
-    <message>
-        <source>%1 is %2</source>
-        <translation>%1 — це %2</translation>
-    </message>
-    <message>
-        <source>You already follow this address.</source>
-        <translation>Ви вже підписані на цю адресу.</translation>
-    </message>
-    <message>
-        <source>Press Look up to find its address</source>
-        <translation>Натисніть «Знайти», щоб дізнатися його адресу</translation>
-    </message>
-    <message>
-        <source>%1 says %2 is %3</source>
-        <translation>%1 повідомляє: %2 — це %3</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>Про що ви думаєте?</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>Немає ідентичності, від імені якої можна публікувати. Додайте її на сторінці «Ідентичності».</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>Ідентичність, від імені якої піде цей пост</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>Опублікувати</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>Опублікувати (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>У цьому пості не залишилося місця для цього зображення.</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>Відкрити в редакторі листів</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>Розмір посту відносно максимуму одного об'єкта Bitmessage. Більші пости також довше готуються (доказ роботи).</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>Завеликий для надсилання: Bitmessage передає не більше %1 на пост. Скоротіть його.</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>Підготовка посту (доказ роботи)…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>Надсилання посту…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>Надіслано. Пост з'явиться у стрічці, коли повернеться з мережі.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>Не вдалося надіслати пост.</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>Не вдалося надіслати пост: %1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>Копіювати</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>Програми та ШІ-асистенти на цьому комп'ютері можуть користуватися ynotbit: читати вашу пошту і, наскільки ви дозволите, надсилати листи, чати й дописи. Інші комп'ютери та вебсторінки підключитися не можуть.</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>Як програми й асистенти ним користуються</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>Порт</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>REST API</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>Дозволити програмам користуватися REST API і потоком подій</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>Програма надсилає один із цих ключів із кожним запитом і може робити лише те, що дозволяє її ключ. Відкличте ключ — і програма більше не зможе підключитися.</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>Назва</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>Доступ</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>Створено</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>Останнє використання</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>Новий ключ…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>Змінити доступ…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>Відкликати</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>Відкрити оглядач API</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>Прочитати документацію REST API і випробувати його в браузері</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>ШІ-асистенти (MCP)</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>Дозволити ШІ-асистентам користуватися ynotbit (MCP)</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude та інші асистенти, що працюють за MCP, можуть робити те, що ви дозволите тут. Жоден інструмент не може бачити чи створювати закриті ключі.</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>Питати мене, перш ніж асистент надішле лист, чат чи допис або зареєструє псевдонім</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>Підключити асистента…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>Нещодавні запити</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>Останні запити; зберігаються до виходу з програми</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>Увімкнено: http://127.0.0.1:%1 (лише цей комп'ютер)</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Вимкнено</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>Ніколи</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>Що ним користується, наприклад «Скрипт резервного копіювання»</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>Новий ключ</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>Ваш новий ключ</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>Скопіюйте ключ зараз і передайте його програмі: він показується лише один раз. ynotbit зберігає тільки його відбиток.</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>Щоб спробувати:</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>Змінити доступ</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>Відкликати ключ</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>Відкликати ключ «%1»? Програма, яка ним користується, більше не зможе підключитися.</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>Підключити асистента</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>Створити новий токен? Асистент, якому ви дали попередній, не зможе підключитися, доки ви не дасте йому новий.</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>Створити новий токен</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>Передайте цей токен асистентові: він показується лише один раз. Асистент може користуватися ynotbit, доки програма працює, а сховище розблоковане.</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code: виконайте в терміналі</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>Асистенти, що підключаються через HTTP (налаштування в JSON)</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>Асистенти, що запускають програму, наприклад Claude Desktop (налаштування в JSON)</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>ваша типова ідентичність</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>Дозволити асистентові?</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>ШІ-асистент просить надіслати повідомлення в чат</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>ШІ-асистент просить опублікувати допис для ваших підписників</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>ШІ-асистент просить зареєструвати псевдонім</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>ШІ-асистент просить надіслати лист</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>Він називає себе «%1».</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>Ідентичність</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>Псевдонім</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>Від</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>Кому</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>Тема</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>Файли</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>Якщо не відповісти за %1 хвилин, нічого не буде надіслано.</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>Дозволити</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>Заборонити</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>Порт %1 не можна використати: %2</translation>
+        <source>No members listed.</source>
+        <translation>У списку немає учасників.</translation>
     </message>
 </context>
 <context>
@@ -3399,6 +4062,759 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Nothing</source>
         <translation>Нічого</translation>
+    </message>
+</context>
+<context>
+    <name>bm::Session</name>
+    <message>
+        <source>Vault password</source>
+        <translation>Пароль сховища</translation>
+    </message>
+    <message>
+        <source>Password cannot be empty</source>
+        <translation>Пароль не може бути порожнім</translation>
+    </message>
+    <message>
+        <source>Repeat password</source>
+        <translation>Повторіть пароль</translation>
+    </message>
+    <message>
+        <source>Passwords do not match</source>
+        <translation>Паролі не збігаються</translation>
+    </message>
+    <message>
+        <source>Another app instance is using this node folder</source>
+        <translation>Цю теку вузла вже використовує інший екземпляр застосунку</translation>
+    </message>
+    <message>
+        <source>Node: %1</source>
+        <translation>Вузол: %1</translation>
+    </message>
+    <message>
+        <source>Waiting for network objects</source>
+        <translation>Очікування мережевих об'єктів</translation>
+    </message>
+    <message>
+        <source>Offline · outgoing objects stay queued</source>
+        <translation>Не в мережі · вихідні об'єкти залишаються в черзі</translation>
+    </message>
+    <message>
+        <source>Node stopped · outgoing objects stay queued</source>
+        <translation>Вузол зупинено · вихідні об'єкти залишаються в черзі</translation>
+    </message>
+    <message>
+        <source>Node starting · connecting to peers</source>
+        <translation>Вузол запускається · під'єднання до пірів</translation>
+    </message>
+    <message>
+        <source>Node status unavailable</source>
+        <translation>Стан вузла недоступний</translation>
+    </message>
+    <message>
+        <source>Connected peers: %1 · receiving and relaying</source>
+        <translation>Під'єднано пірів: %1 · приймання й ретрансляція</translation>
+    </message>
+    <message>
+        <source>No connected peers · waiting for network</source>
+        <translation>Немає під'єднаних пірів · очікування мережі</translation>
+    </message>
+    <message>
+        <source>objects downloading: %1</source>
+        <translation>завантажується об'єктів: %1</translation>
+    </message>
+    <message>
+        <source>No mailbox open</source>
+        <translation>Поштову скриньку не відкрито</translation>
+    </message>
+    <message>
+        <source>Vault is in use by another instance</source>
+        <translation>Сховище використовує інший екземпляр застосунку</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>Спершу заблокуйте поточне сховище</translation>
+    </message>
+    <message>
+        <source>Bitmessage vault (*.bmvault)</source>
+        <translation>Сховище Bitmessage (*.bmvault)</translation>
+    </message>
+    <message>
+        <source>Open vault</source>
+        <translation>Відкрити сховище</translation>
+    </message>
+    <message>
+        <source>Unlock vault</source>
+        <translation>Розблокувати сховище</translation>
+    </message>
+    <message>
+        <source>Vault unlocked. Open a mailbox to inspect cached objects.</source>
+        <translation>Сховище розблоковано. Відкрийте поштову скриньку, щоб перевірити об'єкти в кеші.</translation>
+    </message>
+    <message>
+        <source>Vault is already unlocked</source>
+        <translation>Сховище вже розблоковано</translation>
+    </message>
+    <message>
+        <source>Choose a vault first</source>
+        <translation>Спершу виберіть сховище</translation>
+    </message>
+    <message>
+        <source>Choose a new filename; existing vaults are never overwritten</source>
+        <translation>Виберіть нове ім'я файлу; наявні сховища ніколи не перезаписуються</translation>
+    </message>
+    <message>
+        <source>Unlock a vault first</source>
+        <translation>Спершу розблокуйте сховище</translation>
+    </message>
+    <message>
+        <source>Create mailbox</source>
+        <translation>Створити поштову скриньку</translation>
+    </message>
+    <message>
+        <source>Bitmessage mailbox (*.bmmail)</source>
+        <translation>Поштова скринька Bitmessage (*.bmmail)</translation>
+    </message>
+    <message>
+        <source>Choose a new filename; existing mailbox documents are never overwritten</source>
+        <translation>Виберіть нове ім'я файлу; наявні поштові скриньки ніколи не перезаписуються</translation>
+    </message>
+    <message>
+        <source>Mailbox is in use</source>
+        <translation>Поштова скринька вже використовується</translation>
+    </message>
+    <message>
+        <source>This location does not support the file locking a mailbox needs. Choose a folder on a local drive.</source>
+        <translation>Це місце не підтримує блокування файлів, потрібне поштовій скриньці. Виберіть теку на локальному диску.</translation>
+    </message>
+    <message>
+        <source>Mailbox is open in another instance</source>
+        <translation>Поштову скриньку відкрито в іншому екземплярі застосунку</translation>
+    </message>
+    <message>
+        <source>Mailbox key identifier mismatch</source>
+        <translation>Ідентифікатор ключа поштової скриньки не збігається</translation>
+    </message>
+    <message>
+        <source>This vault cannot open that mailbox, or the mailbox is damaged</source>
+        <translation>Це сховище не може відкрити цю поштову скриньку, або скриньку пошкоджено</translation>
+    </message>
+    <message>
+        <source>Open mailbox</source>
+        <translation>Відкрити поштову скриньку</translation>
+    </message>
+    <message>
+        <source>Vault locked. Objects remain cached for later inspection.</source>
+        <translation>Сховище заблоковано. Об'єкти залишаються в кеші для подальшої перевірки.</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Identity created. Retained objects will be inspected again.</source>
+        <translation>Ідентичність створено. Збережені об'єкти буде перевірено знову.</translation>
+    </message>
+    <message>
+        <source>Chan joined. The address appears in Identities.</source>
+        <translation>Ви приєдналися до каналу. Його адреса з'явилася в розділі «Ідентичності».</translation>
+    </message>
+    <message>
+        <source>Import notbit / PyBitmessage identities</source>
+        <translation>Імпорт ідентичностей notbit / PyBitmessage</translation>
+    </message>
+    <message>
+        <source>Key files (*.dat);;All files (*)</source>
+        <translation>Файли ключів (*.dat);;Усі файли (*)</translation>
+    </message>
+    <message>
+        <source>Identities imported into the encrypted vault. The source file was preserved.</source>
+        <translation>Ідентичності імпортовано до зашифрованого сховища. Вихідний файл збережено.</translation>
+    </message>
+    <message>
+        <source>Change vault password</source>
+        <translation>Зміна пароля сховища</translation>
+    </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>Спершу відкрийте поштову скриньку</translation>
+    </message>
+    <message>
+        <source>Choose backup folder</source>
+        <translation>Виберіть теку для резервної копії</translation>
+    </message>
+    <message>
+        <source>Mailbox backed up, but vault copy failed</source>
+        <translation>Копію поштової скриньки створено, але скопіювати сховище не вдалося</translation>
+    </message>
+    <message>
+        <source>Mailbox and vault backup saved to %1</source>
+        <translation>Резервну копію поштової скриньки та сховища збережено в %1</translation>
+    </message>
+    <message>
+        <source>Draft is too large</source>
+        <translation>Чернетка завелика</translation>
+    </message>
+    <message>
+        <source>Draft saved in the encrypted mailbox. It has not been sent.</source>
+        <translation>Чернетку збережено в зашифрованій поштовій скриньці. Її не надіслано.</translation>
+    </message>
+    <message>
+        <source>Mailbox up to date with retained objects</source>
+        <translation>Поштова скринька відповідає збереженим об'єктам</translation>
+    </message>
+    <message>
+        <source>Inspecting cached objects · checkpoint %1</source>
+        <translation>Перевірка об'єктів у кеші · контрольна точка %1</translation>
+    </message>
+    <message>
+        <source>Preparing outgoing proof of work · locking pauses preparation</source>
+        <translation>Обчислення доказу роботи для вихідних · блокування призупиняє підготовку</translation>
+    </message>
+    <message>
+        <source>Retention cleanup removed older objects · Some older letters may no longer be recoverable</source>
+        <translation>Очищення видалило старі об'єкти · деякі старі листи вже може бути неможливо відновити</translation>
+    </message>
+    <message>
+        <source>Letter queued. Follow its progress in Outbox.</source>
+        <translation>Лист поставлено в чергу. Стежте за ним у «Вихідних».</translation>
+    </message>
+    <message>
+        <source>Delete letter permanently?</source>
+        <translation>Видалити лист назавжди?</translation>
+    </message>
+    <message>
+        <source>This removes the letter from this mailbox. Backups are unchanged.</source>
+        <translation>Лист буде видалено з цієї поштової скриньки. Резервні копії не зміняться.</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address</source>
+        <translation>Введіть BM-адресу</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>Це неправильна адреса Bitmessage</translation>
+    </message>
+    <message>
+        <source>That is one of your chans</source>
+        <translation>Це один із ваших каналів</translation>
+    </message>
+    <message>
+        <source>That is one of your own identities</source>
+        <translation>Це одна з ваших власних ідентичностей</translation>
+    </message>
+    <message>
+        <source>Contact saved.</source>
+        <translation>Контакт збережено.</translation>
+    </message>
+    <message>
+        <source>Invalid Bitmessage address</source>
+        <translation>Неправильна адреса Bitmessage</translation>
+    </message>
+    <message>
+        <source>Subscription saved. Retained broadcasts will be inspected.</source>
+        <translation>Підписку збережено. Збережені розсилки буде перевірено.</translation>
+    </message>
+    <message>
+        <source>Rename identity</source>
+        <translation>Перейменувати ідентичність</translation>
+    </message>
+    <message>
+        <source>Delete identity permanently?</source>
+        <translation>Видалити ідентичність назавжди?</translation>
+    </message>
+    <message>
+        <source>This permanently removes the private key for this address. Mail already sent or received stays in your mailbox, but you will no longer be able to send as this address or read anything newly sent to it.</source>
+        <translation>Закритий ключ цієї адреси буде видалено назавжди. Уже надіслана й отримана пошта залишиться в поштовій скриньці, але ви більше не зможете надсилати листи з цієї адреси й читати нові листи, що надходять на неї.</translation>
+    </message>
+    <message>
+        <source>This letter is %1; Bitmessage carries at most %2. Shorten it, or trim the quote.</source>
+        <translation>Розмір листа — %1; Bitmessage передає не більше %2. Скоротіть його або обріжте цитату.</translation>
+    </message>
+    <message>
+        <source>ynotbit updates</source>
+        <translation>Оновлення ynotbit</translation>
+    </message>
+    <message>
+        <source>Bitmessage digest</source>
+        <translation>Дайджест Bitmessage</translation>
+    </message>
+    <message>
+        <source>Vault created with %1. Create a mailbox to start.</source>
+        <translation>Сховище створено з %1. Створіть поштову скриньку, щоб почати.</translation>
+    </message>
+    <message>
+        <source>Cannot write %1</source>
+        <translation>Не вдається записати %1</translation>
+    </message>
+    <message>
+        <source>crashed</source>
+        <translation>збій</translation>
+    </message>
+    <message>
+        <source>exit code %1</source>
+        <translation>код виходу %1</translation>
+    </message>
+    <message>
+        <source>Node stopped: %1 · outgoing objects stay queued</source>
+        <translation>Вузол зупинено: %1 · вихідні об'єкти залишаються в черзі</translation>
+    </message>
+    <message>
+        <source>port %1 is taken, listening on %2</source>
+        <translation>порт %1 зайнятий, слухаю на %2</translation>
+    </message>
+    <message>
+        <source>Asked the nickbot for a nickname. The answer takes a few minutes.</source>
+        <translation>Запитали в нікбота псевдонім. Відповідь надійде через кілька хвилин.</translation>
+    </message>
+    <message>
+        <source>A chat from %1 was not kept: %2</source>
+        <translation>Чат від %1 не збережено: %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2 in all</source>
+        <translation>%1 · усього %2</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>системний годинник збитий</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>Годинник вашого комп'ютера відстає або поспішає більш ніж на 90 хвилин. Налаштуйте час, щоб групи могли синхронізуватися.</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>Немає під'єднаних пірів уже кілька хвилин. Перевірте з'єднання та системний годинник комп'ютера.</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>Ця ідентичність володіє відкритими групами: %1. Її видалення назавжди позбавить вас прав власника цих груп.
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>Невідома дія групи</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>Запрошення не знайдено</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>Цей лист не містить дійсного запрошення до групи</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>Не вдалося відкрити запрошення</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SettingsPane</name>
+    <message>
+        <source>API &amp; AI</source>
+        <translation>API та ШІ</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Налаштування</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Мережа</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>Зберігання</translation>
+    </message>
+    <message>
+        <source>Sending</source>
+        <translation>Надсилання</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Вигляд</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Сповіщення</translation>
+    </message>
+    <message>
+        <source>Security</source>
+        <translation>Безпека</translation>
+    </message>
+    <message>
+        <source>Network enabled</source>
+        <translation>Мережу ввімкнено</translation>
+    </message>
+    <message>
+        <source>Incoming connections</source>
+        <translation>Вхідні з'єднання</translation>
+    </message>
+    <message>
+        <source>Accept incoming connections</source>
+        <translation>Приймати вхідні з'єднання</translation>
+    </message>
+    <message>
+        <source>Open the port on the router (UPnP)</source>
+        <translation>Відкрити порт на роутері (UPnP)</translation>
+    </message>
+    <message>
+        <source>Off while a proxy is set: listening would reveal your real IP address.</source>
+        <translation>Вимкнено, доки задано проксі: прослуховування розкрило б вашу справжню IP-адресу.</translation>
+    </message>
+    <message>
+        <source>SOCKS5 proxy</source>
+        <translation>Проксі SOCKS5</translation>
+    </message>
+    <message>
+        <source>Empty for a direct connection; Tor is usually 127.0.0.1:9050</source>
+        <translation>Порожньо — пряме з'єднання; Tor зазвичай 127.0.0.1:9050</translation>
+    </message>
+    <message>
+        <source>Enter an IP address and port, e.g. 127.0.0.1:9050</source>
+        <translation>Введіть IP-адресу й порт, наприклад 127.0.0.1:9050</translation>
+    </message>
+    <message>
+        <source>Additional peer</source>
+        <translation>Додатковий пір</translation>
+    </message>
+    <message>
+        <source>Empty for automatic discovery</source>
+        <translation>Порожньо — шукати пірів автоматично</translation>
+    </message>
+    <message>
+        <source>Enter an IP address and port, e.g. 192.0.2.1:8444 or [::1]:8444</source>
+        <translation>Введіть IP-адресу й порт, наприклад 192.0.2.1:8444 або [::1]:8444</translation>
+    </message>
+    <message>
+        <source>Restart node</source>
+        <translation>Перезапустити вузол</translation>
+    </message>
+    <message>
+        <source>Keep at most</source>
+        <translation>Зберігати не більше</translation>
+    </message>
+    <message>
+        <source>Days to keep</source>
+        <translation>Скільки днів зберігати</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Зараз</translation>
+    </message>
+    <message>
+        <source>Older objects are discarded first; letters saved in the mailbox are kept.</source>
+        <translation>Спершу видаляються старі об'єкти; листи, збережені в поштовій скриньці, лишаються.</translation>
+    </message>
+    <message>
+        <source>Inspect retained objects again</source>
+        <translation>Заново перевірити збережені об'єкти</translation>
+    </message>
+    <message>
+        <source>Proof of work on the GPU</source>
+        <translation>Доказ роботи на відеокарті</translation>
+    </message>
+    <message>
+        <source>Looking for a GPU…</source>
+        <translation>Пошук відеокарти…</translation>
+    </message>
+    <message>
+        <source>CPU workers: %1</source>
+        <translation>Потоків CPU: %1</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Як у системі</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Світле</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Темне</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Тема</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Як у системі</translation>
+    </message>
+    <message>
+        <source>Restart ynotbit to use the new language.</source>
+        <translation>Перезапустіть ynotbit, щоб застосувати нову мову.</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Мова</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Просторо</translation>
+    </message>
+    <message>
+        <source>Cozy</source>
+        <translation>Зручно</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Компактно</translation>
+    </message>
+    <message>
+        <source>Letter list</source>
+        <translation>Список листів</translation>
+    </message>
+    <message>
+        <source>Notify about new ynotbit versions</source>
+        <translation>Повідомляти про нові версії ynotbit</translation>
+    </message>
+    <message>
+        <source>Kept in the open mailbox.</source>
+        <translation>Зберігається у відкритій поштовій скриньці.</translation>
+    </message>
+    <message>
+        <source>App icon</source>
+        <translation>Значок застосунку</translation>
+    </message>
+    <message>
+        <source>Show the number of unread letters and chats on the app icon</source>
+        <translation>Показувати на значку застосунку кількість непрочитаних листів і чатів</translation>
+    </message>
+    <message>
+        <source>In the Dock, the taskbar or the launcher, where the system shows one.</source>
+        <translation>У Dock, на панелі завдань або в лаунчері, де це підтримує система.</translation>
+    </message>
+    <message>
+        <source>Change vault password…</source>
+        <translation>Змінити пароль сховища…</translation>
+    </message>
+    <message>
+        <source>%1 objects, %2 MB</source>
+        <translation>Об'єктів: %1, %2 МБ</translation>
+    </message>
+    <message>
+        <source>Reachable from outside ✓ (incoming connections: %1)</source>
+        <translation>Доступний ззовні ✓ (вхідних з'єднань: %1)</translation>
+    </message>
+    <message>
+        <source>No incoming connections yet</source>
+        <translation>Вхідних з'єднань поки немає</translation>
+    </message>
+    <message>
+        <source>Looking for the router…</source>
+        <translation>Пошук роутера…</translation>
+    </message>
+    <message>
+        <source>Port %1 is open on the router, external IP %2</source>
+        <translation>Порт %1 відкрито на роутері, зовнішній IP %2</translation>
+    </message>
+    <message>
+        <source>The router does not support UPnP; forward TCP %1 manually</source>
+        <translation>Роутер не підтримує UPnP; перенаправте TCP %1 вручну</translation>
+    </message>
+    <message>
+        <source>The router refused the mapping: %1</source>
+        <translation>Роутер відмовив у перенаправленні: %1</translation>
+    </message>
+    <message>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <translation>Інтернет-адресу роутера %1 провайдер ділить між абонентами (CGNAT): вхідні з'єднання до нього не дійдуть</translation>
+    </message>
+    <message>
+        <source>Changes apply at once</source>
+        <translation>Зміни застосовуються одразу</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>Нікбот</translation>
+    </message>
+    <message>
+        <source>Detect Tor</source>
+        <translation>Визначати Tor</translation>
+    </message>
+    <message>
+        <source>Use Tor while it runs on this computer, and connect directly while it does not</source>
+        <translation>Використовувати Tor, поки він працює на цьому комп'ютері, і під'єднуватися напряму, поки не працює</translation>
+    </message>
+    <message>
+        <source>Connected peers</source>
+        <translation>Під'єднані піри</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>Client</source>
+        <translation>Клієнт</translation>
+    </message>
+    <message>
+        <source>Direction</source>
+        <translation>Напрямок</translation>
+    </message>
+    <message>
+        <source>TLS</source>
+        <translation>TLS</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Тривалість</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Об'єкти</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 с</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 хв</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 год %2 хв</translation>
+    </message>
+    <message>
+        <source>Outgoing</source>
+        <translation>Вихідне</translation>
+    </message>
+    <message>
+        <source>Incoming</source>
+        <translation>Вхідне</translation>
+    </message>
+    <message>
+        <source>Tor found on %1: connections go through it</source>
+        <translation>Tor знайдено на %1: з'єднання йдуть через нього</translation>
+    </message>
+    <message>
+        <source>Tor is not running on %1: connecting directly</source>
+        <translation>Tor не запущено на %1: під'єднання напряму</translation>
+    </message>
+    <message>
+        <source>Off while Tor is in use: listening would reveal your real IP address.</source>
+        <translation>Вимкнено, доки використовується Tor: прослуховування розкрило б вашу справжню IP-адресу.</translation>
+    </message>
+    <message>
+        <source>Outgoing: %1 · incoming: %2</source>
+        <translation>Вихідних: %1 · вхідних: %2</translation>
+    </message>
+    <message>
+        <source>Sounds</source>
+        <translation>Звуки</translation>
+    </message>
+    <message>
+        <source>Play a sound for new messages</source>
+        <translation>Відтворювати звук для нових повідомлень</translation>
+    </message>
+    <message>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>Для нових листів і повідомлень чату відтворюється звук обраної теми.</translation>
+    </message>
+    <message>
+        <source>Add theme from ZIP…</source>
+        <translation>Додати тему із ZIP…</translation>
+    </message>
+    <message>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>Тема — це архів ZIP із файлами new-chat.wav та new-mail.wav у корені або в одній вкладеній теці. Звуки мають бути 16-бітними PCM WAV із частотою, яку підтримує пристрій виведення.</translation>
+    </message>
+    <message>
+        <source>New chat message</source>
+        <translation>Нове повідомлення чату</translation>
+    </message>
+    <message>
+        <source>New email</source>
+        <translation>Новий лист</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Відтворити</translation>
+    </message>
+    <message>
+        <source>%1 (built-in)</source>
+        <translation>%1 (вбудована)</translation>
+    </message>
+    <message>
+        <source>Add a sound theme</source>
+        <translation>Додати звукову тему</translation>
+    </message>
+    <message>
+        <source>Sound themes (*.zip)</source>
+        <translation>Звукові теми (*.zip)</translation>
+    </message>
+</context>
+<context>
+    <name>bm::SubscribeDialog</name>
+    <message>
+        <source>Follow an address to read what it broadcasts: news, a person's posts, announcements. They arrive on the Subscriptions page.</source>
+        <translation>Підпишіться на адресу, щоб читати її розсилки: новини, записи людини, оголошення. Вони надходять на сторінку «Підписки».</translation>
+    </message>
+    <message>
+        <source>BM-address or @nickname</source>
+        <translation>BM-адреса або @nickname</translation>
+    </message>
+    <message>
+        <source>Paste an address, or type a nickname that starts with @. A nickbot looks a nickname up, and its answer takes a few minutes.</source>
+        <translation>Вставте адресу або введіть псевдонім, що починається з @. Псевдонім шукає нікбот, відповідь надходить за кілька хвилин.</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>Знайти</translation>
+    </message>
+    <message>
+        <source>Publisher</source>
+        <translation>Автор розсилки</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необов'язково</translation>
+    </message>
+    <message>
+        <source>How the Subscriptions page lists it. Left empty, it shows the nickname, or else the address.</source>
+        <translation>Як сторінка «Підписки» назве його в списку. Якщо залишити порожнім, буде показано псевдонім або, якщо його немає, адресу.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Ім'я</translation>
+    </message>
+    <message>
+        <source>Subscribe</source>
+        <translation>Підписатися</translation>
+    </message>
+    <message>
+        <source>Only a nickname that starts with @ can be subscribed to</source>
+        <translation>Підписатися можна лише на псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>Enter a BM- address, or a nickname that starts with @</source>
+        <translation>Введіть адресу BM- або псевдонім, що починається з @</translation>
+    </message>
+    <message>
+        <source>A nickname is @ followed by 3 to 32 characters: a letter, then letters, digits, _ or -</source>
+        <translation>Псевдонім — це @ і від 3 до 32 символів: літера, потім літери, цифри, _ або -</translation>
+    </message>
+    <message>
+        <source>%1 is %2</source>
+        <translation>%1 — це %2</translation>
+    </message>
+    <message>
+        <source>You already follow this address.</source>
+        <translation>Ви вже підписані на цю адресу.</translation>
+    </message>
+    <message>
+        <source>Press Look up to find its address</source>
+        <translation>Натисніть «Знайти», щоб дізнатися його адресу</translation>
+    </message>
+    <message>
+        <source>%1 says %2 is %3</source>
+        <translation>%1 повідомляє: %2 — це %3</translation>
     </message>
 </context>
 </TS>

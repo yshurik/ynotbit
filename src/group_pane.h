@@ -58,6 +58,7 @@ class GroupPane : public QWidget {
     Session &session_;
     QString group_;
     bool dark_ = false;
+    bool canWrite_ = false;
     qint64 chatByteLimit_ = 4096;
     qint64 postByteLimit_ = 261000;
     QSet<QString> revealedHidden_;

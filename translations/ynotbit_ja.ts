@@ -2,6 +2,237 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ja">
 <context>
+    <name>bm::ApiPage</name>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
+        <translation>このコンピューター上のプログラムや AI アシスタントは ynotbit を使えます。メールを読み、許可した範囲でメール、チャット、投稿を送信できます。ほかのコンピューターやウェブページからは接続できません。</translation>
+    </message>
+    <message>
+        <source>How programs and assistants use it</source>
+        <translation>プログラムやアシスタントからの使い方</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>ポート</translation>
+    </message>
+    <message>
+        <source>REST API</source>
+        <translation>REST API</translation>
+    </message>
+    <message>
+        <source>Let programs use the REST API and the event stream</source>
+        <translation>プログラムに REST API とイベントストリームの使用を許可する</translation>
+    </message>
+    <message>
+        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
+        <translation>プログラムはリクエストごとにこれらのキーのいずれかを送り、そのキーで許可されたことだけを行えます。キーを取り消すと、そのプログラムは接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Access</source>
+        <translation>アクセス</translation>
+    </message>
+    <message>
+        <source>Made</source>
+        <translation>作成日時</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>最終使用</translation>
+    </message>
+    <message>
+        <source>New key…</source>
+        <translation>新しいキー…</translation>
+    </message>
+    <message>
+        <source>Change access…</source>
+        <translation>アクセスを変更…</translation>
+    </message>
+    <message>
+        <source>Revoke</source>
+        <translation>取り消す</translation>
+    </message>
+    <message>
+        <source>Open the API explorer</source>
+        <translation>API エクスプローラーを開く</translation>
+    </message>
+    <message>
+        <source>Read the REST API's documentation and try it, in your browser</source>
+        <translation>REST API のドキュメントをブラウザーで読み、試す</translation>
+    </message>
+    <message>
+        <source>AI assistants (MCP)</source>
+        <translation>AI アシスタント（MCP）</translation>
+    </message>
+    <message>
+        <source>Let AI assistants use ynotbit (MCP)</source>
+        <translation>AI アシスタントに ynotbit の使用を許可する（MCP）</translation>
+    </message>
+    <message>
+        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
+        <translation>Claude など MCP に対応したアシスタントは、ここで許可したことを行えます。秘密鍵を見たり作ったりできるツールはありません。</translation>
+    </message>
+    <message>
+        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
+        <translation>アシスタントがメール・チャット・投稿を送信する前やニックネームを登録する前に確認する</translation>
+    </message>
+    <message>
+        <source>Connect an assistant…</source>
+        <translation>アシスタントを接続…</translation>
+    </message>
+    <message>
+        <source>Recent activity</source>
+        <translation>最近のアクティビティ</translation>
+    </message>
+    <message>
+        <source>The last requests, kept until the app quits</source>
+        <translation>最近のリクエスト（アプリを終了するまで保持）</translation>
+    </message>
+    <message>
+        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
+        <translation>オン：http://127.0.0.1:%1（このコンピューターのみ）</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>What uses it, such as Backup script</source>
+        <translation>使うもの（例：バックアップスクリプト）</translation>
+    </message>
+    <message>
+        <source>New key</source>
+        <translation>新しいキー</translation>
+    </message>
+    <message>
+        <source>The new key</source>
+        <translation>作成したキー</translation>
+    </message>
+    <message>
+        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
+        <translation>今すぐキーをコピーしてプログラムに渡してください。表示されるのはこの一度だけです。ynotbit はキーのフィンガープリントだけを保存します。</translation>
+    </message>
+    <message>
+        <source>To try it:</source>
+        <translation>試すには：</translation>
+    </message>
+    <message>
+        <source>Change access</source>
+        <translation>アクセスを変更</translation>
+    </message>
+    <message>
+        <source>Revoke the key</source>
+        <translation>キーを取り消す</translation>
+    </message>
+    <message>
+        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
+        <translation>キー「%1」を取り消しますか？このキーを使うプログラムは接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Connect an assistant</source>
+        <translation>アシスタントを接続</translation>
+    </message>
+    <message>
+        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
+        <translation>新しいトークンを作成しますか？前のトークンを渡したアシスタントは、新しいトークンを渡すまで接続できなくなります。</translation>
+    </message>
+    <message>
+        <source>Make a new token</source>
+        <translation>新しいトークンを作成</translation>
+    </message>
+    <message>
+        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
+        <translation>このトークンをアシスタントに渡してください。表示されるのはこの一度だけです。アプリが起動していて保管庫のロックが解除されている間、アシスタントは ynotbit を使えます。</translation>
+    </message>
+    <message>
+        <source>Claude Code: run in a terminal</source>
+        <translation>Claude Code：ターミナルで実行</translation>
+    </message>
+    <message>
+        <source>Assistants that connect over HTTP (a JSON setting)</source>
+        <translation>HTTP で接続するアシスタント（JSON の設定）</translation>
+    </message>
+    <message>
+        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
+        <translation>プログラムを起動するアシスタント（Claude Desktop など、JSON の設定）</translation>
+    </message>
+    <message>
+        <source>your default identity</source>
+        <translation>既定の ID</translation>
+    </message>
+    <message>
+        <source>Allow the assistant?</source>
+        <translation>アシスタントに許可しますか？</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a chat message</source>
+        <translation>AI アシスタントがチャットメッセージの送信を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to publish a post to your subscribers</source>
+        <translation>AI アシスタントが購読者への投稿の公開を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to register a nickname</source>
+        <translation>AI アシスタントがニックネームの登録を求めています</translation>
+    </message>
+    <message>
+        <source>An AI assistant asks to send a letter</source>
+        <translation>AI アシスタントがメールの送信を求めています</translation>
+    </message>
+    <message>
+        <source>It calls itself “%1”.</source>
+        <translation>自称「%1」。</translation>
+    </message>
+    <message>
+        <source>Identity</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>ニックネーム</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>差出人</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>宛先</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>件名</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>With no answer in %1 minutes, nothing is sent.</source>
+        <translation>%1 分以内に応答がなければ、何も送信されません。</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>許可</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>拒否</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>
@@ -171,7 +402,7 @@
         <translation>1 人の受信者宛てに暗号化されます。その人だけが読めます。</translation>
     </message>
     <message>
-        <source>Signed with the channel&apos;s shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
+        <source>Signed with the channel's shared address: anyone who knows the channel phrase can read it, and nobody can tell who wrote it.</source>
         <translation>チャンネルの共有アドレスで署名されます。チャンネルのフレーズを知っている人なら誰でも読めますが、誰が書いたかは誰にもわかりません。</translation>
     </message>
     <message>
@@ -665,10 +896,6 @@
         <translation>閉じる</translation>
     </message>
     <message>
-        <source>Write</source>
-        <translation>書く</translation>
-    </message>
-    <message>
         <source>Delete contact</source>
         <translation>連絡先を削除</translation>
     </message>
@@ -846,11 +1073,11 @@ Add one with the person-plus button in the toolbar above, or with the one beside
         <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 通あたり最大 %1 です。短くするか、引用を削ってください。</translation>
     </message>
     <message>
-        <source>The letter&apos;s size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
+        <source>The letter's size, out of the most one Bitmessage object carries. Larger letters also take longer to prepare (proof of work).</source>
         <translation>手紙のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな手紙ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
     </message>
     <message>
-        <source>This draft couldn&apos;t be saved: %1</source>
+        <source>This draft couldn't be saved: %1</source>
         <translation>下書きを保存できませんでした：%1</translation>
     </message>
     <message>
@@ -1167,6 +1394,54 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Save “%1” (%2)</source>
         <translation>「%1」を保存（%2）</translation>
     </message>
+    <message>
+        <source>This letter contains a group invitation.</source>
+        <translation>このメールにはグループへの招待が含まれています。</translation>
+    </message>
+    <message>
+        <source>Show group invitation</source>
+        <translation>グループ招待を表示</translation>
+    </message>
+    <message>
+        <source>New group…</source>
+        <translation>新しいグループ…</translation>
+    </message>
+    <message>
+        <source>Open a group…</source>
+        <translation>グループを開く…</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>グループを復元…</translation>
+    </message>
+    <message>
+        <source>+ New group</source>
+        <translation>+ 新しいグループ</translation>
+    </message>
+    <message>
+        <source>The nickbot says %1 now points to another address (%2). Your group was not changed.</source>
+        <translation>nickbot によると、%1 は現在別のアドレス（%2）を指しています。グループは変更されませんでした。</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>非公開グループ</translation>
+    </message>
+    <message>
+        <source>Requests (%1)</source>
+        <translation>リクエスト（%1）</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>リクエスト</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>グループへの招待</translation>
+    </message>
+    <message>
+        <source>New chat or group</source>
+        <translation>新しいチャットまたはグループ</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1394,6 +1669,98 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Chats cannot be retried after their 24-hour expiry</source>
         <translation>チャットは24時間で期限切れとなり再試行できません</translation>
     </message>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>先にメールボックスを開いてください</translation>
+    </message>
+    <message>
+        <source>Choose a sender from this vault</source>
+        <translation>この保管庫から差出人を選んでください</translation>
+    </message>
+    <message>
+        <source>Enter a valid Bitmessage recipient address</source>
+        <translation>有効な Bitmessage の受信者アドレスを入力してください</translation>
+    </message>
+    <message>
+        <source>Write a message before sending</source>
+        <translation>送信する前にメッセージを書いてください</translation>
+    </message>
+    <message>
+        <source>Subject must be one line</source>
+        <translation>件名は 1 行にしてください</translation>
+    </message>
+    <message>
+        <source>Enter a vault password</source>
+        <translation>保管庫のパスワードを入力してください</translation>
+    </message>
+    <message>
+        <source>Insufficient memory to unlock vault</source>
+        <translation>保管庫のロックを解除するためのメモリが不足しています</translation>
+    </message>
+    <message>
+        <source>Lock the current vault first</source>
+        <translation>先に現在の保管庫をロックしてください</translation>
+    </message>
+    <message>
+        <source>Vault capacity exceeded; existing vault preserved</source>
+        <translation>保管庫の容量を超えました。既存の保管庫は保持されました</translation>
+    </message>
+    <message>
+        <source>Cannot serialize vault</source>
+        <translation>保管庫をシリアライズできません</translation>
+    </message>
+    <message>
+        <source>Vault is too large; existing vault preserved</source>
+        <translation>保管庫が大きすぎます。既存の保管庫は保持されました</translation>
+    </message>
+    <message>
+        <source>Invalid vault size</source>
+        <translation>無効な保管庫のサイズです</translation>
+    </message>
+    <message>
+        <source>Unsupported vault format</source>
+        <translation>サポートされていない保管庫形式です</translation>
+    </message>
+    <message>
+        <source>Wrong password or damaged vault</source>
+        <translation>パスワードが違うか、保管庫が破損しています</translation>
+    </message>
+    <message>
+        <source>Too many vault identities</source>
+        <translation>保管庫の ID が多すぎます</translation>
+    </message>
+    <message>
+        <source>Truncated vault</source>
+        <translation>保管庫のデータが途中で切れています</translation>
+    </message>
+    <message>
+        <source>Too many mailbox keys</source>
+        <translation>メールボックスの鍵が多すぎます</translation>
+    </message>
+    <message>
+        <source>Truncated vault key</source>
+        <translation>保管庫の鍵が途中で切れています</translation>
+    </message>
+    <message>
+        <source>Duplicate mailbox key</source>
+        <translation>メールボックスの鍵が重複しています</translation>
+    </message>
+    <message>
+        <source>Invalid vault contents</source>
+        <translation>無効な保管庫の内容です</translation>
+    </message>
+    <message>
+        <source>Identity keys do not match its address</source>
+        <translation>ID の鍵がアドレスと一致しません</translation>
+    </message>
+    <message>
+        <source>Identity already in the vault</source>
+        <translation>ID はすでに保管庫にあります</translation>
+    </message>
+    <message>
+        <source>Mailbox key is not in this vault</source>
+        <translation>メールボックスの鍵がこの保管庫にありません</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -1485,6 +1852,1036 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::FindPeopleDialog</name>
+    <message>
+        <source>Find people</source>
+        <translation>人を探す</translation>
+    </message>
+    <message>
+        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
+        <translation>ニックボットに尋ねます。ニックネーム（@ben）、検索する名前（4文字以上）、またはアドレス（BM-…）を入力してください。応答には数分かかります。このウィンドウを閉じて、あとで戻ってくることもできます。</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>ニックボット</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>検索</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>検索対象</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>ニックネーム</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>アドレス</translation>
+    </message>
+    <message>
+        <source>In contacts</source>
+        <translation>連絡先にあり</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
+        <translation>ニックボットが登録されていません。設定 &gt; ニックボットで追加してください。</translation>
+    </message>
+    <message>
+        <source>Add to contacts</source>
+        <translation>連絡先に追加</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Asked %1. The answer takes a few minutes.</source>
+        <translation>%1 に問い合わせました。応答には数分かかります。</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>はい</translation>
+    </message>
+    <message>
+        <source>%1 knows no one by that.</source>
+        <translation>%1 にはそれに該当する人がいません。</translation>
+    </message>
+    <message>
+        <source>Found: %1. There are more: search for more letters.</source>
+        <translation>見つかった数：%1。ほかにもあります。もっと多くの文字で検索してください。</translation>
+    </message>
+    <message>
+        <source>Found: %1.</source>
+        <translation>見つかった数：%1。</translation>
+    </message>
+    <message>
+        <source>Added to your contacts: %1.</source>
+        <translation>連絡先に追加した数：%1。</translation>
+    </message>
+    <message>
+        <source>Your identity</source>
+        <translation>あなたの ID</translation>
+    </message>
+    <message>
+        <source>Your chan</source>
+        <translation>あなたのチャンネル</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupAboutDialog</name>
+    <message>
+        <source>Details</source>
+        <translation>詳細</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>メンバー</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>待機中</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>About %1</source>
+        <translation>%1 について</translation>
+    </message>
+    <message>
+        <source>Waiting (%1)</source>
+        <translation>待機中（%1）</translation>
+    </message>
+    <message>
+        <source>Unconfirmed group name. Click to ask the nickbot.</source>
+        <translation>未確認のグループ名です。クリックして nickbot に問い合わせます。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>グループ名を確認</translation>
+    </message>
+    <message>
+        <source>Private · %1 members · last updated %2</source>
+        <translation>非公開 · %1 メンバー · 最終更新 %2</translation>
+    </message>
+    <message>
+        <source>waiting for first state</source>
+        <translation>最初の状態を待機中</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>アドレスをコピー</translation>
+    </message>
+    <message>
+        <source>Mute chat notifications and unread count</source>
+        <translation>チャットの通知と未読数をミュート</translation>
+    </message>
+    <message>
+        <source>Mute post notifications and unread count</source>
+        <translation>投稿の通知と未読数をミュート</translation>
+    </message>
+    <message>
+        <source>Add people…</source>
+        <translation>メンバーを追加…</translation>
+    </message>
+    <message>
+        <source>Invited</source>
+        <translation>招待済み</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · until %3</source>
+        <translation>%1 · %2 · %3 まで</translation>
+    </message>
+    <message>
+        <source>invite received</source>
+        <translation>招待を受信</translation>
+    </message>
+    <message>
+        <source>invite sent</source>
+        <translation>招待を送信</translation>
+    </message>
+    <message>
+        <source>Cancel invite</source>
+        <translation>招待を取り消す</translation>
+    </message>
+    <message>
+        <source>Leave group</source>
+        <translation>グループを退出</translation>
+    </message>
+    <message>
+        <source>Leave group?</source>
+        <translation>グループを退出しますか？</translation>
+    </message>
+    <message>
+        <source>You will stop receiving new messages in this group.</source>
+        <translation>このグループの新しいメッセージを受信しなくなります。</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>グループを削除</translation>
+    </message>
+    <message>
+        <source>This app runs this group as its coordinator. Removing it deletes the local copy and stops publishing states until you restore it with its exact title and owner identity. Remove anyway?</source>
+        <translation>このアプリはこのグループのコーディネーターとして動作しています。削除するとローカルのコピーが消去され、正確なタイトルとオーナー ID で復元するまで状態の公開が停止します。本当に削除しますか？</translation>
+    </message>
+    <message>
+        <source>Remove this group and its local history from this mailbox?</source>
+        <translation>このグループとローカル履歴をこのメールボックスから削除しますか？</translation>
+    </message>
+    <message>
+        <source>Remove group?</source>
+        <translation>グループを削除しますか？</translation>
+    </message>
+    <message>
+        <source>Your daily admin allowance: %1 / %2 added · %3 / %4 removed or banned today.</source>
+        <translation>本日の管理者上限: 追加 %1 / %2 · 削除・追放 %3 / %4。</translation>
+    </message>
+    <message>
+        <source>No member list available yet.</source>
+        <translation>メンバーリストはまだありません。</translation>
+    </message>
+    <message>
+        <source>owner</source>
+        <translation>オーナー</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>管理者</translation>
+    </message>
+    <message>
+        <source>added, has not written yet</source>
+        <translation>追加済み・未発言</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>ミュート中</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>ミュート解除</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>ミュート</translation>
+    </message>
+    <message>
+        <source>Make admin</source>
+        <translation>管理者にする</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Undo…</source>
+        <translation>取り消す…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>追放</translation>
+    </message>
+    <message>
+        <source>Banned</source>
+        <translation>追放済み</translation>
+    </message>
+    <message>
+        <source>Unban</source>
+        <translation>追放を解除</translation>
+    </message>
+    <message>
+        <source>Nothing is waiting for review.</source>
+        <translation>確認待ちの項目はありません。</translation>
+    </message>
+    <message>
+        <source>Join requests (%1)</source>
+        <translation>参加リクエスト（%1）</translation>
+    </message>
+    <message>
+        <source>Refuse all requests</source>
+        <translation>すべてのリクエストを拒否</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>許可</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>拒否</translation>
+    </message>
+    <message>
+        <source>Admin actions over daily limit</source>
+        <translation>1 日の管理者操作の上限を超えました</translation>
+    </message>
+    <message>
+        <source>%1 · %2 (%3 people)</source>
+        <translation>%1 · %2（%3 人）</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Waiting action details</source>
+        <translation>待機中の操作の詳細</translation>
+    </message>
+    <message>
+        <source>Newer list sent by a member</source>
+        <translation>メンバーから新しいリストが送信されました</translation>
+    </message>
+    <message>
+        <source>%1 sent a newer list of %2 (%3 members)</source>
+        <translation>%1 が %2 の新しいリスト（%3 メンバー）を送信しました</translation>
+    </message>
+    <message>
+        <source>Added members: %1</source>
+        <translation>追加されたメンバー: %1</translation>
+    </message>
+    <message>
+        <source>Removed members: %1</source>
+        <translation>削除されたメンバー: %1</translation>
+    </message>
+    <message>
+        <source>Added admins: %1</source>
+        <translation>追加された管理者: %1</translation>
+    </message>
+    <message>
+        <source>Removed admins: %1</source>
+        <translation>解除された管理者: %1</translation>
+    </message>
+    <message>
+        <source>Added bans: %1</source>
+        <translation>追加された追放: %1</translation>
+    </message>
+    <message>
+        <source>Removed bans: %1</source>
+        <translation>解除された追放: %1</translation>
+    </message>
+    <message>
+        <source>Differences in member list</source>
+        <translation>メンバーリストの差分</translation>
+    </message>
+    <message>
+        <source>No membership differences.</source>
+        <translation>メンバー構成に差分はありません。</translation>
+    </message>
+    <message>
+        <source>Take it over</source>
+        <translation>引き継ぐ</translation>
+    </message>
+    <message>
+        <source>This computer does not know where the two lists parted. Inspect the differences and update the list by hand.</source>
+        <translation>このコンピューターでは 2 つのリストがどこで分岐したか判別できません。差分を確認し、手動でリストを更新してください。</translation>
+    </message>
+    <message>
+        <source>Keep the list</source>
+        <translation>リストを保持</translation>
+    </message>
+    <message>
+        <source>Settings can be changed once the group's first state has been published.</source>
+        <translation>グループの最初の状態が公開されると、設定を変更できるようになります。</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name（任意）</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>グループ名</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>説明</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>参加リクエストを受け付ける</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>新しいメンバーも過去のメッセージを閲覧できる</translation>
+    </message>
+    <message>
+        <source>Save changes</source>
+        <translation>変更を保存</translation>
+    </message>
+    <message>
+        <source>Invalid group name</source>
+        <translation>無効なグループ名</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -.</source>
+        <translation>グループ名は + で始まり、その後に 3〜32 文字の英数字、_ または - が続く必要があります。</translation>
+    </message>
+    <message>
+        <source>Anybody can take %1 at once, and people who use the old name will then find that address. Continue?</source>
+        <translation>誰でもすぐに %1 を取得でき、古い名前を使う人はその新しいアドレスを見つけることになります。続行しますか？</translation>
+    </message>
+    <message>
+        <source>Change group name?</source>
+        <translation>グループ名を変更しますか？</translation>
+    </message>
+    <message>
+        <source>Limits…</source>
+        <translation>上限…</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>鍵を変更</translation>
+    </message>
+    <message>
+        <source>Close group</source>
+        <translation>グループを閉鎖</translation>
+    </message>
+    <message>
+        <source>Close group permanently?</source>
+        <translation>グループを完全に閉鎖しますか？</translation>
+    </message>
+    <message>
+        <source>Closing the group stops all new messages, invites, and changes permanently. This cannot be undone.</source>
+        <translation>グループを閉鎖すると、新しいメッセージ・招待・変更はすべて永久に停止されます。この操作は元に戻せません。</translation>
+    </message>
+    <message>
+        <source>Invite to group</source>
+        <translation>グループに招待</translation>
+    </message>
+    <message>
+        <source>BM- address</source>
+        <translation>BM- アドレス</translation>
+    </message>
+    <message>
+        <source>Pick a contact…</source>
+        <translation>連絡先を選択…</translation>
+    </message>
+    <message>
+        <source>Contact</source>
+        <translation>連絡先</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>アドレス</translation>
+    </message>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>%1 への招待</translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation>件名</translation>
+    </message>
+    <message>
+        <source>Join our private group.</source>
+        <translation>非公開グループに参加してください。</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>メッセージ</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Send invite</source>
+        <translation>招待を送信</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupInvitesPane</name>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>メンバーにはあなたのアドレスが表示されます。オーナーがグループを公開にすると、誰にでも表示されます。</translation>
+    </message>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>この名前はまだ nickbot で確認されていません。クリックして問い合わせてください。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>グループ名を確認</translation>
+    </message>
+    <message>
+        <source>Group invitations</source>
+        <translation>グループへの招待</translation>
+    </message>
+    <message>
+        <source>Invited by %1 · for %2</source>
+        <translation>%1 から招待 · 宛先 %2</translation>
+    </message>
+    <message>
+        <source>You already have another open group with this title. Check the inviter and address (%1) before joining.</source>
+        <translation>同じタイトルの別のグループがすでに開いています。参加する前に招待者とアドレス（%1）を確認してください。</translation>
+    </message>
+    <message>
+        <source>Joined · inviter received your answer, waiting to be added</source>
+        <translation>参加済み · 招待者が応答を受け取りました。追加を待っています</translation>
+    </message>
+    <message>
+        <source>Joined · waiting for inviter to receive your answer</source>
+        <translation>参加済み · 招待者が応答を受け取るのを待っています</translation>
+    </message>
+    <message>
+        <source>This inviter can no longer add members to the group.</source>
+        <translation>この招待者はもうグループにメンバーを追加できません。</translation>
+    </message>
+    <message>
+        <source>This invitation has expired.</source>
+        <translation>この招待は有効期限が切れています。</translation>
+    </message>
+    <message>
+        <source>This identity is already in the group.</source>
+        <translation>この ID はすでにグループに参加しています。</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>参加</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>辞退</translation>
+    </message>
+    <message>
+        <source>No pending group invitations.</source>
+        <translation>保留中のグループ招待はありません。</translation>
+    </message>
+    <message>
+        <source>From contacts</source>
+        <translation>連絡先から選択</translation>
+    </message>
+    <message>
+        <source>Requests from strangers (%1)</source>
+        <translation>知らない人からのリクエスト（%1）</translation>
+    </message>
+    <message>
+        <source>Decline all</source>
+        <translation>すべて辞退</translation>
+    </message>
+    <message>
+        <source>Group invitation</source>
+        <translation>グループへの招待</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupLimitsDialog</name>
+    <message>
+        <source>Limits of %1</source>
+        <translation>%1 の上限</translation>
+    </message>
+    <message>
+        <source>One person may write</source>
+        <translation>1 人が書ける件数</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>In an hour</source>
+        <translation>1 時間あたり</translation>
+    </message>
+    <message>
+        <source>In a day</source>
+        <translation>1 日あたり</translation>
+    </message>
+    <message>
+        <source>In a day, first week</source>
+        <translation>最初の 1 週間（1 日あたり）</translation>
+    </message>
+    <message>
+        <source>Size of one (KB)</source>
+        <translation>1 件のサイズ (KB)</translation>
+    </message>
+    <message>
+        <source>One admin may in a day</source>
+        <translation>管理者 1 人の 1 日あたりの上限</translation>
+    </message>
+    <message>
+        <source>Let in (people)</source>
+        <translation>参加許可（人数）</translation>
+    </message>
+    <message>
+        <source>Remove and ban (% / min)</source>
+        <translation>削除と追放（% / 最小数）</translation>
+    </message>
+    <message>
+        <source>Automatic key changes per day</source>
+        <translation>1 日あたりの自動鍵変更回数</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change limits.</source>
+        <translation>上限を変更できるのはグループオーナーのみです。</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>既定値</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupPane</name>
+    <message>
+        <source>This name has not been confirmed by a nickbot yet. Click to ask.</source>
+        <translation>この名前はまだ nickbot で確認されていません。クリックして問い合わせてください。</translation>
+    </message>
+    <message>
+        <source>Check group name</source>
+        <translation>グループ名を確認</translation>
+    </message>
+    <message>
+        <source>Chat</source>
+        <translation>チャット</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>New post</source>
+        <translation>新しい投稿</translation>
+    </message>
+    <message>
+        <source>About…</source>
+        <translation>概要…</translation>
+    </message>
+    <message>
+        <source>Make it a post</source>
+        <translation>投稿にする</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>メッセージを入力…</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>送信</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>返信</translation>
+    </message>
+    <message>
+        <source>Hide for everyone</source>
+        <translation>全員に対して非表示</translation>
+    </message>
+    <message>
+        <source>Chat %1</source>
+        <translation>チャット %1</translation>
+    </message>
+    <message>
+        <source>Posts %1</source>
+        <translation>投稿 %1</translation>
+    </message>
+    <message>
+        <source>About (%1)…</source>
+        <translation>概要（%1）…</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Change key</source>
+        <translation>鍵を変更</translation>
+    </message>
+    <message>
+        <source>The key has leaked: an outsider writes into the chan.</source>
+        <translation>鍵が漏洩しました: 部外者が chan に書き込んでいます。</translation>
+    </message>
+    <message>
+        <source>This group has been silent; asking members for a newer list since %1.</source>
+        <translation>このグループから応答がありません。%1 からメンバーに新しいリストを問い合わせています。</translation>
+    </message>
+    <message>
+        <source>This group has been silent; preparing to ask members for a newer list.</source>
+        <translation>このグループから応答がありません。メンバーに新しいリストを問い合わせる準備をしています。</translation>
+    </message>
+    <message>
+        <source>Newest list from %1 (%2).</source>
+        <translation>%1 からの最新リスト（%2）。</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>続行</translation>
+    </message>
+    <message>
+        <source>Remove group</source>
+        <translation>グループを削除</translation>
+    </message>
+    <message>
+        <source>Remove silent group?</source>
+        <translation>応答のないグループを削除しますか？</translation>
+    </message>
+    <message>
+        <source>No member answered for weeks. Remove this group so you can recreate it?</source>
+        <translation>何週間もメンバーから応答がありません。再作成できるよう、このグループを削除しますか？</translation>
+    </message>
+    <message>
+        <source>The owner has been silent for 3 weeks. In another week nobody new can join.</source>
+        <translation>オーナーから 3 週間応答がありません。あと 1 週間で新しいメンバーは参加できなくなります。</translation>
+    </message>
+    <message>
+        <source>%1 can still read until the key changes.</source>
+        <translation>鍵が変更されるまで %1 はまだ閲覧できます。</translation>
+    </message>
+    <message>
+        <source>The owner identity took over this group; pending messages from the previous identity failed and can be copied below.</source>
+        <translation>オーナー ID がこのグループを引き継ぎました。以前の ID からの保留中メッセージは失敗しましたが、下からコピーできます。</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>このグループは閉鎖されています。</translation>
+    </message>
+    <message>
+        <source>Catching up with the group…</source>
+        <translation>グループと同期しています…</translation>
+    </message>
+    <message>
+        <source>Waiting for the group's first state…</source>
+        <translation>グループの最初の状態を待っています…</translation>
+    </message>
+    <message>
+        <source>Join request sent — waiting for the owner or an admin to allow you in.</source>
+        <translation>参加リクエストを送信しました — オーナーまたは管理者の承認を待っています。</translation>
+    </message>
+    <message>
+        <source>You no longer receive this group.</source>
+        <translation>このグループの受信は停止されています。</translation>
+    </message>
+    <message>
+        <source>%1 joined the group</source>
+        <translation>%1 がグループに参加しました</translation>
+    </message>
+    <message>
+        <source>%1 added %2</source>
+        <translation>%1 が %2 を追加しました</translation>
+    </message>
+    <message>
+        <source>%1 was removed from the group</source>
+        <translation>%1 がグループから削除されました</translation>
+    </message>
+    <message>
+        <source>%1 removed %2</source>
+        <translation>%1 が %2 を削除しました</translation>
+    </message>
+    <message>
+        <source>%1 left the group</source>
+        <translation>%1 がグループを退出しました</translation>
+    </message>
+    <message>
+        <source>%1 was banned</source>
+        <translation>%1 が追放されました</translation>
+    </message>
+    <message>
+        <source>%1 banned %2</source>
+        <translation>%1 が %2 を追放しました</translation>
+    </message>
+    <message>
+        <source>%1 was unbanned</source>
+        <translation>%1 の追放が解除されました</translation>
+    </message>
+    <message>
+        <source>%1 unbanned %2</source>
+        <translation>%1 が %2 の追放を解除しました</translation>
+    </message>
+    <message>
+        <source>%1 became an admin</source>
+        <translation>%1 が管理者になりました</translation>
+    </message>
+    <message>
+        <source>%1 is no longer an admin</source>
+        <translation>%1 は管理者ではなくなりました</translation>
+    </message>
+    <message>
+        <source>Group limits were updated</source>
+        <translation>グループの上限が更新されました</translation>
+    </message>
+    <message>
+        <source>The group was closed</source>
+        <translation>グループは閉鎖されました</translation>
+    </message>
+    <message>
+        <source>Group updated</source>
+        <translation>グループが更新されました</translation>
+    </message>
+    <message>
+        <source>Waits for the network</source>
+        <translation>ネットワーク待機中</translation>
+    </message>
+    <message>
+        <source>Waits for members</source>
+        <translation>メンバーの応答待ち</translation>
+    </message>
+    <message>
+        <source>Waits for rate limit</source>
+        <translation>レート制限の解除待ち</translation>
+    </message>
+    <message>
+        <source>Waits to retry</source>
+        <translation>再試行待ち</translation>
+    </message>
+    <message>
+        <source>Waiting to send</source>
+        <translation>送信待ち</translation>
+    </message>
+    <message>
+        <source>Preparing proof of work…</source>
+        <translation>プルーフ・オブ・ワークを計算中…</translation>
+    </message>
+    <message>
+        <source>Sent to network…</source>
+        <translation>ネットワークに送信しました…</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Failed: group is closed</source>
+        <translation>失敗: グループは閉鎖されています</translation>
+    </message>
+    <message>
+        <source>Failed: no longer allowed to send</source>
+        <translation>失敗: 送信が許可されなくなりました</translation>
+    </message>
+    <message>
+        <source>Failed: exceeds current group size limit</source>
+        <translation>失敗: 現在のグループ人数上限を超えています</translation>
+    </message>
+    <message>
+        <source>Failed: expired before sending</source>
+        <translation>失敗: 送信前に有効期限が切れました</translation>
+    </message>
+    <message>
+        <source>Failed: never appeared on the network</source>
+        <translation>失敗: ネットワーク上に現れませんでした</translation>
+    </message>
+    <message>
+        <source>Failed: too many members for a private group</source>
+        <translation>失敗: 非公開グループのメンバー数が多すぎます</translation>
+    </message>
+    <message>
+        <source>Failed: a group with this title already exists</source>
+        <translation>失敗: このタイトルのグループはすでに存在します</translation>
+    </message>
+    <message>
+        <source>Failed: join request timed out after 7 days</source>
+        <translation>失敗: 参加リクエストが 7 日後にタイムアウトしました</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <source>%1: %2 more</source>
+        <translation>%1: 他 %2 件</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>%1 replies</source>
+        <translation>%1 件の返信</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Hidden by %1</source>
+        <translation>%1 により非表示</translation>
+    </message>
+    <message>
+        <source>Muted message from %1</source>
+        <translation>%1 からのミュートされたメッセージ</translation>
+    </message>
+    <message>
+        <source>Copy text</source>
+        <translation>テキストをコピー</translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation>再表示</translation>
+    </message>
+    <message>
+        <source>Unmute person</source>
+        <translation>この人のミュートを解除</translation>
+    </message>
+    <message>
+        <source>Mute person</source>
+        <translation>この人をミュート</translation>
+    </message>
+    <message>
+        <source>Post: %1</source>
+        <translation>投稿: %1</translation>
+    </message>
+    <message>
+        <source>Join request</source>
+        <translation>参加リクエスト</translation>
+    </message>
+    <message>
+        <source>Group change</source>
+        <translation>グループの変更</translation>
+    </message>
+    <message>
+        <source>Group action (%1)</source>
+        <translation>グループ操作（%1）</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>[Hidden] %1</source>
+        <translation>[非表示] %1</translation>
+    </message>
+    <message>
+        <source>No posts yet</source>
+        <translation>投稿はまだありません</translation>
+    </message>
+    <message>
+        <source>This message is %1 bytes; chat messages are limited to %2 KB.</source>
+        <translation>このメッセージは %1 バイトです。チャットメッセージの上限は %2 KB です。</translation>
+    </message>
+    <message>
+        <source>Folded messages from %1</source>
+        <translation>%1 からの折りたたまれたメッセージ</translation>
+    </message>
+    <message>
+        <source>These messages are no longer in the node's cache.</source>
+        <translation>これらのメッセージはノードのキャッシュにもう残っていません。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>New group post</source>
+        <translation>新しいグループ投稿</translation>
+    </message>
+    <message>
+        <source>Post subject</source>
+        <translation>投稿の件名</translation>
+    </message>
+    <message>
+        <source>Add image…</source>
+        <translation>画像を追加…</translation>
+    </message>
+    <message>
+        <source>Attach file…</source>
+        <translation>ファイルを添付…</translation>
+    </message>
+    <message>
+        <source>%1 / %2 KB</source>
+        <translation>%1 / %2 KB</translation>
+    </message>
+    <message>
+        <source>Could not post</source>
+        <translation>投稿できませんでした</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupUndoDialog</name>
+    <message>
+        <source>Undo actions of %1</source>
+        <translation>%1 の操作を取り消す</translation>
+    </message>
+    <message>
+        <source>Undo actions from day</source>
+        <translation>操作を取り消す日付</translation>
+    </message>
+    <message>
+        <source>Checked actions will be undone (uncheck to keep):</source>
+        <translation>チェックした操作を取り消します（残すにはチェックを外してください）:</translation>
+    </message>
+    <message>
+        <source>Also dismiss %1 as admin</source>
+        <translation>%1 の管理者権限も解除する</translation>
+    </message>
+    <message>
+        <source>Preview of resulting membership</source>
+        <translation>変更後のメンバー構成プレビュー</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Undo selected</source>
+        <translation>選択した項目を取り消す</translation>
+    </message>
+    <message>
+        <source>This admin has no recent counted actions to undo.</source>
+        <translation>この管理者には取り消し可能な最近の操作がありません。</translation>
+    </message>
+    <message>
+        <source>Will come back: %1</source>
+        <translation>復帰します: %1</translation>
+    </message>
+    <message>
+        <source>Will be removed: %1</source>
+        <translation>削除されます: %1</translation>
+    </message>
+    <message>
+        <source>Will be banned again: %1</source>
+        <translation>再び追放されます: %1</translation>
+    </message>
+    <message>
+        <source>Will be unbanned: %1</source>
+        <translation>追放が解除されます: %1</translation>
+    </message>
+    <message>
+        <source>No membership changes will result from this undo.</source>
+        <translation>この取り消しによるメンバー構成の変更はありません。</translation>
+    </message>
+</context>
+<context>
     <name>bm::JoinChannelDialog</name>
     <message>
         <source>Join or create a channel</source>
@@ -1552,6 +2949,13 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::LocalApi</name>
+    <message>
+        <source>Port %1 cannot be used: %2</source>
+        <translation>ポート %1 を使用できません：%2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -1560,6 +2964,97 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Create an identity before starting a chat</source>
         <translation>チャットを始める前にIDを作成してください</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NewGroupDialog</name>
+    <message>
+        <source>Enter a group title</source>
+        <translation>グループのタイトルを入力してください</translation>
+    </message>
+    <message>
+        <source>Title can be at most %1 characters</source>
+        <translation>タイトルは最大 %1 文字です</translation>
+    </message>
+    <message>
+        <source>Title contains an unsupported character</source>
+        <translation>タイトルにサポートされていない文字が含まれています</translation>
+    </message>
+    <message>
+        <source>Group name must start with + followed by 3 to 32 letters, digits, _ or -</source>
+        <translation>グループ名は + で始まり、その後に 3〜32 文字の英数字、_ または - が続く必要があります</translation>
+    </message>
+    <message>
+        <source>New group</source>
+        <translation>新しいグループ</translation>
+    </message>
+    <message>
+        <source>Permanent title</source>
+        <translation>恒久タイトル</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>タイトル</translation>
+    </message>
+    <message>
+        <source>Permanent: restoring this group on another computer requires this title and the owner identity.</source>
+        <translation>変更不可: 別のコンピューターでこのグループを復元するには、このタイトルとオーナー ID が必要です。</translation>
+    </message>
+    <message>
+        <source>+name (optional)</source>
+        <translation>+name（任意）</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Optional, registered with your nickbot from the group's own address after its first state.</source>
+        <translation>任意。最初の状態の後に、グループ自身のアドレスから nickbot に登録されます。</translation>
+    </message>
+    <message>
+        <source>Short description (optional)</source>
+        <translation>簡単な説明（任意）</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>説明</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>オーナー</translation>
+    </message>
+    <message>
+        <source>Private — only members read and write</source>
+        <translation>非公開 — メンバーのみ閲覧・投稿可能</translation>
+    </message>
+    <message>
+        <source>Kind</source>
+        <translation>種類</translation>
+    </message>
+    <message>
+        <source>People can ask to join</source>
+        <translation>参加リクエストを受け付ける</translation>
+    </message>
+    <message>
+        <source>New members see earlier messages</source>
+        <translation>新しいメンバーも過去のメッセージを閲覧できる</translation>
+    </message>
+    <message>
+        <source>Restore group…</source>
+        <translation>グループを復元…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>作成</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>まず個人の ID を作成してください</translation>
     </message>
 </context>
 <context>
@@ -1597,7 +3092,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>アドレス</translation>
     </message>
     <message>
-        <source>Random, from the system&apos;s entropy</source>
+        <source>Random, from the system's entropy</source>
         <translation>ランダム（システムのエントロピーから）</translation>
     </message>
     <message>
@@ -1723,6 +3218,397 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>A nickname is @ or / followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
         <translation>ニックネームは @ または / に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickClient</name>
+    <message>
+        <source>Open a mailbox first</source>
+        <translation>先にメールボックスを開いてください</translation>
+    </message>
+    <message>
+        <source>Up to five nickbots can be listed</source>
+        <translation>リストに入れられるニックボットは5つまでです</translation>
+    </message>
+    <message>
+        <source>That is not a valid Bitmessage address</source>
+        <translation>有効な Bitmessage アドレスではありません</translation>
+    </message>
+    <message>
+        <source>That nickbot is listed twice</source>
+        <translation>そのニックボットは重複しています</translation>
+    </message>
+    <message>
+        <source>That is one of your own addresses</source>
+        <translation>それはあなた自身のアドレスです</translation>
+    </message>
+    <message>
+        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
+        <translation>チャンネル「anonymous」にご自身で参加しているため、これを使ってニックネームを検索できません。先に退出してください。</translation>
+    </message>
+    <message>
+        <source>Nicknames are turned off in Settings</source>
+        <translation>ニックネームは設定でオフになっています</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed</source>
+        <translation>ニックボットが登録されていません</translation>
+    </message>
+    <message>
+        <source>That nickbot is not in your list</source>
+        <translation>そのニックボットはリストにありません</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>有効なニックネームではありません。ニックネームは @、/ または # に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>アドレスを入力してください</translation>
+    </message>
+    <message>
+        <source>Search for at least %1 letters, digits, _ or -</source>
+        <translation>検索には英数字・_・- を %1 文字以上入力してください</translation>
+    </message>
+    <message>
+        <source>A search term is letters, digits, _ and - only</source>
+        <translation>検索語は英数字・_・- のみです</translation>
+    </message>
+    <message>
+        <source>Choose one of your identities</source>
+        <translation>ご自身のIDを選んでください</translation>
+    </message>
+    <message>
+        <source>That nickname is taken</source>
+        <translation>そのニックネームはすでに使われています</translation>
+    </message>
+    <message>
+        <source>That nickname is reserved</source>
+        <translation>そのニックネームは予約されています</translation>
+    </message>
+    <message>
+        <source>That is not a valid nickname</source>
+        <translation>有効なニックネームではありません</translation>
+    </message>
+    <message>
+        <source>Too many changes lately; try again tomorrow</source>
+        <translation>最近の変更が多すぎます。明日もう一度お試しください</translation>
+    </message>
+    <message>
+        <source>The nickbot is busy; try again later</source>
+        <translation>ニックボットは混み合っています。後でもう一度お試しください</translation>
+    </message>
+    <message>
+        <source>That nickname is permanent</source>
+        <translation>そのニックネームは固定されています</translation>
+    </message>
+    <message>
+        <source>A chan's nickname can only be registered from the chan itself</source>
+        <translation>チャンネルのニックネームは、そのチャンネル自身からのみ登録できます</translation>
+    </message>
+    <message>
+        <source>That nickname belongs to another address</source>
+        <translation>そのニックネームは別のアドレスのものです</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <translation>応答なし</translation>
+    </message>
+    <message>
+        <source>The nickbot refused (%1)</source>
+        <translation>ニックボットに拒否されました（%1）</translation>
+    </message>
+    <message>
+        <source>Asked for %1; waiting for the nickbot</source>
+        <translation>%1 を申請しました。ニックボットの応答を待っています</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>%1: the nickbot did not answer</source>
+        <translation>%1：ニックボットから応答がありませんでした</translation>
+    </message>
+    <message>
+        <source>No nickname</source>
+        <translation>ニックネームなし</translation>
+    </message>
+    <message>
+        <source>A check is already under way</source>
+        <translation>確認はすでに実行中です</translation>
+    </message>
+    <message>
+        <source>There are no contacts to check</source>
+        <translation>確認する連絡先がありません</translation>
+    </message>
+    <message>
+        <source>There are no identities to check</source>
+        <translation>確認する ID がありません</translation>
+    </message>
+    <message>
+        <source>That is not a valid group name. A group name is + followed by 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
+        <translation>有効なグループ名ではありません。グループ名は + に続く 3〜32 文字（最初は英字、以降は英数字、_ または -）です。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NickbotsPage</name>
+    <message>
+        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
+        <translation>ニックボットは、人々にニックネームを割り当て、検索して連絡先に追加できるようにします。先頭がデフォルトです。それぞれに色があり、ニックネームはそれを保証するニックボットの色で表示されます。</translation>
+    </message>
+    <message>
+        <source>Use nickbots</source>
+        <translation>ニックボットを使う</translation>
+    </message>
+    <message>
+        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
+        <translation>自分で頼まない限り、ニックボットには何も尋ねません。「人を探す…」と「ニックネームを確認」は「連絡先」ページにあります。検索は全員が持つチャンネルから送信されるため、ニックボットは誰が尋ねたのか分かりません。数分かかります。ニックボットをオフにすると、何も送信されません。</translation>
+    </message>
+    <message>
+        <source>Your nickbots</source>
+        <translation>ニックボット一覧</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>ニックボット</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>アドレス</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>追加…</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上へ</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下へ</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation>%1（デフォルト）</translation>
+    </message>
+    <message>
+        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
+        <translation>ニックボットが登録されていないため、検索も登録もできません。</translation>
+    </message>
+    <message>
+        <source>Five nickbots are listed, the most.</source>
+        <translation>ニックボットが5つ登録されています（上限）。</translation>
+    </message>
+    <message>
+        <source>Moving a nickbot moves its colour.</source>
+        <translation>ニックボットを移動すると、色も一緒に移動します。</translation>
+    </message>
+    <message>
+        <source>Add a nickbot</source>
+        <translation>ニックボットを追加</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>任意</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
+        <translation>ID のニックネームを取得するには、「ID」ページでその ID を選び、「ニックネーム…」を選択します。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::NicknameDialog</name>
+    <message>
+        <source>Nickname</source>
+        <translation>ニックネーム</translation>
+    </message>
+    <message>
+        <source>Nickbot</source>
+        <translation>ニックボット</translation>
+    </message>
+    <message>
+        <source>Register</source>
+        <translation>登録</translation>
+    </message>
+    <message>
+        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
+        <translation>ニックネームは @、/ または # に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。# はチャンネル専用です。</translation>
+    </message>
+    <message>
+        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
+        <translation>登録すると、IDからニックボットへ1通のメッセージが送られ、ニックボットはそのIDのアドレスを知ることになります。ニックネームとアドレスは公開されます。</translation>
+    </message>
+    <message>
+        <source>Registered: %1</source>
+        <translation>登録済み: %1</translation>
+    </message>
+    <message>
+        <source># is for chans. Start with @ for a person or / for a bot.</source>
+        <translation># はチャンネル専用です。人には @、ボットには / で始めてください。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::OpenGroupDialog</name>
+    <message>
+        <source>Open a group</source>
+        <translation>グループを開く</translation>
+    </message>
+    <message>
+        <source>+name or BM- group address</source>
+        <translation>+name または BM- グループアドレス</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>検索対象</translation>
+    </message>
+    <message>
+        <source>Join as</source>
+        <translation>参加に使用する ID</translation>
+    </message>
+    <message>
+        <source>Short note for the owner or admins (optional)</source>
+        <translation>オーナーまたは管理者への短いメモ（任意）</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>メッセージ</translation>
+    </message>
+    <message>
+        <source>The members will see your address. If the owner makes the group public, everybody will see it.</source>
+        <translation>メンバーにはあなたのアドレスが表示されます。オーナーがグループを公開にすると、誰にでも表示されます。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>参加をリクエスト</translation>
+    </message>
+    <message>
+        <source>No group is registered under that name.</source>
+        <translation>その名前で登録されたグループはありません。</translation>
+    </message>
+    <message>
+        <source>Found group address %1</source>
+        <translation>グループアドレス %1 が見つかりました</translation>
+    </message>
+    <message>
+        <source>Asking the nickbot for %1…</source>
+        <translation>nickbot に %1 を問い合わせています…</translation>
+    </message>
+    <message>
+        <source>Enter a valid +name or BM- group address.</source>
+        <translation>有効な +name または BM- グループアドレスを入力してください。</translation>
+    </message>
+    <message>
+        <source>Looking for the group's state in cached objects…</source>
+        <translation>キャッシュ済みオブジェクトからグループの状態を探しています…</translation>
+    </message>
+    <message>
+        <source>No state has been found for this address yet. For a private group without a public name, you can still wait or ask if a state arrives.</source>
+        <translation>このアドレスの状態はまだ見つかっていません。公開名のない非公開グループの場合は、そのまま待つか状態が届いたときに問い合わせることができます。</translation>
+    </message>
+    <message>
+        <source>Waiting to catch up with the network to find this group's state…</source>
+        <translation>このグループの状態を見つけるため、ネットワークとの同期を待っています…</translation>
+    </message>
+    <message>
+        <source>Private group</source>
+        <translation>非公開グループ</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>非公開</translation>
+    </message>
+    <message>
+        <source>This group is closed.</source>
+        <translation>このグループは閉鎖されています。</translation>
+    </message>
+    <message>
+        <source>Your identity is already a member.</source>
+        <translation>あなたの ID はすでにメンバーです。</translation>
+    </message>
+    <message>
+        <source>This group is not accepting join requests; ask a member for an invite.</source>
+        <translation>このグループは参加リクエストを受け付けていません。メンバーに招待を依頼してください。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::PostBox</name>
+    <message>
+        <source>What's on your mind?</source>
+        <translation>いま何を考えていますか？</translation>
+    </message>
+    <message>
+        <source>No identity to post from. Add one on the Identities page.</source>
+        <translation>投稿に使えるIDがありません。IDのページで追加してください。</translation>
+    </message>
+    <message>
+        <source>The identity this post goes from</source>
+        <translation>この投稿の送信元のID</translation>
+    </message>
+    <message>
+        <source>Post</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>Post (%1)</source>
+        <translation>投稿 (%1)</translation>
+    </message>
+    <message>
+        <source>No room left in this post for that picture.</source>
+        <translation>この投稿には、その画像を入れる余裕がありません。</translation>
+    </message>
+    <message>
+        <source>Open in the composer</source>
+        <translation>作成画面で開く</translation>
+    </message>
+    <message>
+        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
+        <translation>投稿のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな投稿ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
+    </message>
+    <message>
+        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
+        <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 投稿あたり最大 %1 です。短くしてください。</translation>
+    </message>
+    <message>
+        <source>Preparing your post (proof of work)…</source>
+        <translation>投稿を準備中（プルーフ・オブ・ワーク）…</translation>
+    </message>
+    <message>
+        <source>Sending your post…</source>
+        <translation>投稿を送信中…</translation>
+    </message>
+    <message>
+        <source>Sent. It shows in the Feed when it comes back from the network.</source>
+        <translation>送信しました。ネットワークから戻ってくると、フィードに表示されます。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent.</source>
+        <translation>投稿を送信できませんでした。</translation>
+    </message>
+    <message>
+        <source>The post could not be sent: %1</source>
+        <translation>投稿を送信できませんでした：%1</translation>
     </message>
 </context>
 <context>
@@ -2013,6 +3899,172 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::RestoreGroupDialog</name>
+    <message>
+        <source>Restore group</source>
+        <translation>グループを復元</translation>
+    </message>
+    <message>
+        <source>Exact title used when the group was created</source>
+        <translation>グループ作成時に使用した正確なタイトル</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>タイトル</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>オーナー</translation>
+    </message>
+    <message>
+        <source>Coordinator</source>
+        <translation>コーディネーター</translation>
+    </message>
+    <message>
+        <source>Compare this address with what members see in group details.</source>
+        <translation>このアドレスを、メンバーのグループ詳細に表示されるアドレスと比較してください。</translation>
+    </message>
+    <message>
+        <source>Not restored yet</source>
+        <translation>まだ復元されていません</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Newest list</source>
+        <translation>最新のリスト</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Go on</source>
+        <translation>続行</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>元に戻す</translation>
+    </message>
+    <message>
+        <source>Create a personal identity first</source>
+        <translation>まず個人の ID を作成してください</translation>
+    </message>
+    <message>
+        <source>Asking members and scanning cached objects for the latest list…</source>
+        <translation>メンバーに問い合わせて、キャッシュ済みオブジェクトから最新リストを探しています…</translation>
+    </message>
+    <message>
+        <source>unknown date</source>
+        <translation>日付不明</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members</source>
+        <translation>%1 · %2 メンバー</translation>
+    </message>
+    <message>
+        <source>%1 · %2 members · sent by %3</source>
+        <translation>%1 · %2 メンバー · %3 が送信</translation>
+    </message>
+    <message>
+        <source>Members in newest list</source>
+        <translation>最新リストのメンバー</translation>
+    </message>
+    <message>
+        <source>No members listed.</source>
+        <translation>メンバーは記載されていません。</translation>
+    </message>
+</context>
+<context>
+    <name>bm::ScopeEditor</name>
+    <message>
+        <source>Read only</source>
+        <translation>読み取りのみ</translation>
+    </message>
+    <message>
+        <source>Full access</source>
+        <translation>フルアクセス</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>カスタム</translation>
+    </message>
+    <message>
+        <source>Access:</source>
+        <translation>アクセス：</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>読み取り</translation>
+    </message>
+    <message>
+        <source>Letters and chats</source>
+        <translation>メールとチャット</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>投稿</translation>
+    </message>
+    <message>
+        <source>Identities</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>Chans</source>
+        <translation>チャンネル</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>購読</translation>
+    </message>
+    <message>
+        <source>Contacts</source>
+        <translation>連絡先</translation>
+    </message>
+    <message>
+        <source>Nickbots</source>
+        <translation>ニックボット</translation>
+    </message>
+    <message>
+        <source>See letters, chats, posts, contacts and identities</source>
+        <translation>メール、チャット、投稿、連絡先、IDを見る</translation>
+    </message>
+    <message>
+        <source>Send letters and chats; mark, move and star them</source>
+        <translation>メールとチャットを送信し、既読にする・移動する・スターを付ける</translation>
+    </message>
+    <message>
+        <source>Publish posts to your subscribers</source>
+        <translation>購読者に投稿を公開する</translation>
+    </message>
+    <message>
+        <source>Make, import and rename identities</source>
+        <translation>IDを作成・インポート・名前変更する</translation>
+    </message>
+    <message>
+        <source>Join chans</source>
+        <translation>チャンネルに参加する</translation>
+    </message>
+    <message>
+        <source>Subscribe and unsubscribe</source>
+        <translation>購読と購読解除</translation>
+    </message>
+    <message>
+        <source>Add, rename and remove contacts</source>
+        <translation>連絡先を追加・名前変更・削除する</translation>
+    </message>
+    <message>
+        <source>Look up nicknames, and register one for an identity</source>
+        <translation>ニックネームを調べ、IDにニックネームを登録する</translation>
+    </message>
+    <message>
+        <source>Nothing</source>
+        <translation>なし</translation>
+    </message>
+</context>
+<context>
     <name>bm::Session</name>
     <message>
         <source>Vault password</source>
@@ -2223,22 +4275,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>保持期間の整理で古いオブジェクトを削除しました · 一部の古いメールは復元できない可能性があります</translation>
     </message>
     <message>
-        <source>Choose a sender from this vault</source>
-        <translation>この保管庫から差出人を選んでください</translation>
-    </message>
-    <message>
-        <source>Enter a valid Bitmessage recipient address</source>
-        <translation>有効な Bitmessage の受信者アドレスを入力してください</translation>
-    </message>
-    <message>
-        <source>Subject must be one line</source>
-        <translation>件名は 1 行にしてください</translation>
-    </message>
-    <message>
-        <source>Write a message before sending</source>
-        <translation>送信する前にメッセージを書いてください</translation>
-    </message>
-    <message>
         <source>Letter queued. Follow its progress in Outbox.</source>
         <translation>メールをキューに追加しました。進行状況は送信トレイで確認できます。</translation>
     </message>
@@ -2337,6 +4373,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 · %2 in all</source>
         <translation>%1 · 合計 %2 件</translation>
+    </message>
+    <message>
+        <source>system clock is off</source>
+        <translation>システム時計にずれがあります</translation>
+    </message>
+    <message>
+        <source>Your computer's clock is off by more than 90 minutes. Set the clock so groups can sync.</source>
+        <translation>コンピューターの時計が 90 分以上ずれています。グループを同期できるよう時計を合わせてください。</translation>
+    </message>
+    <message>
+        <source>No peers connected for several minutes. Check your connection and your computer's clock.</source>
+        <translation>数分間ピアに接続できていません。ネットワーク接続とコンピューターの時計を確認してください。</translation>
+    </message>
+    <message>
+        <source>This identity owns open groups: %1. Deleting it permanently loses owner control of those groups.
+
+</source>
+        <translation>この ID は開いているグループ（%1）のオーナーです。削除すると、これらのグループのオーナー権限が永久に失われます。
+
+</translation>
+    </message>
+    <message>
+        <source>Unknown group action</source>
+        <translation>不明なグループ操作</translation>
+    </message>
+    <message>
+        <source>Invitation not found</source>
+        <translation>招待が見つかりません</translation>
+    </message>
+    <message>
+        <source>This letter does not contain a valid group invitation</source>
+        <translation>このメールには有効なグループ招待が含まれていません</translation>
+    </message>
+    <message>
+        <source>Invitation could not be opened</source>
+        <translation>招待を開けませんでした</translation>
     </message>
 </context>
 <context>
@@ -2550,7 +4622,7 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <translation>ルーターがポート転送を拒否しました: %1</translation>
     </message>
     <message>
-        <source>The router&apos;s internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
+        <source>The router's internet address %1 is shared by the provider (carrier-grade NAT): incoming connections cannot reach it</source>
         <translation>ルーターのインターネットアドレス %1 はプロバイダーが共有しています（キャリアグレード NAT）。外部からの接続は届きません</translation>
     </message>
     <message>
@@ -2633,321 +4705,49 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Outgoing: %1 · incoming: %2</source>
         <translation>発信: %1 · 着信: %2</translation>
     </message>
-</context>
-<context>
-    <name>bm::FindPeopleDialog</name>
     <message>
-        <source>Find people</source>
-        <translation>人を探す</translation>
+        <source>Sounds</source>
+        <translation>サウンド</translation>
     </message>
     <message>
-        <source>Ask a nickbot. Type a nickname (@ben), a name to search for (at least 4 letters) or an address (BM-…). The answer takes a few minutes: you can close this window and come back.</source>
-        <translation>ニックボットに尋ねます。ニックネーム（@ben）、検索する名前（4文字以上）、またはアドレス（BM-…）を入力してください。応答には数分かかります。このウィンドウを閉じて、あとで戻ってくることもできます。</translation>
+        <source>Play a sound for new messages</source>
+        <translation>新しいメッセージでサウンドを再生</translation>
     </message>
     <message>
-        <source>Nickbot</source>
-        <translation>ニックボット</translation>
+        <source>New letters and chats play the chosen theme's sound.</source>
+        <translation>新しいメールやチャットで選択したテーマのサウンドを再生します。</translation>
     </message>
     <message>
-        <source>Search</source>
-        <translation>検索</translation>
+        <source>Add theme from ZIP…</source>
+        <translation>ZIP からテーマを追加…</translation>
     </message>
     <message>
-        <source>Find</source>
-        <translation>検索対象</translation>
+        <source>A theme is a ZIP holding new-chat.wav and new-mail.wav, at its top level or in one folder inside it. The sounds must be 16-bit PCM WAV at a rate the output device plays.</source>
+        <translation>テーマは、最上位または中の 1 つのフォルダーに new-chat.wav と new-mail.wav を含む ZIP です。音声は出力デバイスが再生できるサンプルレートの 16 ビット PCM WAV である必要があります。</translation>
     </message>
     <message>
-        <source>Nickname</source>
-        <translation>ニックネーム</translation>
+        <source>New chat message</source>
+        <translation>新しいチャットメッセージ</translation>
     </message>
     <message>
-        <source>Address</source>
-        <translation>アドレス</translation>
+        <source>New email</source>
+        <translation>新しいメール</translation>
     </message>
     <message>
-        <source>In contacts</source>
-        <translation>連絡先にあり</translation>
+        <source>Play</source>
+        <translation>再生</translation>
     </message>
     <message>
-        <source>No nickbot is listed. Add one in Settings &gt; Nickbots.</source>
-        <translation>ニックボットが登録されていません。設定 &gt; ニックボットで追加してください。</translation>
+        <source>%1 (built-in)</source>
+        <translation>%1（組み込み）</translation>
     </message>
     <message>
-        <source>Add to contacts</source>
-        <translation>連絡先に追加</translation>
+        <source>Add a sound theme</source>
+        <translation>サウンドテーマを追加</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>閉じる</translation>
-    </message>
-    <message>
-        <source>Asked %1. The answer takes a few minutes.</source>
-        <translation>%1 に問い合わせました。応答には数分かかります。</translation>
-    </message>
-    <message>
-        <source>yes</source>
-        <translation>はい</translation>
-    </message>
-    <message>
-        <source>%1 knows no one by that.</source>
-        <translation>%1 にはそれに該当する人がいません。</translation>
-    </message>
-    <message>
-        <source>Found: %1. There are more: search for more letters.</source>
-        <translation>見つかった数：%1。ほかにもあります。もっと多くの文字で検索してください。</translation>
-    </message>
-    <message>
-        <source>Found: %1.</source>
-        <translation>見つかった数：%1。</translation>
-    </message>
-    <message>
-        <source>Added to your contacts: %1.</source>
-        <translation>連絡先に追加した数：%1。</translation>
-    </message>
-    <message>
-        <source>Your identity</source>
-        <translation>あなたの ID</translation>
-    </message>
-    <message>
-        <source>Your chan</source>
-        <translation>あなたのチャンネル</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickbotsPage</name>
-    <message>
-        <source>A nickbot gives people nicknames you can search for and add to your contacts. The first one is the default. Each has a colour, and a nickname is shown in the colour of the nickbot that vouches for it.</source>
-        <translation>ニックボットは、人々にニックネームを割り当て、検索して連絡先に追加できるようにします。先頭がデフォルトです。それぞれに色があり、ニックネームはそれを保証するニックボットの色で表示されます。</translation>
-    </message>
-    <message>
-        <source>Use nickbots</source>
-        <translation>ニックボットを使う</translation>
-    </message>
-    <message>
-        <source>Nothing is asked of a nickbot unless you ask: Find people… and Check nicknames are on the Contacts page. A lookup is sent from a chan that everybody has, so the nickbot cannot tell who asks. It takes a few minutes. Turn nickbots off and nothing is sent at all.</source>
-        <translation>自分で頼まない限り、ニックボットには何も尋ねません。「人を探す…」と「ニックネームを確認」は「連絡先」ページにあります。検索は全員が持つチャンネルから送信されるため、ニックボットは誰が尋ねたのか分かりません。数分かかります。ニックボットをオフにすると、何も送信されません。</translation>
-    </message>
-    <message>
-        <source>Your nickbots</source>
-        <translation>ニックボット一覧</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>ニックボット</translation>
-    </message>
-    <message>
-        <source>Address</source>
-        <translation>アドレス</translation>
-    </message>
-    <message>
-        <source>Add…</source>
-        <translation>追加…</translation>
-    </message>
-    <message>
-        <source>Move up</source>
-        <translation>上へ</translation>
-    </message>
-    <message>
-        <source>Move down</source>
-        <translation>下へ</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <translation>削除</translation>
-    </message>
-    <message>
-        <source>%1 (default)</source>
-        <translation>%1（デフォルト）</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed, so nothing can be looked up or registered.</source>
-        <translation>ニックボットが登録されていないため、検索も登録もできません。</translation>
-    </message>
-    <message>
-        <source>Five nickbots are listed, the most.</source>
-        <translation>ニックボットが5つ登録されています（上限）。</translation>
-    </message>
-    <message>
-        <source>Moving a nickbot moves its colour.</source>
-        <translation>ニックボットを移動すると、色も一緒に移動します。</translation>
-    </message>
-    <message>
-        <source>Add a nickbot</source>
-        <translation>ニックボットを追加</translation>
-    </message>
-    <message>
-        <source>Optional</source>
-        <translation>任意</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>名前</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>追加</translation>
-    </message>
-    <message>
-        <source>To get a nickname for one of your identities, select it on the Identities page and choose Nickname…</source>
-        <translation>ID のニックネームを取得するには、「ID」ページでその ID を選び、「ニックネーム…」を選択します。</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NickClient</name>
-    <message>
-        <source>Open a mailbox first</source>
-        <translation>先にメールボックスを開いてください</translation>
-    </message>
-    <message>
-        <source>Up to five nickbots can be listed</source>
-        <translation>リストに入れられるニックボットは5つまでです</translation>
-    </message>
-    <message>
-        <source>That is not a valid Bitmessage address</source>
-        <translation>有効な Bitmessage アドレスではありません</translation>
-    </message>
-    <message>
-        <source>That nickbot is listed twice</source>
-        <translation>そのニックボットは重複しています</translation>
-    </message>
-    <message>
-        <source>That is one of your own addresses</source>
-        <translation>それはあなた自身のアドレスです</translation>
-    </message>
-    <message>
-        <source>You have joined the chan “anonymous” yourself, so nicknames cannot be looked up through it. Leave it first.</source>
-        <translation>チャンネル「anonymous」にご自身で参加しているため、これを使ってニックネームを検索できません。先に退出してください。</translation>
-    </message>
-    <message>
-        <source>Nicknames are turned off in Settings</source>
-        <translation>ニックネームは設定でオフになっています</translation>
-    </message>
-    <message>
-        <source>No nickbot is listed</source>
-        <translation>ニックボットが登録されていません</translation>
-    </message>
-    <message>
-        <source>That nickbot is not in your list</source>
-        <translation>そのニックボットはリストにありません</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname. A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -.</source>
-        <translation>有効なニックネームではありません。ニックネームは @、/ または # に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。</translation>
-    </message>
-    <message>
-        <source>Enter an address</source>
-        <translation>アドレスを入力してください</translation>
-    </message>
-    <message>
-        <source>Search for at least %1 letters, digits, _ or -</source>
-        <translation>検索には英数字・_・- を %1 文字以上入力してください</translation>
-    </message>
-    <message>
-        <source>A search term is letters, digits, _ and - only</source>
-        <translation>検索語は英数字・_・- のみです</translation>
-    </message>
-    <message>
-        <source>Choose one of your identities</source>
-        <translation>ご自身のIDを選んでください</translation>
-    </message>
-    <message>
-        <source>That nickname is taken</source>
-        <translation>そのニックネームはすでに使われています</translation>
-    </message>
-    <message>
-        <source>That nickname is reserved</source>
-        <translation>そのニックネームは予約されています</translation>
-    </message>
-    <message>
-        <source>That is not a valid nickname</source>
-        <translation>有効なニックネームではありません</translation>
-    </message>
-    <message>
-        <source>Too many changes lately; try again tomorrow</source>
-        <translation>最近の変更が多すぎます。明日もう一度お試しください</translation>
-    </message>
-    <message>
-        <source>The nickbot is busy; try again later</source>
-        <translation>ニックボットは混み合っています。後でもう一度お試しください</translation>
-    </message>
-    <message>
-        <source>That nickname is permanent</source>
-        <translation>そのニックネームは固定されています</translation>
-    </message>
-    <message>
-        <source>A chan's nickname can only be registered from the chan itself</source>
-        <translation>チャンネルのニックネームは、そのチャンネル自身からのみ登録できます</translation>
-    </message>
-    <message>
-        <source>That nickname belongs to another address</source>
-        <translation>そのニックネームは別のアドレスのものです</translation>
-    </message>
-    <message>
-        <source>No answer</source>
-        <translation>応答なし</translation>
-    </message>
-    <message>
-        <source>The nickbot refused (%1)</source>
-        <translation>ニックボットに拒否されました（%1）</translation>
-    </message>
-    <message>
-        <source>Asked for %1; waiting for the nickbot</source>
-        <translation>%1 を申請しました。ニックボットの応答を待っています</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>%1: the nickbot did not answer</source>
-        <translation>%1：ニックボットから応答がありませんでした</translation>
-    </message>
-    <message>
-        <source>No nickname</source>
-        <translation>ニックネームなし</translation>
-    </message>
-    <message>
-        <source>A check is already under way</source>
-        <translation>確認はすでに実行中です</translation>
-    </message>
-    <message>
-        <source>There are no contacts to check</source>
-        <translation>確認する連絡先がありません</translation>
-    </message>
-    <message>
-        <source>There are no identities to check</source>
-        <translation>確認する ID がありません</translation>
-    </message>
-</context>
-<context>
-    <name>bm::NicknameDialog</name>
-    <message>
-        <source>Nickname</source>
-        <translation>ニックネーム</translation>
-    </message>
-    <message>
-        <source>Nickbot</source>
-        <translation>ニックボット</translation>
-    </message>
-    <message>
-        <source>Register</source>
-        <translation>登録</translation>
-    </message>
-    <message>
-        <source>A nickname is @, / or # followed by a name of 3 to 32 characters: a letter, then letters, digits, _ or -. # is for chans only.</source>
-        <translation>ニックネームは @、/ または # に、3〜32文字の名前（英字で始まり、続けて英数字・_・-）を続けたものです。# はチャンネル専用です。</translation>
-    </message>
-    <message>
-        <source>Registering sends one message from the identity to the nickbot, which then knows the identity's address; the nickname and the address are public.</source>
-        <translation>登録すると、IDからニックボットへ1通のメッセージが送られ、ニックボットはそのIDのアドレスを知ることになります。ニックネームとアドレスは公開されます。</translation>
-    </message>
-    <message>
-        <source>Registered: %1</source>
-        <translation>登録済み: %1</translation>
-    </message>
-    <message>
-        <source># is for chans. Start with @ for a person or / for a bot.</source>
-        <translation># はチャンネル専用です。人には @、ボットには / で始めてください。</translation>
+        <source>Sound themes (*.zip)</source>
+        <translation>サウンドテーマ (*.zip)</translation>
     </message>
 </context>
 <context>
@@ -3015,390 +4815,6 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>%1 says %2 is %3</source>
         <translation>%1 によると、%2 は %3 です</translation>
-    </message>
-</context>
-<context>
-    <name>bm::PostBox</name>
-    <message>
-        <source>What's on your mind?</source>
-        <translation>いま何を考えていますか？</translation>
-    </message>
-    <message>
-        <source>No identity to post from. Add one on the Identities page.</source>
-        <translation>投稿に使えるIDがありません。IDのページで追加してください。</translation>
-    </message>
-    <message>
-        <source>The identity this post goes from</source>
-        <translation>この投稿の送信元のID</translation>
-    </message>
-    <message>
-        <source>Post</source>
-        <translation>投稿</translation>
-    </message>
-    <message>
-        <source>Post (%1)</source>
-        <translation>投稿 (%1)</translation>
-    </message>
-    <message>
-        <source>No room left in this post for that picture.</source>
-        <translation>この投稿には、その画像を入れる余裕がありません。</translation>
-    </message>
-    <message>
-        <source>Open in the composer</source>
-        <translation>作成画面で開く</translation>
-    </message>
-    <message>
-        <source>The post's size, out of the most one Bitmessage object carries. Larger posts also take longer to prepare (proof of work).</source>
-        <translation>投稿のサイズ（Bitmessage オブジェクト 1 つで運べる上限に対して）。大きな投稿ほど準備（プルーフ・オブ・ワーク）に時間がかかります。</translation>
-    </message>
-    <message>
-        <source>Too large to send: Bitmessage carries at most %1 per post. Shorten it.</source>
-        <translation>大きすぎて送信できません：Bitmessage で送れるのは 1 投稿あたり最大 %1 です。短くしてください。</translation>
-    </message>
-    <message>
-        <source>Preparing your post (proof of work)…</source>
-        <translation>投稿を準備中（プルーフ・オブ・ワーク）…</translation>
-    </message>
-    <message>
-        <source>Sending your post…</source>
-        <translation>投稿を送信中…</translation>
-    </message>
-    <message>
-        <source>Sent. It shows in the Feed when it comes back from the network.</source>
-        <translation>送信しました。ネットワークから戻ってくると、フィードに表示されます。</translation>
-    </message>
-    <message>
-        <source>The post could not be sent.</source>
-        <translation>投稿を送信できませんでした。</translation>
-    </message>
-    <message>
-        <source>The post could not be sent: %1</source>
-        <translation>投稿を送信できませんでした：%1</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ApiPage</name>
-    <message>
-        <source>Copy</source>
-        <translation>コピー</translation>
-    </message>
-    <message>
-        <source>Programs and AI assistants on this computer can use ynotbit: read your mail and, as far as you allow, send letters, chats and posts. Other computers and web pages cannot connect.</source>
-        <translation>このコンピューター上のプログラムや AI アシスタントは ynotbit を使えます。メールを読み、許可した範囲でメール、チャット、投稿を送信できます。ほかのコンピューターやウェブページからは接続できません。</translation>
-    </message>
-    <message>
-        <source>How programs and assistants use it</source>
-        <translation>プログラムやアシスタントからの使い方</translation>
-    </message>
-    <message>
-        <source>Port</source>
-        <translation>ポート</translation>
-    </message>
-    <message>
-        <source>REST API</source>
-        <translation>REST API</translation>
-    </message>
-    <message>
-        <source>Let programs use the REST API and the event stream</source>
-        <translation>プログラムに REST API とイベントストリームの使用を許可する</translation>
-    </message>
-    <message>
-        <source>A program sends one of these keys with each request and may do only what its key allows. Revoke a key and the program can no longer connect.</source>
-        <translation>プログラムはリクエストごとにこれらのキーのいずれかを送り、そのキーで許可されたことだけを行えます。キーを取り消すと、そのプログラムは接続できなくなります。</translation>
-    </message>
-    <message>
-        <source>Name</source>
-        <translation>名前</translation>
-    </message>
-    <message>
-        <source>Access</source>
-        <translation>アクセス</translation>
-    </message>
-    <message>
-        <source>Made</source>
-        <translation>作成日時</translation>
-    </message>
-    <message>
-        <source>Last used</source>
-        <translation>最終使用</translation>
-    </message>
-    <message>
-        <source>New key…</source>
-        <translation>新しいキー…</translation>
-    </message>
-    <message>
-        <source>Change access…</source>
-        <translation>アクセスを変更…</translation>
-    </message>
-    <message>
-        <source>Revoke</source>
-        <translation>取り消す</translation>
-    </message>
-    <message>
-        <source>Open the API explorer</source>
-        <translation>API エクスプローラーを開く</translation>
-    </message>
-    <message>
-        <source>Read the REST API&apos;s documentation and try it, in your browser</source>
-        <translation>REST API のドキュメントをブラウザーで読み、試す</translation>
-    </message>
-    <message>
-        <source>AI assistants (MCP)</source>
-        <translation>AI アシスタント（MCP）</translation>
-    </message>
-    <message>
-        <source>Let AI assistants use ynotbit (MCP)</source>
-        <translation>AI アシスタントに ynotbit の使用を許可する（MCP）</translation>
-    </message>
-    <message>
-        <source>Claude and other assistants that speak MCP may do what you allow here. No tool can see or make private keys.</source>
-        <translation>Claude など MCP に対応したアシスタントは、ここで許可したことを行えます。秘密鍵を見たり作ったりできるツールはありません。</translation>
-    </message>
-    <message>
-        <source>Ask me before an assistant sends a letter, a chat or a post, or registers a nickname</source>
-        <translation>アシスタントがメール・チャット・投稿を送信する前やニックネームを登録する前に確認する</translation>
-    </message>
-    <message>
-        <source>Connect an assistant…</source>
-        <translation>アシスタントを接続…</translation>
-    </message>
-    <message>
-        <source>Recent activity</source>
-        <translation>最近のアクティビティ</translation>
-    </message>
-    <message>
-        <source>The last requests, kept until the app quits</source>
-        <translation>最近のリクエスト（アプリを終了するまで保持）</translation>
-    </message>
-    <message>
-        <source>On, at http://127.0.0.1:%1 (this computer only)</source>
-        <translation>オン：http://127.0.0.1:%1（このコンピューターのみ）</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>オフ</translation>
-    </message>
-    <message>
-        <source>Never</source>
-        <translation>なし</translation>
-    </message>
-    <message>
-        <source>What uses it, such as Backup script</source>
-        <translation>使うもの（例：バックアップスクリプト）</translation>
-    </message>
-    <message>
-        <source>New key</source>
-        <translation>新しいキー</translation>
-    </message>
-    <message>
-        <source>The new key</source>
-        <translation>作成したキー</translation>
-    </message>
-    <message>
-        <source>Copy the key now and give it to the program: it is shown only this once. ynotbit keeps only a fingerprint of it.</source>
-        <translation>今すぐキーをコピーしてプログラムに渡してください。表示されるのはこの一度だけです。ynotbit はキーのフィンガープリントだけを保存します。</translation>
-    </message>
-    <message>
-        <source>To try it:</source>
-        <translation>試すには：</translation>
-    </message>
-    <message>
-        <source>Change access</source>
-        <translation>アクセスを変更</translation>
-    </message>
-    <message>
-        <source>Revoke the key</source>
-        <translation>キーを取り消す</translation>
-    </message>
-    <message>
-        <source>Revoke the key “%1”? A program that uses it can no longer connect.</source>
-        <translation>キー「%1」を取り消しますか？このキーを使うプログラムは接続できなくなります。</translation>
-    </message>
-    <message>
-        <source>Connect an assistant</source>
-        <translation>アシスタントを接続</translation>
-    </message>
-    <message>
-        <source>Make a new token? The assistant you gave the last one to can no longer connect until you give it the new one.</source>
-        <translation>新しいトークンを作成しますか？前のトークンを渡したアシスタントは、新しいトークンを渡すまで接続できなくなります。</translation>
-    </message>
-    <message>
-        <source>Make a new token</source>
-        <translation>新しいトークンを作成</translation>
-    </message>
-    <message>
-        <source>Give your assistant this token: it is shown only this once. The assistant can use ynotbit while the app runs with the vault unlocked.</source>
-        <translation>このトークンをアシスタントに渡してください。表示されるのはこの一度だけです。アプリが起動していて保管庫のロックが解除されている間、アシスタントは ynotbit を使えます。</translation>
-    </message>
-    <message>
-        <source>Claude Code: run in a terminal</source>
-        <translation>Claude Code：ターミナルで実行</translation>
-    </message>
-    <message>
-        <source>Assistants that connect over HTTP (a JSON setting)</source>
-        <translation>HTTP で接続するアシスタント（JSON の設定）</translation>
-    </message>
-    <message>
-        <source>Assistants that start a program, such as Claude Desktop (a JSON setting)</source>
-        <translation>プログラムを起動するアシスタント（Claude Desktop など、JSON の設定）</translation>
-    </message>
-    <message>
-        <source>your default identity</source>
-        <translation>既定の ID</translation>
-    </message>
-    <message>
-        <source>Allow the assistant?</source>
-        <translation>アシスタントに許可しますか？</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a chat message</source>
-        <translation>AI アシスタントがチャットメッセージの送信を求めています</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to publish a post to your subscribers</source>
-        <translation>AI アシスタントが購読者への投稿の公開を求めています</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to register a nickname</source>
-        <translation>AI アシスタントがニックネームの登録を求めています</translation>
-    </message>
-    <message>
-        <source>An AI assistant asks to send a letter</source>
-        <translation>AI アシスタントがメールの送信を求めています</translation>
-    </message>
-    <message>
-        <source>It calls itself “%1”.</source>
-        <translation>自称「%1」。</translation>
-    </message>
-    <message>
-        <source>Identity</source>
-        <translation>ID</translation>
-    </message>
-    <message>
-        <source>Nickname</source>
-        <translation>ニックネーム</translation>
-    </message>
-    <message>
-        <source>From</source>
-        <translation>差出人</translation>
-    </message>
-    <message>
-        <source>To</source>
-        <translation>宛先</translation>
-    </message>
-    <message>
-        <source>Subject</source>
-        <translation>件名</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>ファイル</translation>
-    </message>
-    <message>
-        <source>With no answer in %1 minutes, nothing is sent.</source>
-        <translation>%1 分以内に応答がなければ、何も送信されません。</translation>
-    </message>
-    <message>
-        <source>Allow</source>
-        <translation>許可</translation>
-    </message>
-    <message>
-        <source>Deny</source>
-        <translation>拒否</translation>
-    </message>
-</context>
-<context>
-    <name>bm::LocalApi</name>
-    <message>
-        <source>Port %1 cannot be used: %2</source>
-        <translation>ポート %1 を使用できません：%2</translation>
-    </message>
-</context>
-<context>
-    <name>bm::ScopeEditor</name>
-    <message>
-        <source>Read only</source>
-        <translation>読み取りのみ</translation>
-    </message>
-    <message>
-        <source>Full access</source>
-        <translation>フルアクセス</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>カスタム</translation>
-    </message>
-    <message>
-        <source>Access:</source>
-        <translation>アクセス：</translation>
-    </message>
-    <message>
-        <source>Read</source>
-        <translation>読み取り</translation>
-    </message>
-    <message>
-        <source>Letters and chats</source>
-        <translation>メールとチャット</translation>
-    </message>
-    <message>
-        <source>Posts</source>
-        <translation>投稿</translation>
-    </message>
-    <message>
-        <source>Identities</source>
-        <translation>ID</translation>
-    </message>
-    <message>
-        <source>Chans</source>
-        <translation>チャンネル</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>購読</translation>
-    </message>
-    <message>
-        <source>Contacts</source>
-        <translation>連絡先</translation>
-    </message>
-    <message>
-        <source>Nickbots</source>
-        <translation>ニックボット</translation>
-    </message>
-    <message>
-        <source>See letters, chats, posts, contacts and identities</source>
-        <translation>メール、チャット、投稿、連絡先、IDを見る</translation>
-    </message>
-    <message>
-        <source>Send letters and chats; mark, move and star them</source>
-        <translation>メールとチャットを送信し、既読にする・移動する・スターを付ける</translation>
-    </message>
-    <message>
-        <source>Publish posts to your subscribers</source>
-        <translation>購読者に投稿を公開する</translation>
-    </message>
-    <message>
-        <source>Make, import and rename identities</source>
-        <translation>IDを作成・インポート・名前変更する</translation>
-    </message>
-    <message>
-        <source>Join chans</source>
-        <translation>チャンネルに参加する</translation>
-    </message>
-    <message>
-        <source>Subscribe and unsubscribe</source>
-        <translation>購読と購読解除</translation>
-    </message>
-    <message>
-        <source>Add, rename and remove contacts</source>
-        <translation>連絡先を追加・名前変更・削除する</translation>
-    </message>
-    <message>
-        <source>Look up nicknames, and register one for an identity</source>
-        <translation>ニックネームを調べ、IDにニックネームを登録する</translation>
-    </message>
-    <message>
-        <source>Nothing</source>
-        <translation>なし</translation>
     </message>
 </context>
 </TS>

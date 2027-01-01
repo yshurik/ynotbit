@@ -384,10 +384,10 @@ void GroupPane::refresh() {
     if (postByteLimit_ <= 0)
         postByteLimit_ = 261000;
 
-    const bool canWrite = info["hasState"].toBool() && info["receives"].toBool() &&
-                          info["isMember"].toBool() && !info["closed"].toBool();
-    composeBox_->setVisible(canWrite);
-    newPostBtn_->setEnabled(canWrite);
+    canWrite_ = info["hasState"].toBool() && info["receives"].toBool() &&
+                info["isMember"].toBool() && !info["closed"].toBool();
+    composeBox_->setVisible(canWrite_);
+    newPostBtn_->setEnabled(canWrite_);
 
     rebuildBanners(info);
     rebuildChat(info);
@@ -922,7 +922,7 @@ void GroupPane::updateComposerState() {
         tooLongLabel_->setText(tr("This message is %1 bytes; chat messages are limited to %2 KB.")
                                    .arg(bytes)
                                    .arg(qMax<qint64>(1, chatByteLimit_ / 1024)));
-    sendBtn_->setEnabled(!text.trimmed().isEmpty() && !tooLong && composeBox_->isVisible());
+    sendBtn_->setEnabled(!text.trimmed().isEmpty() && !tooLong && canWrite_);
 }
 
 void GroupPane::sendChat() {
