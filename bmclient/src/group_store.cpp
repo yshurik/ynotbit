@@ -268,7 +268,8 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE TABLE IF NOT EXISTS group_aside(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,gap INTEGER NOT NULL,sent INTEGER NOT NULL,"
           "created INTEGER NOT NULL,rev INTEGER NOT NULL,sha256 BLOB NOT NULL,published INTEGER "
-          "NOT NULL,sender TEXT NOT NULL,answer INTEGER NOT NULL,object BLOB NOT NULL,"
+          "NOT NULL,sender TEXT NOT NULL,answer INTEGER NOT NULL,taken_rev INTEGER NOT NULL "
+          "DEFAULT 0,taken_sha256 BLOB NOT NULL DEFAULT X'',object BLOB NOT NULL,"
           "PRIMARY KEY(group_address,gap,sent))",
           // The groups that the user has removed: an `owner` message does not open one again. A
           // row goes when its group is added again, and only a removal by the user makes one.

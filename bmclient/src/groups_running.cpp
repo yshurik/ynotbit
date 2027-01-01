@@ -456,16 +456,14 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
         // Done: the newest state has it, or had it. A done one stays done when that state may have
         // dropped its tag: after 28 days, or because `applied` is full. One that takes over is done
         // also when the state went on from what it names, without it: another computer of the owner
-        // was faster. One about a late state that was never carried out is done once that state is
-        // taken.
+        // was faster. One about a late state is done once that state is taken.
         if (valid && run.newest &&
             (std::count(applied.begin(), applied.end(), group::tagOf(shown.me, said->id)) ||
              (order.state == State::Done &&
               (takesGoing || run.newest->seen.first > order.time / 1000 + group::kStateLife ||
                applied.size() >= group::kMaxApplied)) ||
              (takesGoing && wentOn(*takes)) ||
-             (takesLate && !order.earlier &&
-              run.aside.sent->answer == GroupStore::Aside::Answer::Taken))) {
+             (takesLate && run.aside.sent->answer == GroupStore::Aside::Answer::Taken))) {
             if (run.newest->seen.last - order.time / 1000 > kOrderKept) {
                 remove(store, order);
                 continue;

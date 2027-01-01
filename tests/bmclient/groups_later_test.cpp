@@ -698,3 +698,192 @@ TEST(groups_later_ban_owner) {
     CHECK_EQ(outbox(alice, address), std::string("order done"));
     CHECK(!alice.client->groups().sentBack(*alice.mailbox, *alice.vault, address));
 }
+
+// Both computers of the owner press Take it over at the same time: the loser does not run its
+// order again after the winner's state arrives, also when the winner has already moved on and
+// dismissed an admin whom the taken state had appointed.
+TEST(groups_later_two_takeover) {
+    const EasyWork easy;
+    // Part 1: simultaneous takeover does not publish a second takeover state.
+    {
+        Late w;
+        Reader pc2 = copyOf(w.alice);
+        w.goesOn();
+        late(pc2, w.alice, kGoneOn + kHour);
+        goOn({&pc2}, kGoneOn + kHour);
+        late(w.carol, w.alice, kBack);
+        goOn({&w.carol}, kBack);
+        goOn({&w.carol, &w.alice, &pc2}, kBack + kHour);
+
+        const int64_t when = kBack + 2 * kHour;
+        const Bytes waiting = w.waiting(w.alice);
+        give(w.alice, w.group, takingOver(waiting), when);
+        give(pc2, w.group, takingOver(waiting), when);
+        handOut(w.alice, when);
+        handOut(pc2, when);
+        pass({&w.alice, &pc2}, when);
+        goOn({&w.alice, &pc2}, when);
+        CHECK_EQ(newestState(w.alice, w.address).rev, int64_t(1019));
+        CHECK_EQ(newestState(pc2, w.address).rev, int64_t(1019));
+        CHECK_EQ(outbox(w.alice, w.address), std::string("order done"));
+        CHECK_EQ(outbox(pc2, w.address), std::string("order done"));
+    }
+
+    // Part 2: winner takes over (ben becomes admin) and dismisses ben in rev 1020 before loser
+    // hears any of it; loser gets S1, S2 and 1020 together and does not re-appoint ben.
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    admit(group, {"carol", "dave"});
+    group.draft.list.admins.clear();
+    group.draft.rev = 16;
+    const Bytes first = group.state(kPublished);
+    group.draft.rev = 19;
+    group.draft.list.admins = {person("ben").address};
+    group.letIn("erin", kDayMade);
+    group.nextChan();
+    const Bytes branch = group.state(kPublished + kDay);
+    const std::string address = group.address();
+
+    Reader pc1{bmc::test::tempDir(), "alice"}, carol{bmc::test::tempDir(), "carol"};
+    CHECK(opensAt(pc1, group, kNow));
+    CHECK(opensAt(carol, group, kNow));
+    pc1.get(first, kPublished);
+    carol.get(first, kPublished);
+    carol.get(branch, kPublished + kDay);
+    goOn({&pc1}, kNow);
+    goOn({&carol}, kNow);
+    Reader pc2 = copyOf(pc1);
+
+    goOn({&pc1}, kSilent);
+    goOn({&pc1}, kGoneOn);
+    late(pc2, pc1, kGoneOn + kHour);
+    goOn({&pc2}, kGoneOn + kHour);
+    late(carol, pc1, kBack);
+    goOn({&carol}, kBack);
+    goOn({&carol, &pc1, &pc2}, kBack + kHour);
+
+    const int64_t when = kBack + 2 * kHour;
+    const auto sent = pc1.client->groups().sentBack(*pc1.mailbox, *pc1.vault, address);
+    CHECK(sent && sent->canTakeOver);
+    give(pc1, group, takingOver(sent->state.sha256), when);
+    give(pc2, group, takingOver(sent->state.sha256), when);
+    handOut(pc1, when);
+    handOut(pc2, when);
+
+    Bytes b1, b2;
+    for (const Bytes &o : spooled(pc1))
+        if (bmc::Wire::decodeBroadcast(o, address))
+            b1 = o;
+    for (const Bytes &o : spooled(pc2))
+        if (bmc::Wire::decodeBroadcast(o, address))
+            b2 = o;
+    Reader *winner = &pc1, *loser = &pc2;
+    if (shaOf(address, b2) < shaOf(address, b1))
+        std::swap(winner, loser);
+
+    pass({winner}, when);
+    goOn({winner}, when);
+    CHECK(std::count(newestState(*winner, address).list.admins.begin(),
+                     newestState(*winner, address).list.admins.end(), person("ben").address) == 1);
+
+    bmc::group::Order dismiss;
+    dismiss.admins.emplace();
+    give(*winner, group, std::move(dismiss), when + 600);
+    goOn({winner}, when + 600);
+    CHECK(newestState(*winner, address).list.admins.empty());
+
+    pass({loser}, when + 600);
+    late(*loser, *winner, when + 600);
+    goOn({loser, winner}, when + 600);
+    CHECK_EQ(newestState(*winner, address).rev, int64_t(1020));
+    CHECK_EQ(newestState(*loser, address).rev, int64_t(1020));
+    CHECK(newestState(*winner, address).list.admins.empty());
+    CHECK_EQ(outbox(*loser, address), std::string("order done"));
+}
+
+// A rival at the same rev that beats the state which took 20 over takes Taken back: an offline
+// order runs on top of the rival, and without an order 20 is offered again so a later 21 does not
+// promote 20 to base and lose erin.
+TEST(groups_later_rival_taken) {
+    const EasyWork easy;
+    const auto makeRival = [](Late &w, const Bytes &named, const Bytes &s1Sha, int64_t when) {
+        auto draft = openedBy("alice", w.address, named);
+        ++draft.rev;
+        draft.about = "rival";
+        std::string body;
+        do
+            body = bmc::group::writeState(draft, w.group.coordinator, bmc::group::Seal::draw());
+        while (!(bmc::hash(bmc::Digest::Sha256, bmc::view(body)) < s1Sha));
+        return bmc::Wire::encodeBroadcast(w.group.coordinator, "", body,
+                                          when + bmc::group::kStateLife);
+    };
+
+    // Part 1: offline order on pc2 became Done on S1, then rival R beats S1 -> order runs on R.
+    {
+        Late w;
+        Reader pc2 = copyOf(w.alice);
+        w.goesOn();
+        late(pc2, w.alice, kGoneOn + kHour);
+        goOn({&pc2}, kGoneOn + kHour);
+        late(w.carol, w.alice, kBack);
+        goOn({&w.carol}, kBack);
+        goOn({&w.carol, &w.alice, &pc2}, kBack + kHour);
+
+        const Bytes named = objectOf(w.alice, w.address, newestState(w.alice, w.address).sha256);
+        const Bytes waiting = w.waiting(w.alice);
+        const int64_t when = kBack + 2 * kHour;
+        give(pc2, w.group, takingOver(waiting), when); // stays offline
+        give(w.alice, w.group, takingOver(waiting), when);
+        goOn({&w.alice}, when);
+        const Bytes s1Sha = newestState(w.alice, w.address).sha256;
+
+        late(pc2, w.alice, when + 60);
+        goOn({&pc2}, when + 60);
+        CHECK_EQ(outbox(pc2, w.address), std::string("order done"));
+
+        pc2.get(makeRival(w, named, s1Sha, when), when + 120);
+        goOn({&pc2}, when + 120);
+        const auto &made = newestState(pc2, w.address);
+        CHECK_EQ(made.rev, int64_t(1020));
+        CHECK_EQ(made.about, std::string("rival"));
+        CHECK(made.list.members.count(person("erin").address) != 0);
+        CHECK_EQ(outbox(pc2, w.address), std::string("order done"));
+    }
+
+    // Part 2: pc2 had no order; S1 marked 20 Taken, rival R beats S1 -> 20 is offered again, and
+    // when 21 arrives (with erin and gina), 20 is not promoted to base, so erin stays on takeover.
+    Late w;
+    Reader pc2 = copyOf(w.alice);
+    w.goesOn();
+    late(pc2, w.alice, kGoneOn + kHour);
+    goOn({&pc2}, kGoneOn + kHour);
+    late(w.carol, w.alice, kBack);
+    goOn({&w.carol}, kBack);
+    goOn({&w.carol, &w.alice, &pc2}, kBack + kHour);
+
+    const Bytes named = objectOf(w.alice, w.address, newestState(w.alice, w.address).sha256);
+    const int64_t when = kBack + 2 * kHour;
+    give(w.alice, w.group, takingOver(w.waiting(w.alice)), when);
+    goOn({&w.alice}, when);
+    const Bytes s1Sha = newestState(w.alice, w.address).sha256;
+
+    late(pc2, w.alice, when + 60);
+    goOn({&pc2}, when + 60);
+    CHECK(!w.sentBack(pc2));
+
+    pc2.get(makeRival(w, named, s1Sha, when), when + 120);
+    goOn({&pc2}, when + 120);
+    const auto back = w.sentBack(pc2);
+    CHECK(back && back->canTakeOver && back->state.rev == 20);
+
+    w.group.letIn("gina", kDayMade);
+    w.group.nextChan();
+    w.group.draft.rev = 20;
+    const Bytes s21 = w.group.state(when + 200);
+    pc2.get(w.group.tell("carol", givingBack(s21), when + 200), when + 200);
+    goOn({&pc2}, when + 200);
+    const auto back21 = w.sentBack(pc2);
+    CHECK(back21 && back21->canTakeOver && back21->state.rev == 21);
+    give(pc2, w.group, takingOver(back21->state.sha256), when + 300);
+    goOn({&pc2}, when + 300);
+    CHECK_EQ(pc2.members(w.address), std::string("alice ben carol dave erin gina"));
+}

@@ -235,10 +235,15 @@ class GroupStore {
         std::string sentBy;    // who has given it back
         Answer answer = Answer::None;
         Bytes object; // of its broadcast
+        // The state that first set Answer::Taken; 0 and empty otherwise.
+        int64_t takenRev = 0;
+        Bytes takenSha256;
     };
     void putAside(const std::string &group, const Aside &row); // in place of its gap's and kind's
     std::optional<Aside> aside(const std::string &group, int64_t gap, bool sent) const;
-    void answerAside(const std::string &group, int64_t gap, Aside::Answer answer); // the sent one
+    // The sent one; `takenRev` and `takenSha256` name the state that set Taken.
+    void answerAside(const std::string &group, int64_t gap, Aside::Answer answer,
+                     int64_t takenRev = 0, ByteView takenSha256 = {});
     void keepSent(const std::string &group); // every sent one that waits is kept
     // All rows of the group go, but for those of the gap `keep`.
     void forgetAside(const std::string &group, std::optional<int64_t> keep = {});

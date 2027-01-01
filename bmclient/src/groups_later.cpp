@@ -81,14 +81,19 @@ void Groups::Reading::keepBase(GroupStore &store, Entry &entry, const GroupStore
 }
 
 void Groups::Reading::noteAside(GroupStore &store, const std::set<std::string> &newerStates) {
-    for (const auto &address : newerStates) {
+    std::set<std::string> check = newerStates;
+    for (const Waiting &waiting : waiting_)
+        if (waiting.state.opened && groups_.entries_.count(waiting.address))
+            check.insert(waiting.address);
+    for (const auto &address : check) {
         Entry &entry = groups_.entries_.at(address);
         if (entry.newest && entry.newest->closed) {
             store.forgetAside(address);
             continue;
         }
         if (entry.group.state && entry.group.receives && entry.group.state->restored) {
-            store.forgetAside(address, entry.group.state->restored->next);
+            if (newerStates.count(address))
+                store.forgetAside(address, entry.group.state->restored->next);
             markTaken(store, entry);
         }
     }
@@ -126,6 +131,8 @@ void Groups::Reading::keepAside(GroupStore &store, Entry &entry, const Waiting &
         base.sent = false;
         base.sentBy.clear();
         base.answer = GroupStore::Aside::Answer::None;
+        base.takenRev = 0;
+        base.takenSha256.clear();
         store.putAside(group, base);
     }
     store.putAside(group, {gap, true, version, waiting.published, waiting.sentBy,
@@ -139,9 +146,10 @@ void Groups::Reading::markTaken(GroupStore &store, Entry &entry) {
         !entry.group.state->restored)
         return;
     const std::string &group = entry.group.address;
-    const int64_t gap = entry.group.state->restored->next;
+    const group::State &newest = *entry.group.state;
+    const int64_t gap = newest.restored->next;
     const auto sentRow = store.aside(group, gap, true);
-    if (!sentRow || sentRow->answer == GroupStore::Aside::Answer::Taken)
+    if (!sentRow)
         return;
     const auto baseRow = store.aside(group, gap, false);
     const Identity *me = identityOf(vault_, entry.group.me);
@@ -151,8 +159,55 @@ void Groups::Reading::markTaken(GroupStore &store, Entry &entry) {
     const auto base = openAside(group, *me, *baseRow);
     if (!sent || !base || !comesFromBase(*sent, *base))
         return;
-    if (group::sayTheSame(group::takenOver(*sent, *base, *entry.group.state), *entry.group.state)) {
-        store.answerAside(group, gap, GroupStore::Aside::Answer::Taken);
+
+    // Best (lowest sha256) state stored at each rev of this created group, so a losing state at
+    // the same rev can never set Taken, while a winning state that arrived together with a later
+    // rev still sets it.
+    std::map<int64_t, Bytes> bestAtRev;
+    for (const auto &row : store.states(group)) {
+        const auto &v = row.seen.version;
+        if (v.created != newest.created || v.rev > newest.rev)
+            continue;
+        auto &best = bestAtRev[v.rev];
+        if (best.empty() || v.sha256 < best)
+            best = v.sha256;
+    }
+    std::map<int64_t, const group::State *> candidates;
+    for (const Waiting &waiting : waiting_) {
+        if (waiting.address != group || !waiting.state.opened ||
+            waiting.state.created != newest.created || !waiting.state.restored ||
+            waiting.state.restored->next != gap || waiting.state.rev > newest.rev)
+            continue;
+        const auto best = bestAtRev.find(waiting.state.rev);
+        if (best != bestAtRev.end() && best->second == waiting.state.sha256)
+            candidates[waiting.state.rev] = &waiting.state;
+    }
+    candidates[newest.rev] = &newest;
+
+    auto answer = sentRow->answer;
+    int64_t takenRev = sentRow->takenRev;
+    Bytes takenSha256 = sentRow->takenSha256;
+    bool changed = false;
+    for (const auto &[rev, state] : candidates) {
+        const bool same = group::sayTheSame(group::takenOver(*sent, *base, *state), *state);
+        if (answer == GroupStore::Aside::Answer::Taken) {
+            // A rival at the same rev that beats the state which took it over takes Taken back if
+            // it does not carry the same list; a higher rev keeps Taken so later changes stand.
+            if (rev == takenRev && state->sha256 != takenSha256 && !same) {
+                answer = GroupStore::Aside::Answer::None;
+                takenRev = 0;
+                takenSha256.clear();
+                changed = true;
+            }
+        } else if (same) {
+            answer = GroupStore::Aside::Answer::Taken;
+            takenRev = rev;
+            takenSha256 = state->sha256;
+            changed = true;
+        }
+    }
+    if (changed) {
+        store.answerAside(group, gap, answer, takenRev, takenSha256);
         groups_.mark(group);
     }
 }

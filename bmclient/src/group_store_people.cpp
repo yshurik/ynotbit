@@ -299,7 +299,8 @@ std::vector<std::string> GroupStore::answered(const std::string &group, int64_t 
 
 void GroupStore::putAside(const std::string &group, const Aside &row) {
     Statement s(db_, "INSERT OR REPLACE INTO group_aside(group_address,gap,sent,created,rev,"
-                     "sha256,published,sender,answer,object) VALUES(?,?,?,?,?,?,?,?,?,?)");
+                     "sha256,published,sender,answer,taken_rev,taken_sha256,object) "
+                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
     s.text(1, group);
     s.number(2, row.gap);
     s.number(3, row.sent);
@@ -309,14 +310,16 @@ void GroupStore::putAside(const std::string &group, const Aside &row) {
     s.number(7, row.published);
     s.text(8, row.sentBy);
     s.number(9, int64_t(row.answer));
-    s.blob(10, row.object);
+    s.number(10, row.takenRev);
+    s.blob(11, row.takenSha256);
+    s.blob(12, row.object);
     s.row();
 }
 
 std::optional<GroupStore::Aside> GroupStore::aside(const std::string &group, int64_t gap,
                                                    bool sent) const {
-    Statement s(db_, "SELECT created,rev,sha256,published,sender,answer,object FROM group_aside "
-                     "WHERE group_address=? AND gap=? AND sent=?");
+    Statement s(db_, "SELECT created,rev,sha256,published,sender,answer,taken_rev,taken_sha256,"
+                     "object FROM group_aside WHERE group_address=? AND gap=? AND sent=?");
     s.text(1, group);
     s.number(2, gap);
     s.number(3, sent);
@@ -331,15 +334,21 @@ std::optional<GroupStore::Aside> GroupStore::aside(const std::string &group, int
     const int64_t answer = s.number(5);
     if (answer >= 0 && answer <= int64_t(Aside::Answer::Taken)) // else a damaged mailbox
         row.answer = Aside::Answer(answer);
-    row.object = s.blob(6);
+    row.takenRev = s.number(6);
+    row.takenSha256 = s.blob(7);
+    row.object = s.blob(8);
     return row;
 }
 
-void GroupStore::answerAside(const std::string &group, int64_t gap, Aside::Answer answer) {
-    Statement s(db_, "UPDATE group_aside SET answer=? WHERE group_address=? AND gap=? AND sent=1");
+void GroupStore::answerAside(const std::string &group, int64_t gap, Aside::Answer answer,
+                             int64_t takenRev, ByteView takenSha256) {
+    Statement s(db_, "UPDATE group_aside SET answer=?,taken_rev=?,taken_sha256=? "
+                     "WHERE group_address=? AND gap=? AND sent=1");
     s.number(1, int64_t(answer));
-    s.text(2, group);
-    s.number(3, gap);
+    s.number(2, takenRev);
+    s.blob(3, takenSha256);
+    s.text(4, group);
+    s.number(5, gap);
     s.row();
 }
 
