@@ -391,6 +391,15 @@ member of the old state nor of the new list: whoever let them in may have given 
 the state of a private group without one, and of course when the owner has changed something else. If none is due, the current one
 can be said again.
 
+**A silent group.** A group that is open and whose newest state has a P of 28 days ago or more, or that has no state yet after a
+restore, is silent. While it is silent the coordinator publishes no state, puts nothing into the chan, lets nobody in and asks
+nobody for a key; what is waiting stays until a state that is newer than 28 days arrives. Instead it asks the members for a newer
+state with a `group-recover` broadcast. If none arrives that ends the silence, the owner's program goes on from the newest state
+it has with `rev` raised by 1000 and `restored` naming that state, either by itself a day after the first question went out (when
+the mailbox has seen a live state of the group) or on the owner's word (`takeOver`). A state that a member sends back after the
+group has gone on without it is kept aside for the owner to take over or leave, and named in `restored` so other members do not
+keep sending it.
+
 ## What a program takes from the chan
 
 For every object that opens with the key of one of the group's chans, take the first line that fits. The list is the newest state

@@ -322,7 +322,7 @@ TEST(groups_letting_in)       // ben, an admin, invites erin; she joins; alice, 
 TEST(groups_letting_public)   // the same in a public group: no key goes out. By an inviter who is no admin there: NoRight
 TEST(groups_letting_history)  // without `history`: no key; the next state (a new number) lets her in, and what was
                               // written before stays closed to her
-TEST(groups_letting_refused)  // every case of line 2, with an object that ends on day 30 and one a second later
+TEST(groups_letting_refused)  // every case of line 2, with an invite written 28 days ago and one a second earlier
 TEST(groups_letting_token)    // mallory sends an accept with erin's token, erin one with a token of nobody, erin the
                               // right one twice: one add, for erin
 TEST(groups_letting_removed)  // ben invites erin, alice bans her or removes her, erin joins: nothing. Removed before the
