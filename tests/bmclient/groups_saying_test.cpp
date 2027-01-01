@@ -1639,3 +1639,83 @@ TEST(groups_say_again_overtaken) {
         CHECK_EQ(arrived(c.carol).size(), size_t(1)); // the new object never went
     }
 }
+
+// A statement heard back in a chan that a winning state had left more than 7 days earlier is
+// dropped by judge() in that chan, so it must still be sent into the current chan. One ignored in
+// the current chan, or by a dismissed admin, does not go out again.
+TEST(groups_say_losing_chan) {
+    const EasyWork easy;
+    // ben removes dave in chan 0, 8 days after a winning state had moved the group to chan 1.
+    for (const bool rejectOnce : {false, true}) {
+        Club c;
+        const std::string address = c.address();
+        c.group.nextChan();
+        const Bytes winning = c.group.state(kNow);
+        const int64_t later = kNow + 8 * kDay;
+        const int64_t row = say(c.ben, c.group, said(Cmd::Remove, "dave"), later * 1000);
+        c.goOn(later);
+        CHECK_EQ(arrived(c.carol).size(), size_t(1));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol"));
+
+        for (fake::Reader *reader : {&c.ben, &c.carol}) {
+            reader->get(winning, kNow);
+            reader->read(later + 60);
+        }
+        if (rejectOnce) {
+            handOver(c.ben, row, later + 60);
+            reject(c.ben, currentJob(c.ben, row), spooled(c.ben).at(0), later + 60);
+            CHECK_EQ(outbox(c.ben, address), std::string("remove waits later"));
+            c.goOn(later + 60 + kHour);
+        } else {
+            c.goOn(later + 60);
+        }
+        CHECK_EQ(arrived(c.carol).size(), size_t(2));
+        CHECK_EQ(c.ben.members(address), std::string("alice ben carol"));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol"));
+        CHECK_EQ(rowAt(c.ben, row).outTo, c.group.chan(c.group.draft.number).address);
+    }
+    // Dismissed by the winning state: ben does not send into the new chan.
+    {
+        Club c;
+        const std::string address = c.address();
+        c.group.draft.list.admins.clear();
+        c.group.nextChan();
+        const Bytes winning = c.group.state(kNow);
+        const int64_t later = kNow + 8 * kDay;
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), later * 1000);
+        c.goOn(later);
+        CHECK_EQ(arrived(c.carol).size(), size_t(1));
+
+        for (fake::Reader *reader : {&c.ben, &c.carol}) {
+            reader->get(winning, kNow);
+            reader->read(later + 60);
+        }
+        c.goOn(later + 60);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(1));
+        CHECK_EQ(c.carol.members(address), std::string("alice ben carol dave"));
+    }
+    // Ignored in the current chan (owner is putting ben out): fails before handover, stays out
+    // after handover without sending again.
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        c.heard("alice", said(Cmd::Remove, "ben"), kNow + 10);
+        c.goOn(kNow + 10);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove failed gone"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(1)); // only alice's removal
+    }
+    {
+        Club c;
+        const std::string address = c.address();
+        say(c.ben, c.group, said(Cmd::Remove, "dave"), kNow * 1000);
+        c.goOn(kNow);
+        CHECK_EQ(arrived(c.carol).size(), size_t(1));
+        c.heard("alice", said(Cmd::Remove, "ben"), kNow + 10);
+        c.goOn(kNow + 10);
+        c.goOn(kNow + 15 * kDay);
+        CHECK_EQ(outbox(c.ben, address), std::string("remove out"));
+        CHECK_EQ(arrived(c.carol).size(), size_t(2)); // ben's first copy and alice's removal
+    }
+}

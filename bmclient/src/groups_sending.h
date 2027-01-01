@@ -43,16 +43,12 @@ class Groups::Sending {
     // that a silent group asks (groups_asking.cpp).
     static bool isQuestion(const GroupOut &row);
     static bool isState(const GroupOut &row);
+    // Whether a state row is the one that a silent group goes on with.
+    static bool isGoingOn(const GroupOut &row);
     // From when a group that this program runs is silent, in seconds: 0 while no state of it is
     // here. nullopt: never, as for a closed group, one that a server runs, and a new one whose
     // creation waits.
     static std::optional<int64_t> silentFrom(const GroupStore &store, const Entry &entry);
-    // Whether a state row is one from before the group fell silent: made before `since`, which is
-    // silentFrom() of a group that is silent. It does not go out any more. One that is as old as
-    // the silence or younger is the state that the group goes on with.
-    static bool isFromBefore(const GroupOut &row, std::optional<int64_t> since) {
-        return since && madeAt(row) < *since;
-    }
     // The body of the question about a state newer than `newest`; null: about any.
     static std::string questionFor(const GroupStore::StateRow *newest);
     // The row's job goes, if it has one, with what the node would still send of it.
