@@ -41,6 +41,50 @@ bool isTerminal(const std::string &state) {
     return state == "acknowledged" || state == "published" || state == "cancelled" ||
            state == "failed" || state == "expired";
 }
+// The tables that keep the delivery of a letter, of a chat and of a letter about a group
+// (GroupStore::Letter), and the one that an id names.
+constexpr std::string_view kLetterTable = "outbox", kChatTable = "chat_outbox",
+                           kGroupLetterTable = "group_letters";
+std::string_view outboxOf(const std::string &id) {
+    if (id.rfind("chat-", 0) == 0)
+        return kChatTable;
+    if (id.rfind("group-", 0) == 0)
+        return kGroupLetterTable;
+    return kLetterTable;
+}
+// An UPDATE of one row of the table of an id, by its id.
+std::string updateOf(const std::string &id, const char *columns) {
+    return "UPDATE " + std::string(outboxOf(id)) + " SET " + columns + " WHERE id=?";
+}
+// What a letter about a group says of its delivery, in the columns of readDelivery() and then
+// from whom to whom it goes. The body stands last, for those who need it.
+constexpr const char *kGroupLetterColumns =
+    "id,'direct',state,error,object_hash,ack_token,ack_object,expires,next_attempt,attempts,"
+    "sender,recipient,subject";
+// The first ten columns of a row of an outbox.
+void readDelivery(const Statement &s, OutboxItem &o) {
+    o.id = s.text(0);
+    o.kind = s.text(1);
+    o.state = s.text(2);
+    o.error = s.text(3);
+    o.objectHash = s.text(4);
+    o.ackToken = s.blob(5);
+    o.ackObject = s.blob(6);
+    o.expires = s.number(7);
+    o.nextAttempt = s.number(8);
+    o.attempts = int(s.number(9));
+}
+// A row of kGroupLetterColumns as an item of the outbox. It has no body.
+OutboxItem readGroupLetter(const Statement &s) {
+    OutboxItem o;
+    readDelivery(s, o);
+    o.group = true;
+    o.message.hash = o.id;
+    o.message.from = s.text(10);
+    o.message.to = s.text(11);
+    o.message.subject = s.text(12);
+    return o;
+}
 // The shared filter of the letter list (src/storage.cpp:252-265).
 std::string messageFilter(const std::string &search, const std::string &recipient, bool unreadOnly,
                           bool anonymousOnly) {
@@ -644,16 +688,7 @@ void Mailbox::queueDraft(const std::string &id, const std::string &kind, int64_t
 namespace {
 OutboxItem readOutgoing(Statement &s, const Mailbox &mailbox) {
     OutboxItem o;
-    o.id = s.text(0);
-    o.kind = s.text(1);
-    o.state = s.text(2);
-    o.error = s.text(3);
-    o.objectHash = s.text(4);
-    o.ackToken = s.blob(5);
-    o.ackObject = s.blob(6);
-    o.expires = s.number(7);
-    o.nextAttempt = s.number(8);
-    o.attempts = int(s.number(9));
+    readDelivery(s, o);
     o.message = mailbox.message(o.id);
     return o;
 }
@@ -674,11 +709,52 @@ std::vector<OutboxItem> Mailbox::outbox() const {
     return result;
 }
 
+std::vector<OutboxItem> Mailbox::groupLetters() const {
+    // The index holds only those whose delivery is not over. Without INDEXED BY the planner would
+    // read the whole table for the order.
+    Statement s(db_, (std::string("SELECT ") + kGroupLetterColumns +
+                      ",body FROM group_letters INDEXED BY group_letters_going WHERE state NOT IN "
+                      "('acknowledged','published','cancelled','expired') ORDER BY rowid")
+                         .c_str());
+    std::vector<OutboxItem> result;
+    while (s.row()) {
+        result.push_back(readGroupLetter(s));
+        result.back().message.body = s.text(13);
+    }
+    return result;
+}
+
+void Mailbox::renewLetter(const std::string &id, int64_t expires) {
+    Transaction t(db_);
+    Statement clear(db_, "DELETE FROM network_jobs WHERE owner=?");
+    clear.text(1, id);
+    clear.row();
+    Statement s(db_, "UPDATE group_letters SET expires=?,ack_object=X'',object_hash='',"
+                     "attempts=attempts+1 WHERE id=?");
+    s.number(1, expires);
+    s.text(2, id);
+    s.row();
+    if (sqlite3_changes(db_) != 1)
+        throw Error(Code::State, "No delivery record for this letter");
+    deliveryUpdate(id, "queued", {}, 0);
+    t.commit();
+}
+
 OutboxItem Mailbox::outgoing(const std::string &id) const {
-    if (id.rfind("chat-", 0) == 0) {
+    if (outboxOf(id) == kChatTable) {
         auto chat = outgoingChat(id);
         require(chat.has_value(), "No delivery record for this chat");
         return std::move(*chat);
+    }
+    if (outboxOf(id) == kGroupLetterTable) {
+        // Without its body, which nobody who asks here needs: that of a key holds a content key.
+        Statement s(
+            db_, (std::string("SELECT ") + kGroupLetterColumns + " FROM group_letters WHERE id=?")
+                     .c_str());
+        s.text(1, id);
+        if (!s.row())
+            throw Error(Code::State, "No delivery record for this letter");
+        return readGroupLetter(s);
     }
     Statement s(
         db_,
@@ -692,22 +768,23 @@ OutboxItem Mailbox::outgoing(const std::string &id) const {
 void Mailbox::deliveryUpdate(const std::string &id, const std::string &state,
                              const std::string &detail, int64_t next) {
     require(knownDeliveryState(state), "Invalid delivery state");
-    const bool chat = id.rfind("chat-", 0) == 0;
-    Statement s(db_, chat ? "UPDATE chat_outbox SET state=?,error=?,next_attempt=? WHERE id=?"
-                          : "UPDATE outbox SET state=?,error=?,next_attempt=? WHERE id=?");
+    Statement s(db_, updateOf(id, "state=?,error=?,next_attempt=?").c_str());
     s.text(1, state);
     s.text(2, state == "failed" || state == "expired" ? detail : std::string());
     s.number(3, next);
     s.text(4, id);
     s.row();
     require(sqlite3_changes(db_) == 1, "Delivery no longer exists");
-    if (chat) {
+    if (outboxOf(id) == kChatTable) {
         Statement status(db_, "UPDATE chat_messages SET state=? WHERE id=?");
         status.text(1, state);
         status.text(2, id);
         status.row();
         return;
     }
+    // A letter about a group has no events and is in no folder.
+    if (outboxOf(id) == kGroupLetterTable)
+        return;
     Statement e(db_, "INSERT INTO delivery_events(id,ts,state,detail) VALUES(?,?,?,?)");
     e.text(1, id);
     e.number(2, now());
@@ -730,9 +807,7 @@ void Mailbox::setDelivery(const std::string &id, const std::string &state,
 
 void Mailbox::setAck(const std::string &id, ByteView token, ByteView object) {
     require(token.size() == 32, "Invalid acknowledgment token");
-    Statement s(db_, id.rfind("chat-", 0) == 0
-                         ? "UPDATE chat_outbox SET ack_token=?,ack_object=? WHERE id=?"
-                         : "UPDATE outbox SET ack_token=?,ack_object=? WHERE id=?");
+    Statement s(db_, updateOf(id, "ack_token=?,ack_object=?").c_str());
     s.blob(1, token);
     s.blob(2, object);
     s.text(3, id);
@@ -740,8 +815,7 @@ void Mailbox::setAck(const std::string &id, ByteView token, ByteView object) {
 }
 
 void Mailbox::setObjectHash(const std::string &id, const std::string &hash) {
-    Statement s(db_, id.rfind("chat-", 0) == 0 ? "UPDATE chat_outbox SET object_hash=? WHERE id=?"
-                                               : "UPDATE outbox SET object_hash=? WHERE id=?");
+    Statement s(db_, updateOf(id, "object_hash=?").c_str());
     s.text(1, hash);
     s.text(2, id);
     s.row();
@@ -760,6 +834,13 @@ bool Mailbox::acknowledge(ByteView token) {
     }
     for (const auto &id : chatAckIds(token))
         ids.push_back(id);
+    {
+        Statement s(db_, "SELECT id FROM group_letters WHERE ack_token=? AND state NOT IN "
+                         "('cancelled','acknowledged')");
+        s.blob(1, token);
+        while (s.row())
+            ids.push_back(s.text(0));
+    }
     if (ids.empty())
         return false;
     Transaction t(db_);
@@ -819,7 +900,7 @@ std::vector<DeliveryEvent> Mailbox::events(const std::string &id) const {
 
 void Mailbox::recordMilestone(const std::string &id, const std::string &state,
                               const std::string &detail) {
-    if (id.rfind("chat-", 0) == 0)
+    if (outboxOf(id) != kLetterTable) // only letters have delivery events
         return;
     Statement s(db_, "INSERT INTO delivery_events(id,ts,state,detail) SELECT ?,?,?,? WHERE NOT "
                      "EXISTS (SELECT 1 FROM delivery_events WHERE id=? AND state=?)");

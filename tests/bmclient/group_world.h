@@ -184,6 +184,11 @@ struct HandmadeGroup {
         return bmc::Wire::encodeBroadcast(coordinator, "", body_,
                                           published + bmc::group::kStateLife);
     }
+    // The coordinator's question for a state newer than this one, `0, 0` for any, published `now`.
+    bmc::Bytes question(int64_t created, int64_t rev, int64_t now) const {
+        return bmc::Wire::encodeBroadcast(coordinator, "", bmc::group::writeRecover({created, rev}),
+                                          now + bmc::group::kStateLife);
+    }
     // A message of the group from `who`, made at `time` (seconds) and living as long as its
     // command: into the chan of the draft, into an earlier one, or to the coordinator. The group,
     // the time and the id are filled in where the message has none.
@@ -256,10 +261,12 @@ struct HandmadeGroup {
     }
 };
 
-// The vault of a person is made once for all tests, with one mailbox key: a vault costs 150 ms.
+// The vault of a person is made once for all tests, with one mailbox key: a vault costs 150 ms. So
+// is an empty mailbox with that key, for each Reader to start from a copy of: to make one takes
+// more than most tests do with it.
 struct Home {
     std::shared_ptr<bmc::Vault> vault = std::make_shared<bmc::Vault>();
-    std::string path, password, mailboxKey;
+    std::string path, password, mailboxKey, emptyMailbox;
 };
 inline Home &homeOf(const std::string &name) {
     static std::map<std::string, Home> homes;
@@ -270,6 +277,9 @@ inline Home &homeOf(const std::string &name) {
         home.vault->create(home.path, home.password);
         home.vault->addIdentity(person(name));
         home.mailboxKey = home.vault->addMailboxKey();
+        home.emptyMailbox = bmc::test::tempDir() + "/empty.bmmail";
+        bmc::Mailbox().create(home.emptyMailbox, home.mailboxKey,
+                              home.vault->mailboxKey(home.mailboxKey));
     }
     return home;
 }
@@ -290,7 +300,18 @@ struct Reader {
         vaultPath = home.path;
         password = home.password;
         mailboxKey = home.mailboxKey;
-        mailbox->create(mailPath, mailboxKey, vault->mailboxKey(mailboxKey));
+        std::filesystem::copy_file(bmc::path(home.emptyMailbox), bmc::path(mailPath));
+        mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
+        start();
+    }
+    // A program with a copy of the mailbox of `other` as it is now, and a node that has nothing
+    // yet: as after the mailbox was carried to another computer.
+    Reader(const std::string &folder, const Reader &other)
+        : folder(folder), vault(other.vault), vaultPath(other.vaultPath), password(other.password),
+          mailPath(folder + "/m.bmmail"), mailboxKey(other.mailboxKey), me(other.me),
+          shows_(other.shows_) {
+        std::filesystem::copy_file(bmc::path(other.mailPath), bmc::path(mailPath));
+        mailbox->open(mailPath, vault->mailboxKey(mailboxKey));
         start();
     }
     void get(const bmc::Bytes &object, int64_t received) { // into the store of its node
@@ -317,6 +338,11 @@ struct Reader {
                 return;
         CHECK(!"the reading does not end");
     }
+    // It shows groups from now on, so that what is about one is no mail; also after restart().
+    void takeLetters() {
+        shows_ = true;
+        client->groups().takeLetters(true);
+    }
     void restart() { // closes the mailbox, and all of it anew
         client.reset();
         mailbox->close();
@@ -341,9 +367,11 @@ struct Reader {
     }
 
   private:
+    bool shows_ = false; // groups
     void start() {
         client = std::make_unique<bmc::Client>(vault, mailbox, folder);
         client->bindMailboxToCache();
+        client->groups().takeLetters(shows_);
     }
 };
 
@@ -539,11 +567,15 @@ inline std::string outbox(Reader &reader, const std::string &group) {
         "chat",   "post", "add",     "remove", "ban", "unban", "leave", "hide",
         "unhide", "asks", "request", "accept", "key", "owner", "state", "order"};
     static const char *const states[] = {"waits", "works", "out", "done", "failed"};
-    static const char *const reasons[] = {"",       "network", "room", "later", "public", "gone",
-                                          "closed", "long",    "old",  "lost",  "crowd",  "exists"};
+    static const char *const reasons[] = {"",      "network", "room",     "later",  "public",
+                                          "gone",  "closed",  "long",     "old",    "lost",
+                                          "crowd", "exists",  "noanswer", "members"};
     std::string all;
     for (const auto &row : bmc::GroupStore(*reader.mailbox).outs(group)) {
-        all += (all.empty() ? "" : "; ") + std::string(row.cmd ? commands[int(*row.cmd)] : "state");
+        // Without a command it is a state, or with a body the question about a newer one.
+        all += (all.empty() ? "" : "; ") + std::string(row.cmd            ? commands[int(*row.cmd)]
+                                                       : row.body.empty() ? "state"
+                                                                          : "question");
         all += std::string(" ") + states[int(row.state)];
         if (row.why != bmc::GroupOut::Why::None)
             all += std::string(" ") + reasons[int(row.why)];
@@ -631,6 +663,73 @@ inline std::vector<bmc::Bytes> arrived(Reader &reader) {
             found.push_back(std::move(object.payload));
     return found;
 }
+
+// Several programs of one group, and what they know of it.
+
+// A program with a copy of the mailbox of `reader` as it is now, for another day.
+inline Reader copyOf(const Reader &reader) {
+    return Reader(bmc::test::tempDir(), reader);
+}
+// The node of somebody who was off or cut off gets what another node has and what has not run out
+// yet, all of it arriving now.
+inline void late(Reader &reader, Reader &from, int64_t now) {
+    std::vector<bmc::Bytes> objects;
+    for (auto &object : from.client->cache().after(0, 100000))
+        if (bmc::Wire::header(object.payload)->expires > now)
+            objects.push_back(std::move(object.payload));
+    reader.get(objects, now);
+}
+// The nodes of these forget what has run out by `now`, as the network does, so that nothing of it
+// is read later.
+inline void lost(std::initializer_list<Reader *> all, int64_t now) {
+    for (Reader *one : all) {
+        sqlite3 *db = nullptr;
+        // A node that has got nothing yet has no file.
+        if (sqlite3_open_v2((one->folder + "/objects.sqlite").c_str(), &db, SQLITE_OPEN_READWRITE,
+                            nullptr) == SQLITE_OK)
+            CHECK_EQ(sqlite3_exec(
+                         db, ("DELETE FROM objects WHERE expires<=" + std::to_string(now)).c_str(),
+                         nullptr, nullptr, nullptr),
+                     SQLITE_OK);
+        sqlite3_close(db);
+    }
+}
+// The objects with a state of the group that the reader's node has.
+inline std::vector<bmc::Bytes> states(Reader &reader, const std::string &group) {
+    std::vector<bmc::Bytes> found;
+    for (auto &object : broadcasts(reader))
+        if (bmc::Wire::decodeBroadcast(object, group))
+            found.push_back(std::move(object));
+    return found;
+}
+// What a plain member of a public group can know of the list. Who is banned and who let whom in is
+// in the box, which is for the owner and the admins (docs/groups.md, "The wraps and the box").
+inline bmc::group::List inTheClear(bmc::group::List list) {
+    list.banned.reset();
+    for (auto &[address, member] : list.members) {
+        member.by.clear();
+        member.key.clear();
+    }
+    return list;
+}
+// All of these have the same newest state, number, members, admins and settled list, as far as each
+// can know the list.
+inline void same(std::initializer_list<Reader *> all, const std::string &group) {
+    Reader &first = **all.begin();
+    const bmc::Bytes body = newestState(first, group).sha256;
+    const int64_t number = newestState(first, group).number;
+    const std::string members = first.members(group), admins = adminsOf(first, group);
+    const bmc::group::List list = openGroup(first, group).settled.list;
+    for (Reader *one : all) {
+        CHECK(newestState(*one, group).sha256 == body);
+        CHECK_EQ(newestState(*one, group).number, number);
+        CHECK_EQ(one->members(group), members);
+        CHECK_EQ(adminsOf(*one, group), admins);
+        const bool boxOpen = list.kind == bmc::group::Kind::Private || one->me == list.owner ||
+                             std::count(list.admins.begin(), list.admins.end(), one->me) > 0;
+        CHECK(openGroup(*one, group).settled.list == (boxOpen ? list : inTheClear(list)));
+    }
+}
 // Whether this identity opens the message in the object.
 inline bool opensWith(const bmc::Identity &identity, const bmc::Bytes &object) {
     return bmc::Wire::decodeMessage(object, identity).has_value();
@@ -688,6 +787,67 @@ inline void reject(Reader &reader, const bmc::NetworkJob &job, const bmc::Bytes 
     tick(reader, now); // the look after that step
 }
 
+// Letters about a group and other mail, as the tests send them and look at them.
+
+// The reader has the public key of this person. `behaviors` 0: they send no acknowledgments.
+inline void knows(Reader &reader, const std::string &name, uint32_t behaviors = 1) {
+    const auto key = bmc::Wire::publicIdentity(person(name));
+    reader.mailbox->savePublicKey(
+        {key.address, key.signingKey, key.encryptionKey, 1000, 1000, behaviors, kNow + 28 * kDay});
+}
+// The state of the delivery of a letter.
+inline std::string letterState(Reader &reader, const std::string &id) {
+    return reader.mailbox->outgoing(id).state;
+}
+inline std::vector<bmc::NetworkJob> jobsOf(Reader &reader, const std::string &owner) {
+    std::vector<bmc::NetworkJob> found;
+    for (auto &job : reader.mailbox->jobs())
+        if (job.owner == owner)
+            found.push_back(std::move(job));
+    return found;
+}
+// The one job of a letter.
+inline bmc::NetworkJob jobFor(Reader &reader, const std::string &id) {
+    auto found = jobsOf(reader, id);
+    CHECK_EQ(found.size(), size_t(1));
+    return std::move(found[0]);
+}
+inline std::string spoolOf(Reader &reader, const std::string &job) {
+    return reader.folder + "/publish/" + job + ".object";
+}
+inline bool waitsForNode(Reader &reader, const std::string &job) {
+    return std::filesystem::exists(bmc::path(spoolOf(reader, job)));
+}
+// Delivery takes its turns until the node has the object of the letter.
+inline bmc::Bytes given(Reader &reader, const std::string &id, int64_t now) {
+    for (int turn = 0; turn < 20; ++turn) {
+        for (const auto &job : jobsOf(reader, id))
+            if (job.kind == "message" && waitsForNode(reader, job.id))
+                return bmc::test::readFile(spoolOf(reader, job.id));
+        deliver(reader, now);
+    }
+    CHECK(!"the node is not given the object of the letter");
+    return {};
+}
+// The scan alone, to the end of what the node has; how many letters it counts.
+inline int scanned(Reader &reader, int64_t now) {
+    return reader.client->delivery().scan(reader.client->cache(), *reader.mailbox, *reader.vault,
+                                          now, 512, 0, &reader.client->groups());
+}
+inline int lettersIn(Reader &reader, const std::string &folder, bool unreadOnly = false) {
+    return reader.mailbox->messageCount(folder, "", "", unreadOnly);
+}
+// A msg as the program of `from` makes it, which asks for an acknowledgment.
+inline bmc::Bytes mail(const bmc::PublicIdentity &to, const std::string &subject,
+                       const std::string &body, int64_t expires = kNow + kDay,
+                       const std::string &from = "alice") {
+    static int made = 0;
+    const auto token =
+        bmc::hash(bmc::Digest::Sha256, bmc::view("letter " + std::to_string(++made)));
+    return bmc::Wire::encodeMessage(person(from), to, subject, body, expires,
+                                    bmc::Wire::acknowledgment(token, expires));
+}
+
 // The orders of the owner that more than one file of tests gives.
 inline bmc::group::Order about(const std::string &text) {
     bmc::group::Order order;
@@ -708,6 +868,19 @@ inline bmc::group::Order closing() {
     bmc::group::Order order;
     order.close = true;
     return order;
+}
+// The owner's word to go on from the state whose body has this SHA-256 (*Go on*).
+inline bmc::group::Order takingOver(const bmc::Bytes &sha256) {
+    bmc::group::Order order;
+    order.takeOver = sha256;
+    return order;
+}
+// What a member's program gives back to the coordinator: the broadcast of a state that it has, in a
+// `state` message.
+inline bmc::group::Message givingBack(const bmc::Bytes &object) {
+    auto message = said(bmc::group::Cmd::State);
+    message.object = object;
+    return message;
 }
 // The order of the owner, given at `now` in the owner's program; its row.
 inline int64_t give(Reader &owner, const HandmadeGroup &group, bmc::group::Order order,

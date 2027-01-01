@@ -1,3 +1,4 @@
+#include "mailbox_cost.h"
 #include "storage_fixtures.h"
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
@@ -309,6 +310,7 @@ TEST(unread_chats_are_the_partial_index_in_received_order) {
 }
 
 TEST(the_golden_mailbox_chats_of_the_previous_release_read) {
+    const fake::ReleaseRounds rounds; // the file is one of a release
     const auto path = bmc::test::tempDir() + "/golden-chats.bmmail";
     bmc::test::writeFile(path, fixtures::goldenMailbox2());
     auto key = fixtures::goldenMailboxKey();

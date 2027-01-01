@@ -51,6 +51,19 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
                  const Known &known, int64_t now);
 // The state itself, for writeState(): the next `rev`, the number, and the keys of the chan.
 State stateFrom(const State &current, const Planned &planned, IdentityRef coordinator);
+// The next state of a group that goes on from a state which is no longer on the network: a `rev`
+// kGap higher than that one, which it names in `restored`.
+constexpr int64_t kGap = 1000;
+State goingOn(State next, const State &from);
+// Whether `state`, or one before it, has gone on from this one: `restored` names it, and `next` is
+// its `rev` and kGap. Otherwise `restored` names a state that has turned up since.
+bool wentOnFrom(const State &state, const Version &from);
+// The state `sent`, which the group has gone on without, with all that has changed from `base`, the
+// state that it went on from, to `current`. planNext() goes on from it.
+State takenOver(const State &sent, const State &base, const State &current);
+// Whether two states say the same of the group: its people, admins, bans and settings, without the
+// tags, the numbers and who let somebody in on which day.
+bool sayTheSame(const State &a, const State &b);
 // What stands before the first state of a new group: `rev` 0, the number 1, the owner alone. And
 // the book of a group that has nothing but this one, seen at `now`.
 State newGroup(IdentityRef owner, IdentityRef coordinator, const std::string &title, Kind kind,

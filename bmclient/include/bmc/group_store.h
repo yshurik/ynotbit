@@ -1,8 +1,9 @@
 // What the mailbox keeps of groups: the states and the statements that came, who was ever in them,
 // the keys of their chans, the chat and the posts with what was folded and hidden, the lines about
-// who came and who went, who asks to get in, what was dropped for who sent it, how far the scan
-// still has to go back, and what this program has still to send. Rows only. Which of two states is
-// newer is the one rule of a group that is looked at here.
+// who came and who went, who asks to get in, whom this program has invited and what invites have
+// come to it, what was dropped for who sent it, how far the scan still has to go back, what this
+// program has still to send, and which groups the user has removed. Rows only. Which of two states
+// is newer is the one rule of a group that is looked at here.
 #pragma once
 #include <bmc/bytes.h>
 #include <bmc/group_book.h>
@@ -75,25 +76,35 @@ struct GroupOut {
         Lost,  // the node had it, and it never came back. An order: it was carried out, and then
                // such a state of the other computer took the place of ours
         Crowd, // an order: the group has more members than a private one holds
-        Exists // a new group: there is one with this title
-        // Exists stays the last one: outFrom() (group_store_out.cpp) checks what it reads
+        Exists,   // a new group: there is one with this title
+        NoAnswer, // a request: its 7 days are over
+        // It waits:
+        Members // the group is silent, and its members are asked first
+        // Members stays the last one: outFrom() (group_store_out.cpp) checks what it reads
         // against it.
     };
     int64_t row = 0;
     std::string group;
-    std::optional<group::Cmd> cmd; // nullopt: a state
+    // nullopt: a state, or the question about a newer one of a silent group, which has a body.
+    std::optional<group::Cmd> cmd;
     // Of the group when it was written; nullopt: it had no state yet.
     std::optional<group::Kind> kind;
-    std::string person; // whom an add, a remove, a ban or an unban is about
-    std::string body;   // what writeMessage() gives; empty for a state, whose job has the object
+    // Who has written a chat, a post, a request or a state that is given back; else whom the row
+    // is about, as for an add or an `asks`.
+    std::string person;
+    // What writeMessage() gives, and writeRecover() for a question; empty for a state, whose job
+    // has the object.
+    std::string body;
     // Milliseconds: when it was written. Of an order the P of the state with it, but never before
-    // it was given.
+    // it was given. Of the question, when it was first handed to the node; 0 until then.
     int64_t time = 0;
     State state = State::Waits;
     Why why = Why::None;
     int64_t next = 0; // seconds: nothing is made of it before
     // The object that is worked on or has gone out:
-    std::string chan;    // where it goes; empty: to the coordinator, and a state to everybody
+    // Where it goes; empty: to the coordinator, and a state to everybody. An `owner` message goes
+    // to the owner's own address.
+    std::string chan;
     Bytes message;       // DecodedEnvelope::id; of a state the SHA-256 of its body
     Bytes base;          // of a state: the SHA-256 of the body of the newest state when it was made
     int64_t expires = 0; // seconds
@@ -102,7 +113,8 @@ struct GroupOut {
     int64_t out = 0;
     std::string outTo;
     // Whether an object before that one was handed over too: the node then had what the row says,
-    // also when it refuses the last one.
+    // also when it refuses the last one. On a state row, whether it is one that a silent group
+    // goes on with.
     bool earlier = false;
 };
 
@@ -129,20 +141,35 @@ class GroupStore {
         GroupPass letters; // for what was sent to the coordinator, when `me` is the owner
     };
     // false: the group is there already. The store of the node and how far it has been read are
-    // the mailbox's.
+    // the mailbox's. A group that was removed is not any more.
     bool add(const Row &row);
     std::vector<Row> groups() const;
+    void setMe(const std::string &group, const std::string &me);
     void setTitle(const std::string &group, const std::string &title);
     void setPass(const std::string &group, GroupPass pass);
     void setLetters(const std::string &group, GroupPass pass);
     // How far the store has been read with the groups in it: up to here, all of them.
     void setReadTo(int64_t checkpoint);
+    // The P of the newest `owner` message of the group that has been heard, in seconds; 0: none.
+    int64_t ownerHeard(const std::string &group) const;
+    void setOwnerHeard(const std::string &group, int64_t published);
+    // When this program last wrote a state of the group back for its coordinator, in seconds; 0:
+    // never. It stays when the row of that answer is gone.
+    int64_t gaveState(const std::string &group) const;
+    void setGaveState(const std::string &group, int64_t when);
+    // The group goes, with all that hangs on it. Its invitations stay.
+    void removeGroup(const std::string &group);
+    // The user has removed it (Groups::remove()), until add() has it again.
+    void noteRemoved(const std::string &group);
+    bool removed(const std::string &group) const;
 
     struct StateRow {
         int64_t id = 0;
         group::SeenState seen;
         bool requests = false;
         Secret content; // the key of its box; empty when that stayed closed
+        // Who has given it back to the coordinator; empty: it came as a broadcast.
+        std::string sentBy;
     };
     // A state that came in the broadcast `object`. One that is there already gets the earlier
     // `first` and the later `last` with its object. One whose box opens only now gets what the box
@@ -195,6 +222,32 @@ class GroupStore {
     std::set<std::string> droppedSenders(const std::string &group, const std::string &chan,
                                          int64_t latest) const;
 
+    // A state that the program which runs a group keeps beside those of the group, for the gap
+    // that its `next` names (Groups::sentBack()): the one that the group went on from (the base),
+    // or the newest one that a member has given back and that the group has gone on without (the
+    // sent one). No list, line or chan follows from it. A group has one row of each kind and gap.
+    struct Aside {
+        enum class Answer { None, Kept, Taken }; // of the owner, about the sent one
+        int64_t gap = 0;                         // the `next`
+        bool sent = false;
+        group::Version version;
+        int64_t published = 0; // its P
+        std::string sentBy;    // who has given it back
+        Answer answer = Answer::None;
+        Bytes object; // of its broadcast
+        // The state that first set Answer::Taken; 0 and empty otherwise.
+        int64_t takenRev = 0;
+        Bytes takenSha256;
+    };
+    void putAside(const std::string &group, const Aside &row); // in place of its gap's and kind's
+    std::optional<Aside> aside(const std::string &group, int64_t gap, bool sent) const;
+    // The sent one; `takenRev` and `takenSha256` name the state that set Taken.
+    void answerAside(const std::string &group, int64_t gap, Aside::Answer answer,
+                     int64_t takenRev = 0, ByteView takenSha256 = {});
+    void keepSent(const std::string &group); // every sent one that waits is kept
+    // All rows of the group go, but for those of the gap `keep`.
+    void forgetAside(const std::string &group, std::optional<int64_t> keep = {});
+
     // Somebody who has asked to get in: one row for each person.
     struct RequestRow {
         std::string person;
@@ -211,6 +264,16 @@ class GroupStore {
     void refuseRequest(const std::string &group, const std::string &person);
     void refuseRequests(const std::string &group);              // all of them
     void forgetRequests(const std::string &group, int64_t now); // those that have run out
+
+    // The `asks` about somebody that has come from the chan runs until `until` (seconds: the end of
+    // its object, or of the request that it passes on if that is earlier). Of two the later one
+    // stays.
+    void hearAsks(const std::string &group, const std::string &person, int64_t until);
+    std::map<std::string, int64_t> asked(const std::string &group) const; // that, by person
+    void forgetAsked(const std::string &group, int64_t now);              // those that have run out
+    // How many `asks` were made here on this day (UTC, counted from 1970), and one more of them.
+    int asksMade(const std::string &group, int64_t day) const;
+    void countAsks(const std::string &group, int64_t day);
 
     struct Chan {
         std::string address;
@@ -273,6 +336,122 @@ class GroupStore {
     // now, in their order, or where the last line before them is later than that, at its time.
     void moveLines(const std::string &group, const std::string &person, int64_t from, int64_t to);
 
+    // A letter about a group from one person to another. The mailbox delivers it as it delivers a
+    // letter, and no list of letters has it. Its rows are made and changed by the Mailbox too,
+    // which runs their delivery.
+    struct Letter {
+        // A new kind comes in at the end, and the check of the range in letterFrom()
+        // (group_store_people.cpp) goes with it.
+        enum class What { Invite, Accept, Key };
+        std::string id; // "group-" and a uuid: addLetter() gives it
+        std::string group, from, to, subject, body;
+        What what = What::Invite;
+        Bytes of;          // of a key: the SHA-256 of the state that it opens
+        std::string state; // of the delivery, as in OutboxItem
+    };
+    // One try of such a letter, in seconds: its first four days begin with addLetter().
+    static constexpr int64_t kLetterTry = 4 * 86400;
+    std::string addLetter(const Letter &letter, int64_t now); // gives its id
+    // Those of one group, in their order, without the bodies.
+    std::vector<Letter> letters(const std::string &group) const;
+    // One by its id, without the body. nullopt: there is no such letter.
+    std::optional<Letter> letter(const std::string &id) const;
+    // Removes those whose delivery is over and whose last try ended 30 days ago or earlier, but
+    // for the `accept` of a card that still says that it is joined: the card tells from it whether
+    // the inviter has it.
+    void forgetLetters(int64_t now);
+
+    // A `key` that has come ahead of its state: it waits for it here.
+    struct WaitingKey {
+        std::string sender, recipient;
+        Bytes state; // SHA-256 of the body of the state that it is for
+        Secret key;  // the content key of that state
+    };
+    // Of each group only the `most` latest wait. The same once more makes no second row.
+    void addKey(const std::string &group, const WaitingKey &key, int most = 20);
+    // Those that wait for this state, in the order in which they came; they are removed.
+    std::vector<WaitingKey> takeKeys(const std::string &group, ByteView state);
+
+    // The row of an invite goes this long after it was made, and no `accept` of it counts from
+    // then on: it is as long as a statement counts, so no removal since the invite can have been
+    // forgotten while its answer is looked at.
+    static constexpr int64_t kInvitedKept = 28 * 86400;
+    // An invite can be answered for this long, from when it came (Invitation::until).
+    static constexpr int64_t kAnswerable = 14 * 86400;
+    // Somebody whom this program has invited: one row for each invite.
+    struct Invited {
+        // The numbers are those of the rows. Sent: not answered. Accepted: their program has
+        // answered, and what comes of that is not done yet. Used: it is done with, and the token
+        // counts no more.
+        enum class Stage { Sent, Accepted, Used };
+        std::string group, person;
+        Bytes token;        // 16 bytes
+        int64_t made = 0;   // seconds
+        std::string letter; // the id of its letter
+        int64_t row = 0;    // of the mailbox
+        Stage stage = Stage::Sent;
+        // Of one that is accepted: the public keys of who accepted, and when the object of the
+        // `accept` ends (seconds).
+        group::PublicKeys keys;
+        int64_t ends = 0;
+    };
+    void addInvited(const Invited &invited);
+    std::vector<Invited> invited(const std::string &group) const; // the latest first
+    void removeInvited(const std::string &group, const std::string &person);
+    // The invite that was sent to this person with this token and is not answered is accepted now,
+    // with their keys. false: there is none.
+    bool acceptInvited(const std::string &group, const std::string &person, ByteView token,
+                       const group::PublicKeys &keys, int64_t ends);
+    void useInvited(int64_t row); // what was accepted is done with
+    // Those made kInvitedKept ago or earlier, but for one that is accepted and not done with.
+    void forgetInvited(int64_t now);
+
+    // An invite that has come here: one row for each letter, which the identity, the group, the
+    // inviter and the token name. It keeps all that the letter says until it is over. Its group is
+    // mostly not open here. The row stays for good (group_store.cpp says why).
+    struct Invitation {
+        // The numbers are those of the rows. Over: declined, or joined and on the list. NoRight:
+        // joined, and a key from the inviter has shown that they may let nobody in.
+        enum class State { Waits, Over, Joined, NoRight };
+        int64_t row = 0;
+        std::string me, group, inviter;
+        Bytes token;
+        std::string title, name;
+        group::Kind kind = group::Kind::Private;
+        int64_t until = 0; // seconds
+        State state = State::Waits;
+        std::string accept; // the id of the letter that says that it is joined
+        Bytes sha;          // SHA-256 of the letter: its subject, a line break and its whole body
+        std::string subject, words;
+    };
+    // The sha of the letter of the row that these name. nullopt: there is no such row.
+    std::optional<Bytes> invitationSha(const std::string &me, const std::string &group,
+                                       const std::string &inviter, ByteView token) const;
+    void addInvitation(const Invitation &invitation); // `row` is given to it
+    std::optional<Invitation> invitation(int64_t row) const;
+    std::vector<Invitation> invitations() const; // those that are not over, the newest first
+    // Whether the address is in the address book.
+    bool inBook(const std::string &address) const;
+    // Whether the mail has a letter under this id, or one with this signed id (messages.signed_id).
+    bool hasMail(const std::string &id, const std::string &signedId) const;
+    // Of the invitations that wait and have not run out at `now`, those whose inviter is not in the
+    // address book: the identity and the group of each.
+    std::vector<std::pair<std::string, std::string>> strangers(int64_t now) const;
+    // Of the invitations about this group that are joined, also those that say NoRight: the row
+    // and the identity.
+    std::vector<std::pair<int64_t, std::string>> joined(const std::string &group) const;
+    void joinInvitation(int64_t row, const std::string &accept);
+    // The joined invitations of this inviter to `me` for this group say NoRight from now.
+    void denyInvitations(const std::string &me, const std::string &group,
+                         const std::string &inviter);
+    // It is over, and keeps no word of its letter. With `keepAnswer` it keeps the id of its
+    // `accept` when a try of that one was handed to the node: it may be read and let them in.
+    void endInvitation(int64_t row, bool keepAnswer = false);
+    // Of the invitations about this group that are over and kept the id of their `accept`: the
+    // identities. An `accept` counts for kInvitedKept after its invite was written, and an invite
+    // is written no later than kAnswerable before its card runs out.
+    std::vector<std::string> answered(const std::string &group, int64_t now) const;
+
     // The outbox. A row's number is not given to another one, also when the row is gone: its job
     // knows it by that number.
     int64_t addOut(const GroupOut &out); // gives its row
@@ -282,7 +461,7 @@ class GroupStore {
     std::map<std::string, int64_t> awaited(const std::string &group) const;
     // Sets that time; 0: the key is asked for no more.
     void await(const std::string &group, const std::string &person, int64_t next);
-    // By row. `body` is empty in those of a chat, a post and a state: these can be long.
+    // By row. `body` is empty in those of a chat and a post, which can be long; a state has none.
     std::vector<GroupOut> outs(const std::string &group) const;
     std::optional<GroupOut> outAt(int64_t row) const; // with its body
     // Everything but its row, its group and its command. The body stays when `body` is empty.

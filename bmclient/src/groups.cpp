@@ -18,8 +18,6 @@
 
 namespace bmc {
 namespace {
-// A setting "group-skip:<hash>" names a network object that ended the program once.
-constexpr std::string_view kSkip = "group-skip:";
 // What readState() gives for the object of a row, with the content key of the row. nullptr for a
 // row that cannot be read.
 std::shared_ptr<const group::State> stateOf(const std::string &coordinator,
@@ -53,6 +51,84 @@ bool Groups::open(Mailbox &mailbox, const std::string &address, const std::strin
     forget(); // what is in memory does not have it yet
     load(mailbox);
     return true;
+}
+
+void Groups::checkPart(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                       const std::string &me, int64_t now) {
+    load(mailbox);
+    GroupStore store(mailbox);
+    for (const auto &identity : vault.identities())
+        if (identity.address != me && onList(group, identity.address))
+            throw Error(Code::State, "another identity of this vault is in the group");
+    for (const auto &[row, other] : store.joined(group))
+        if (other != me && identityOf(vault, other))
+            throw Error(Code::State, "another identity of this vault has joined the group");
+    for (const auto &other : store.answered(group, now))
+        if (other != me && identityOf(vault, other))
+            throw Error(Code::State, "another identity of this vault has answered an invite");
+    // What is said here is signed by the identity that takes part, so it goes with it.
+    const auto found = entries_.find(group);
+    if (found == entries_.end() || found->second.group.me == me ||
+        !identityOf(vault, found->second.group.me))
+        return;
+    for (const GroupOut &row : store.outs(group)) {
+        // Its answer may still let that one in, and then both would be.
+        if (row.cmd == group::Cmd::Request && row.state != GroupOut::State::Failed)
+            throw Error(Code::State, "another identity of this vault has asked to get in");
+        if (row.cmd == group::Cmd::Leave &&
+            (row.state == GroupOut::State::Waits || row.state == GroupOut::State::Works) &&
+            !Sending::others(found->second, row, group::readMessage(row.body)))
+            throw Error(Code::State, "another identity of this vault has still to leave the group");
+    }
+}
+
+void Groups::takePart(Mailbox &mailbox, const std::string &group, const std::string &me,
+                      int64_t now) {
+    load(mailbox);
+    GroupStore store(mailbox);
+    // What the scan has passed is read again, by the passes of the group: a state that stayed
+    // closed to `me`, or to nobody, opens with the key of `me`.
+    const GroupPass unread{0, mailbox.checkpoint()};
+    const auto found = entries_.find(group);
+    if (found == entries_.end()) {
+        store.add({group, me, "", now, unread, unread});
+        return;
+    }
+    const Group &shown = found->second.group;
+    if (shown.me != me && !shown.me.empty())
+        dropSaid(mailbox, store, group);
+    store.setMe(group, me);
+    store.setPass(group, unread);
+    store.setLetters(group, unread);
+}
+
+void Groups::dropSaid(Mailbox &mailbox, GroupStore &store, const std::string &group) {
+    using State = GroupOut::State;
+    for (GroupOut &row : store.outs(group)) {
+        // An order for a state is the owner's, and nobody else takes their place.
+        if (!row.cmd || row.cmd == group::Cmd::Order || row.state == State::Failed)
+            continue;
+        const bool statement = Sending::isStatement(row);
+        const bool waiting = row.state == State::Waits || row.state == State::Works;
+        const bool request = row.cmd == group::Cmd::Request;
+        // A chat, a post or a hide that is out is signed already: it comes back, or is lost. A
+        // request does neither.
+        if (!waiting && !statement && !request)
+            continue;
+        Sending::endJob(mailbox, root_, row);
+        // A statement that others have heard goes without a word: it would be said again, with the
+        // new identity. So does a request that is out. Its writer is gone from the vault
+        // (checkPart()), nobody waits for its answer, and it would count as one of the new one.
+        if ((statement && (!waiting || row.out || row.earlier)) || (request && !waiting)) {
+            store.removeOut(row.row);
+            continue;
+        }
+        row.state = State::Failed;
+        row.why = GroupOut::Why::Gone;
+        row.next = 0;
+        row.body.clear(); // setOut() keeps the one that is stored
+        store.setOut(row);
+    }
 }
 
 const Groups::Group *Groups::find(Mailbox &mailbox, const Vault &vault,
@@ -186,6 +262,7 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     shown.receives = false;
     shown.book = {};
     shown.settled = {};
+    entry.newest.reset();
     entry.added.clear();
     entry.back.clear();
     const auto rows = store.states(shown.address);
@@ -193,6 +270,11 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     // Without a state that can be read the group is as if none had come.
     if (listed)
         shown.state = stateOf(shown.address, *listed, store.stateObject(listed->id));
+    // A request goes by the newest state, also by one that stays closed here.
+    if (newest)
+        entry.newest = Newest{newest->seen.closed, newest->requests,
+                              newest->seen.listed && shown.state ? shown.state->list.kind
+                                                                 : group::Kind::Private};
     if (shown.state) {
         shown.receives = newest->seen.listed;
         shown.book.coordinator = shown.address;

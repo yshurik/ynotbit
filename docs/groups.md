@@ -5,10 +5,10 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`). There it also reads what comes from a group,
-sends chats, posts, statements and hides, and is the coordinator of the groups of its own identities (`bmc/groups.h`). It does not
-send yet what lets somebody in or restores a group (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
-`group-recover`), and no window shows a group.
+ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`) and the full engine in `bmc/groups.h`: it
+reads what comes from a group, sends chats, posts, statements, hides, invites, requests and answers, runs the coordinator for its
+own identities, and restores silent or split groups (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
+`group-recover`). No window shows a group yet.
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).
@@ -108,7 +108,7 @@ in [The list](#the-list)). Its body is:
 | `requests` | `true` when strangers may ask to get in |
 | `name` | the group's nickname, `"+friends"`; left out when it has none |
 | `title`, `about` | the title, and a text about the group. A private group without a name has them in the box instead |
-| `restored` | optional: `{"rev":17,"sha256":"...","next":1018}`, see [Which state is newer](#which-state-is-newer) |
+| `restored` | optional: `{"rev":18,"sha256":"...","next":1018}`, see [Which state is newer](#which-state-is-newer) |
 | `owner`, `admins`, `members`, `limits`, `applied`, `held` | public groups only; a private one has them in the box |
 | `wraps` | the content key, wrapped for everybody who may open the box |
 | `box` | JSON, sealed with the content key |
@@ -239,10 +239,12 @@ An **invite** is a letter from a person to a person. After its words it has the 
 
     group: {"v":1,"cmd":"invite","group":"BM-...","title":"Friends","name":"+friends","kind":"private","token":"..."}
 
-`name` is left out when the group has none.
+`name` is left out when the group has none. An invite that its reader cannot take stays the letter that it is, above all one to a
+group in which they are on the list, and one whose `token` was there before in a letter with other words: people quote an invite
+below words of their own.
 
-With a **group-recover** broadcast, which has an empty subject like a state, the coordinator asks the members for a newer state
-than the one it names, or for any (0 and 0):
+With a **group-recover** broadcast, which has an empty subject like a state and lives 28 days, the coordinator asks the members
+for a newer state than the one it names, or for any (0 and 0):
 
     {"app":"ynotbit","type":"group-recover","version":1,"created":1797552000,"rev":17}
 
@@ -388,6 +390,15 @@ member of the old state nor of the new list: whoever let them in may have given 
 `held` gets a tag that is not there in the current state, or when the coordinator has got the public key of a member who stands in
 the state of a private group without one, and of course when the owner has changed something else. If none is due, the current one
 can be said again.
+
+**A silent group.** A group that is open and whose newest state has a P of 28 days ago or more, or that has no state yet after a
+restore, is silent. While it is silent the coordinator publishes no state, puts nothing into the chan, lets nobody in and asks
+nobody for a key; what is waiting stays until a state that is newer than 28 days arrives. Instead it asks the members for a newer
+state with a `group-recover` broadcast. If none arrives that ends the silence, the owner's program goes on from the newest state
+it has with `rev` raised by 1000 and `restored` naming that state, either by itself a day after the first question went out (when
+the mailbox has seen a live state of the group) or on the owner's word (`takeOver`). A state that a member sends back after the
+group has gone on without it is kept aside for the owner to take over or leave, and named in `restored` so other members do not
+keep sending it.
 
 ## What a program takes from the chan
 

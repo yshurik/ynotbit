@@ -22,7 +22,9 @@ incoming scan and the outbox. It opens what came from the groups of the mailbox,
 in, and keeps the chat, the posts, the lines about who came and who went, and who asks to get in.
 What the user says to a group waits in an outbox until the program has caught up with the network
 (the last argument of `bmc::Client::step`), and for a group of one's own `bmc::Groups` is the
-coordinator: it works out the next state and sends it. The Qt app
+coordinator: it works out the next state and sends it, handles invites, join requests and
+`asks`, restores groups on another computer, asks members when a group has gone silent, and
+offers late states for the owner to take over or keep. The Qt app
 reaches it through thin wrappers in `src/`; the bot library `bmbot` (a later
 slice) is built on it. Design:
 `docs/superpowers/specs/2026-10-15-qt-free-core-and-bot-platform-design.md`.

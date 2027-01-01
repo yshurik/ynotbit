@@ -257,10 +257,12 @@ TEST(groups_create_exists) {
         alice.get(group.state(published), published);
         const std::string address = create(alice, "Yosemite");
         goOn({&alice}, kNow);
-        CHECK_EQ(outbox(alice, address), std::string("order failed exists"));
+        // The one of 40 days ago is silent: its members are asked.
+        CHECK_EQ(outbox(alice, address),
+                 std::string(server ? "order failed exists" : "order failed exists; question out"));
         CHECK(alice.mailbox->jobs().empty());
         CHECK(spooled(alice).empty());
-        CHECK_EQ(broadcasts(alice).size(), size_t(1));
+        CHECK_EQ(broadcasts(alice).size(), size_t(server ? 1 : 2));
         CHECK(openGroup(alice, address).state);
     }
     // So says one whose list is closed to this program; its title stays as it was typed.
@@ -277,7 +279,8 @@ TEST(groups_create_exists) {
     CHECK(alice.mailbox->jobs().empty());
 }
 
-// Taken back before the network was there: nothing goes out, and it can be created again.
+// Taken back before the network was there: nothing goes out, the group goes with it, and it can be
+// created again.
 TEST(groups_create_back) {
     const EasyWork easy;
     Reader alice{bmc::test::tempDir(), "alice"};
@@ -286,6 +289,8 @@ TEST(groups_create_back) {
     alice.client->step(kNow, true);
     CHECK(cancel(alice, orderRow(alice, address)));
     CHECK_EQ(outbox(alice, address), std::string(""));
+    CHECK(!alice.group(address));
+    CHECK(GroupStore(*alice.mailbox).groups().empty());
     goOn({&alice}, kNow);
     CHECK(broadcasts(alice).empty());
     CHECK(spooled(alice).empty());
@@ -298,6 +303,7 @@ TEST(groups_create_back) {
     CHECK(cancel(alice, orderRow(alice, address)));
     CHECK_EQ(outbox(alice, address), std::string(""));
     CHECK(alice.mailbox->jobs().empty());
+    CHECK(!alice.group(address));
     goOn({&alice}, kNow);
     CHECK(broadcasts(alice).empty());
     // One state once it stands, with the title as it was typed the last time.
@@ -466,6 +472,7 @@ TEST(groups_run_order_refused) {
     CHECK(refused(r.alice, address, undoing("alice")) == Code::Argument);
     Order taking;
     taking.takeOver = Bytes(32, 1);
+    taking.about = "x";
     CHECK(refused(r.alice, address, taking) == Code::Argument);
     CHECK(refused(r.alice, address, about(std::string(501, 'a'))) == Code::Argument);
     CHECK_EQ(outbox(r.alice, address), std::string(""));
@@ -482,6 +489,9 @@ TEST(groups_run_order_refused) {
     Order key;
     key.changeKey = true;
     CHECK(refused(r.alice, address, key) == Code(0));
+    Order over; // alone it is taken: it fails later, as the group is not silent
+    over.takeOver = Bytes(32, 1);
+    CHECK(refused(r.alice, address, over) == Code(0));
 
     // In a public group there is no key to change, and more than 200 cannot become private.
     HandmadeGroup big{"alice", "Big", Kind::Public, kCreated};
@@ -933,7 +943,10 @@ TEST(groups_say_state_loses) {
     const int64_t row = say(r.alice, r.group, said(Cmd::Add, "erin"), (kNow + 10) * 1000);
     const auto id = bmc::group::readMessage(rowAt(r.alice, row).body)->id;
     handOut(r.alice, kNow + 10);
-    reject(r.alice, jobOf(r.alice, row), spooled(r.alice).at(0), kNow + 60);
+    // Beside the add, the request for erin's public key waits for the node: for the key of the
+    // state, which she is to get.
+    const auto object = bmc::test::readFile(spoolOf(r.alice, jobOf(r.alice, row).id));
+    reject(r.alice, jobOf(r.alice, row), object, kNow + 60);
     CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
     r.group.letIn("erin", kDayMade + 3);
     r.group.draft.list.applied = {bmc::group::tagOf(r.alice.me, id)};
@@ -951,13 +964,14 @@ TEST(groups_say_state_loses) {
     CHECK_EQ(outbox(r.alice, address), std::string("add waits later"));
     handOut(r.alice, kNow + 60 + kHour);
     CHECK_EQ(outbox(r.alice, address), std::string("add out"));
-    CHECK_EQ(spooled(r.alice).size(), size_t(1));
+    CHECK_EQ(spooled(r.alice).size(), size_t(2)); // the add, and the request for erin's key
     r.go(kNow + 60 + kHour);
     r.go(kNow + 60 + kHour + kDay); // the next state, a day after the add has arrived
     CHECK(newestState(r.ben, address).list.members.count(person("erin").address));
 }
 
-// A state of 28 days ago is left to another recovery: nothing is made, and an order waits.
+// A group whose newest state is 28 days old is silent: no state is made, the members are asked,
+// and an order waits for them.
 TEST(groups_run_old) {
     const EasyWork easy;
     const int64_t published = kCreated + kHour;
@@ -965,12 +979,12 @@ TEST(groups_run_old) {
         Run r;
         r.start();
         goOn({&r.alice}, published + 28 * kDay);
-        CHECK_EQ(broadcasts(r.alice).size(), size_t(1));
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(2)); // the first state, and the question
         CHECK(r.alice.mailbox->jobs().empty());
         give(r.alice, r.group, about("x"), published + 28 * kDay);
         goOn({&r.alice}, published + 28 * kDay);
-        CHECK_EQ(outbox(r.alice, r.address()), std::string("order waits network"));
-        CHECK_EQ(broadcasts(r.alice).size(), size_t(1));
+        CHECK_EQ(outbox(r.alice, r.address()), std::string("question out; order waits members"));
+        CHECK_EQ(broadcasts(r.alice).size(), size_t(2));
     }
     {
         Run r;
@@ -986,7 +1000,8 @@ TEST(groups_run_old) {
     goOn({&r.alice, &r.ben}, kNow);
     CHECK(openGroup(r.alice, r.address()).due.has_value());
     goOn({&r.alice}, published + 28 * kDay);
-    CHECK(!openGroup(r.alice, r.address()).due);
+    // The group goes on by itself a day after its members are asked, if nothing newer comes.
+    CHECK(openGroup(r.alice, r.address()).due == published + 29 * kDay);
 }
 
 // A clock that is three hours behind the newest state is not trusted.

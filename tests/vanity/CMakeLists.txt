@@ -8,3 +8,4 @@ target_compile_definitions(vanity_tests PRIVATE BM_VANITY_BIN="$<TARGET_FILE:bm_
 add_dependencies(vanity_tests bm_vanity)
 add_test(NAME vanity COMMAND vanity_tests)
 set_tests_properties(vanity PROPERTIES TIMEOUT 300)
+label_tests(tools)

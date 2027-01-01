@@ -60,6 +60,14 @@ std::optional<int64_t> closedAt(const Book &book);
 // on it, and for who never went out. Throws Error(Argument) for another number of fates than there
 // are statements.
 std::optional<int64_t> wentOutAt(const Book &book, const Settled &settled, const std::string &who);
+// Whether somebody was put out at `put` or later, or went by themselves at `went` or later, both in
+// seconds. What was said tells it: a remove or a ban about them that counts or is done, also a ban
+// that has been lifted since, and every leave of theirs. Only when no such word is here, or
+// somebody has said an `add` about them after the last, whatever has become of it, do the states
+// tell it (wentOutAt()): an undo puts people out without a word, and takes back the `add` that
+// had let them in. Throws as wentOutAt() does.
+bool outSince(const Book &book, const Settled &settled, const std::string &who, int64_t put,
+              int64_t went);
 // For judge(), about a message that is no statement. `book`, `settled`, `chan` have to outlive it.
 Place placeOf(const Book &book, const Settled &settled, std::string_view chan,
               const std::string &sender, bool boss);

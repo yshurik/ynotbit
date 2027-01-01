@@ -100,8 +100,27 @@ int64_t addRow(fake::Reader &reader, const std::string &group, std::optional<Cmd
     out.state = state;
     out.body = body;
     out.time = kNow * 1000;
+    if (cmd == Cmd::Chat || cmd == Cmd::Post)
+        out.person = reader.me; // its writer
     return GroupStore(*reader.mailbox).addOut(out);
 }
+// The code that again() refuses with; the code 0 when it sends.
+Code againRefusal(fake::Reader &reader, int64_t row, int64_t nowMs) {
+    try {
+        reader.client->groups().again(*reader.mailbox, *reader.vault, row, nowMs);
+    } catch (const bmc::Error &e) {
+        return e.code();
+    }
+    return Code(0);
+}
+// An identity that is in a vault, which other tests share, only for as long as this.
+struct AlsoIn {
+    bmc::Vault &vault;
+    const std::string address;
+    ~AlsoIn() {
+        vault.deleteIdentity(address);
+    }
+};
 // The body of a chat of this group as send() writes it.
 std::string chatBody(const std::string &group, const std::string &text) {
     auto message = chat(text);
@@ -1810,7 +1829,7 @@ TEST(groups_send_cancel) {
     auto handed = rowAt(c.ben, statement);
     handed.out = kNow;
     setRow(c.ben, handed);
-    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Waits, "");
     CHECK(!cancel(c.ben, statement));
     CHECK(!cancel(c.ben, state));
     CHECK_EQ(outbox(c.ben, address), std::string("add waits; state waits"));
@@ -1912,7 +1931,7 @@ TEST(groups_send_again) {
     CHECK_EQ(again(c.ben, added, later * 1000), int64_t(0)); // it works
     CHECK_EQ(again(c.ben, 1000000, later * 1000), int64_t(0));
     const int64_t statement = addRow(c.ben, address, Cmd::Add, GroupOut::State::Failed, "{}");
-    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "{}");
+    const int64_t state = addRow(c.ben, address, std::nullopt, GroupOut::State::Failed, "");
     CHECK_EQ(again(c.ben, statement, later * 1000), int64_t(0));
     CHECK_EQ(again(c.ben, state, later * 1000), int64_t(0));
     CHECK_EQ(outbox(c.ben, address), std::string("post works; add failed; state failed"));
@@ -1947,4 +1966,63 @@ TEST(groups_send_again) {
     CHECK_EQ(outbox(closed.ben, closed.address()), std::string("chat waits"));
     tick(closed.ben, kNow);
     CHECK_EQ(outbox(closed.ben, closed.address()), std::string("chat failed closed"));
+}
+
+// Another identity of ben's takes part: what ben has written stays with its words, and again() does
+// not send it under the other name. It does when ben takes part again.
+TEST(groups_send_again_other) {
+    const EasyWork easy;
+    Circle c;
+    const std::string address = c.address();
+    c.group.draft.requests = true; // so that another one can ask to get in
+    c.publish(kCreated + 2 * kHour);
+    // A chat is out and never comes back, a chat and a post wait.
+    const int64_t out = say(c.ben, c.group, chat("out"), kNow * 1000);
+    fake::handOut(c.ben, kNow);
+    const int64_t chatted = say(c.ben, c.group, chat("waiting"), kNow * 1000);
+    const int64_t posted = say(c.ben, c.group, post("News", "x"), kNow * 1000);
+    CHECK_EQ(outbox(c.ben, address), std::string("chat out; chat waits; post waits"));
+
+    // alice puts ben out, and ben2 asks to get in, and takes the request back.
+    c.group.putOut("ben");
+    c.group.nextChan();
+    const auto without = c.group.state(kCreated + 3 * kHour);
+    c.ben.get(without, kCreated + 3 * kHour);
+    c.dave.get(without, kCreated + 3 * kHour);
+    fake::scanned(c.ben, kNow);
+    const AlsoIn second{*c.ben.vault, c.ben.vault->addIdentity(fake::person("ben2"))};
+    CHECK(cancel(c.ben, c.ben.client->groups().ask(*c.ben.mailbox, *c.ben.vault, address,
+                                                   second.address, "me too", kNow * 1000)));
+    const int64_t later = kNow + kHour;
+    for (int i = 0; i < 3; ++i)
+        readAndLook(c.ben, later);
+    const std::string failed = "chat failed lost; chat failed gone; post failed gone";
+    CHECK_EQ(outbox(c.ben, address), failed);
+    for (const int64_t row : {out, chatted, posted}) {
+        const auto before = rowAt(c.ben, row);
+        CHECK_EQ(againRefusal(c.ben, row, later * 1000), Code::State);
+        CHECK_EQ(rowAt(c.ben, row).body, before.body);
+    }
+    CHECK_EQ(outbox(c.ben, address), failed);
+
+    // alice lets ben in again, and he asks: he takes part once more, and sends it.
+    c.group.letIn("ben", kDayMade);
+    c.group.nextChan();
+    const auto with = c.group.state(kCreated + 4 * kHour);
+    c.ben.get(with, kCreated + 4 * kHour);
+    c.dave.get(with, kCreated + 4 * kHour);
+    fake::scanned(c.ben, later);
+    c.ben.client->groups().ask(*c.ben.mailbox, *c.ben.vault, address, c.ben.me, "back",
+                               later * 1000);
+    goOn({&c.ben, &c.dave}, later);
+    CHECK_EQ(c.ben.members(address), std::string("alice ben dave"));
+    const int64_t resent = again(c.ben, chatted, later * 1000);
+    CHECK(resent);
+    CHECK(again(c.ben, posted, later * 1000));
+    // What was sent again is still his: lost once more, he sends it once more.
+    fake::handOut(c.ben, later);
+    tick(c.ben, later + kHour);
+    CHECK(again(c.ben, resent, (later + kHour) * 1000));
+    goOn({&c.ben, &c.dave}, later + kHour);
+    CHECK_EQ(chatBy(c.dave, address, c.ben.me), std::string("waiting"));
 }

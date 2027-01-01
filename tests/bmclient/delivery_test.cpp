@@ -33,10 +33,10 @@ using fake::HeldWork;
 namespace {
 // One simulated instant for a whole test: the proof of work needs real time, the protocol does
 // not need the clock to move. It is anchored on the real clock, because the mailbox's own expiry
-// checks read bmc::now(), and so does the solver, which works out its target from the time that is
-// left to the object. An instant that is minutes old would ask of the object a harder target than
-// the one it was solved for, and about one object in a few hundred would fail the check of the
-// relay. So each test takes a new instant as it begins (when its first side is made).
+// checks read bmc::now(), so each test takes a new instant as it begins (when its first side is
+// made). The solver reads bmc::now() too: it works out its target from the time that is left to the
+// object. So the work is checked at the real time, as a relay does. This instant would ask for a
+// harder target than the one that was solved, and about one object in a thousand would fail.
 int64_t &instant() {
     static int64_t value = bmc::now();
     return value;
@@ -93,14 +93,14 @@ bool pump(Side &a, Side &b, const std::function<bool()> &done, int ms = 240000) 
     while (!done() && std::chrono::steady_clock::now() < deadline) {
         // A reads the receipts the relay wrote and spools what is ready.
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         // B reads what arrived, then answers.
         b.delivery->scan(*b.cache, b.mailbox, b.vault, kNow());
         b.delivery->tick(b.mailbox, b.vault, true, kNow());
         // A reads B's objects from the round before, so A's own receipt is always processed
         // before B's acknowledgment reaches it.
         a.delivery->scan(*a.cache, a.mailbox, a.vault, kNow());
-        fake::deliver(b.root, a.root, kNow());
+        fake::deliver(b.root, a.root, bmc::now());
         if (!done())
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -131,7 +131,7 @@ TEST(a_broadcast_is_published_without_a_recipient_acknowledgment) {
     while (a.mailbox.outgoing(id).state != "published" &&
            std::chrono::steady_clock::now() < deadline) {
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     // The relay took the object: no recipient receipt is expected, so the delivery is finished.
@@ -174,7 +174,7 @@ TEST(a_small_object_is_mined_while_a_big_one_waits) {
     while (a.mailbox.outgoing(small).state != "published" &&
            std::chrono::steady_clock::now() < deadline) {
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     CHECK_EQ(a.mailbox.outgoing(small).state, std::string("published"));
@@ -216,7 +216,7 @@ TEST(a_job_set_aside_for_a_smaller_one_is_mined_again_and_finishes) {
     while (!(published(small) && published(medium)) &&
            std::chrono::steady_clock::now() < deadline) {
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         if (first.empty())
             first = published(small) ? small : published(medium) ? medium : "";
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -249,7 +249,7 @@ TEST(the_work_of_a_job_counts_the_life_of_its_object_and_not_only_its_size) {
     while (!(published(longLived) && published(bigger)) &&
            std::chrono::steady_clock::now() < deadline) {
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         if (first.empty())
             first = published(bigger) ? bigger : published(longLived) ? longLived : "";
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -348,7 +348,7 @@ TEST(the_work_a_recipient_asks_for_counts_in_the_order_of_mining) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     while (!done() && std::chrono::steady_clock::now() < deadline) {
         a.delivery->tick(a.mailbox, a.vault, true, kNow());
-        fake::deliver(a.root, b.root, kNow());
+        fake::deliver(a.root, b.root, bmc::now());
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     CHECK(done());

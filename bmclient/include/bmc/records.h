@@ -43,6 +43,7 @@ struct OutboxItem {
     int attempts = 0;
     Message message;
     bool chat = false;
+    bool group = false; // a letter about a group (group_store.h)
 };
 struct NetworkJob {
     std::string id, owner, kind, address, state, hash, error;

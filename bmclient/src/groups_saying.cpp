@@ -41,6 +41,20 @@ const std::string &about(const group::Message &said, const std::string &author) 
 std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const GroupOut &row,
                                                     std::optional<int64_t> now) {
     const Group &shown = entry.group;
+    // A request goes by the newest state, which a stranger cannot open: to the coordinator of a
+    // private group, and into the chan of a public one, unless it was written in the private time.
+    if (row.cmd == group::Cmd::Request) {
+        if (!entry.newest)
+            return {};
+        if (entry.newest->kind == group::Kind::Private)
+            return std::string();
+        if (row.kind != group::Kind::Public || !shown.state)
+            return {};
+        return group::currentOf(shown.book).chan;
+    }
+    // A state that is given back goes to the coordinator, whose it is, in a group of either kind.
+    if (row.cmd == group::Cmd::State)
+        return std::string();
     if (!shown.state)
         return {};
     // The kind as the state has it: no statement changes it, and the book may not be settled yet.
@@ -193,6 +207,11 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
             waitForNetwork(store, entry, row);
         return false;
     }
+    // Nothing is judged and nothing fails while the group is silent: that waits for a state.
+    if (entry.turn.silent && !toCoordinator(row, to)) {
+        waitForMembers(store, row);
+        return false;
+    }
     const auto said = group::readMessage(row.body);
     const bool handed = others(entry, row, said);
     // From longer than its life before the newest state, no list goes by it any more.
@@ -241,8 +260,21 @@ bool Groups::Sending::statement(GroupStore &store, Entry &entry, GroupOut &row,
         why = Why::Gone;
     else if (!to)
         why = Why::Public;
-    else if (fate == Fate::Ignored && row.cmd != group::Cmd::Leave)
-        why = Why::Gone;
+    else if (fate == Fate::Ignored && row.cmd != group::Cmd::Leave) {
+        // A copy heard back in a chan that a winning state had already left is dropped by judge()
+        // there. It is gone only when it was judged in `*to` or its author may not ask in the
+        // state's list.
+        const auto &admins = shown.book.state.admins;
+        const bool mayAsk = shown.me == shown.book.state.owner ||
+                            std::count(admins.begin(), admins.end(), shown.me);
+        const bool inTo = std::any_of(shown.book.statements.begin(), shown.book.statements.end(),
+                                      [&](const group::SeenStatement &seen) {
+                                          return seen.statement.author == shown.me &&
+                                                 seen.statement.tag == tag && seen.chan == *to;
+                                      });
+        if (!mayAsk || inTo)
+            why = Why::Gone;
+    }
     if (why) {
         if (handed) {
             stayOut(store, row); // others have it

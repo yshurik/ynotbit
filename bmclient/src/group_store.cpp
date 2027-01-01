@@ -10,6 +10,7 @@
 #include <initializer_list>
 #include <optional>
 #include <sqlcipher/sqlite3.h>
+#include <tuple>
 #include <utility>
 
 namespace bmc {
@@ -109,17 +110,19 @@ void GroupStore::migrate(sqlite3 *db) {
     // mailbox stays what it was.
     for (const char *table :
          // `store` is the id of the node's store, and `read_to` how far that store has been read
-         // with the group in it.
+         // with the group in it. `owner_heard` is the P of the newest `owner` message of the group,
+         // and `gave` when a state was last written back for its coordinator.
          {"CREATE TABLE IF NOT EXISTS group_list(address TEXT PRIMARY KEY,me TEXT NOT NULL,"
           "title TEXT NOT NULL,added INTEGER NOT NULL,pass_from INTEGER NOT NULL,pass_to INTEGER "
           "NOT NULL,letters_from INTEGER NOT NULL,letters_to INTEGER NOT NULL,store TEXT NOT NULL,"
-          "read_to INTEGER NOT NULL)",
+          "read_to INTEGER NOT NULL,owner_heard INTEGER NOT NULL DEFAULT 0,"
+          "gave INTEGER NOT NULL DEFAULT 0)",
           "CREATE TABLE IF NOT EXISTS group_states(id INTEGER PRIMARY KEY,group_address TEXT NOT "
           "NULL REFERENCES group_list(address) ON DELETE CASCADE,created INTEGER NOT NULL,rev "
           "INTEGER NOT NULL,sha256 BLOB NOT NULL,number INTEGER NOT NULL,chan TEXT NOT NULL,"
           "listed INTEGER NOT NULL,closed INTEGER NOT NULL,first INTEGER NOT NULL,last INTEGER "
           "NOT NULL,requests INTEGER NOT NULL,content BLOB NOT NULL,object BLOB NOT NULL,"
-          "UNIQUE(group_address,created,rev,sha256))",
+          "sent_by TEXT NOT NULL DEFAULT '',UNIQUE(group_address,created,rev,sha256))",
           // `state` is the newest one that had the person as a member, and `day` and `by` are what
           // it tells of them (group::Member). `encryption` is the key that is known of them.
           "CREATE TABLE IF NOT EXISTS group_people(group_address TEXT NOT NULL REFERENCES "
@@ -201,19 +204,94 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE TABLE IF NOT EXISTS group_awaited(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,next INTEGER NOT NULL,"
           "PRIMARY KEY(group_address,person))",
+          // Until when the last `asks` about each person that has come from the chan runs, in the
+          // owner's program (GroupStore::hearAsks()).
+          "CREATE TABLE IF NOT EXISTS group_asked(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,until INTEGER NOT NULL,"
+          "PRIMARY KEY(group_address,person))",
+          // How many `asks` were made on which day (UTC, counted from 1970): the last such day.
+          "CREATE TABLE IF NOT EXISTS group_asks_made(group_address TEXT PRIMARY KEY REFERENCES "
+          "group_list(address) ON DELETE CASCADE,day INTEGER NOT NULL,made INTEGER NOT NULL)",
           // The second since when each tag has stood in the states (noteTags()).
           "CREATE TABLE IF NOT EXISTS group_tags(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,tag INTEGER NOT NULL,since INTEGER NOT NULL,"
-          "PRIMARY KEY(group_address,tag))"}) {
+          "PRIMARY KEY(group_address,tag))",
+          // The letters about a group from one person to another (GroupStore::Letter). `what` is
+          // the number of Letter::What, and `opens` the SHA-256 of the state that a key opens. The
+          // columns from `state` to `attempts` are those of the delivery of a chat.
+          "CREATE TABLE IF NOT EXISTS group_letters(id TEXT PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,what INTEGER NOT NULL,sender "
+          "TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,opens BLOB NOT NULL,state "
+          "TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',object_hash TEXT NOT NULL DEFAULT '',"
+          "ack_token BLOB NOT NULL DEFAULT X'',ack_object BLOB NOT NULL DEFAULT X'',expires "
+          "INTEGER NOT NULL,next_attempt INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL "
+          "DEFAULT 1,body TEXT NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS group_letters_group ON group_letters(group_address)",
+          // Those whose delivery is not over are read at every step of the program, however many
+          // old ones are there (Mailbox::groupLetters()).
+          "CREATE INDEX IF NOT EXISTS group_letters_going ON group_letters(id) WHERE state NOT IN "
+          "('acknowledged','published','cancelled','expired')",
+          // Whom this program has invited (GroupStore::Invited): one row for each invite. `made`
+          // and `ends` are in seconds, `letter` is the id of its letter, `stage` the number of
+          // Invited::Stage, and `signing` and `encryption` are the keys of who accepted.
+          "CREATE TABLE IF NOT EXISTS group_invited(id INTEGER PRIMARY KEY,group_address TEXT NOT "
+          "NULL REFERENCES group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,token BLOB "
+          "NOT NULL,made INTEGER NOT NULL,letter TEXT NOT NULL,stage INTEGER NOT NULL DEFAULT 0,"
+          "signing BLOB NOT NULL DEFAULT X'',encryption BLOB NOT NULL DEFAULT X'',ends INTEGER "
+          "NOT NULL DEFAULT 0)",
+          "CREATE INDEX IF NOT EXISTS group_invited_group ON group_invited(group_address)",
+          // The keys that have come ahead of their states (GroupStore::WaitingKey): `state` is the
+          // SHA-256 of the state and `key` its content key.
+          "CREATE TABLE IF NOT EXISTS group_waiting_keys(id INTEGER PRIMARY KEY,group_address "
+          "TEXT NOT NULL REFERENCES group_list(address) ON DELETE CASCADE,sender TEXT NOT NULL,"
+          "recipient TEXT NOT NULL,state BLOB NOT NULL,key BLOB NOT NULL,"
+          "UNIQUE(group_address,state,sender,recipient,key))",
+          // The invites that have come here (GroupStore::Invitation), one for each letter. Their
+          // groups are mostly not open here, so no reference to group_list. `state` is the number
+          // of Invitation::State, `accept` the id of the letter that says that it is joined and
+          // `sha` says which letter it was. `words` is last, as it can be long.
+          // No row is removed. The node keeps objects for as long as the user has set, 90 days by
+          // default, and a new identity has them all read again: without its row an invite that
+          // was answered would come back as a new one. What is over keeps no word of the letter:
+          // a small row for each click of the user.
+          "CREATE TABLE IF NOT EXISTS group_invitations(id INTEGER PRIMARY KEY,me TEXT NOT NULL,"
+          "group_address TEXT NOT NULL,inviter TEXT NOT NULL,token BLOB NOT NULL,title TEXT NOT "
+          "NULL,name TEXT NOT NULL,kind INTEGER NOT NULL,until INTEGER NOT NULL,state INTEGER NOT "
+          "NULL,accept TEXT NOT NULL,sha BLOB NOT NULL,subject TEXT NOT NULL,words TEXT NOT NULL,"
+          "UNIQUE(token,group_address,inviter,me))",
+          "CREATE INDEX IF NOT EXISTS group_invitations_group ON "
+          "group_invitations(group_address,state)",
+          "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)",
+          // What the program that runs a group keeps beside its states (GroupStore::Aside). `sent`:
+          // 1 for the one that a member has given back, 0 for the one that the group went on
+          // from. `answer`: the number of Aside::Answer. `object` is last, as it can be long.
+          "CREATE TABLE IF NOT EXISTS group_aside(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,gap INTEGER NOT NULL,sent INTEGER NOT NULL,"
+          "created INTEGER NOT NULL,rev INTEGER NOT NULL,sha256 BLOB NOT NULL,published INTEGER "
+          "NOT NULL,sender TEXT NOT NULL,answer INTEGER NOT NULL,taken_rev INTEGER NOT NULL "
+          "DEFAULT 0,taken_sha256 BLOB NOT NULL DEFAULT X'',object BLOB NOT NULL,"
+          "PRIMARY KEY(group_address,gap,sent))",
+          // The groups that the user has removed: an `owner` message does not open one again. A
+          // row goes when its group is added again, and only a removal by the user makes one.
+          "CREATE TABLE IF NOT EXISTS group_removed(address TEXT PRIMARY KEY)"}) {
         Statement s(db, table);
         s.row();
     }
-    // A build of main has made group_people without these two.
-    for (const auto &[column, add] :
-         {std::pair{"day", "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
-          std::pair{"by", "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"}}) {
-        Statement has(db, "SELECT 1 FROM pragma_table_info('group_people') WHERE name=?");
-        has.text(1, column);
+    // A build of main has made these tables without these columns.
+    for (const auto &[table, column, add] :
+         {std::tuple{"group_people", "day",
+                     "ALTER TABLE group_people ADD COLUMN day INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_people", "by",
+                     "ALTER TABLE group_people ADD COLUMN by TEXT NOT NULL DEFAULT ''"},
+          std::tuple{"group_list", "owner_heard",
+                     "ALTER TABLE group_list ADD COLUMN owner_heard INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_list", "gave",
+                     "ALTER TABLE group_list ADD COLUMN gave INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{"group_states", "sent_by",
+                     "ALTER TABLE group_states ADD COLUMN sent_by TEXT NOT NULL DEFAULT ''"}}) {
+        Statement has(db, "SELECT 1 FROM pragma_table_info(?) WHERE name=?");
+        has.text(1, table);
+        has.text(2, column);
         if (!has.row()) {
             Statement s(db, add);
             s.row();
@@ -257,6 +335,7 @@ void GroupStore::openMissedPasses(sqlite3 *db) {
 }
 
 bool GroupStore::add(const Row &row) {
+    Transaction t(db_);
     // With WHERE, SQLite does not read ON CONFLICT as a part of the SELECT.
     Statement s(db_, "INSERT INTO group_list(address,me,title,added,pass_from,pass_to,"
                      "letters_from,letters_to,store,read_to) SELECT ?,?,?,?,?,?,?,?,cache_id,"
@@ -270,7 +349,13 @@ bool GroupStore::add(const Row &row) {
     s.number(7, row.letters.from);
     s.number(8, row.letters.to);
     s.row();
-    return sqlite3_changes(db_) > 0;
+    if (sqlite3_changes(db_) == 0)
+        return false;
+    Statement note(db_, "DELETE FROM group_removed WHERE address=?");
+    note.text(1, row.address);
+    note.row();
+    t.commit();
+    return true;
 }
 
 std::vector<GroupStore::Row> GroupStore::groups() const {
@@ -285,6 +370,13 @@ std::vector<GroupStore::Row> GroupStore::groups() const {
                         {s.number(4), s.number(5)},
                         {s.number(6), s.number(7)}});
     return rows;
+}
+
+void GroupStore::setMe(const std::string &group, const std::string &me) {
+    Statement s(db_, "UPDATE group_list SET me=? WHERE address=?");
+    s.text(1, me);
+    s.text(2, group);
+    s.row();
 }
 
 void GroupStore::setTitle(const std::string &group, const std::string &title) {
@@ -314,6 +406,50 @@ void GroupStore::setReadTo(int64_t checkpoint) {
     Statement s(db_, "UPDATE group_list SET read_to=?1 WHERE read_to<>?1");
     s.number(1, checkpoint);
     s.row();
+}
+
+int64_t GroupStore::ownerHeard(const std::string &group) const {
+    Statement s(db_, "SELECT owner_heard FROM group_list WHERE address=?");
+    s.text(1, group);
+    return s.row() ? s.number(0) : 0;
+}
+
+void GroupStore::setOwnerHeard(const std::string &group, int64_t published) {
+    Statement s(db_, "UPDATE group_list SET owner_heard=? WHERE address=?");
+    s.number(1, published);
+    s.text(2, group);
+    s.row();
+}
+
+int64_t GroupStore::gaveState(const std::string &group) const {
+    Statement s(db_, "SELECT gave FROM group_list WHERE address=?");
+    s.text(1, group);
+    return s.row() ? s.number(0) : 0;
+}
+
+void GroupStore::setGaveState(const std::string &group, int64_t when) {
+    Statement s(db_, "UPDATE group_list SET gave=? WHERE address=?");
+    s.number(1, when);
+    s.text(2, group);
+    s.row();
+}
+
+void GroupStore::removeGroup(const std::string &group) {
+    Statement s(db_, "DELETE FROM group_list WHERE address=?");
+    s.text(1, group);
+    s.row();
+}
+
+void GroupStore::noteRemoved(const std::string &group) {
+    Statement s(db_, "INSERT OR IGNORE INTO group_removed(address) VALUES(?)");
+    s.text(1, group);
+    s.row();
+}
+
+bool GroupStore::removed(const std::string &group) const {
+    Statement s(db_, "SELECT 1 FROM group_removed WHERE address=?");
+    s.text(1, group);
+    return s.row();
 }
 
 bool GroupStore::addState(const std::string &group, const StateRow &row,
@@ -351,8 +487,8 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
     if (isNew) {
         {
             Statement s(db_, "INSERT INTO group_states(group_address,created,rev,sha256,number,"
-                             "chan,listed,closed,first,last,requests,content,object) "
-                             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                             "chan,listed,closed,first,last,requests,content,object,sent_by) "
+                             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             s.text(1, group);
             s.number(2, seen.version.created);
             s.number(3, seen.version.rev);
@@ -366,6 +502,7 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
             s.number(11, row.requests);
             s.blob(12, ByteView(row.content.data(), row.content.size()));
             s.blob(13, object);
+            s.text(14, row.sentBy);
             s.row();
         }
         id = sqlite3_last_insert_rowid(db_);
@@ -404,7 +541,7 @@ bool GroupStore::addState(const std::string &group, const StateRow &row,
 std::vector<GroupStore::StateRow> GroupStore::states(const std::string &group) const {
     std::vector<StateRow> rows;
     Statement s(db_, "SELECT id,created,rev,sha256,number,chan,listed,closed,first,last,requests,"
-                     "content FROM group_states WHERE group_address=? ORDER BY id");
+                     "content,sent_by FROM group_states WHERE group_address=? ORDER BY id");
     s.text(1, group);
     while (s.row()) {
         StateRow row;
@@ -418,6 +555,7 @@ std::vector<GroupStore::StateRow> GroupStore::states(const std::string &group) c
         row.seen.last = s.number(9);
         row.requests = s.number(10) != 0;
         row.content = secretColumn(s, 11);
+        row.sentBy = s.text(12);
         rows.push_back(std::move(row));
     }
     return rows;
@@ -659,6 +797,48 @@ std::vector<GroupStore::Chan> GroupStore::chans(const std::string &group) const 
         rows.push_back(std::move(chan));
     }
     return rows;
+}
+
+void GroupStore::addKey(const std::string &group, const WaitingKey &key, int most) {
+    Transaction t(db_);
+    {
+        Statement s(db_, "INSERT INTO group_waiting_keys(group_address,sender,recipient,state,key) "
+                         "VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING");
+        s.text(1, group);
+        s.text(2, key.sender);
+        s.text(3, key.recipient);
+        s.blob(4, key.state);
+        s.blob(5, ByteView(key.key.data(), key.key.size()));
+        s.row();
+    }
+    // What stands `most` places before the newest or earlier goes.
+    Statement s(db_,
+                "DELETE FROM group_waiting_keys WHERE group_address=?1 AND id<=(SELECT id FROM "
+                "group_waiting_keys WHERE group_address=?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)");
+    s.text(1, group);
+    s.number(2, most);
+    s.row();
+    t.commit();
+}
+
+std::vector<GroupStore::WaitingKey> GroupStore::takeKeys(const std::string &group, ByteView state) {
+    Transaction t(db_);
+    std::vector<WaitingKey> keys;
+    {
+        Statement s(db_, "SELECT sender,recipient,key FROM group_waiting_keys WHERE "
+                         "group_address=? AND state=? ORDER BY id");
+        s.text(1, group);
+        s.blob(2, state);
+        while (s.row())
+            keys.push_back(
+                {s.text(0), s.text(1), Bytes(state.begin(), state.end()), secretColumn(s, 2)});
+    }
+    Statement s(db_, "DELETE FROM group_waiting_keys WHERE group_address=? AND state=?");
+    s.text(1, group);
+    s.blob(2, state);
+    s.row();
+    t.commit();
+    return keys;
 }
 
 void GroupStore::setPass(const std::string &group, const std::string &chan, GroupPass pass) {
