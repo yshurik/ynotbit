@@ -610,8 +610,8 @@ TEST(groups_later_twice) {
     goOn({&laptop}, when + 2);
     CHECK_EQ(outbox(laptop, w.address), std::string("order done"));
     CHECK_EQ(newestState(laptop, w.address).rev, newestState(w.alice, w.address).rev);
-    // Still done on later ticks, without making another state.
-    goOn({&laptop}, when + kDay);
+    // Still done on later ticks, past the day after the last P, without making another state.
+    goOn({&laptop}, when + 2 * kDay);
     CHECK_EQ(outbox(laptop, w.address), std::string("order done"));
     CHECK_EQ(newestState(laptop, w.address).rev, newestState(w.alice, w.address).rev);
 }
@@ -761,6 +761,7 @@ TEST(groups_later_two_takeover) {
     goOn({&carol}, kBack);
     goOn({&carol, &pc1, &pc2}, kBack + kHour);
 
+    const Bytes named = objectOf(pc1, address, newestState(pc1, address).sha256);
     const int64_t when = kBack + 2 * kHour;
     const auto sent = pc1.client->groups().sentBack(*pc1.mailbox, *pc1.vault, address);
     CHECK(sent && sent->canTakeOver);
@@ -798,6 +799,107 @@ TEST(groups_later_two_takeover) {
     CHECK_EQ(newestState(*loser, address).rev, int64_t(1020));
     CHECK(newestState(*winner, address).list.admins.empty());
     CHECK_EQ(outbox(*loser, address), std::string("order done"));
+    CHECK(!winner->client->groups().sentBack(*winner->mailbox, *winner->vault, address));
+    CHECK(!loser->client->groups().sentBack(*loser->mailbox, *loser->vault, address));
+    // Staying idle past a day publishes no extra state for the loser's unlisted takeOver tag.
+    goOn({loser, winner}, when + 2 * kDay);
+    CHECK_EQ(newestState(*winner, address).rev, int64_t(1020));
+    CHECK_EQ(newestState(*loser, address).rev, int64_t(1020));
+
+    // A stale rival at rev 1019 arriving after rev 1020 is already newest must not roll back Taken.
+    const Bytes win1019 = std::min(shaOf(address, b1), shaOf(address, b2));
+    auto staleDraft = openedBy("alice", address, named);
+    ++staleDraft.rev;
+    staleDraft.about = "stale";
+    std::string staleBody;
+    do
+        staleBody = bmc::group::writeState(staleDraft, group.coordinator, bmc::group::Seal::draw());
+    while (!(bmc::hash(bmc::Digest::Sha256, bmc::view(staleBody)) < win1019));
+    const Bytes stale =
+        bmc::Wire::encodeBroadcast(group.coordinator, "", staleBody, when + bmc::group::kStateLife);
+    winner->get(stale, when + 2 * kDay + 60);
+    loser->get(stale, when + 2 * kDay + 60);
+    goOn({winner, loser}, when + 2 * kDay + 60);
+    CHECK_EQ(newestState(*winner, address).rev, int64_t(1020));
+    CHECK(newestState(*winner, address).list.admins.empty());
+    CHECK(!winner->client->groups().sentBack(*winner->mailbox, *winner->vault, address));
+    CHECK(!loser->client->groups().sentBack(*loser->mailbox, *loser->vault, address));
+
+    // Part 3: pc1 takes over 20 in 1019 (ben admin) and dismisses ben in 1020, while pc2 made
+    // another 1019 (without 20) and took over 20 in 1020. When pc1's 1020 beats pc2's 1020, pc1's
+    // 1019 lowers takenRev on pc2 so pc2 keeps Taken and does not re-appoint ben.
+    {
+        Reader a{bmc::test::tempDir(), "alice"}, c{bmc::test::tempDir(), "carol"};
+        CHECK(opensAt(a, group, kNow));
+        CHECK(opensAt(c, group, kNow));
+        a.get(first, kPublished);
+        c.get(first, kPublished);
+        c.get(branch, kPublished + kDay);
+        goOn({&a}, kNow);
+        goOn({&c}, kNow);
+        Reader b = copyOf(a);
+        goOn({&a}, kSilent);
+        goOn({&a}, kGoneOn);
+        late(b, a, kGoneOn + kHour);
+        goOn({&b}, kGoneOn + kHour);
+        late(c, a, kBack);
+        goOn({&c}, kBack);
+        goOn({&c, &a, &b}, kBack + kHour);
+
+        const auto sb = a.client->groups().sentBack(*a.mailbox, *a.vault, address);
+        CHECK(sb && sb->canTakeOver);
+        // a takes over 20 in 1019 (ben becomes admin), then dismisses ben in 1020.
+        give(a, group, takingOver(sb->state.sha256), when);
+        goOn({&a}, when);
+        CHECK_EQ(newestState(a, address).rev, int64_t(1019));
+        bmc::group::Order dim;
+        dim.admins.emplace();
+        give(a, group, std::move(dim), when + 60);
+        goOn({&a}, when + 60);
+        CHECK_EQ(newestState(a, address).rev, int64_t(1020));
+        CHECK(newestState(a, address).list.admins.empty());
+        const Bytes a1020Sha = newestState(a, address).sha256;
+
+        // b has an unrelated 1019 (without 20), then takes over 20 in 1020 with a higher hash so
+        // a's 1020 wins rev 1020 when they sync.
+        auto b1019 =
+            openedBy("alice", address, objectOf(b, address, newestState(b, address).sha256));
+        ++b1019.rev;
+        b1019.about = "other";
+        const std::string b1019Body =
+            bmc::group::writeState(b1019, group.coordinator, bmc::group::Seal::draw());
+        b.get(bmc::Wire::encodeBroadcast(group.coordinator, "", b1019Body,
+                                         when + bmc::group::kStateLife),
+              when);
+        goOn({&b}, when);
+        CHECK_EQ(newestState(b, address).rev, int64_t(1019));
+        // Craft b's takeover at 1020 with a higher sha256 than a's 1020, and keep b's order done.
+        auto b1020 = bmc::group::takenOver(sb->state, openedBy("alice", address, first), b1019);
+        b1020.chan = std::move(b1019.chan);
+        ++b1020.rev;
+        std::string b1020Body;
+        do
+            b1020Body = bmc::group::writeState(b1020, group.coordinator, bmc::group::Seal::draw());
+        while (!(a1020Sha < bmc::hash(bmc::Digest::Sha256, bmc::view(b1020Body))));
+        b.get(bmc::Wire::encodeBroadcast(group.coordinator, "", b1020Body,
+                                         when + bmc::group::kStateLife),
+              when + 30);
+        give(b, group, takingOver(sb->state.sha256), when + 30);
+        goOn({&b}, when + 30);
+        CHECK_EQ(newestState(b, address).rev, int64_t(1020));
+        CHECK_EQ(GroupStore(*b.mailbox).aside(address, 1017, true)->takenRev, int64_t(1020));
+
+        // Sync a and b: a's 1020 beats b's 1020, and a's 1019 lowers b's takenRev to 1019.
+        late(b, a, when + 120);
+        late(a, b, when + 120);
+        goOn({&a, &b}, when + 120);
+        CHECK_EQ(newestState(a, address).rev, int64_t(1020));
+        CHECK_EQ(newestState(b, address).rev, int64_t(1020));
+        CHECK(newestState(b, address).list.admins.empty());
+        CHECK_EQ(outbox(b, address), std::string("order done"));
+        CHECK_EQ(GroupStore(*b.mailbox).aside(address, 1017, true)->takenRev, int64_t(1019));
+        CHECK(!b.client->groups().sentBack(*b.mailbox, *b.vault, address));
+    }
 }
 
 // A rival at the same rev that beats the state which took 20 over takes Taken back: an offline
@@ -817,7 +919,8 @@ TEST(groups_later_rival_taken) {
                                           when + bmc::group::kStateLife);
     };
 
-    // Part 1: offline order on pc2 became Done on S1, then rival R beats S1 -> order runs on R.
+    // Part 1: an offline order on pc2 became Done on S1, then rival R beats S1, so the order runs
+    // on top of R.
     {
         Late w;
         Reader pc2 = copyOf(w.alice);
@@ -849,8 +952,8 @@ TEST(groups_later_rival_taken) {
         CHECK_EQ(outbox(pc2, w.address), std::string("order done"));
     }
 
-    // Part 2: pc2 had no order; S1 marked 20 Taken, rival R beats S1 -> 20 is offered again, and
-    // when 21 arrives (with erin and gina), 20 is not promoted to base, so erin stays on takeover.
+    // Part 2: pc2 had no order. S1 marked 20 Taken, then rival R beats S1, so 20 is offered again.
+    // When 21 arrives (with erin and gina), 20 is not promoted to base, so erin stays on takeover.
     Late w;
     Reader pc2 = copyOf(w.alice);
     w.goesOn();
@@ -869,11 +972,20 @@ TEST(groups_later_rival_taken) {
     late(pc2, w.alice, when + 60);
     goOn({&pc2}, when + 60);
     CHECK(!w.sentBack(pc2));
+    pc2.restart();
+    const auto takenRow = GroupStore(*pc2.mailbox).aside(w.address, 1017, true);
+    CHECK(takenRow && takenRow->answer == GroupStore::Aside::Answer::Taken);
+    CHECK_EQ(takenRow->takenRev, int64_t(1019));
+    CHECK(takenRow->takenSha256 == s1Sha);
 
     pc2.get(makeRival(w, named, s1Sha, when), when + 120);
     goOn({&pc2}, when + 120);
     const auto back = w.sentBack(pc2);
     CHECK(back && back->canTakeOver && back->state.rev == 20);
+    const auto resetRow = GroupStore(*pc2.mailbox).aside(w.address, 1017, true);
+    CHECK(resetRow && resetRow->answer == GroupStore::Aside::Answer::None);
+    CHECK_EQ(resetRow->takenRev, int64_t(0));
+    CHECK(resetRow->takenSha256.empty());
 
     w.group.letIn("gina", kDayMade);
     w.group.nextChan();

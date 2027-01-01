@@ -124,12 +124,16 @@ List withoutOldTags(const Book &book, const std::vector<Given> &orders, const Kn
     return list;
 }
 // The orders that are done, and those that are carried out now with the time of now: one that has
-// waited for weeks has to stand in `applied` too.
-std::vector<OrderMade> madeBy(const std::vector<Given> &orders, const std::set<size_t> &crowded,
-                              int64_t now) {
+// waited for weeks has to stand in `applied` too. A done takeOver whose tag is not in `applied`
+// was satisfied by another computer's state and must not be added now, or a state would be due a
+// day later for nothing.
+std::vector<OrderMade> madeBy(const List &state, const std::vector<Given> &orders,
+                              const std::set<size_t> &crowded, int64_t now) {
     std::vector<OrderMade> made;
     for (size_t i = 0; i < orders.size(); ++i)
-        if (!crowded.count(i))
+        if (!crowded.count(i) &&
+            !(orders[i].done && !orders[i].order.takeOver.empty() &&
+              !std::count(state.applied.begin(), state.applied.end(), orders[i].made.tag)))
             made.push_back({orders[i].done ? orders[i].made.time : now * 1000, orders[i].made.tag});
     return made;
 }
@@ -152,7 +156,7 @@ Next nextOf(const Book &book, const List &draft, const std::vector<Fate> &fates,
             theirs.push_back(Fate::Ignored);
         }
     return nextState(withoutOldTags(book, orders, known), draft, statements, theirs, now,
-                     madeBy(orders, crowded, now));
+                     madeBy(book.state, orders, crowded, now));
 }
 
 // --- when ----------------------------------------------------------------------------------------
