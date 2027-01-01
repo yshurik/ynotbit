@@ -1,6 +1,7 @@
 // Several programs of one group, in which every state, letter and answer is made by the programs,
-// and by the test only the requests of a crowd: people get into it by an invite or by a request
-// (docs/groups.md, "Messages" and "The next state"). Days pass in the few steps that matter.
+// and by the test only the requests of a crowd: people get into it by an invite or by a request,
+// and it comes back by its title, from an old copy or from two branches (docs/groups.md,
+// "Messages" and "The next state"). Days pass in the few steps that matter.
 #include "group_world.h"
 #include <algorithm>
 #include <cstring>
@@ -28,6 +29,35 @@ Order wishes(Kind kind, bool history) {
 std::string creates(Reader &owner, Order order, int64_t now) {
     return owner.client->groups().create(*owner.mailbox, *owner.vault, owner.me, "Yosemite",
                                          std::move(order), now * 1000);
+}
+std::string restores(Reader &owner, const std::string &title, int64_t now) {
+    return owner.client->groups().restore(*owner.mailbox, *owner.vault, owner.me, title, now);
+}
+std::optional<bmc::GroupSent> sentBackOf(Reader &owner, const std::string &group) {
+    return owner.client->groups().sentBack(*owner.mailbox, *owner.vault, group);
+}
+// How many `state` messages to the coordinator of `title` have reached this node.
+int givenStates(Reader &reader, const std::string &ownerName, const std::string &title) {
+    const bmc::Identity coordinator = bmc::group::coordinatorOf(person(ownerName), title);
+    int count = 0;
+    for (const auto &object : arrived(reader)) {
+        const auto read = bmc::Wire::decodeMessage(object, coordinator);
+        if (!read || !read->message.subject.empty())
+            continue;
+        const auto message = bmc::group::readMessage(read->message.body);
+        if (message && message->cmd == Cmd::State && message->group == coordinator.address)
+            ++count;
+    }
+    return count;
+}
+// Whether this node has any `group-recover` broadcast of the group.
+bool hasQuestion(Reader &reader, const std::string &group) {
+    for (const auto &object : broadcasts(reader)) {
+        const auto read = bmc::Wire::decodeBroadcast(object, group);
+        if (read && read->message.subject.empty() && bmc::group::readRecover(read->message.body))
+            return true;
+    }
+    return false;
 }
 void invites(Reader &inviter, const std::string &group, const std::string &name, int64_t now) {
     inviter.client->groups().invite(*inviter.mailbox, *inviter.vault, group, person(name).address,
@@ -594,19 +624,373 @@ TEST(groups_together_anew) {
     for (Reader *one : {&f.alice, &f.ben, &f.carol, &f.dave})
         noMail(*one);
 
-    // alice's computer is off for a month. The new group is silent then, and she asks the members
-    // for a newer state than hers. Nobody has one: neither ben, who is in it, nor carol and dave,
-    // who are not.
+    // alice's first computer is off for a month, and a fresh one restores the group by its title
+    // and asks for any state (0, 0). ben, who is in the new group, answers with its state; carol
+    // and dave, who are not, answer nothing.
     const int64_t quiet = anew + 32 * kDay;
     lost({&f.alice, &f.ben, &f.carol, &f.dave}, quiet);
-    goOn({&f.alice}, quiet);
-    CHECK(openGroup(f.alice, group).asked);
-    const auto all = [&](int64_t now) { goOn({&f.alice, &f.ben, &f.carol, &f.dave}, now); };
-    all(quiet);
-    all(quiet + kHour);
-    CHECK_EQ(openGroup(f.alice, group).asked.value(), quiet);
-    for (Reader *one : {&f.ben, &f.carol, &f.dave})
+    Reader laptop(bmc::test::tempDir(), "alice");
+    laptop.takeLetters();
+    CHECK_EQ(restores(laptop, "Yosemite", quiet), group);
+    const auto asked = [&](int64_t now) { goOn({&laptop, &f.ben, &f.carol, &f.dave}, now); };
+    asked(quiet);
+    CHECK_EQ(openGroup(laptop, group).asked.value(), quiet);
+    CHECK(outbox(f.ben, group).find("state") != std::string::npos);
+    for (Reader *one : {&f.carol, &f.dave})
         CHECK(outbox(*one, group).find("state") == std::string::npos);
+    asked(quiet + kHour);
+    CHECK(newestState(laptop, group).sha256 == newestState(f.alice, group).sha256);
+    CHECK_EQ(openGroup(laptop, group).sentBy, f.ben.me);
+    CHECK_EQ(givenStates(laptop, "alice", "Yosemite"), 1);
+    for (Reader *one : {&f.carol, &f.dave})
+        CHECK(outbox(*one, group).find("state") == std::string::npos);
+    noMail(laptop);
+}
+
+// alice's computer is lost. 60 days later she restores the group by its title. carol, ben (an
+// admin) and dave (put out on day 50) come online one after the other over two days. *Go on* after
+// the last: the list of the last state with what ben has done since; the next chat reaches all
+// members, and dave opens none of it.
+TEST(groups_together_by_title) {
+    const EasyWork easy;
+    Founded f;
+    const std::string &group = f.group;
+    Reader erin(bmc::test::tempDir(), "erin");
+    erin.takeLetters();
+
+    // Just before alice's computer is lost, she changes the key and description while carol and
+    // dave are off, so ben holds a newer state than theirs.
+    Order update;
+    update.about = "Valley";
+    update.changeKey = true;
+    orders(f.alice, group, update, kNow + 60);
+    goOn({&f.alice, &f.ben}, kNow + 60);
+    const int64_t lastRev = newestState(f.ben, group).rev;
+    const int64_t lastNumber = newestState(f.ben, group).number;
+    CHECK(lastRev > newestState(f.carol, group).rev);
+    CHECK_EQ(lastNumber, int64_t(2));
+
+    // alice's computer is lost from now on. On day 50 ben puts dave out and lets erin in.
+    const int64_t day50 = kNow + 50 * kDay;
+    lost({&f.ben, &f.carol, &f.dave, &erin}, day50);
+    invites(f.ben, group, "erin", day50);
+    goOn({&f.ben, &erin}, day50);
+    joins(erin, day50);
+    goOn({&f.ben, &erin}, day50);
+    says(f.ben, group, said(Cmd::Remove, "dave"), day50 + 60);
+    goOn({&f.ben, &erin}, day50 + 60);
+    CHECK_EQ(f.ben.members(group), std::string("alice ben carol erin"));
+
+    // 60 days after the loss alice restores the group by its title on a fresh computer.
+    const int64_t day60 = kNow + 60 * kDay;
+    lost({&f.ben, &f.carol, &f.dave, &erin}, day60);
+    Reader laptop(bmc::test::tempDir(), "alice");
+    laptop.takeLetters();
+    CHECK_EQ(restores(laptop, "Yosemite", day60), group);
+    goOn({&laptop}, day60);
+    CHECK(!openGroup(laptop, group).state);
+    CHECK(!openGroup(laptop, group).due);
+    CHECK_EQ(openGroup(laptop, group).asked.value(), day60);
+
+    // carol comes online first and gives back her older state.
+    const int64_t carolOn = day60 + 6 * kHour;
+    late(f.carol, laptop, carolOn);
+    goOn({&laptop, &f.carol}, carolOn);
+    goOn({&laptop, &f.carol}, carolOn + kHour);
+    CHECK_EQ(newestState(laptop, group).rev, newestState(f.carol, group).rev);
+    CHECK_EQ(openGroup(laptop, group).sentBy, f.carol.me);
+    CHECK(!openGroup(laptop, group).due);
+
+    // ben comes online the next day: he gives back the last state, and his day 50 statements are
+    // still on the network for laptop to open with that state's chan key.
+    const int64_t benOn = day60 + kDay;
+    late(f.ben, laptop, benOn);
+    late(laptop, f.ben, benOn);
+    goOn({&laptop, &f.ben}, benOn);
+    goOn({&laptop, &f.ben}, benOn + kHour);
+    CHECK_EQ(newestState(laptop, group).rev, lastRev);
+    CHECK_EQ(openGroup(laptop, group).sentBy, f.ben.me);
+    CHECK_EQ(newestState(laptop, group).about, std::string("Valley"));
+    CHECK_EQ(laptop.members(group), std::string("alice ben carol erin"));
+    CHECK(!openGroup(laptop, group).due);
+
+    // dave comes online on the second day: his older state does not displace ben's.
+    const int64_t daveOn = day60 + 2 * kDay;
+    late(f.dave, laptop, daveOn);
+    goOn({&laptop, &f.dave}, daveOn);
+    goOn({&laptop, &f.dave}, daveOn + kHour);
+    CHECK_EQ(newestState(laptop, group).rev, lastRev);
+    CHECK_EQ(openGroup(laptop, group).sentBy, f.ben.me);
+    CHECK_EQ(laptop.members(group), std::string("alice ben carol erin"));
+    CHECK(!openGroup(laptop, group).due);
+
+    // *Go on* after the last: the list of the last state with what ben has done since.
+    const int64_t goTime = daveOn + 2 * kHour;
+    orders(laptop, group, takingOver(newestState(laptop, group).sha256), goTime);
+    goOn({&laptop}, goTime);
+    CHECK_EQ(newestState(laptop, group).rev, lastRev + 1000);
+    CHECK(newestState(laptop, group).number > lastNumber);
+    CHECK_EQ(laptop.members(group), std::string("alice ben carol erin"));
+    CHECK_EQ(adminsOf(laptop, group), std::string("ben"));
+    CHECK_EQ(newestState(laptop, group).about, std::string("Valley"));
+
+    // All come together: the next chat reaches all members, and dave opens none of it.
+    for (Reader *one : {&f.ben, &f.carol, &f.dave, &erin})
+        late(*one, laptop, goTime);
+    const auto all = [&](int64_t now) { goOn({&laptop, &f.ben, &f.carol, &f.dave, &erin}, now); };
+    all(goTime);
+    writes(laptop, group, "back together", goTime + 60);
+    writes(erin, group, "glad to be here", goTime + 120);
+    all(goTime + 120);
+    same({&laptop, &f.ben, &f.carol, &erin}, group);
+    CHECK(openGroup(erin, group).receives);
+    CHECK(!openGroup(f.dave, group).receives);
+    CHECK(!newestState(laptop, group).list.members.count(f.dave.me));
+    CHECK(invitationsOf(erin).empty());
+    for (Reader *one : {&laptop, &f.ben, &f.carol, &erin}) {
+        CHECK_EQ(shown(*one, group), list({"alice back together", "erin glad to be here"}));
+        CHECK_EQ(unsent(*one, group), size_t(0));
+    }
+    CHECK(shown(f.dave, group).empty());
+    for (Reader *one : {&laptop, &f.ben, &f.carol, &f.dave, &erin})
+        noMail(*one);
+}
+
+// alice goes on with a copy of her mailbox that is 40 days old, while the group has gone on for 30
+// days and then fell silent: nothing of hers goes into the former chan; carol gives back the last
+// state; a day later the group goes on from it. With a copy of 10 days: no question, and she is
+// where the others are.
+TEST(groups_together_old_copy) {
+    const EasyWork easy;
+    Founded f;
+    const std::string &group = f.group;
+    const int64_t day10 = kNow + 10 * kDay;
+    orders(f.alice, group, about("day 10"), day10);
+    f.go(day10);
+
+    // Backup taken on day 20, while dave is still in chan 1.
+    const int64_t day20 = kNow + 20 * kDay;
+    f.go(day20);
+    Reader backup = copyOf(f.alice);
+    Reader copy10 = copyOf(backup);
+
+    // The group goes on until day 30: dave is removed (moving to chan 2) and the description
+    // changes again.
+    const int64_t day25 = kNow + 25 * kDay;
+    lost({&f.alice, &f.ben, &f.carol, &f.dave}, day25);
+    says(f.alice, group, said(Cmd::Remove, "dave"), day25);
+    f.go(day25);
+    f.go(day25 + 60);
+    CHECK_EQ(newestState(f.alice, group).number, int64_t(2));
+    const int64_t day30 = kNow + 30 * kDay;
+    lost({&f.alice, &f.ben, &f.carol, &f.dave}, day30);
+    orders(f.alice, group, about("day 30"), day30);
+    f.go(day30);
+    const int64_t lastRev = newestState(f.carol, group).rev;
+    CHECK_EQ(f.carol.members(group), std::string("alice ben carol"));
+
+    // With a copy of 10 days (day 20 opened on day 30): no question, and she is where the others
+    // are.
+    late(copy10, f.carol, day30);
+    goOn({&copy10}, day30);
+    CHECK(!openGroup(copy10, group).asked);
+    CHECK(!hasQuestion(copy10, group));
+    same({&copy10, &f.alice, &f.ben, &f.carol}, group);
+    CHECK_EQ(newestState(copy10, group).about, std::string("day 30"));
+    noMail(copy10);
+
+    // The group then falls silent for 30 days. On day 60 the backup from day 20 is 40 days old.
+    const int64_t day60 = kNow + 60 * kDay;
+    lost({&backup, &f.ben, &f.carol, &f.dave}, day60);
+    const size_t beforeChat = arrived(backup).size();
+    writes(backup, group, "from the backup", day60);
+    goOn({&backup, &f.dave}, day60);
+    CHECK_EQ(openGroup(backup, group).asked.value(), day60);
+    CHECK(outbox(backup, group).find("chat waits members; question out") != std::string::npos);
+    CHECK_EQ(arrived(backup).size(), beforeChat); // nothing went into the former chan
+    CHECK(shown(f.dave, group).empty());
+
+    // carol comes online and gives back the last state; the chat still waits while the group is
+    // silent.
+    const int64_t carolOn = day60 + 2 * kHour;
+    late(f.carol, backup, carolOn);
+    goOn({&backup, &f.carol}, carolOn);
+    goOn({&backup, &f.carol}, carolOn + kHour);
+    CHECK_EQ(newestState(backup, group).rev, lastRev);
+    CHECK_EQ(openGroup(backup, group).sentBy, f.carol.me);
+    CHECK_EQ(backup.members(group), std::string("alice ben carol"));
+    CHECK_EQ(openGroup(backup, group).due.value(), day60 + kDay);
+    CHECK(outbox(backup, group).find("chat waits members; question out") != std::string::npos);
+    goOn({&backup, &f.carol}, day60 + kDay - 1);
+    CHECK_EQ(newestState(backup, group).rev, lastRev);
+
+    // A day later the group goes on from it by itself, and the waiting chat goes into the new chan.
+    const int64_t day61 = day60 + kDay;
+    goOn({&backup, &f.ben, &f.carol, &f.dave}, day61);
+    CHECK_EQ(newestState(backup, group).rev, lastRev + 1000);
+    CHECK(!openGroup(backup, group).asked);
+    same({&backup, &f.ben, &f.carol}, group);
+    CHECK_EQ(newestState(backup, group).about, std::string("day 30"));
+    for (Reader *one : {&backup, &f.ben, &f.carol}) {
+        CHECK_EQ(shown(*one, group), list({"alice from the backup"}));
+        CHECK_EQ(unsent(*one, group), size_t(0));
+    }
+    CHECK(!openGroup(f.dave, group).receives);
+    CHECK(shown(f.dave, group).empty());
+    for (Reader *one : {&backup, &f.ben, &f.carol, &f.dave})
+        noMail(*one);
+}
+
+// alice's laptop is off from day 0. Her desktop goes on with the group until day 30 and is off
+// then. On day 90 the laptop is on, and nobody who has anything newer: a day later it goes on from
+// day 0 and lets in frank. Then the desktop and all the others come on: every program has the
+// laptop's state, the last one of the desktop has come back, once. The laptop can take it over,
+// the desktop cannot. Taken over: everybody whom either had let in is a member, whoever was put
+// out by either is out, and all have the same state. The desktop shows what came back until
+// *Keep the list* is pressed there too.
+TEST(groups_together_branches) {
+    const EasyWork easy;
+    Founded f; // f.alice is alice's desktop
+    const std::string &group = f.group;
+    Reader laptop = copyOf(f.alice); // off from day 0
+    Reader erin(bmc::test::tempDir(), "erin"), frank(bmc::test::tempDir(), "frank");
+    erin.takeLetters();
+    frank.takeLetters();
+    const int64_t day0Rev = newestState(laptop, group).rev;
+
+    // The desktop goes on with the group until day 30: lets in erin, puts out dave, sets about.
+    const auto deskAll = [&](int64_t now) {
+        goOn({&f.alice, &f.ben, &f.carol, &f.dave, &erin}, now);
+    };
+    const int64_t day5 = kNow + 5 * kDay;
+    late(erin, f.alice, day5);
+    invites(f.alice, group, "erin", day5);
+    deskAll(day5);
+    joins(erin, day5);
+    deskAll(day5);
+    deskAll(day5 + kDay);
+    CHECK(openGroup(erin, group).receives);
+    CHECK_EQ(f.alice.members(group), std::string("alice ben carol dave erin"));
+
+    const int64_t day15 = kNow + 15 * kDay;
+    lost({&f.alice, &f.ben, &f.carol, &f.dave, &erin}, day15);
+    says(f.alice, group, said(Cmd::Remove, "dave"), day15);
+    deskAll(day15);
+    deskAll(day15 + 60);
+    CHECK_EQ(f.alice.members(group), std::string("alice ben carol erin"));
+    CHECK(!openGroup(f.dave, group).receives);
+
+    const int64_t day30 = kNow + 30 * kDay;
+    lost({&f.alice, &f.ben, &f.carol, &f.dave, &erin}, day30);
+    orders(f.alice, group, about("from desktop"), day30);
+    deskAll(day30);
+    const int64_t deskRev = newestState(f.alice, group).rev;
+    const bmc::Bytes deskSha = newestState(f.alice, group).sha256;
+    same({&f.alice, &f.ben, &f.carol, &erin}, group);
+
+    // On day 90 the laptop is on alone: nobody who has anything newer is on.
+    const int64_t day90 = kNow + 90 * kDay;
+    lost({&laptop, &f.alice, &f.ben, &f.carol, &f.dave, &erin, &frank}, day90);
+    goOn({&laptop}, day90);
+    CHECK_EQ(openGroup(laptop, group).asked.value(), day90);
+    CHECK_EQ(openGroup(laptop, group).due.value(), day90 + kDay);
+
+    // A day later it goes on from day 0, lets in frank and puts out carol.
+    const int64_t day91 = day90 + kDay;
+    goOn({&laptop}, day91);
+    CHECK_EQ(newestState(laptop, group).rev, day0Rev + 1000);
+    invites(laptop, group, "frank", day91 + 60);
+    goOn({&laptop, &frank}, day91 + 60);
+    joins(frank, day91 + 60);
+    goOn({&laptop, &frank}, day91 + 60);
+    says(laptop, group, said(Cmd::Remove, "carol"), day91 + 120);
+    goOn({&laptop, &frank}, day91 + 120);
+    goOn({&laptop, &frank}, day91 + 180);
+    const int64_t lapRev = newestState(laptop, group).rev;
+    CHECK(openGroup(frank, group).receives);
+    CHECK_EQ(laptop.members(group), std::string("alice ben dave frank"));
+
+    // The desktop comes on: it gets the laptop's state and gives back its last state, once.
+    const int64_t day93 = day91 + 2 * kDay;
+    late(f.alice, laptop, day93);
+    goOn({&laptop, &f.alice, &frank}, day93);
+    goOn({&laptop, &f.alice, &frank}, day93 + kHour);
+    CHECK_EQ(newestState(laptop, group).rev, lapRev + 1);
+    CHECK(newestState(laptop, group).restored &&
+          newestState(laptop, group).restored->rev == deskRev);
+
+    // All the others come on: every program has the laptop's state, and none sends the desktop's
+    // state again.
+    const int64_t othersOn = day93 + 2 * kHour;
+    const auto all = [&](int64_t now) {
+        goOn({&laptop, &f.alice, &f.ben, &f.carol, &f.dave, &erin, &frank}, now);
+    };
+    for (Reader *one : {&f.ben, &f.carol, &f.dave, &erin})
+        late(*one, laptop, othersOn);
+    all(othersOn);
+    all(othersOn + kHour);
+    same({&laptop, &f.alice, &f.ben, &f.dave, &frank}, group);
+    const bmc::Bytes namedSha = newestState(laptop, group).sha256;
+    for (Reader *one : {&f.carol, &erin}) {
+        CHECK(!openGroup(*one, group).receives);
+        const auto rows = bmc::GroupStore(*one->mailbox).states(group);
+        CHECK(std::any_of(rows.begin(), rows.end(),
+                          [&](const auto &row) { return row.seen.version.sha256 == namedSha; }));
+    }
+    CHECK_EQ(givenStates(laptop, "alice", "Yosemite"), 1);
+    for (Reader *one : {&f.ben, &f.carol, &f.dave, &erin})
+        CHECK(outbox(*one, group).find("state") == std::string::npos);
+
+    // The laptop can take it over, the desktop cannot.
+    const auto lapSent = sentBackOf(laptop, group);
+    const auto deskSent = sentBackOf(f.alice, group);
+    CHECK(lapSent && lapSent->canTakeOver);
+    CHECK_EQ(lapSent->state.rev, deskRev);
+    CHECK(lapSent->state.sha256 == deskSha);
+    CHECK(deskSent && !deskSent->canTakeOver);
+    CHECK_EQ(deskSent->state.rev, deskRev);
+    CHECK(deskSent->state.sha256 == deskSha);
+    const int64_t tryDesk = othersOn + 2 * kHour;
+    orders(f.alice, group, takingOver(deskSent->state.sha256), tryDesk);
+    all(tryDesk);
+    CHECK(outbox(f.alice, group).find("order failed gone") != std::string::npos);
+    CHECK(cancel(f.alice, rowsOf(f.alice, group).back().row));
+
+    // Taken over on the laptop: everybody whom either had let in is a member, whoever was put out
+    // by either is out, and all have the same state.
+    const int64_t taken = tryDesk + kHour;
+    orders(laptop, group, takingOver(lapSent->state.sha256), taken);
+    all(taken);
+    CHECK(!sentBackOf(laptop, group));
+    same({&laptop, &f.alice, &f.ben, &erin, &frank}, group);
+    CHECK_EQ(laptop.members(group), std::string("alice ben erin frank"));
+    CHECK_EQ(adminsOf(laptop, group), std::string("ben"));
+    CHECK_EQ(newestState(laptop, group).about, std::string("from desktop"));
+    CHECK(openGroup(erin, group).receives);
+    CHECK(openGroup(frank, group).receives);
+    CHECK(!openGroup(f.carol, group).receives);
+    CHECK(!openGroup(f.dave, group).receives);
+    writes(laptop, group, "all together", taken + 60);
+    all(taken + 60);
+    for (Reader *one : {&laptop, &f.alice, &f.ben, &erin, &frank}) {
+        CHECK_EQ(shown(*one, group), list({"alice all together"}));
+        CHECK_EQ(unsent(*one, group), size_t(0));
+    }
+    CHECK(shown(f.carol, group).empty());
+    CHECK(shown(f.dave, group).empty());
+
+    // The desktop still shows what came back until *Keep the list* is pressed there too.
+    const auto deskStill = sentBackOf(f.alice, group);
+    CHECK(deskStill && !deskStill->canTakeOver);
+    CHECK_EQ(deskStill->state.rev, deskRev);
+    f.alice.client->groups().keepList(*f.alice.mailbox, group);
+    CHECK(!sentBackOf(f.alice, group));
+    const size_t madeStates = states(laptop, group).size();
+    all(taken + kDay);
+    CHECK_EQ(states(laptop, group).size(), madeStates);
+    CHECK(!sentBackOf(f.alice, group));
+    for (Reader *one : {&laptop, &f.alice, &f.ben, &f.carol, &f.dave, &erin, &frank})
+        noMail(*one);
 }
 
 // A public group. erin follows it and asks, ben allows her. frank asks and is refused. mallory asks
