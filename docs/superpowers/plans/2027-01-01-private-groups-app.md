@@ -2,7 +2,7 @@
 
 > **Design spec:** `docs/superpowers/specs/2026-12-18-group-chats-design.md` (Sections 11, 12, 13, 17)
 > **Engine API:** `bmclient/include/bmc/groups.h`, `group_store.h`, `group_next.h`, `group_lines.h`, `group_message.h`
-> **Branch:** `feature/groups-app-private` (worktree `/Users/user/w/ynotbit-step5`)
+> **Branch:** `feature/groups-app-private`
 
 ## Scope
 
