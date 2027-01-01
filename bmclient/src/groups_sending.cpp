@@ -349,6 +349,7 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         for (GroupOut &order : store.outs(row->group))
             if (order.cmd == group::Cmd::Order && order.state == GroupOut::State::Works) {
                 order.state = GroupOut::State::Out;
+                order.earlier = true;
                 store.setOut(order);
             }
     batch.commit();

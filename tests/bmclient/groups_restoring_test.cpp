@@ -623,6 +623,13 @@ TEST(groups_removing) {
             store.hearAsks(address, person("erin").address, kNow + kDay);
             store.countAsks(address, kNow / kDay);
             store.addKey(address, {person("ben").address, alice.me, Bytes(32, 1), bmc::Secret(32)});
+            store.putAside(address, {1001,
+                                     true,
+                                     {kCreated, 1, Bytes(32, 2)},
+                                     kNow,
+                                     person("carol").address,
+                                     GroupStore::Aside::Answer::None,
+                                     Bytes(10, 3)});
             GroupStore::Invitation waits;
             waits.me = person("bob").address;
             waits.group = address;

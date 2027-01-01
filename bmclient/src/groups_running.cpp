@@ -290,6 +290,7 @@ struct Groups::Sending::Running {
     std::optional<int64_t> silentSince; // silentFrom(), while the group is silent
     int64_t asked = 0;                  // since when the members are asked; 0: not yet
     bool goesOn = false;                // the silent group goes on now
+    Aside aside;                        // what this program keeps aside for the present gap
 };
 
 // The state row first, then the orders and the keys that are lacked, and then, while nothing stands
@@ -331,6 +332,8 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
         if (run.runs)
             shown.sentBy = run.newest->sentBy;
     }
+    if (run.runs && shown.state && shown.receives && !shown.state->closed && shown.state->restored)
+        loadAside(store, entry, run.aside);
     if (entry.turn.silent) {
         run.silentSince = silentFrom(store, entry);
         if (!questions.empty())
@@ -446,21 +449,26 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
         }
         const auto said = group::readMessage(order.body);
         const bool valid = said && said->cmd == group::Cmd::Order;
-        // The state that an order to take over names: the owner has agreed to go on from that one.
-        // What fails other orders is not for such an order.
+        // The state that an order to take over names: a sent state of this gap that can be taken
+        // over, or the newest one that a silent group goes on from.
         const Bytes *takes =
             valid && !said->order.takeOver.empty() ? &said->order.takeOver : nullptr;
+        const bool takesLate = takes && takesSent(run.aside, *takes);
+        const bool takesGoing = takes && !takesLate;
         const auto &applied = shown.book.state.applied;
         // Done: the newest state has it, or had it. A done one stays done when that state may have
         // dropped its tag: after 28 days, or because `applied` is full. One that takes over is done
         // also when the state went on from what it names, without it: another computer of the owner
-        // was faster.
+        // was faster. One about a late state that was never carried out is done once that state is
+        // taken.
         if (valid && run.newest &&
             (std::count(applied.begin(), applied.end(), group::tagOf(shown.me, said->id)) ||
              (order.state == State::Done &&
-              (takes || run.newest->seen.first > order.time / 1000 + group::kStateLife ||
+              (takesGoing || run.newest->seen.first > order.time / 1000 + group::kStateLife ||
                applied.size() >= group::kMaxApplied)) ||
-             (takes && wentOn(*takes)))) {
+             (takesGoing && wentOn(*takes)) ||
+             (takesLate && !order.earlier &&
+              run.aside.sent->answer == GroupStore::Aside::Answer::Taken))) {
             if (run.newest->seen.last - order.time / 1000 > kOrderKept) {
                 remove(store, order);
                 continue;
@@ -469,7 +477,7 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
             run.live.push_back(&order);
             continue;
         }
-        if (takes) {
+        if (takesGoing) {
             // It waits for the state that goes on from what it names. Else the list that the owner
             // has agreed to is not the one that would go on.
             if (run.runs && (!entry.turn.silent || *takes != run.newestBody)) {
@@ -686,9 +694,12 @@ Groups::Sending::Material Groups::Sending::materialFor(GroupStore &store, Entry 
     // had as a member.
     std::set<std::string> people = admins;
     people.insert(current.list.admins.begin(), current.list.admins.end());
-    if (toPrivate || current.list.kind == group::Kind::Private)
+    if (toPrivate || current.list.kind == group::Kind::Private) {
         for (const auto &[person, member] : known.people)
             people.insert(person);
+        for (const auto &[person, member] : current.list.members)
+            people.insert(person);
+    }
     addKnownKeys(known, people);
     return material;
 }
@@ -718,8 +729,17 @@ void Groups::Sending::planState(GroupStore &store, Entry &entry, Running &run) {
                                 kind.value_or(group::Kind::Private), now_);
         started = group::newBook(*fresh, shown.address, now_);
     }
-    const group::State &current = fresh ? *fresh : *shown.state;
-    const group::Book &book = fresh ? started : shown.book;
+    std::optional<group::State> over;
+    group::Book overBook;
+    if (!run.states.empty())
+        over = takeOverSent(store, entry, run.aside, run.live, run.waiting);
+    if (over) {
+        overBook = shown.book;
+        overBook.state = over->list;
+        overBook.requests = over->requests;
+    }
+    const group::State &current = over ? *over : (fresh ? *fresh : *shown.state);
+    const group::Book &book = over ? overBook : (fresh ? started : shown.book);
     const Material material = materialFor(store, entry, run, current, book);
 
     // The row of the state that is planned here.
@@ -747,12 +767,18 @@ void Groups::Sending::planState(GroupStore &store, Entry &entry, Running &run) {
         resettle(store, entry);
         tellLines(store, entry, was);
     }
-    // A silent group that gets this far goes on: its state is made at once, whatever `at` says.
+    // Naming a newer sent state in `restored` is a reason of its own, an hour after the last P.
+    if (!entry.turn.silent && !current.closed && namesSent(run.aside, current)) {
+        const int64_t soon = group::currentOf(book).last + kHour;
+        planned->at = std::min(soon, planned->at.value_or(soon));
+    }
+    // A silent group that gets this far goes on, and taking over a closed state closes at once.
     const bool silent = entry.turn.silent;
-    shown.due = silent ? now_ : planned->at;
+    const bool closing = over && planned->closed;
+    shown.due = silent || closing ? now_ : planned->at;
     shown.full = planned->full;
     // The next state, when it is due; else, 14 days after the last P, the newest one once more.
-    const bool due = silent || (planned->at && *planned->at <= now_);
+    const bool due = silent || closing || (planned->at && *planned->at <= now_);
     if (planned->at && !due)
         wake(entry, *planned->at);
     if (!due && !(run.listed && now_ >= run.newest->seen.last + group::kStateAgain)) {
@@ -777,10 +803,16 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
     ++made_;
     const Bytes last = due ? Bytes() : store.stateObject(run.listed->id);
     Bytes object;
-    // The state of a silent group goes far beyond what it goes on from (kGap).
+    // The state of a silent group goes far beyond what it goes on from (kGap), and a normal one
+    // names a newer sent state of its gap in `restored`.
     const auto next = [&] {
         group::State state = group::stateFrom(current, planned, *run.keys);
-        return entry.turn.silent ? group::goingOn(std::move(state), current) : std::move(state);
+        if (entry.turn.silent)
+            return group::goingOn(std::move(state), *entry.group.state);
+        if (namesSent(run.aside, state))
+            state.restored = {run.aside.sent->version.rev, run.aside.sent->version.sha256,
+                              state.restored->next};
+        return state;
     };
     try {
         const std::string body = due ? group::writeState(next(), *run.keys, group::Seal::draw())
@@ -795,6 +827,8 @@ void Groups::Sending::makeState(GroupStore &store, Entry &entry, const Running &
     }
     row.state = GroupOut::State::Works;
     row.row = store.addOut(row);
+    if (entry.turn.silent && !planned.closed)
+        keepGoingBase(store, entry.group.address, run.listed);
     NetworkJob job;
     job.kind = "group";
     job.address = std::to_string(row.row);

@@ -1,7 +1,8 @@
 // What the mailbox keeps of the people of a group (bmc/group_store.h): the letters about a group
-// from one person to another, whom this program has invited and the invites that have come to it.
-// Rows only, of tables that GroupStore::migrate() (group_store.cpp) makes. The delivery of the
-// letters is run by the Mailbox (mailbox.cpp).
+// from one person to another, whom this program has invited and the invites that have come to it,
+// and the states that a member gave back, with those that the group went on from. Rows only, of
+// tables that GroupStore::migrate() (group_store.cpp) makes. The delivery of the letters is run by
+// the Mailbox (mailbox.cpp).
 #include <bmc/group_store.h>
 #include <bmc/random.h>
 #include <bmc/sqlite.h>
@@ -294,5 +295,68 @@ std::vector<std::string> GroupStore::answered(const std::string &group, int64_t 
     while (s.row())
         found.push_back(s.text(0));
     return found;
+}
+
+void GroupStore::putAside(const std::string &group, const Aside &row) {
+    Statement s(db_, "INSERT OR REPLACE INTO group_aside(group_address,gap,sent,created,rev,"
+                     "sha256,published,sender,answer,object) VALUES(?,?,?,?,?,?,?,?,?,?)");
+    s.text(1, group);
+    s.number(2, row.gap);
+    s.number(3, row.sent);
+    s.number(4, row.version.created);
+    s.number(5, row.version.rev);
+    s.blob(6, row.version.sha256);
+    s.number(7, row.published);
+    s.text(8, row.sentBy);
+    s.number(9, int64_t(row.answer));
+    s.blob(10, row.object);
+    s.row();
+}
+
+std::optional<GroupStore::Aside> GroupStore::aside(const std::string &group, int64_t gap,
+                                                   bool sent) const {
+    Statement s(db_, "SELECT created,rev,sha256,published,sender,answer,object FROM group_aside "
+                     "WHERE group_address=? AND gap=? AND sent=?");
+    s.text(1, group);
+    s.number(2, gap);
+    s.number(3, sent);
+    if (!s.row())
+        return {};
+    Aside row;
+    row.gap = gap;
+    row.sent = sent;
+    row.version = {s.number(0), s.number(1), s.blob(2)};
+    row.published = s.number(3);
+    row.sentBy = s.text(4);
+    const int64_t answer = s.number(5);
+    if (answer >= 0 && answer <= int64_t(Aside::Answer::Taken)) // else a damaged mailbox
+        row.answer = Aside::Answer(answer);
+    row.object = s.blob(6);
+    return row;
+}
+
+void GroupStore::answerAside(const std::string &group, int64_t gap, Aside::Answer answer) {
+    Statement s(db_, "UPDATE group_aside SET answer=? WHERE group_address=? AND gap=? AND sent=1");
+    s.number(1, int64_t(answer));
+    s.text(2, group);
+    s.number(3, gap);
+    s.row();
+}
+
+void GroupStore::keepSent(const std::string &group) {
+    Statement s(db_, "UPDATE group_aside SET answer=? WHERE group_address=? AND sent=1 AND "
+                     "answer=?");
+    s.number(1, int64_t(Aside::Answer::Kept));
+    s.text(2, group);
+    s.number(3, int64_t(Aside::Answer::None));
+    s.row();
+}
+
+void GroupStore::forgetAside(const std::string &group, std::optional<int64_t> keep) {
+    Statement s(db_, "DELETE FROM group_aside WHERE group_address=? AND gap IS NOT ?");
+    s.text(1, group);
+    if (keep)
+        s.number(2, *keep);
+    s.row();
 }
 } // namespace bmc

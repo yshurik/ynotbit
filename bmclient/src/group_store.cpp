@@ -262,6 +262,14 @@ void GroupStore::migrate(sqlite3 *db) {
           "CREATE INDEX IF NOT EXISTS group_invitations_group ON "
           "group_invitations(group_address,state)",
           "CREATE INDEX IF NOT EXISTS group_invitations_state ON group_invitations(state,until)",
+          // What the program that runs a group keeps beside its states (GroupStore::Aside). `sent`:
+          // 1 for the one that a member has given back, 0 for the one that the group went on
+          // from. `answer`: the number of Aside::Answer. `object` is last, as it can be long.
+          "CREATE TABLE IF NOT EXISTS group_aside(group_address TEXT NOT NULL REFERENCES "
+          "group_list(address) ON DELETE CASCADE,gap INTEGER NOT NULL,sent INTEGER NOT NULL,"
+          "created INTEGER NOT NULL,rev INTEGER NOT NULL,sha256 BLOB NOT NULL,published INTEGER "
+          "NOT NULL,sender TEXT NOT NULL,answer INTEGER NOT NULL,object BLOB NOT NULL,"
+          "PRIMARY KEY(group_address,gap,sent))",
           // The groups that the user has removed: an `owner` message does not open one again. A
           // row goes when its group is added again, and only a removal by the user makes one.
           "CREATE TABLE IF NOT EXISTS group_removed(address TEXT PRIMARY KEY)"}) {

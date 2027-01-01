@@ -142,6 +142,21 @@ class Groups::Sending {
     void makeAnswer(GroupStore &store, Entry &entry, GroupOut &row);
     struct Running;  // what its steps share
     struct Material; // what the planner is given beside the book
+    // What this program keeps aside for the present gap (groups_later.cpp): the sent state, the
+    // base it went on from, and whether the sent one can be taken over.
+    struct Aside {
+        std::optional<GroupStore::Aside> sent, base;
+        std::optional<group::State> sentState, baseState;
+        bool canTakeOver = false;
+    };
+    void loadAside(const GroupStore &store, Entry &entry, Aside &aside) const;
+    static bool takesSent(const Aside &aside, const Bytes &sha256);
+    static bool namesSent(const Aside &aside, const group::State &state);
+    static void keepGoingBase(GroupStore &store, const std::string &group,
+                              const GroupStore::StateRow *listed);
+    std::optional<group::State> takeOverSent(GroupStore &store, Entry &entry, const Aside &aside,
+                                             std::vector<GroupOut *> &live,
+                                             std::vector<GroupOut *> &waiting);
     // When a silent group goes on by itself; nullopt while it waits for the owner's word.
     std::optional<int64_t> byItself(const Entry &entry, const Running &run) const;
     // Whether a silent group goes on now (groups_running.cpp).

@@ -285,6 +285,7 @@ void Groups::Reading::overtake(GroupStore &store, Entry &entry, const Waiting &c
         }
     if (!coming.state.restored)
         return;
+    keepBase(store, entry, *newest, coming.state);
     // The newest one here, while it has its object: what memory has, or one that came in this
     // step ahead of the one that comes.
     const group::State *here = nullptr;

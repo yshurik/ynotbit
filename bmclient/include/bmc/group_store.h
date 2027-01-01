@@ -221,6 +221,27 @@ class GroupStore {
     std::set<std::string> droppedSenders(const std::string &group, const std::string &chan,
                                          int64_t latest) const;
 
+    // A state that the program which runs a group keeps beside those of the group, for the gap
+    // that its `next` names (Groups::sentBack()): the one that the group went on from (the base),
+    // or the newest one that a member has given back and that the group has gone on without (the
+    // sent one). No list, line or chan follows from it. A group has one row of each kind and gap.
+    struct Aside {
+        enum class Answer { None, Kept, Taken }; // of the owner, about the sent one
+        int64_t gap = 0;                         // the `next`
+        bool sent = false;
+        group::Version version;
+        int64_t published = 0; // its P
+        std::string sentBy;    // who has given it back
+        Answer answer = Answer::None;
+        Bytes object; // of its broadcast
+    };
+    void putAside(const std::string &group, const Aside &row); // in place of its gap's and kind's
+    std::optional<Aside> aside(const std::string &group, int64_t gap, bool sent) const;
+    void answerAside(const std::string &group, int64_t gap, Aside::Answer answer); // the sent one
+    void keepSent(const std::string &group); // every sent one that waits is kept
+    // All rows of the group go, but for those of the gap `keep`.
+    void forgetAside(const std::string &group, std::optional<int64_t> keep = {});
+
     // Somebody who has asked to get in: one row for each person.
     struct RequestRow {
         std::string person;

@@ -314,12 +314,20 @@ void Groups::Reading::takeIn() {
         if (untitled && !shown.title.empty())
             titled.insert(waiting.address);
     }
-    waiting_.clear();
+    std::set<std::string> newerStates;
     for (const auto &address : states) {
-        remember(groups_.entries_.at(address));
-        groups_.remake(store, groups_.entries_.at(address));
+        Entry &entry = groups_.entries_.at(address);
+        const auto was =
+            entry.group.state ? std::optional(group::versionOf(*entry.group.state)) : std::nullopt;
+        remember(entry);
+        groups_.remake(store, entry);
         changed_.insert(address);
+        if ((entry.group.state && (!was || *was != group::versionOf(*entry.group.state))) ||
+            (entry.newest && entry.newest->closed))
+            newerStates.insert(address);
     }
+    noteAside(store, newerStates);
+    waiting_.clear();
     // With the first title the owner's program can open what was sent to the coordinator, so what
     // was passed is looked through for it.
     for (const auto &address : titled) {

@@ -61,6 +61,14 @@ struct GroupInvitation {
     bool received = false; // the inviter's program has the answer
 };
 
+// A state that a member has given back after the group had gone on without it.
+struct GroupSent {
+    std::string sender;
+    int64_t published = 0;    // its P
+    group::State state;       // its list, for the owner to compare
+    bool canTakeOver = false; // this program knows where the two parted
+};
+
 class Groups {
   public:
     struct Group {
@@ -173,6 +181,15 @@ class Groups {
     // number, or is named by an `add` that came from this chan has that right. 0: nobody did, and
     // for a public and a closed group.
     int64_t leaked(Mailbox &mailbox, const Vault &vault, const std::string &group, int64_t now);
+
+    // In the program that runs the group: the state that a member has given back after the group
+    // had gone on without it, while it waits for the owner's answer. The next state names it in any
+    // case. To take it over is an order (`takeOver`) with the SHA-256 of its body
+    // (src/groups_later.cpp).
+    std::optional<GroupSent> sentBack(Mailbox &mailbox, const Vault &vault,
+                                      const std::string &group);
+    // The owner's answer: the list stays as it is. A newer one waits again.
+    void keepList(Mailbox &mailbox, const std::string &group);
 
     // Takes what the user says to a group and gives its row. It goes out when it can. The message
     // has its command and what belongs to it; the group, the id and the time are filled in here.
@@ -484,6 +501,13 @@ class Groups {
         // Before a state is stored: what becomes of the answer that waits, when the state is the
         // newest one from now on, and whether the group has gone on without the one that is.
         void overtake(GroupStore &store, Entry &entry, const Waiting &coming);
+        // What a program that runs the group keeps aside for a gap (src/groups_later.cpp): the
+        // base when a state goes on from the newest one here, and the sent one of this gap.
+        void keepBase(GroupStore &store, Entry &entry, const GroupStore::StateRow &newest,
+                      const group::State &coming);
+        void noteAside(GroupStore &store, const std::set<std::string> &newerStates);
+        void keepAside(GroupStore &store, Entry &entry, const Waiting &waiting);
+        void markTaken(GroupStore &store, Entry &entry);
         // Whether this program runs the group: nobody else answers its questions.
         bool runs(Entry &entry) const;
         // Whether this program gives `state` back, the newest one here: `newest`.
