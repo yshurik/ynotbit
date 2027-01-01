@@ -3448,7 +3448,8 @@ TEST(group_next_taken_over) {
                 stand(sent, "zoe", inSent, 2);
                 stand(current, "zoe", inCurrent, 3);
                 const State made = takenOver(sent, base, current);
-                const bool changed = inCurrent != inBase;
+                // The bans here are by different people, so a ban has always moved them.
+                const bool changed = inCurrent != inBase || inCurrent == Stands::Banned;
                 const Stands want = changed ? inCurrent : inSent;
                 CHECK(standsOf(made, "zoe") == want);
                 const int mark = changed ? 3 : 2;
@@ -3462,6 +3463,30 @@ TEST(group_next_taken_over) {
                     CHECK_EQ(made.list.banned->at("zoe"), "by" + std::to_string(mark));
                 CHECK(standsOf(made, "alice") == Stands::In);
             }
+
+    // Who has given a ban is part of where somebody is: an admin's ban that the owner has made
+    // their own since `base` stays, also when `sent` has lifted it or has the admin's still.
+    const auto ban = [](State &state, const char *by) { state.list.banned->emplace("zoe", by); };
+    for (const std::string inSent : {"admin", "lifted", "member"}) {
+        State base = lateState(1), sent = lateState(2), current = lateState(3);
+        ban(base, "ben");
+        ban(current, "alice");
+        if (inSent == "admin")
+            ban(sent, "ben");
+        if (inSent == "member")
+            stand(sent, "zoe", Stands::In, 2);
+        const State made = takenOver(sent, base, current);
+        CHECK(standsOf(made, "zoe") == Stands::Banned);
+        CHECK_EQ(made.list.banned->at("zoe"), "alice");
+    }
+    // The other way round: only `sent` has the owner's ban, and that is the one.
+    {
+        State base = lateState(1), sent = lateState(2), current = lateState(3);
+        ban(base, "ben");
+        ban(current, "ben");
+        ban(sent, "alice");
+        CHECK_EQ(takenOver(sent, base, current).list.banned->at("zoe"), "alice");
+    }
 
     // A member whose key that state does not know has the one that another has.
     {
@@ -3721,7 +3746,11 @@ TEST(group_next_taken_worlds) {
         };
         std::vector<std::string> admins;
         for (const auto &who : people) {
-            const State &from = standsOf(current, who) != standsOf(base, who) ? current : sent;
+            // Of a ban, who has given it is part of where somebody stands.
+            const bool moved = standsOf(current, who) != standsOf(base, who) ||
+                               (standsOf(current, who) == Stands::Banned &&
+                                current.list.banned->at(who) != base.list.banned->at(who));
+            const State &from = moved ? current : sent;
             const Stands want = who == "alice" ? Stands::In : standsOf(from, who);
             if (standsOf(made, who) != want)
                 failed(who + " stands elsewhere");

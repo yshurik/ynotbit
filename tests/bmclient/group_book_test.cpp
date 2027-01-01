@@ -683,7 +683,7 @@ TEST(group_book_went_out_histories) {
 }
 
 // By what was said, in seconds: a remove or a ban from `put` on, a leave from `went` on. By the
-// states only while no such word is here.
+// states only while no such word is here, or an `add` came after the last.
 TEST(group_book_out_since) {
     const int64_t never = 100000;
     const auto since = [](const Builder &b, int64_t put, int64_t went) {
@@ -784,6 +784,19 @@ TEST(group_book_out_since) {
         CHECK_EQ(daveWentOut(b), 4000);
         CHECK(since(b, 4000, never));
         CHECK(!since(b, 4001, 0));
+    }
+    { // the add of an admin who was undone and dismissed counts no more, and still says that
+      // somebody let them in: what became of that, only the states tell
+        Builder b;
+        b.state(1, 1000);
+        b.state(2, 4000, {"dave"});
+        b.state(3, 5000);
+        b.say(Cmd::Remove, "owner", "dave", 2000);
+        b.say(Cmd::Add, "carol", "dave", 3000); // carol is no admin
+        CHECK(settle(b.book).fates == (std::vector<Fate>{Fate::Done, Fate::Ignored}));
+        CHECK_EQ(daveWentOut(b), 5000);
+        CHECK(since(b, 5000, never));
+        CHECK(!since(b, 5001, 0));
     }
     { // a leave that judge() has dropped is their own word all the same
         Builder b;

@@ -366,8 +366,10 @@ class GroupStore {
     // Those that wait for this state, in the order in which they came; they are removed.
     std::vector<WaitingKey> takeKeys(const std::string &group, ByteView state);
 
-    // The row of an invite goes this long after it was made.
-    static constexpr int64_t kInvitedKept = 30 * 86400;
+    // The row of an invite goes this long after it was made, and no `accept` of it counts from
+    // then on: it is as long as a statement counts, so no removal since the invite can have been
+    // forgotten while its answer is looked at.
+    static constexpr int64_t kInvitedKept = 28 * 86400;
     // An invite can be answered for this long, from when it came (Invitation::until).
     static constexpr int64_t kAnswerable = 14 * 86400;
     // Somebody whom this program has invited: one row for each invite.

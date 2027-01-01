@@ -247,6 +247,13 @@ Where whereIs(const List &list, const std::string &person) {
         return Where::Banned;
     return list.members.count(person) ? Where::Member : Where::Nowhere;
 }
+// Who has banned somebody; empty for who is not banned.
+std::string bannedBy(const List &list, const std::string &person) {
+    if (list.banned)
+        if (const auto ban = list.banned->find(person); ban != list.banned->end())
+            return ban->second;
+    return {};
+}
 bool isAdmin(const List &list, const std::string &person) {
     return std::count(list.admins.begin(), list.admins.end(), person) != 0;
 }
@@ -255,7 +262,8 @@ template <class T> const T &taken(const T &sent, const T &base, const T &current
     return current != base ? current : sent;
 }
 // The people of the three lists: each is where `current` has them if that has changed, else where
-// `sent` has them, with what that list says of them.
+// `sent` has them, with what that list says of them. Who has banned them is part of where they are:
+// no admin can lift what the owner has made their own ban.
 void takePeople(const List &sent, const List &base, const List &current, List &list) {
     std::set<std::string> people;
     for (const List *one : {&sent, &base, &current}) {
@@ -267,7 +275,9 @@ void takePeople(const List &sent, const List &base, const List &current, List &l
     }
     list.banned.emplace();
     for (const auto &person : people) {
-        const List &from = whereIs(current, person) != whereIs(base, person) ? current : sent;
+        const bool moved = whereIs(current, person) != whereIs(base, person) ||
+                           bannedBy(current, person) != bannedBy(base, person);
+        const List &from = moved ? current : sent;
         const Where there = whereIs(from, person);
         if (there == Where::Banned && person != list.owner)
             list.banned->emplace(person, from.banned->at(person));
