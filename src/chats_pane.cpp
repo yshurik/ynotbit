@@ -266,8 +266,26 @@ void ChatRow::setVia(const QString &address, const QString &name) {
     updateTip();
     update();
 }
+void ChatRow::setGroup(bool group) {
+    if (group == group_)
+        return;
+    group_ = group;
+    updateTip();
+    update();
+}
+void ChatRow::setRequestsRow(bool requests) {
+    if (requests == requestsRow_)
+        return;
+    requestsRow_ = requests;
+    updateTip();
+    update();
+}
 // The peer's name above its address, and the identity the chat is under.
 void ChatRow::updateTip() {
+    if (requestsRow_) {
+        setToolTip("<b>" + name_.toHtmlEscaped() + "</b>");
+        return;
+    }
     auto tip = (name_ != address_ ? "<b>" + name_.toHtmlEscaped() + "</b>" : QString()) + "<pre>" +
                address_.toHtmlEscaped() + "</pre>";
     if (!via_.isEmpty())
@@ -316,11 +334,33 @@ void ChatRow::paintEvent(QPaintEvent *) {
         p.drawRoundedRect(QRect(x - 2, y - 2, size + 4, size + 4), 3, 3);
         p.drawPixmap(x, y, addressPixmap(via_, size, ratio));
     };
+    const auto drawLock = [&](int x, int y, int size) {
+        if (!group_)
+            return;
+        p.setPen(Qt::NoPen);
+        p.setBrush(ground);
+        p.drawRoundedRect(QRect(x - 2, y - 2, size + 4, size + 4), 4, 4);
+        const auto pix =
+            materialIcon("lock", selected ? text : muted).pixmap(QSize(size, size), ratio);
+        p.drawPixmap(x, y, pix);
+    };
+    const auto drawAvatar = [&](int x, int y, int size) {
+        if (requestsRow_) {
+            const auto pix =
+                materialIcon("groups", selected ? text : accent).pixmap(QSize(size, size), ratio);
+            p.drawPixmap(x, y, pix);
+        } else {
+            p.drawPixmap(x, y, addressPixmap(address_, size, ratio));
+        }
+    };
     const auto count = [&] { return unread_ > 99 ? QString("99+") : QString::number(unread_); };
     if (collapsed_) {
         const int x = (width() - 26) / 2, y = (height() - 26) / 2;
-        p.drawPixmap(x, y, addressPixmap(address_, 26, ratio));
-        drawVia(x + 26 - 8, y + 26 - 8, 12);
+        drawAvatar(x, y, 26);
+        if (group_)
+            drawLock(x + 26 - 11, y + 26 - 11, 13);
+        else
+            drawVia(x + 26 - 8, y + 26 - 8, 12);
         if (unread_ > 0) {
             QFont font = scaled(this->font(), 0.8);
             font.setBold(true);
@@ -338,8 +378,11 @@ void ChatRow::paintEvent(QPaintEvent *) {
     const int pad = 8, size = 32, gap = 8;
     const int left = pad + size + gap, right = width() - pad;
     const int avatarTop = (height() - size) / 2;
-    p.drawPixmap(pad, avatarTop, addressPixmap(address_, size, ratio));
-    drawVia(pad + size - 10, avatarTop + size - 10, 15);
+    drawAvatar(pad, avatarTop, size);
+    if (group_)
+        drawLock(pad + size - 13, avatarTop + size - 13, 15);
+    else
+        drawVia(pad + size - 10, avatarTop + size - 10, 15);
     QFont nameFont = font();
     nameFont.setWeight(QFont::DemiBold);
     const QFont smallFont = scaled(font(), 0.85);

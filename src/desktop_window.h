@@ -29,6 +29,8 @@ class Session;
 class LocalApi;
 class FeedView;
 class ChatsPane;
+class GroupPane;
+class GroupInvitesPane;
 class SettingsPane;
 class LetterPane;
 class TrayIcon;
@@ -92,6 +94,7 @@ class DesktopWindow : public QMainWindow {
     QVariantList shownSubscriptions_; // the subscriptions the views were last drawn with
     QVariantList shownBroadcastSources_; // the Broadcasts rail's senders, last drawn
     QVariantList shownChats_; // the Chats rail's peers and the open conversation, last drawn
+    QVariantList shownGroups_; // open groups + invitations last drawn on the Chats rail
     QLabel *heading_, *status_, *error_, *updateLabel_;
     QWidget *updateBanner_;
     QAction *networkEnabledAction_, *createIdentityAction_;
@@ -106,6 +109,10 @@ class DesktopWindow : public QMainWindow {
     LetterPane *pane_; // the selected letter
     QWidget *reader_, *identities_, *contacts_;
     ChatsPane *chats_ = nullptr;
+    GroupPane *groupPane_ = nullptr;
+    GroupInvitesPane *groupInvitesPane_ = nullptr;
+    QPushButton *newGroupButton_ = nullptr;
+    QPushButton *openGroupButton_ = nullptr;
     FeedView *feed_ = nullptr; // the Subscriptions page: one sender's posts as a feed
     QLineEdit *contactsFilter_;
     QTreeView *contactsTree_;
@@ -202,6 +209,10 @@ class DesktopWindow : public QMainWindow {
     void newVault();    // the new vault dialog
     void newIdentity(); // the same dialog, for an identity alone
     void newChat();     // who to, and from which identity, then startChat()
+    void newGroup();    // NewGroupDialog -> opens created group (or RestoreGroupDialog)
+    void openGroup();   // OpenGroupDialog -> opens group or sends join request
+    void restoreGroup(); // RestoreGroupDialog -> restores group by title and owner identity
+    void openGroupAddress(const QString &address); // switches to Chats rail and selects group
     void joinChannel(); // public or secret, then Session::joinChannel
     void subscribe();   // the Subscribe dialog: an address or a @nickname
     void updateLockedScreen();

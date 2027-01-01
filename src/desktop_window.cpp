@@ -1,33 +1,36 @@
+#include "desktop_window.h"
 #include "address_delegate.h"
 #include "address_label.h"
-#include "ellipsis_label.h"
-#include "desktop_window.h"
-#include "app_badge.h"
-#include "pybm_import_dialog.h"
-#include "rail_badge.h"
-#include "settings_pane.h"
 #include "api_page.h"
-#include "local_api.h"
-#include "new_vault_dialog.h"
-#include "nickname_dialog.h"
+#include "app_badge.h"
+#include "chats_pane.h"
 #include "coolname.h"
-#include "session.h"
-#include "i18n.h"
-#include "quoting.h"
-#include "letter_document.h"
-#include "markdown_edit.h"
-#include "letter_render.h"
+#include "ellipsis_label.h"
 #include "feed_view.h"
 #include "find_people_dialog.h"
-#include "chats_pane.h"
-#include "new_chat_dialog.h"
+#include "group_dialogs.h"
+#include "group_invites_pane.h"
+#include "group_pane.h"
+#include "i18n.h"
 #include "join_channel_dialog.h"
-#include "subscribe_dialog.h"
-#include "nick_client.h"
-#include "tray_icon.h"
+#include "letter_document.h"
+#include "letter_render.h"
+#include "local_api.h"
 #include "mac_integration.h"
-#include "updates.h"
+#include "markdown_edit.h"
+#include "new_chat_dialog.h"
+#include "new_vault_dialog.h"
+#include "nick_client.h"
+#include "nickname_dialog.h"
+#include "pybm_import_dialog.h"
 #include "qrcodegen.hpp"
+#include "quoting.h"
+#include "rail_badge.h"
+#include "session.h"
+#include "settings_pane.h"
+#include "subscribe_dialog.h"
+#include "tray_icon.h"
+#include "updates.h"
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -1306,6 +1309,8 @@ class LetterPane : public KindFrame {
     std::function<bool(QString address)> addContact;
     // Set only where the pane offers Open in new window.
     std::function<void(QVariantMap letter)> openWindow;
+    // Called when the reader joins a group from a kept Inbox invite letter.
+    std::function<void(QString groupAddress)> openGroup;
 
     LetterPane(Session &session, bool dark, bool withOpenWindow, QWidget *parent = nullptr)
         : KindFrame(parent), session_(session), dark_(dark) {
@@ -1467,6 +1472,27 @@ class LetterPane : public KindFrame {
             "peers is a relay offer, not a read receipt."));
         metadata->addWidget(timeline_, 4, 0, 1, 3);
         column->addWidget(details_);
+        inviteBanner_ = new QFrame;
+        inviteBanner_->setObjectName("letterInviteBanner");
+        inviteBanner_->setStyleSheet(
+            "QFrame#letterInviteBanner{background:palette(alternate-base);border:1px solid "
+            "palette(mid);border-radius:6px;}");
+        auto invLayout = new QHBoxLayout(inviteBanner_);
+        invLayout->setContentsMargins(10, 6, 10, 6);
+        auto invLbl = new QLabel(DesktopWindow::tr("This letter contains a group invitation."));
+        invLbl->setWordWrap(true);
+        auto invBtn = new QPushButton(DesktopWindow::tr("Show group invitation"));
+        invBtn->setObjectName("letterShowInviteButton");
+        connect(invBtn, &QPushButton::clicked, this, [this] {
+            const auto inv = session_.parseInboxInvite(hash());
+            if (!inv.isEmpty() &&
+                GroupInvitesPane::showInboxInviteDialog(session_, inv, dark_, this) && openGroup)
+                openGroup(inv["group"].toString());
+        });
+        invLayout->addWidget(invLbl, 1);
+        invLayout->addWidget(invBtn);
+        inviteBanner_->hide();
+        column->addWidget(inviteBanner_);
         body_ = new ReaderBody(scroll_);
         body_->setObjectName("readerBody");
         new AddressHighlighter(body_->document());
@@ -1503,6 +1529,8 @@ class LetterPane : public KindFrame {
         deliveryError_->setText(letter_["deliveryError"].toString());
         deliveryError_->setVisible(!deliveryError_->text().isEmpty());
         details_->show();
+        inviteBanner_->setVisible(folder == "Inbox" &&
+                                  !session_.parseInboxInvite(hash()).isEmpty());
         refreshTimeline();
         // Each letter opens in the mode its own content calls for; the switch is
         // then free for the reader to override on this letter.
@@ -1528,6 +1556,7 @@ class LetterPane : public KindFrame {
         deliveryError_->clear();
         timeline_->clear();
         details_->hide();
+        inviteBanner_->hide();
         actions_->hide();
         setKind(LetterKind::Personal);
     }
@@ -1676,6 +1705,7 @@ class LetterPane : public KindFrame {
     QToolBar *toolbar_;
     ViewSwitch *viewSwitch_;
     QWidget *actions_, *details_;
+    QFrame *inviteBanner_ = nullptr;
     QScrollArea *scroll_;
     QTextEdit *subject_;
     QLabel *fromAddress_, *toAddress_, *fromName_, *toName_, *toLabel_;
@@ -1730,7 +1760,14 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     // settings page has something to list and a sound is never missed.
     sounds_.prepare();
     connect(&session_, &Session::incomingChat, this, [this] { sounds_.notify("new-chat"); });
+    connect(&session_, &Session::incomingGroupRequest, this,
+            [this](const QString &) { sounds_.notify("new-chat"); });
     connect(&session_, &Session::incomingLetter, this, [this] { sounds_.notify("new-mail"); });
+    connect(&session_, &Session::groupsChanged, this, [this] {
+        updateRailBadges();
+        if (folders_->currentRow() == 11)
+            refreshChannels();
+    });
     listDensity_ = QSettings().value("listDensity", "comfortable").toString();
     // Older versions kept one collapse for the rail of all its pages, and no longer write it: a
     // page never changed since has it still, so a reader who had collapsed the rail finds every
@@ -1906,14 +1943,43 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     railScroll->setWidget(railList);
     railOuter->addWidget(railScroll, 1);
     button(tr("+ Join or create…"), railOuter, [this] {
-        if (folders_->currentRow() == 11)
-            newChat();
-        else if (folders_->currentRow() == 5)
+        if (folders_->currentRow() == 11) {
+            if (railCollapsed()) {
+                QMenu menu(this);
+                auto aChat = menu.addAction(tr("New chat"));
+                auto aNewGroup = menu.addAction(tr("New group…"));
+                auto aOpenGroup = menu.addAction(tr("Open a group…"));
+                auto aRestoreGroup = menu.addAction(tr("Restore group…"));
+                const auto chosen = menu.exec(QCursor::pos());
+                if (chosen == aChat)
+                    newChat();
+                else if (chosen == aNewGroup)
+                    newGroup();
+                else if (chosen == aOpenGroup)
+                    openGroup();
+                else if (chosen == aRestoreGroup)
+                    restoreGroup();
+            } else {
+                newChat();
+            }
+        } else if (folders_->currentRow() == 5)
             subscribe();
         else
             joinChannel();
         refreshChannels();
     })->setObjectName("joinOrCreateChannelButton");
+    newGroupButton_ = button(tr("+ New group"), railOuter, [this] {
+        newGroup();
+        refreshChannels();
+    });
+    newGroupButton_->setObjectName("newGroupButton");
+    newGroupButton_->hide();
+    openGroupButton_ = button(tr("Open a group…"), railOuter, [this] {
+        openGroup();
+        refreshChannels();
+    });
+    openGroupButton_->setObjectName("openGroupButton");
+    openGroupButton_->hide();
     button({}, railOuter, [this] {
         setChannelRailCollapsed(!railCollapsed());
     })->setObjectName("channelRailToggle");
@@ -2060,9 +2126,28 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     pane_->openWindow = [this](QVariantMap letter) {
         (new MessageWindow(session_, letter, appearance_.dark(), this))->show();
     };
+    pane_->openGroup = [this](QString groupAddr) { openGroupAddress(groupAddr); };
     read->addWidget(pane_, 1);
     chats_ = new ChatsPane;
     read->addWidget(chats_, 1);
+    groupPane_ = new GroupPane(session_);
+    groupPane_->setDark(appearance_.dark());
+    groupPane_->hide();
+    connect(groupPane_, &GroupPane::linkClicked, this,
+            [this](const QUrl &url) { openLinkAfterAsking(this, url); });
+    connect(groupPane_, &GroupPane::groupRemoved, this, [this](const QString &addr) {
+        if (activeChatKey_ == "group:" + addr)
+            activeChatKey_.clear();
+        refreshChannels();
+        updateState();
+    });
+    read->addWidget(groupPane_, 1);
+    groupInvitesPane_ = new GroupInvitesPane(session_);
+    groupInvitesPane_->setDark(appearance_.dark());
+    groupInvitesPane_->hide();
+    connect(groupInvitesPane_, &GroupInvitesPane::groupOpened, this,
+            [this](const QString &addr) { openGroupAddress(addr); });
+    read->addWidget(groupInvitesPane_, 1);
     connect(chats_, &ChatsPane::sendRequested, this,
             [this](const QString &from, const QString &body) {
                 if (session_.sendChat(from, Session::chatPeer(activeChatKey_), body)) {
@@ -2081,8 +2166,31 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
         updateChatOffers();
     });
     // A question to a nickbot is over, answered or not: the button that waits for it is ready, or
-    // gone.
-    connect(&session_.nicks(), &NickClient::lookupFinished, this, [this] { updateChatOffers(); });
+    // gone. Also check for +name mismatches on open groups.
+    connect(&session_.nicks(), &NickClient::lookupFinished, this,
+            [this](const QString &kind, const QString &, const QString &, const QVariantMap &res) {
+                updateChatOffers();
+                if (kind == "address" && res["found"].toBool() &&
+                    res["nick"].toString().startsWith('+')) {
+                    const auto nick = res["nick"].toString();
+                    const auto actual = res["address"].toString();
+                    for (const auto &v : session_.groups()) {
+                        const auto g = v.toMap();
+                        if (g["name"].toString().compare(nick, Qt::CaseInsensitive) == 0 &&
+                            g["address"].toString() != actual) {
+                            session_.setGroupNameMismatchWarning(
+                                g["address"].toString(),
+                                tr("The nickbot says %1 now points to another address (%2). Your "
+                                   "group was not changed.")
+                                    .arg(nick, actual));
+                        }
+                    }
+                    if (groupPane_->isVisible())
+                        groupPane_->refresh();
+                    if (groupInvitesPane_->isVisible())
+                        groupInvitesPane_->refresh();
+                }
+            });
     // The reader has scrolled up to the top of what is shown: a page more of older messages.
     connect(chats_, &ChatsPane::olderRequested, this, [this] {
         chatWindow_ += kChatPage;
@@ -2828,6 +2936,10 @@ void DesktopWindow::updateTheme() {
                  dark ? "#234b46" : "#dcebe8", dark ? "#73d8c7" : "#126d65"));
     letters_->viewport()->update();
     pane_->setDark(dark);
+    if (groupPane_)
+        groupPane_->setDark(dark);
+    if (groupInvitesPane_)
+        groupInvitesPane_->setDark(dark);
     for (auto window : findChildren<QDialog *>("messageWindow"))
         static_cast<MessageWindow *>(window)->setDark(dark);
     const auto color = iconColor(dark);
@@ -2918,7 +3030,13 @@ void DesktopWindow::updateState() {
         chats_->setConversation({}, {}, {}, {}, false);
         chats_->setMessages({});
     }
-    chats_->setVisible(chatsPage);
+    const bool isGroupActive = chatsPage && activeChatKey_.startsWith("group:");
+    const bool isInvitesActive = chatsPage && activeChatKey_ == "group-requests";
+    chats_->setVisible(chatsPage && !isGroupActive && !isInvitesActive);
+    if (groupPane_)
+        groupPane_->setVisible(isGroupActive);
+    if (groupInvitesPane_)
+        groupInvitesPane_->setVisible(isInvitesActive);
     auto write = findChild<QPushButton *>("writeButton");
     write->setToolTip(chatsPage       ? tr("New chat")
                       : channelPage   ? tr("Write to channel")
@@ -2984,14 +3102,27 @@ void DesktopWindow::updateState() {
     // the open conversation follow, with no click. What comes while a conversation is
     // looked at (open, in the window in use) is read as it comes.
     if (chatsPage) {
-        const auto local = Session::chatLocal(activeChatKey_);
-        const auto peer = Session::chatPeer(activeChatKey_);
-        if (isActiveWindow() && !peer.isEmpty())
-            session_.markChatRead(local, peer);
-        const auto thread = chatThread(nullptr);
-        if (QVariantList{session_.chatConversations(), thread} != shownChats_)
+        const bool isGroup = activeChatKey_.startsWith("group:");
+        const bool isInvites = activeChatKey_ == "group-requests";
+        if (!isGroup && !isInvites) {
+            const auto local = Session::chatLocal(activeChatKey_);
+            const auto peer = Session::chatPeer(activeChatKey_);
+            if (isActiveWindow() && !peer.isEmpty())
+                session_.markChatRead(local, peer);
+        }
+        const auto thread = isGroup || isInvites ? QVariantList() : chatThread(nullptr);
+        const auto grpSnapshot = QVariantList{session_.groups(), session_.groupInvitations()};
+        if (QVariantList{session_.chatConversations(), thread} != shownChats_ ||
+            grpSnapshot != shownGroups_) {
+            shownGroups_ = grpSnapshot;
             refreshChannels();
-        updateChatOffers(); // nickbots turned on or off, a nickname set elsewhere
+        }
+        if (isGroup && groupPane_)
+            groupPane_->refresh();
+        else if (isInvites && groupInvitesPane_)
+            groupInvitesPane_->refresh();
+        else
+            updateChatOffers(); // nickbots turned on or off, a nickname set elsewhere
     }
     updateRailBadges();
     // Identities, Contacts and Settings are whole-pane pages: no letter list, no
@@ -3107,7 +3238,57 @@ void DesktopWindow::refreshChannels() {
                                   {"local", local},
                                   {"localLabel", labels.value(local, local)}};
         }
-        return result + conversations;
+        QVariantList combined = conversations;
+        for (const auto &v : session_.groups()) {
+            const auto g = v.toMap();
+            const auto addr = g["address"].toString();
+            const auto gName = g["name"].toString();
+            const auto title = g["title"].toString();
+            QString label = gName.isEmpty() ? (title.isEmpty() ? addr : title) : gName;
+            if (!gName.isEmpty() && !g["nameConfirmed"].toBool())
+                label += " ?";
+            const auto lastAuthor = g["lastAuthor"].toString();
+            const auto lastPreview = g["lastPreview"].toString();
+            const QString body =
+                lastPreview.isEmpty()
+                    ? tr("Private group")
+                    : (lastAuthor.isEmpty() ? lastPreview : lastAuthor + ": " + lastPreview);
+            combined << QVariantMap{{"key", "group:" + addr},
+                                    {"address", addr},
+                                    {"label", label},
+                                    {"local", QString()},
+                                    {"localLabel", QString()},
+                                    {"body", body},
+                                    {"received", g["lastTime"].toLongLong() / 1000},
+                                    {"outgoing", false},
+                                    {"state", QString()},
+                                    {"unread", g["unreadTotal"].toInt()},
+                                    {"isGroup", true}};
+        }
+        std::stable_sort(
+            combined.begin(), combined.end(), [](const QVariant &a, const QVariant &b) {
+                return a.toMap()["received"].toLongLong() > b.toMap()["received"].toLongLong();
+            });
+        const auto invites = session_.groupInvitations();
+        if (!invites.isEmpty()) {
+            int waiting = 0;
+            for (const auto &v : invites)
+                if (v.toMap()["state"].toString() == "waits" && !v.toMap()["expired"].toBool())
+                    ++waiting;
+            combined << QVariantMap{
+                {"key", "group-requests"},
+                {"address", QString()},
+                {"label", waiting > 0 ? tr("Requests (%1)").arg(waiting) : tr("Requests")},
+                {"local", QString()},
+                {"localLabel", QString()},
+                {"body", tr("Group invitations")},
+                {"received", qint64(0)},
+                {"outgoing", false},
+                {"state", QString()},
+                {"unread", waiting},
+                {"isRequests", true}};
+        }
+        return result + combined;
     };
     // Which identity a chat is under is shown when there are several.
     int ownIdentities = 0;
@@ -3143,7 +3324,8 @@ void DesktopWindow::refreshChannels() {
         active = entries.isEmpty() ? QString() : entries.first().toMap()[idKey].toString();
     // What has come in the open chat is read when it is looked at: this window the one in
     // use.
-    if (chats && isActiveWindow() && !active.isEmpty() &&
+    if (chats && isActiveWindow() && !active.isEmpty() && !active.startsWith("group:") &&
+        active != "group-requests" &&
         session_.markChatRead(Session::chatLocal(active), Session::chatPeer(active)) > 0)
         entries = chatEntries();
     QHash<QString, QVariantMap> chatInfo; // what each chat row shows
@@ -3157,7 +3339,12 @@ void DesktopWindow::refreshChannels() {
         if (auto row = qobject_cast<ChatRow *>(chip)) {
             const auto info = chatInfo.value(chipKey);
             row->setCollapsed(collapsed);
-            row->setVia(severalIdentities ? info.value("local").toString() : QString(),
+            row->setGroup(info.value("isGroup").toBool());
+            row->setRequestsRow(info.value("isRequests").toBool());
+            row->setVia(severalIdentities && !info.value("isGroup").toBool() &&
+                                !info.value("isRequests").toBool()
+                            ? info.value("local").toString()
+                            : QString(),
                         info.value("localLabel").toString());
             row->setSummary(info.value("body").toString(), info.value("received").toLongLong(),
                             info.value("outgoing").toBool()
@@ -3289,8 +3476,12 @@ void DesktopWindow::refreshChannels() {
                         broadcasts && FeedView::isCollection(chipKey) ? QString() : chipKey);
                 updateState();
                 QTimer::singleShot(0, this, [this] { refreshChannels(); });
-                if (chats)
-                    chats_->focusComposer(); // a chat is for writing in
+                if (chats) {
+                    if (chipKey.startsWith("group:"))
+                        groupPane_->focusComposer();
+                    else if (chipKey != "group-requests")
+                        chats_->focusComposer(); // a chat is for writing in
+                }
             });
             if (broadcasts && chipAddress != FeedView::kStarred) {
                 // Right-click: copy the address, read what it posted, or stop following this
@@ -3338,19 +3529,30 @@ void DesktopWindow::refreshChannels() {
         channelChipLayout_->addStretch();
     }
     if (chats) {
-        QString label, localLabel;
-        for (const auto &entry : entries)
-            if (entry.toMap()["key"].toString() == active) {
-                label = entry.toMap()["label"].toString();
-                localLabel = entry.toMap()["localLabel"].toString();
-            }
-        const auto local = Session::chatLocal(active), peer = Session::chatPeer(active);
-        chats_->setConversation(local, localLabel, peer, label, severalIdentities);
-        updateChatOffers();
-        bool older = false;
-        const auto thread = chatThread(&older);
-        chats_->setMessages(thread, older);
-        shownChats_ = QVariantList{conversations, thread};
+        const bool isGroup = active.startsWith("group:");
+        const bool isInvites = active == "group-requests";
+        if (isGroup && groupPane_) {
+            groupPane_->setGroup(active.mid(6));
+            shownChats_ = QVariantList{conversations, QVariantList()};
+        } else if (isInvites && groupInvitesPane_) {
+            groupInvitesPane_->refresh();
+            shownChats_ = QVariantList{conversations, QVariantList()};
+        } else {
+            QString label, localLabel;
+            for (const auto &entry : entries)
+                if (entry.toMap()["key"].toString() == active) {
+                    label = entry.toMap()["label"].toString();
+                    localLabel = entry.toMap()["localLabel"].toString();
+                }
+            const auto local = Session::chatLocal(active), peer = Session::chatPeer(active);
+            chats_->setConversation(local, localLabel, peer, label, severalIdentities);
+            updateChatOffers();
+            bool older = false;
+            const auto thread = chatThread(&older);
+            chats_->setMessages(thread, older);
+            shownChats_ = QVariantList{conversations, thread};
+        }
+        shownGroups_ = QVariantList{session_.groups(), session_.groupInvitations()};
     } else {
         session_.messageModel()->setChannel(broadcasts && FeedView::isCollection(active) ? QString()
                                                                                          : active);
@@ -3424,9 +3626,13 @@ void DesktopWindow::updateRailTexts() {
                   : broadcasts ? tr("+ Subscribe…")
                                : tr("+ Join or create…"));
     join->setToolTip(!collapsed   ? QString()
-                     : chats      ? tr("New chat")
+                     : chats      ? tr("New chat or group")
                      : broadcasts ? tr("Subscribe to broadcasts")
                                   : tr("Join or create a chan"));
+    if (newGroupButton_)
+        newGroupButton_->setVisible(chats && !collapsed);
+    if (openGroupButton_)
+        openGroupButton_->setVisible(chats && !collapsed);
 }
 void DesktopWindow::setChannelRailCollapsed(bool collapsed) {
     const auto page = railPage();
@@ -4064,6 +4270,37 @@ void DesktopWindow::newChat() {
     NewChatDialog dialog(session_, appearance_.dark(), this);
     if (dialog.exec() == QDialog::Accepted)
         startChat(dialog.identity(), dialog.peer());
+}
+void DesktopWindow::newGroup() {
+    NewGroupDialog dialog(session_, appearance_.dark(), this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.createdAddress().isEmpty()) {
+        openGroupAddress(dialog.createdAddress());
+    } else if (dialog.restoreRequested()) {
+        restoreGroup();
+    }
+}
+void DesktopWindow::openGroup() {
+    OpenGroupDialog dialog(session_, appearance_.dark(), this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.openedAddress().isEmpty())
+        openGroupAddress(dialog.openedAddress());
+}
+void DesktopWindow::restoreGroup() {
+    RestoreGroupDialog dialog(session_, appearance_.dark(), this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.restoredAddress().isEmpty())
+        openGroupAddress(dialog.restoredAddress());
+}
+void DesktopWindow::openGroupAddress(const QString &address) {
+    if (address.isEmpty())
+        return;
+    activeChatKey_ = "group:" + address;
+    if (folders_->currentRow() == 11) {
+        updateState();
+        refreshChannels();
+    } else {
+        folders_->setCurrentRow(11);
+    }
+    if (groupPane_)
+        groupPane_->focusComposer();
 }
 void DesktopWindow::joinChannel() {
     JoinChannelDialog dialog(appearance_.dark(), this);

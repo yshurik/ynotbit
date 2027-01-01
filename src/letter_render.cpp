@@ -981,6 +981,25 @@ QIcon materialIcon(const QString &name, QColor color) {
         p.setFont(QFont(QApplication::font().family(), 14, QFont::Bold));
         p.setPen(color);
         p.drawText(QRectF(0, 0, 40, 40), Qt::AlignCenter, "0x");
+    } else if (name == "lock") {
+        p.drawRoundedRect(QRectF(10, 18, 20, 14), 3, 3);
+        QPainterPath shackle;
+        shackle.moveTo(14, 18);
+        shackle.lineTo(14, 13);
+        shackle.arcTo(QRectF(14, 7, 12, 12), 180, -180);
+        shackle.lineTo(26, 18);
+        p.drawPath(shackle);
+    } else if (name == "groups") {
+        p.drawEllipse(QPointF(15, 14), 4.5, 4.5);
+        p.drawEllipse(QPointF(26, 16), 3.5, 3.5);
+        QPainterPath leftBody;
+        leftBody.moveTo(7, 30);
+        leftBody.cubicTo(7, 23, 23, 23, 23, 30);
+        p.drawPath(leftBody);
+        QPainterPath rightBody;
+        rightBody.moveTo(22, 30);
+        rightBody.cubicTo(22, 24.5, 33, 24.5, 33, 30);
+        p.drawPath(rightBody);
     } else if (name == "inbox") {
         p.drawLine(8, 18, 8, 30);
         p.drawLine(8, 30, 32, 30);

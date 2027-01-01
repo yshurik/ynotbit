@@ -31,6 +31,9 @@ class ChatRow : public QPushButton {
     void setSummary(const QString &body, qint64 received, ChatTick tick, int unread);
     // The identity the chat is under, shown when there are several; empty to hide it.
     void setVia(const QString &address, const QString &name);
+    // Group rows carry a lock badge; the Requests row shows the groups icon.
+    void setGroup(bool group);
+    void setRequestsRow(bool requests);
     void setCollapsed(bool collapsed);
     QString preview() const {
         return preview_;
@@ -63,6 +66,8 @@ class ChatRow : public QPushButton {
     ChatTick tick_ = ChatTick::None;
     int unread_ = 0;
     bool collapsed_ = false;
+    bool group_ = false;
+    bool requestsRow_ = false;
 };
 // The open chat: its peer's name, the thread, and the composer. Navigation belongs to
 // DesktopWindow's shared rail.

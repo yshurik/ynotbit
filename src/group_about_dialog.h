@@ -1,0 +1,88 @@
+#pragma once
+// Group Details / About, Members, Waiting, Undo (with planNext preview), and Limits dialogs.
+#include <QDialog>
+#include <QString>
+#include <QVariantMap>
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QTabWidget;
+class QVBoxLayout;
+namespace bm {
+class Session;
+
+class GroupLimitsDialog : public QDialog {
+    Q_OBJECT
+  public:
+    GroupLimitsDialog(Session &session, const QString &group, bool editable,
+                      QWidget *parent = nullptr);
+
+  private:
+    void loadFrom(const QVariantMap &limits);
+    bool hasChanges() const;
+    void updateSaveEnabled();
+    void resetDefaults();
+    void save();
+    Session &session_;
+    QString group_;
+    bool editable_ = false;
+    QVariantMap initial_;
+    QSpinBox *chatHour_ = nullptr, *chatDay_ = nullptr, *chatFirst_ = nullptr, *chatKb_ = nullptr;
+    QSpinBox *postHour_ = nullptr, *postDay_ = nullptr, *postFirst_ = nullptr, *postKb_ = nullptr;
+    QSpinBox *adminAdd_ = nullptr, *removePct_ = nullptr, *removeMin_ = nullptr,
+             *keyChanges_ = nullptr;
+    QPushButton *saveButton_ = nullptr;
+};
+
+class GroupUndoDialog : public QDialog {
+    Q_OBJECT
+  public:
+    GroupUndoDialog(Session &session, const QString &group, const QString &admin,
+                    const QString &adminName, QWidget *parent = nullptr);
+
+  private:
+    void rebuildItems();
+    void updatePreview();
+    void applyUndo();
+    Session &session_;
+    QString group_, admin_;
+    QVariantList statements_;
+    QComboBox *sinceCombo_ = nullptr;
+    QListWidget *items_ = nullptr;
+    QCheckBox *alsoDismiss_ = nullptr;
+    QLabel *preview_ = nullptr;
+    QPushButton *applyButton_ = nullptr;
+};
+
+class GroupAboutDialog : public QDialog {
+    Q_OBJECT
+  public:
+    GroupAboutDialog(Session &session, const QString &group, bool dark, int initialTab = 0,
+                     QWidget *parent = nullptr);
+    bool groupWasRemoved() const {
+        return removed_;
+    }
+
+  private:
+    void refresh();
+    void rebuildDetails(const QVariantMap &info);
+    void rebuildMembers(const QVariantMap &info);
+    void rebuildWaiting(const QVariantMap &info);
+    void rebuildSettings(const QVariantMap &info);
+    void openInviteDialog();
+    Session &session_;
+    QString group_;
+    bool dark_ = false;
+    bool removed_ = false;
+    QTabWidget *tabs_ = nullptr;
+    QVBoxLayout *detailsLayout_ = nullptr;
+    QVBoxLayout *membersLayout_ = nullptr;
+    QVBoxLayout *waitingLayout_ = nullptr;
+    QVBoxLayout *settingsLayout_ = nullptr;
+};
+} // namespace bm
