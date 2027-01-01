@@ -331,7 +331,7 @@ endif()
 # loopback interface and a real offline Session.
 qt_add_executable(api_tests tests/api_tests.cpp src/http_server.cpp src/http_server.h
  src/websocket.cpp src/websocket.h src/api_access.cpp src/api_access.h
- src/i18n.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h
+ src/i18n.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h
  src/nick_client.cpp src/nick_client.h src/appearance.cpp src/appearance.h
  src/letter_document.cpp src/letter_document.h src/quoting.cpp src/quoting.h
  src/api_ops.cpp src/api_ops.h src/local_api.cpp src/local_api.h src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/api_page.cpp src/api_page.h src/mcp_stdio.cpp src/mcp_stdio.h)
