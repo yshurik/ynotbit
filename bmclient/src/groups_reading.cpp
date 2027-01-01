@@ -2,12 +2,14 @@
 // come in, what was dropped and may be said now, what of the chat and the posts is taken, folded or
 // hidden, and the passes over what the scan had left behind before a group or a key came.
 #include <algorithm>
+#include <bmc/chat_format.h>
 #include <bmc/group_chan.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_lines.h>
 #include <bmc/group_rules.h>
 #include <bmc/groups.h>
 #include <bmc/mailbox.h>
+#include <bmc/nickbot.h>
 #include <bmc/vault.h>
 #include <chrono>
 #include <cstring>
@@ -238,8 +240,19 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     if (message && message->group != coordinator)
         return Hearing::Elsewhere;
     wrote_[{coordinator, sender}] = read->sender.encryptionKey;
-    if (!message || !read->message.subject.empty())
+    if (!message || !read->message.subject.empty()) {
+        // A nickbot reply to the group's coordinator arrives as a chat message; keep it in Service
+        // so NickClient receives the registration answer without unread counts or sounds.
+        if (chan.empty() && sender != coordinator) {
+            ChatPayload payload;
+            if (parseChatMessage(read->message.subject, read->message.body, &payload) ==
+                    ChatParseResult::Chat &&
+                nickbot::parseTrailer(payload.body))
+                mailbox_.store(hex(read->id), sender, coordinator, read->message.subject,
+                               read->message.body, -1, "Service", object.hash, hex(read->id));
+        }
         return Hearing::Ours; // passed over
+    }
     // One whose `time` does not fit its object counts in no program at any time: nothing of it is
     // kept.
     if (isDated(message->cmd) && !group::timeFits(message->cmd, message->time, header.expires))

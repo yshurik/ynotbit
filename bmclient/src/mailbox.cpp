@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
+#include <bmc/group_message.h>
 #include <bmc/group_store.h>
 #include <bmc/hash.h>
 #include <bmc/mailbox.h>
@@ -267,7 +268,10 @@ void Mailbox::store(const std::string &hash, const std::string &from, const std:
     t.commit();
     if (inserted && folder == "Inbox") {
         ++incomingLetters_;
-        noteArrival(from);
+        // A kept group invite letter (such as a stranger past the waiting cap) must not promote
+        // its sender into the address book.
+        if (!group::readInvite(body))
+            noteArrival(from);
     }
 }
 

@@ -85,6 +85,20 @@ std::string Client::sendServiceChat(const std::string &from, const std::string &
     return queueChatChecked(*mailbox_, *vault_, from, peer, body, now + ttlSeconds, true);
 }
 
+std::string Client::sendCoordinatorChat(const std::string &group, const std::string &peer,
+                                        const std::string &body, int64_t now) {
+    require(mailbox_->isOpen(), "Open a mailbox first");
+    require(groups_->coordinatorIdentity(*mailbox_, *vault_, group) != nullptr,
+            "Choose a sender from this vault");
+    require(Wire::validAddress(peer) && peer != group,
+            "Enter a valid Bitmessage recipient address");
+    require(!text::trim(body).empty(), "Write a message before sending");
+    require(chatFits(body), "Message is too large");
+    const auto id = mailbox_->queueChat(group, peer, body, now + kChatTtlSeconds);
+    Delivery::rereadKept(*mailbox_);
+    return id;
+}
+
 std::string Client::chatState(const std::string &id) const {
     if (!mailbox_->isOpen() || id.empty())
         return {};

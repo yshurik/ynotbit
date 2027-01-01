@@ -62,7 +62,7 @@ function(add_api_explorer target)
   FILES ${API_EXPLORER_DIR}/index.html ${API_EXPLORER_DIR}/explorer.js ${API_EXPLORER_DIR}/explorer.css
   ${API_EXPLORER_DIR}/events.html ${API_EXPLORER_DIR}/events.js ${API_EXPLORER_DIR}/openapi.json)
 endfunction()
-qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src/quoting.cpp src/quoting.h src/letter_document.cpp src/letter_document.h src/letter_document.cpp src/letter_document.h src/session.cpp src/session.h
+qt_add_executable(ynotbit MACOSX_BUNDLE src/main.cpp src/i18n.cpp src/i18n.h src/quoting.cpp src/quoting.h src/letter_document.cpp src/letter_document.h src/letter_document.cpp src/letter_document.h src/session.cpp src/session_groups.cpp src/session.h
  assets/icons.qrc
  src/appearance.cpp src/appearance.h
  src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/message_model.cpp src/message_model.h
@@ -154,7 +154,7 @@ set_tests_properties(node-rejects-bad-retention node-rejects-bad-age PROPERTIES 
 add_test(NAME node-rejects-bad-retention-bmnode COMMAND $<TARGET_FILE:bmnode> --node -D ${CMAKE_CURRENT_BINARY_DIR}/bad-retention-bmnode -R 0)
 add_test(NAME node-rejects-bad-age-bmnode COMMAND $<TARGET_FILE:bmnode> --node -D ${CMAKE_CURRENT_BINARY_DIR}/bad-retention-bmnode -A x)
 set_tests_properties(node-rejects-bad-retention-bmnode node-rejects-bad-age-bmnode PROPERTIES WILL_FAIL TRUE TIMEOUT 10)
-qt_add_executable(desktop_tests tests/widgets_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h
+qt_add_executable(desktop_tests tests/widgets_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h
  assets/icons.qrc
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(desktop_tests PRIVATE third_party/qrcodegen)
@@ -165,7 +165,7 @@ set_tests_properties(desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" 
 # README screenshots from demo data; built only on request:
 #   cmake --build build --target readme_screenshots && build/readme_screenshots docs/images
 qt_add_executable(readme_screenshots EXCLUDE_FROM_ALL tools/readme_screenshots.cpp
- src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h
+ src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h
  src/desktop_window.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h assets/icons.qrc
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(readme_screenshots PRIVATE third_party/qrcodegen)
@@ -174,7 +174,7 @@ target_link_libraries(readme_screenshots PRIVATE bmcore Qt6::Widgets Qt6::Networ
 # How smoothly the Subscriptions feed scrolls (frame times); built only on request:
 #   cmake --build build --target feed_scroll_bench && build/feed_scroll_bench
 qt_add_executable(feed_scroll_bench EXCLUDE_FROM_ALL tools/feed_scroll_bench.cpp
- src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h
+ src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h
  src/desktop_window.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h assets/icons.qrc
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(feed_scroll_bench PRIVATE third_party/qrcodegen)
@@ -220,7 +220,7 @@ target_link_libraries(pow_bench PRIVATE bmcore)
 foreach(tool announce_release post_digest)
  qt_add_executable(${tool} EXCLUDE_FROM_ALL tools/${tool}.cpp
   tools/publish_broadcast.cpp tools/publish_broadcast.h
-  src/i18n.cpp src/session.cpp src/session.h src/message_model.cpp src/message_model.h
+  src/i18n.cpp src/session.cpp src/session_groups.cpp src/session.h src/message_model.cpp src/message_model.h
   src/nick_client.cpp src/nick_client.h src/appearance.cpp src/appearance.h src/relay_bridge.cpp)
  add_coolname(${tool}) # session.cpp names addresses
  target_include_directories(${tool} PRIVATE tools)
@@ -257,7 +257,7 @@ foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
 endforeach()
 qt_add_lupdate(TS_FILES ${YNOTBIT_TS_FILES}
- SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/session.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
+ SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
  LUPDATE_TARGET update_translations
  OPTIONS -no-obsolete -locations none)
 qt_add_lrelease(TS_FILES ${YNOTBIT_TS_FILES} QM_FILES_OUTPUT_VARIABLE YNOTBIT_QM_FILES

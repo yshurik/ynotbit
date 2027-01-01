@@ -27,7 +27,8 @@ constexpr qint64 kRegistrationWait = bmc::kChatTtlSeconds;
 constexpr int kServiceBatch = 50;
 
 const QString kListSetting = "nickbots:list", kEnabledSetting = "nickbots:enabled",
-              kRegistrationSetting = "nickreg:", kVouchedBySetting = "nickbot:";
+              kRegistrationSetting = "nickreg:", kVouchedBySetting = "nickbot:",
+              kGroupRegistrationSetting = "groupnickreg:", kGroupConfirmedSetting = "groupnickok:";
 // What the vault calls the chan lookups go out from. The label is how the app knows its own chan
 // from one the user joined with the same phrase.
 const char *const kLaneLabel = "nickbot lookups";
@@ -54,6 +55,10 @@ bool madeByTheApp(const bmc::Identity &i) {
 std::optional<nb::Nick> acceptedNick(const QString &text) {
     const auto n = nb::parseNick(st(text));
     return n && n->sigil != nb::Sigil::Group ? n : std::nullopt;
+}
+std::optional<nb::Nick> acceptedGroupName(const QString &text) {
+    const auto n = nb::parseNick(st(text.trimmed()));
+    return n && n->sigil == nb::Sigil::Group ? n : std::nullopt;
 }
 // The nickbot's answer in this chat, if it can be the answer to a registration the app asked for.
 // An answer about a group cannot: the app asks for no group, so the user typed that command.
@@ -278,6 +283,18 @@ QString NickClient::lookupAddress(const QString &text, const QString &bot) {
         {resolved, "address", q(nb::keyOfAddressRequest(*n)), q(nb::addressRequest(*n)), {}, 0, 0});
 }
 
+QString NickClient::lookupGroupAddress(const QString &text, const QString &bot) {
+    const auto n = acceptedGroupName(text);
+    if (!n)
+        return tr("That is not a valid group name. A group name is + followed by 3 to 32 "
+                  "characters: a letter, then letters, digits, _ or -.");
+    QString resolved;
+    if (const auto problem = problemWith(bot, &resolved); !problem.isEmpty())
+        return problem;
+    return ask(
+        {resolved, "address", q(nb::keyOfAddressRequest(*n)), q(nb::addressRequest(*n)), {}, 0, 0});
+}
+
 QString NickClient::lookupNicknames(const QStringList &addresses, const QString &bot) {
     if (addresses.isEmpty())
         return tr("Enter an address");
@@ -382,8 +399,9 @@ void NickClient::expire() {
 // --- answers ----------------------------------------------------------------------------------
 
 void NickClient::processService() {
-    if (laneAddress().isEmpty())
+    if (!session_.mailboxOpen())
         return;
+    const auto lane = laneAddress();
     for (const auto &m : session_.coreMailbox().takeService(kServiceBatch)) {
         const auto bot = q(m.from);
         if (botIndex(bot) < 0)
@@ -391,8 +409,13 @@ void NickClient::processService() {
         bmc::ChatPayload payload;
         if (bmc::parseChatMessage(m.subject, m.body, &payload) != bmc::ChatParseResult::Chat)
             continue;
-        if (const auto reply = nb::parseTrailer(payload.body))
+        const auto reply = nb::parseTrailer(payload.body);
+        if (!reply)
+            continue;
+        if (!lane.isEmpty() && q(m.to) == lane)
             apply(*reply, bot);
+        else if (reply->cmd == "register" || reply->cmd == "unregister")
+            applyGroupReply(q(m.to), *reply, bot);
     }
 }
 
@@ -440,8 +463,12 @@ void NickClient::apply(const nb::Reply &reply, const QString &bot) {
         kind = "address";
         const bool found = reply.found.value_or(false);
         result = {{"found", found}, {"nick", q(reply.nick)}, {"address", q(reply.address)}};
-        if (reply.ok && found && !reply.nick.empty() && !reply.address.empty())
-            changedBook = learn(q(reply.address), q(reply.nick), bot);
+        if (reply.ok && found && !reply.nick.empty() && !reply.address.empty()) {
+            if (reply.nick.front() == '+')
+                confirmGroupName(q(reply.address), q(reply.nick), bot);
+            else
+                changedBook = learn(q(reply.address), q(reply.nick), bot);
+        }
     } else if (reply.cmd == "nickname") {
         kind = "nickname";
         QVariantList list;
@@ -564,6 +591,158 @@ QStringList NickClient::waitingForAMailbox() const {
     for (const auto &r : toRegister_)
         identities << r.first;
     return identities;
+}
+
+void NickClient::applyGroupReply(const QString &group, const nb::Reply &reply, const QString &bot) {
+    if (group.isEmpty())
+        return;
+    const auto text = setting(kGroupRegistrationSetting + group);
+    if (text.isEmpty())
+        return;
+    auto state = QJsonDocument::fromJson(text.toUtf8()).object();
+    if (state["state"].toString() != "waiting" || state["bot"].toString() != bot)
+        return;
+    const QString action = state["action"].toString("register");
+    if (q(reply.cmd) != action)
+        return;
+    if (reply.ok) {
+        if (action == "unregister") {
+            state["state"] = "none";
+            state["nick"] = "";
+            state["error"] = "";
+            clearGroupNameConfirmation(group);
+        } else {
+            state["state"] = "registered";
+            if (!reply.nick.empty())
+                state["nick"] = q(reply.nick);
+            state["error"] = "";
+            confirmGroupName(group, state["nick"].toString(), bot);
+        }
+    } else {
+        state["state"] = "refused";
+        state["error"] = q(reply.error);
+    }
+    setSetting(kGroupRegistrationSetting + group,
+               QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact)));
+    emit changed();
+}
+
+QString NickClient::registerGroupName(const QString &group, const QString &text,
+                                      const QString &bot) {
+    if (!session_.mailboxOpen())
+        return tr("Open a mailbox first");
+    const auto n = acceptedGroupName(text);
+    if (!n)
+        return tr("That is not a valid group name. A group name is + followed by 3 to 32 "
+                  "characters: a letter, then letters, digits, _ or -.");
+    if (const auto problem = registrationProblem(); !problem.isEmpty())
+        return problem;
+    const auto list = bots();
+    QString resolved = list.first().address;
+    if (!bot.isEmpty()) {
+        if (botIndex(bot) < 0)
+            return tr("That nickbot is not in your list");
+        resolved = bot;
+    }
+    QString id;
+    try {
+        id = q(session_.coreClient().sendCoordinatorChat(st(group), st(resolved),
+                                                         nb::registerRequest(*n), bmc::now()));
+    } catch (const std::exception &e) {
+        return Session::errorText(e);
+    }
+    QJsonObject state{{"bot", resolved},      {"nick", q(n->text())}, {"state", "waiting"},
+                      {"action", "register"}, {"error", ""},          {"chat", id},
+                      {"sent", double(now())}};
+    setSetting(kGroupRegistrationSetting + group,
+               QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact)));
+    emit changed();
+    return {};
+}
+
+QString NickClient::unregisterGroupName(const QString &group, const QString &text,
+                                        const QString &bot) {
+    if (!session_.mailboxOpen())
+        return tr("Open a mailbox first");
+    const auto n = acceptedGroupName(text);
+    if (!n)
+        return tr("That is not a valid group name. A group name is + followed by 3 to 32 "
+                  "characters: a letter, then letters, digits, _ or -.");
+    if (const auto problem = registrationProblem(); !problem.isEmpty())
+        return problem;
+    const auto list = bots();
+    QString resolved = list.first().address;
+    if (!bot.isEmpty()) {
+        if (botIndex(bot) < 0)
+            return tr("That nickbot is not in your list");
+        resolved = bot;
+    }
+    QString id;
+    try {
+        id = q(session_.coreClient().sendCoordinatorChat(st(group), st(resolved),
+                                                         nb::unregisterRequest(*n), bmc::now()));
+    } catch (const std::exception &e) {
+        return Session::errorText(e);
+    }
+    clearGroupNameConfirmation(group);
+    QJsonObject state{{"bot", resolved},        {"nick", q(n->text())}, {"state", "waiting"},
+                      {"action", "unregister"}, {"error", ""},          {"chat", id},
+                      {"sent", double(now())}};
+    setSetting(kGroupRegistrationSetting + group,
+               QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact)));
+    emit changed();
+    return {};
+}
+
+QVariantMap NickClient::groupRegistration(const QString &group) const {
+    const auto text = setting(kGroupRegistrationSetting + group);
+    if (text.isEmpty())
+        return {{"state", "none"}};
+    return QJsonDocument::fromJson(text.toUtf8()).object().toVariantMap();
+}
+
+bool NickClient::isGroupNameConfirmed(const QString &group, const QString &name) const {
+    const auto n = acceptedGroupName(name);
+    if (!n || group.isEmpty())
+        return false;
+    const auto saved = setting(kGroupConfirmedSetting + group);
+    if (saved.isEmpty())
+        return false;
+    const auto parts = saved.split('\t');
+    if (parts.size() < 2)
+        return false;
+    return parts[0] == q(n->key()) && botIndex(parts[1]) >= 0;
+}
+
+void NickClient::confirmGroupName(const QString &group, const QString &name, const QString &bot) {
+    const auto n = acceptedGroupName(name);
+    if (!n || group.isEmpty() || bot.isEmpty())
+        return;
+    setSetting(kGroupConfirmedSetting + group, q(n->key()) + '\t' + bot);
+    emit changed();
+}
+
+void NickClient::clearGroupNameConfirmation(const QString &group) {
+    if (!group.isEmpty())
+        setSetting(kGroupConfirmedSetting + group, {});
+}
+
+void NickClient::checkGroupRegistrations() {
+    if (!session_.mailboxOpen())
+        return;
+    for (const auto &[name, text] :
+         session_.coreMailbox().settings(st(kGroupRegistrationSetting))) {
+        auto state = QJsonDocument::fromJson(q(text).toUtf8()).object();
+        if (state["state"].toString() != "waiting")
+            continue;
+        const qint64 sent = qint64(state["sent"].toDouble());
+        if (now() - sent > kRegistrationWait) {
+            state["state"] = "noanswer";
+            setSetting(q(name),
+                       QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact)));
+            emit changed();
+        }
+    }
 }
 
 void NickClient::checkRegistrations() {
@@ -845,6 +1024,7 @@ void NickClient::tick() {
     expire();
     sendDue();
     checkRegistrations();
+    checkGroupRegistrations();
 }
 
 void NickClient::mailboxOpened() {

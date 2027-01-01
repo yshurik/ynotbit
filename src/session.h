@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <bmc/client.h>
+#include <bmc/group_message.h>
 #include <bmc/node_config.h>
 #include <bmc/node_status.h>
 #include <bmc/node_supervisor.h>
@@ -88,7 +89,14 @@ class Session : public QObject {
     // Arrival notifications: the counts the mailbox was last watched at, and
     // whether the first look (which is not an arrival) has happened.
     quint64 seenLetters_ = 0, seenChats_ = 0;
+    quint64 seenGroupSeq_ = 0;
     bool arrivalsPrimed_ = false;
+    qint64 noPeersSince_ = 0; // seconds when peers==0 with knownAddresses>0 began; 0 otherwise
+    QSet<QString> groupReqNotified_;
+    void flushPendingGroupNames();
+    void checkGroupEvents();
+    int groupUnreadTotal() const;
+    QStringList ownedOpenGroups(const QString &address) const;
     void bindMailboxToCache();
     void startNode();
     void pollNode();
@@ -126,6 +134,10 @@ class Session : public QObject {
         return mailbox_.isOpen();
     }
     QString status() const;
+    // Non-empty when the node reports a wrong system clock or prolonged lack of peers despite
+    // known addresses (suggesting a clock issue).
+    QString clockWarning() const;
+    bool nodeCaughtUp() const;
     QString document() const;
     QString error() const {
         return error_;
@@ -493,6 +505,72 @@ class Session : public QObject {
     // Best local name for an address -- own identity or chan, then contact,
     // then subscription -- or empty when it has none.
     Q_INVOKABLE QString nameFor(QString address) const;
+
+    // --- Private groups (bmc::Groups) ------------------------------------------------------------
+    // Open private groups with state, unread counts, mute flags, and activity summary.
+    QVariantList groups() const;
+    // Full details of one open group (members, admins, banned, limits, waiting statements, etc.).
+    QVariantMap groupInfo(const QString &address) const;
+    QVariantList groupMessages(const QString &address, bool post) const;
+    QVariantList groupFolds(const QString &address) const;
+    QVariantList groupUnfold(const QString &address, const QVariantMap &fold, int limit = 50);
+    QVariantList groupLines(const QString &address) const;
+    QVariantList groupOutgoing(const QString &address) const;
+    QVariantList groupInvitations() const;
+    QVariantList groupInvited(const QString &address) const;
+    QVariantList groupRequests(const QString &address) const;
+    QString groupRequestWords(const QString &address, const QString &person) const;
+    QVariantMap groupSentBack(const QString &address) const;
+    qint64 groupLeakedChan(const QString &address) const;
+    // Statements by an admin that actually counted (grouped with UTC day) for the Undo dialog.
+    QVariantList groupUndoableStatements(const QString &address, const QString &admin) const;
+    // Preview of an Undo order via bmc::group::planNext(), comparing before vs after.
+    QVariantMap groupPreviewUndo(const QString &address, const QString &admin, qint64 sinceSeconds,
+                                 const QStringList &exceptPeople, bool alsoDismiss = false) const;
+    // Computes the deterministic coordinator address for (owner, title) without modifying state.
+    QString groupCoordinatorAddress(const QString &owner, const QString &title) const;
+    // Parses a kept Inbox letter for a group invite trailer; empty map if none.
+    QVariantMap parseInboxInvite(const QString &letterHash) const;
+    // Disambiguated display name for a member in a group (appends address tail on duplicates).
+    QString groupDisplayName(const QString &group, const QString &person) const;
+
+    QString groupCreate(const QString &owner, const QString &title, const QString &name = {},
+                        const QString &about = {}, bool requests = true, bool history = true);
+    bool groupOpen(const QString &address, const QString &me = {});
+    QString groupRestore(const QString &owner, const QString &title);
+    bool groupRemove(const QString &address);
+    qint64 groupSendChat(const QString &address, const QString &body);
+    qint64 groupSendPost(const QString &address, const QString &subject, const QString &body);
+    qint64 groupSendStatement(const QString &address, const QString &cmd, const QString &person);
+    qint64 groupHideMessage(const QString &address, const QString &idHex, bool hide);
+    qint64 groupSendOrder(const QString &address, const bmc::group::Order &order);
+    bool groupCancelOutgoing(qint64 row);
+    qint64 groupRetryOutgoing(qint64 row);
+    bool groupInvite(const QString &address, const QString &person, const QString &subject,
+                     const QString &words);
+    bool groupUninvite(const QString &address, const QString &person);
+    bool groupJoinInvitation(qint64 row);
+    bool groupDeclineInvitation(qint64 row);
+    bool groupDeclineAllStrangers();
+    // Joins a kept Inbox invite letter by importing/opening the group and accepting if possible.
+    bool groupJoinFromInboxLetter(const QString &letterHash);
+    qint64 groupAskToJoin(const QString &address, const QString &me, const QString &words);
+    bool groupAllowRequest(const QString &address, const QString &person);
+    bool groupRefuseRequest(const QString &address, const QString &person);
+    bool groupRefuseAllRequests(const QString &address);
+    bool groupKeepList(const QString &address);
+    void markGroupRead(const QString &address, bool post);
+    void markGroupWaitingOpened(const QString &address);
+    bool groupLeakWarned(const QString &address, qint64 chanNumber) const;
+    void markGroupLeakWarned(const QString &address, qint64 chanNumber);
+
+    bool isGroupMuted(const QString &address, bool post) const;
+    void setGroupMuted(const QString &address, bool post, bool muted);
+    bool isGroupPersonMuted(const QString &address, const QString &person) const;
+    void setGroupPersonMuted(const QString &address, const QString &person, bool muted);
+    QString groupNameMismatchWarning(const QString &address) const;
+    void setGroupNameMismatchWarning(const QString &address, const QString &warning);
+
     Q_INVOKABLE void clearError() {
         error_.clear();
         emit changed();
@@ -503,6 +581,9 @@ class Session : public QObject {
     // A letter or a chat this mailbox had not seen before, once per arrival.
     void incomingLetter();
     void incomingChat();
+    void incomingGroupRequest(QString group);
+    void groupKeyLeaked(QString group, qint64 chanNumber);
+    void groupsChanged();
     void messageRead(QString id);
     void locked();
     void aboutToCloseMailbox();

@@ -141,6 +141,7 @@ Session::Session(QString root, bool offline, QObject *parent)
     nodeLock_ = std::make_unique<QLockFile>(root_ + "/desktop.lock");
     check(nodeLock_->tryLock(), tr("Another app instance is using this node folder"));
     client_ = std::make_shared<bmc::Client>(vaultCore_, mailboxCore_, bridge::toStd(root_));
+    client_->groups().takeLetters(true);
     nicks_ = new NickClient(*this);
     connect(this, &Session::aboutToCloseMailbox, nicks_, &NickClient::mailboxClosing);
     // A nickname that came in, or a nickbot that moved (and its colour with it), changes what the
@@ -214,7 +215,30 @@ QString Session::status() const {
     const int port = status.listenPort;
     if (port > 0 && port != configuredPort())
         base += " · " + tr("port %1 is taken, listening on %2").arg(configuredPort()).arg(port);
+    if (std::abs(status.clockOff) > 5400)
+        base += " · " + tr("system clock is off");
     return base;
+}
+bool Session::nodeCaughtUp() const {
+    if (offline_ || !node_ || !node_->running() || !lastNodeStatus_)
+        return false;
+    const auto now = bmc::now();
+    return lastNodeStatus_->fresh(now) && lastNodeStatus_->caughtUp &&
+           std::abs(lastNodeStatus_->clockOff) <= 5400;
+}
+QString Session::clockWarning() const {
+    if (offline_ || !node_ || !node_->running() || !lastNodeStatus_)
+        return {};
+    const auto now = bmc::now();
+    if (!lastNodeStatus_->fresh(now))
+        return {};
+    if (std::abs(lastNodeStatus_->clockOff) > 5400)
+        return tr("Your computer's clock is off by more than 90 minutes. Set the clock so "
+                  "groups can sync.");
+    if (noPeersSince_ > 0 && now - noPeersSince_ >= 180)
+        return tr("No peers connected for several minutes. Check your connection and your "
+                  "computer's clock.");
+    return {};
 }
 // A service may ask for a port of its own (listenPort in its settings); a desktop listens on the
 // protocol's.
@@ -501,6 +525,7 @@ void Session::createMailbox() {
         check(!QFile::exists(p),
               tr("Choose a new filename; existing mailbox documents are never overwritten"));
         client_->delivery().stop();
+        client_->groups().forget();
         mailbox_.close();
         clearMessages();
         mailLock_.reset();
@@ -553,6 +578,7 @@ void Session::bindMailboxToCache() {
 }
 void Session::openMailboxPath(const QString &p) {
     client_->delivery().stop();
+    client_->groups().forget();
     check(unlocked(), tr("Unlock a vault first"));
     mailbox_.close();
     clearMessages();
@@ -626,6 +652,9 @@ void Session::openMailboxAt(QString path) {
 void Session::lock() {
     emit aboutToCloseMailbox();
     client_->delivery().stop();
+    client_->groups().forget();
+    groupReqNotified_.clear();
+    seenGroupSeq_ = 0;
     QSettings recent(root_ + "/desktop.ini", QSettings::IniFormat);
     recent.setValue("vault", vaultPath_);
     recent.setValue("mailbox", mailPath_);
@@ -910,6 +939,12 @@ void Session::tick() {
             objectCount_ = read->objects;
             objectBytes_ = read->objectBytes;
             incoming_ = read->establishedIncoming;
+            if (read->peers == 0 && read->knownAddresses > 0) {
+                if (noPeersSince_ == 0)
+                    noPeersSince_ = bmc::now();
+            } else {
+                noPeersSince_ = 0;
+            }
             // The node listens elsewhere while another program holds its port,
             // and moves back when the port frees: the router mapping follows.
             if (read->listenPort > 0 && read->listenPort != listenPort_) {
@@ -935,7 +970,11 @@ void Session::tick() {
             }
         }
         if (mailboxOpen() && !importing_) {
-            const auto report = client_->step(bmc::now(), !offline_ && node_->running());
+            const auto now = bmc::now();
+            const bool online = !offline_ && node_->running();
+            const bool caughtUp = nodeCaughtUp();
+            const auto report = client_->step(now, online, caughtUp);
+            unreadAt_.reset(); // group unreads may change inside step()
             if (report.open) {
                 refresh();
                 activity_ = report.upToDate ? tr("Mailbox up to date with retained objects")
@@ -949,6 +988,8 @@ void Session::tick() {
                     tr("Retention cleanup removed older objects · Some older letters may no "
                        "longer be recoverable");
             reportRefusedChats(); // last: it is on screen for a minute, over the lines above
+            flushPendingGroupNames();
+            checkGroupEvents();
             nicks_->tick();
         }
     } catch (const std::exception &e) {
@@ -1165,7 +1206,8 @@ UnreadCounts Session::unreadCounts() const {
         if (unreadAt_ != stamp) {
             const auto letters = mailbox_.unreadByFolder();
             unreadCounts_ = {letters.value("Inbox"), letters.value("Channels"),
-                             letters.value("Broadcasts"), mailbox_.chatUnread()};
+                             letters.value("Broadcasts"),
+                             mailbox_.chatUnread() + groupUnreadTotal()};
             unreadAt_ = stamp;
         }
     } catch (const std::exception &) {
@@ -1669,18 +1711,29 @@ void Session::setDefaultIdentity(QString address) {
 void Session::deleteIdentity(QString address) {
     attempt([&] {
         check(unlocked(), tr("Unlock a vault first"));
-        if (QMessageBox::question(
-                nullptr, tr("Delete identity permanently?"),
-                tr("This permanently removes the private key for this address. Mail already sent "
-                   "or received stays in your mailbox, but you will no longer be able to send as "
-                   "this address or read anything newly sent to it.")) != QMessageBox::Yes)
+        const auto owned = ownedOpenGroups(address);
+        QString prompt =
+            tr("This permanently removes the private key for this address. Mail already sent "
+               "or received stays in your mailbox, but you will no longer be able to send as "
+               "this address or read anything newly sent to it.");
+        if (!owned.isEmpty())
+            prompt = tr("This identity owns open groups: %1. Deleting it permanently loses "
+                        "owner control of those groups.\n\n")
+                         .arg(owned.join(", ")) +
+                     prompt;
+        if (QMessageBox::question(nullptr, tr("Delete identity permanently?"), prompt) !=
+            QMessageBox::Yes)
             return;
         vault_.deleteIdentity(address);
+        client_->groups().forget();
     });
 }
 void Session::closeMailbox() {
     emit aboutToCloseMailbox();
     client_->delivery().stop();
+    client_->groups().forget();
+    groupReqNotified_.clear();
+    seenGroupSeq_ = 0;
     mailbox_.close();
     mailLock_.reset();
     clearMessages();

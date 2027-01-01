@@ -33,7 +33,7 @@ class Delivery {
     ProofOfWork pow_;
     std::set<std::string> serviceAddresses_;
     BroadcastWatch watch_;
-    void plan(Mailbox &, const Vault &, int64_t time);
+    void plan(Mailbox &, const Vault &, int64_t time, Groups *groups = nullptr);
     void processJobs(Mailbox &, bool online, int64_t time, Groups *groups);
     int catchUpBroadcasts(Cache &, Mailbox &, const Vault &, const std::string &publisher,
                           int64_t time, Groups::Reading *reading);

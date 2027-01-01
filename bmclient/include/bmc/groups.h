@@ -113,6 +113,9 @@ class Groups {
     void remove(Mailbox &mailbox, const std::string &group);
     // Valid until the next call of anything here. nullptr: no such group is open.
     const Group *find(Mailbox &mailbox, const Vault &vault, const std::string &address);
+    // Keys of an open group's coordinator when this vault owns it; valid until the next call here.
+    const Identity *coordinatorIdentity(Mailbox &mailbox, const Vault &vault,
+                                        const std::string &address);
     // Drops all keys and lists from memory: for a mailbox that was closed and a vault that is
     // locked.
     void forget();

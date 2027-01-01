@@ -80,6 +80,7 @@ class NickClient : public QObject {
     // --- lookups: each returns empty when queued, else why not (translated) ----------------------
     // The answers come as lookupFinished, minutes later.
     QString lookupAddress(const QString &nick, const QString &bot = {});
+    QString lookupGroupAddress(const QString &name, const QString &bot = {});
     QString lookupNicknames(const QStringList &addresses, const QString &bot = {});
     QString search(const QString &term, const QString &bot = {});
     // The nicknames of this address are being asked for: a lookup of them is queued or sent, and
@@ -113,6 +114,18 @@ class NickClient : public QObject {
     void registerWhenAMailboxOpens(const QString &identity, const QString &nick);
     // The identities that wait for that.
     QStringList waitingForAMailbox() const;
+
+    // --- group +name registration and confirmation -----------------------------------------------
+    // Registers or unregisters a group's +name from the group's coordinator address (never from a
+    // user's own identity). Returns empty when queued, else why not (translated).
+    QString registerGroupName(const QString &group, const QString &name, const QString &bot = {});
+    QString unregisterGroupName(const QString &group, const QString &name, const QString &bot = {});
+    // state: none, waiting, registered, refused, noanswer; with nick, bot and error.
+    QVariantMap groupRegistration(const QString &group) const;
+    // Whether a listed nickbot has confirmed that this +name points to this coordinator address.
+    bool isGroupNameConfirmed(const QString &group, const QString &name) const;
+    void confirmGroupName(const QString &group, const QString &name, const QString &bot);
+    void clearGroupNameConfirmation(const QString &group);
 
     // --- what the session drives -----------------------------------------------------------------
     void tick();
@@ -149,6 +162,8 @@ class NickClient : public QObject {
     void lookupFinished(QString kind, QString key, QString bot, QVariantMap result);
     // The list, a registration or a contact's nickname changed.
     void changed();
+    // A nickbot answered a +name lookup with a different address than the group's own.
+    void groupNameMismatch(QString name, QString actualAddress);
 
   private:
     // A lookup waiting to be sent, or sent and waiting for its answer.
@@ -179,6 +194,9 @@ class NickClient : public QObject {
     // setting for an address nobody has dealt with.
     bool known(const QString &address) const;
     void checkRegistrations();
+    void checkGroupRegistrations();
+    void applyGroupReply(const QString &group, const bmc::nickbot::Reply &reply,
+                         const QString &bot);
     // A check of the addresses `whom` gives (called only when a check can be made): to the default
     // nickbot, eight to a message (`together`) or one, and the messages ten seconds apart. Returns
     // how many addresses it asks about; 0, with *problem, when it cannot: one is under way, nothing

@@ -381,6 +381,13 @@ bool Groups::isBoss(const Group &shown) {
             std::find(list.admins.begin(), list.admins.end(), shown.me) != list.admins.end());
 }
 
+const Identity *Groups::coordinatorIdentity(Mailbox &mailbox, const Vault &vault,
+                                            const std::string &address) {
+    load(mailbox);
+    const auto found = entries_.find(address);
+    return found == entries_.end() ? nullptr : coordinatorKeys(found->second, vault);
+}
+
 const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
     const Group &shown = entry.group;
     // Before the first state the owner and the title are all there is of the group.

@@ -265,12 +265,15 @@ void Delivery::retry(Mailbox &m, const std::string &id) {
     m.advance(0);
 }
 
-void Delivery::plan(Mailbox &m, const Vault &v, int64_t time) {
+void Delivery::plan(Mailbox &m, const Vault &v, int64_t time, Groups *groups) {
     // What a letter or a chat needs next while its time runs, and a letter about a group the same.
     const auto carryOn = [&](OutboxItem &item) {
         if (item.state == "publishing" || item.state == "awaiting_ack" || item.state == "ready")
             return;
-        const auto sender = identity(v, item.message.from);
+        auto sender = identity(v, item.message.from);
+        if (!sender && groups)
+            if (const Identity *coord = groups->coordinatorIdentity(m, v, item.message.from))
+                sender = IdentityRef(*coord);
         if (!sender) {
             m.setDelivery(item.id, "failed", "Sender identity is missing from this vault");
             return;
@@ -518,7 +521,7 @@ void Delivery::tick(Mailbox &m, const Vault &v, bool online, int64_t time, Group
         stop();
         return;
     }
-    plan(m, v, time);
+    plan(m, v, time, groups);
     processJobs(m, online, time, groups);
     m.endChatDeliveries(time);
 }

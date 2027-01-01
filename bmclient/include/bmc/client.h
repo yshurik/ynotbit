@@ -72,6 +72,10 @@ class Client {
     // sendChat's.
     std::string sendServiceChat(const std::string &from, const std::string &peer,
                                 const std::string &body, int64_t ttlSeconds, int64_t now);
+    // A chat sent from the coordinator address of a group owned by this vault (for registering or
+    // unregistering a group's +name with a nickbot). Never sends from a user identity.
+    std::string sendCoordinatorChat(const std::string &group, const std::string &peer,
+                                    const std::string &body, int64_t now);
     std::string chatState(const std::string &id) const;
     std::vector<ChatMessage> unreadChats(int limit) const;
     bool markChatMessageRead(const std::string &id);
