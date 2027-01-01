@@ -3571,9 +3571,15 @@ TEST(group_next_taken_over) {
     one.rev = 99;
     one.number = 7;
     CHECK(sayTheSame(one, other));
+    State absent = lateState(1), empty = lateState(1);
+    absent.list.banned.reset();
+    CHECK(sayTheSame(absent, empty));
     stand(one, "yan", Stands::Banned, 1);
     CHECK(!sayTheSame(one, other));
-    stand(other, "yan", Stands::Banned, 2); // by somebody else
+    stand(other, "yan", Stands::Banned, 2); // banned by somebody else
+    CHECK(!sayTheSame(one, other));
+    other.list.banned->erase("yan");
+    stand(other, "yan", Stands::Banned, 1); // same ban author
     CHECK(sayTheSame(one, other));
     one.list.admins = {"zoe"};
     CHECK(!sayTheSame(one, other));

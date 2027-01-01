@@ -656,3 +656,45 @@ TEST(groups_later_guards) {
     laptop.client->groups().keepList(*laptop.mailbox, w.address);
     CHECK(!w.sentBack(laptop));
 }
+
+// A ban that the owner has made their own on the branch is not the same as an admin's ban: the
+// sent state waits for the owner's answer, and taking it over upgrades the ban to the owner's.
+TEST(groups_later_ban_owner) {
+    const EasyWork easy;
+    HandmadeGroup group{"alice", "Yosemite", Kind::Private, kCreated};
+    admit(group, {"carol", "dave"});
+    const std::string zoe = person("zoe").address;
+    group.draft.list.banned->emplace(zoe, person("ben").address);
+    group.draft.rev = 16;
+    const Bytes first = group.state(kPublished);
+    group.draft.rev = 19;
+    (*group.draft.list.banned)[zoe] = person("alice").address;
+    const Bytes branch = group.state(kPublished + kDay);
+    const std::string address = group.address();
+
+    Reader alice{bmc::test::tempDir(), "alice"}, carol{bmc::test::tempDir(), "carol"};
+    CHECK(opensAt(alice, group, kNow));
+    CHECK(opensAt(carol, group, kNow));
+    alice.get(first, kPublished);
+    carol.get(first, kPublished);
+    carol.get(branch, kPublished + kDay);
+    goOn({&alice}, kNow);
+    goOn({&carol}, kNow);
+
+    goOn({&alice}, kSilent);
+    goOn({&alice}, kGoneOn);
+    late(carol, alice, kBack);
+    goOn({&carol}, kBack);
+    goOn({&carol, &alice}, kBack + kHour);
+
+    const auto sent = alice.client->groups().sentBack(*alice.mailbox, *alice.vault, address);
+    CHECK(sent && sent->canTakeOver);
+    CHECK_EQ(newestState(alice, address).list.banned->at(zoe), person("ben").address);
+
+    const int64_t when = kBack + 2 * kHour;
+    give(alice, group, takingOver(sent->state.sha256), when);
+    goOn({&alice}, when);
+    CHECK_EQ(newestState(alice, address).list.banned->at(zoe), person("alice").address);
+    CHECK_EQ(outbox(alice, address), std::string("order done"));
+    CHECK(!alice.client->groups().sentBack(*alice.mailbox, *alice.vault, address));
+}

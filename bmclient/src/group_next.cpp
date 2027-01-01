@@ -454,15 +454,15 @@ State takenOver(const State &sent, const State &base, const State &current) {
 }
 
 bool sayTheSame(const State &a, const State &b) {
-    // Who is in a list, not what it says of them.
+    // Who is in a list, and who banned whom.
     const auto names = [](const auto &map) {
         std::set<std::string> found;
         for (const auto &[name, entry] : map)
             found.insert(name);
         return found;
     };
-    const auto banned = [&names](const List &list) {
-        return list.banned ? names(*list.banned) : std::set<std::string>();
+    const auto banned = [](const List &list) {
+        return list.banned ? *list.banned : std::map<std::string, std::string>();
     };
     const auto admins = [](const List &list) {
         return std::set<std::string>(list.admins.begin(), list.admins.end());
