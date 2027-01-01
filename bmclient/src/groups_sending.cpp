@@ -292,26 +292,24 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return false;
     const Entry &entry = found->second;
     const bool caughtUp = caughtUp_ && !entry.group.catchingUp;
-    // Of a silent group nothing but the question and the state that it goes on with goes, also
-    // what was made before it was silent: this is the last chance to see it.
-    const auto silentSince = [&]() -> std::optional<int64_t> {
+    // Of a silent group nothing but the question and the state that it goes on with goes, and a
+    // going-on state does not go once the group is live again: this is the last chance to see it.
+    const auto silent = [&] {
         if (!entry.turn.keys)
-            return {};
+            return false;
         const auto from = Sending::silentFrom(GroupStore(mailbox), entry);
-        if (!from || now < *from)
-            return {};
-        return from;
+        return from && now >= *from;
     };
-    const auto silent = [&] { return silentSince().has_value(); };
     // A question goes while it is silent and asks what there is to ask. A state goes to
-    // everybody, and only while nothing newer than what it was made from has come.
+    // everybody, and only while nothing newer than what it was made from has come and the silence
+    // matches what it was made for.
     if (!row->cmd) {
         const auto states = GroupStore(mailbox).states(row->group);
         const auto *newest = newestRows(states).first;
         if (Sending::isQuestion(*row))
             return caughtUp && row->body == Sending::questionFor(newest) && silent();
         return caughtUp && row->base == (newest ? newest->seen.version.sha256 : Bytes()) &&
-               !Sending::isFromBefore(*row, silentSince());
+               Sending::isGoingOn(*row) == silent();
     }
     // The `owner` message goes to the owner, from a program that takes it out of the mail again.
     if (row->cmd == group::Cmd::Owner)
@@ -333,11 +331,13 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return;
     row->state = GroupOut::State::Out;
     row->why = GroupOut::Why::None;
+    const bool state = Sending::isState(*row);
     // The node has had an object of it before: a refusal of this one does not take that back.
-    row->earlier = row->earlier || row->out != 0;
+    // On a state row `earlier` marks a going-on state and stays as it was.
+    if (!state)
+        row->earlier = row->earlier || row->out != 0;
     row->out = now;
     row->outTo = row->chan;
-    const bool state = Sending::isState(*row);
     // When the members were asked first.
     if (Sending::isQuestion(*row) && !row->time)
         row->time = now * 1000;

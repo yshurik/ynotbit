@@ -16,6 +16,10 @@ bool Groups::Sending::isState(const GroupOut &row) {
     return !row.cmd && row.body.empty();
 }
 
+bool Groups::Sending::isGoingOn(const GroupOut &row) {
+    return isState(row) && row.earlier;
+}
+
 std::optional<int64_t> Groups::Sending::silentFrom(const GroupStore &store, const Entry &entry) {
     const Group &shown = entry.group;
     if (shown.settled.closed || (shown.state && !shown.state->server.empty()))

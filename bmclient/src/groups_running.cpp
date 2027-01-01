@@ -287,10 +287,9 @@ struct Groups::Sending::Running {
     bool runs = false;               // this program runs the group as it is
     std::vector<GroupOut *> live;    // the orders but for those that have failed
     std::vector<GroupOut *> waiting; // those of them that wait to be carried out
-    std::optional<int64_t> silentSince; // silentFrom(), while the group is silent
-    int64_t asked = 0;                  // since when the members are asked; 0: not yet
-    bool goesOn = false;                // the silent group goes on now
-    Aside aside;                        // what this program keeps aside for the present gap
+    int64_t asked = 0;               // since when the members are asked; 0: not yet
+    bool goesOn = false;             // the silent group goes on now
+    Aside aside;                     // what this program keeps aside for the present gap
 };
 
 // The state row first, then the orders and the keys that are lacked, and then, while nothing stands
@@ -334,11 +333,8 @@ void Groups::Sending::coordinate(GroupStore &store, Entry &entry) {
     }
     if (run.runs && shown.state && shown.receives && !shown.state->closed && shown.state->restored)
         loadAside(store, entry, run.aside);
-    if (entry.turn.silent) {
-        run.silentSince = silentFrom(store, entry);
-        if (!questions.empty())
-            run.asked = askedSince(questions.front());
-    }
+    if (entry.turn.silent && !questions.empty())
+        run.asked = askedSince(questions.front());
     endStateRow(store, entry, run);
     judgeOrders(store, entry, run);
     askForKeys(store, entry, run);
@@ -384,7 +380,8 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
         return;
     const int64_t published = madeAt(*state);
     const bool repeat = state->message == state->base; // it says the newest one again
-    const bool fromBefore = isFromBefore(*state, run.silentSince);
+    // A going-on state fits only while the group is silent, and a normal one only while it is live.
+    const bool fits = isGoingOn(*state) == entry.turn.silent;
     bool gone = true;
     if (run.runs && state->state == State::Out) {
         const bool back = std::any_of(run.states.begin(), run.states.end(), [&](const auto &row) {
@@ -399,7 +396,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
         } else {
             gone = caughtUp(entry); // lost
         }
-    } else if (run.runs && !fromBefore && state->state == State::Works) {
+    } else if (run.runs && fits && state->state == State::Works) {
         const bool news =
             std::any_of(run.orders.begin(), run.orders.end(),
                         [](const GroupOut &one) { return one.state == State::Waits; });
@@ -409,7 +406,7 @@ void Groups::Sending::endStateRow(GroupStore &store, Entry &entry, Running &run)
             wake(entry, published + kDay);
             gone = false;
         }
-    } else if (run.runs && !fromBefore && state->state == State::Waits &&
+    } else if (run.runs && fits && state->state == State::Waits &&
                state->why == GroupOut::Why::Later && pending(state->next)) {
         wake(entry, state->next);
         gone = false;
@@ -517,7 +514,7 @@ void Groups::Sending::judgeOrders(GroupStore &store, Entry &entry, Running &run)
             failed = true;
             continue;
         }
-        if (order.state == State::Done) // another state has won, without it
+        if (order.state != State::Waits) // another state has won, or the state in work is gone
             put(store, order, State::Waits, Why::None, 0);
         run.live.push_back(&order);
         run.waiting.push_back(&order);
@@ -625,8 +622,7 @@ bool Groups::Sending::hindered(GroupStore &store, Entry &entry, const Running &r
     Group &shown = entry.group;
     // Of a silent group no state goes out but the one that it goes on with. Until that one is made,
     // what waits waits for the members.
-    if (entry.turn.silent &&
-        (!run.goesOn || (run.state && isFromBefore(*run.state, run.silentSince)))) {
+    if (entry.turn.silent && (!run.goesOn || (run.state && !isGoingOn(*run.state)))) {
         tellWaiting(store, run.waiting, caughtUp(entry) ? Why::Members : Why::Network, 0);
         if (caughtUp(entry)) {
             shown.due = byItself(entry, run);
@@ -750,6 +746,7 @@ void Groups::Sending::planState(GroupStore &store, Entry &entry, Running &run) {
     row.time = now_ * 1000;
     row.base = run.newestBody;
     row.expires = now_ + group::kStateLife;
+    row.earlier = entry.turn.silent; // marks the state that a silent group goes on with
     std::optional<group::Planned> planned;
     try {
         planned = group::planNext(current, book, material.given, material.known, now_);

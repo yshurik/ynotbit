@@ -113,7 +113,8 @@ struct GroupOut {
     int64_t out = 0;
     std::string outTo;
     // Whether an object before that one was handed over too: the node then had what the row says,
-    // also when it refuses the last one.
+    // also when it refuses the last one. On a state row, whether it is one that a silent group
+    // goes on with.
     bool earlier = false;
 };
 

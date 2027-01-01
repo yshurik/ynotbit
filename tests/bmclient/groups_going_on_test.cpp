@@ -315,3 +315,122 @@ TEST(groups_going_on_stopped) {
         CHECK_EQ(newestState(r.ben, address).rev, int64_t(1001));
     }
 }
+
+// A silent group that turns live again while its going-on state is still in work drops that state
+// and does not hand it over, whether a fresh copy of the same state moved its P forward or the
+// clock stepped back across silentFrom.
+TEST(groups_going_on_alive_again) {
+    const EasyWork easy;
+    // A fresh copy of the same state arrives while the going-on state is in work (both *Go on* and
+    // by itself).
+    for (const bool byWord : {true, false}) {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        int64_t now = kCreated + 40 * kDay;
+        goOn({&r.alice}, now);
+        if (byWord)
+            give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), now);
+        else
+            now += kDay;
+        makeReady(r.alice, now);
+        const auto rows = rowsOf(r.alice, address);
+        const auto stateRow = std::find_if(
+            rows.begin(), rows.end(), [](const auto &row) { return !row.cmd && row.body.empty(); });
+        CHECK(stateRow != rows.end());
+        const auto job = jobOf(r.alice, stateRow->row);
+        CHECK(r.alice.client->groups().mayGo(*r.alice.mailbox, job, now));
+
+        r.alice.get(r.group.tell("ben", givingBack(r.group.again(now - kDay)), now), now);
+        r.alice.client->delivery().scan(r.alice.client->cache(), *r.alice.mailbox, *r.alice.vault,
+                                        now, 512, 150, &r.alice.client->groups());
+        CHECK(!r.alice.client->groups().mayGo(*r.alice.mailbox, job, now));
+        deliver(r.alice, now);
+        CHECK(spooled(r.alice).empty());
+
+        readAndLook(r.alice, now);
+        CHECK_EQ(outbox(r.alice, address), std::string(byWord ? "order failed gone" : ""));
+        CHECK(groupJobs(r.alice).empty());
+        goOn({&r.alice, &r.ben, &r.dave}, now);
+        CHECK_EQ(newestState(r.alice, address).rev, int64_t(1));
+        CHECK(!newestState(r.alice, address).restored);
+        CHECK_EQ(newestState(r.dave, address).rev, int64_t(1));
+    }
+    // Another order waiting alongside *Go on* still goes out in a normal next state, not rev+1000.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        const int64_t now = kCreated + 40 * kDay;
+        goOn({&r.alice}, now);
+        give(r.alice, r.group, about("live"), now);
+        give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), now);
+        makeReady(r.alice, now);
+        r.alice.get(r.group.tell("ben", givingBack(r.group.again(now - kDay)), now), now);
+        goOn({&r.alice, &r.dave}, now);
+        CHECK_EQ(newestState(r.alice, address).rev, int64_t(2));
+        CHECK(!newestState(r.alice, address).restored);
+        CHECK_EQ(newestState(r.dave, address).about, std::string("live"));
+        CHECK_EQ(outbox(r.alice, address), std::string("order done; order failed gone"));
+    }
+    // The clock steps back 2 hours across silentFrom while the going-on state is in work.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        const int64_t fast = kSilent + kHour;
+        goOn({&r.alice}, fast);
+        give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), fast);
+        makeReady(r.alice, fast);
+        const auto rows = rowsOf(r.alice, address);
+        const auto stateRow = std::find_if(
+            rows.begin(), rows.end(), [](const auto &row) { return !row.cmd && row.body.empty(); });
+        CHECK(stateRow != rows.end());
+        const auto job = jobOf(r.alice, stateRow->row);
+        CHECK(r.alice.client->groups().mayGo(*r.alice.mailbox, job, fast));
+
+        const int64_t real = kSilent - kHour;
+        CHECK(!r.alice.client->groups().mayGo(*r.alice.mailbox, job, real));
+        deliver(r.alice, real);
+        CHECK(spooled(r.alice).empty());
+
+        readAndLook(r.alice, real);
+        // The going-on state and its job are dropped; because 28 days minus an hour is past
+        // kStateAgain (14 days), the live group instead starts a normal repeat of rev 1.
+        CHECK(!GroupStore(*r.alice.mailbox).hasJob(job.id));
+        CHECK_EQ(outbox(r.alice, address), std::string("order failed gone; state works"));
+        const auto afterRows = rowsOf(r.alice, address);
+        const auto repeatRow =
+            std::find_if(afterRows.begin(), afterRows.end(),
+                         [](const auto &row) { return !row.cmd && row.body.empty(); });
+        CHECK(repeatRow != afterRows.end());
+        CHECK(repeatRow->message == repeatRow->base);
+        CHECK(!repeatRow->earlier);
+        goOn({&r.alice, &r.dave}, real);
+        CHECK_EQ(newestState(r.alice, address).rev, int64_t(1));
+        CHECK(!newestState(r.alice, address).restored);
+        CHECK_EQ(newestState(r.dave, address).rev, int64_t(1));
+    }
+    // A going-on state whose handover was refused does not hold back a live group.
+    {
+        Run r;
+        r.start();
+        const std::string address = r.address();
+        const int64_t now = kCreated + 40 * kDay;
+        goOn({&r.alice}, now);
+        give(r.alice, r.group, takingOver(newestState(r.alice, address).sha256), now);
+        handOut(r.alice, now);
+        const auto rows = rowsOf(r.alice, address);
+        const auto stateRow = std::find_if(
+            rows.begin(), rows.end(), [](const auto &row) { return !row.cmd && row.body.empty(); });
+        CHECK(stateRow != rows.end());
+        const auto job = jobOf(r.alice, stateRow->row);
+        reject(r.alice, job, bmc::test::readFile(spoolOf(r.alice, job.id)), now);
+        CHECK_EQ(outbox(r.alice, address),
+                 std::string("question out; order waits later; state waits later"));
+
+        r.alice.get(r.group.tell("ben", givingBack(r.group.again(now - kDay)), now), now);
+        readAndLook(r.alice, now);
+        CHECK_EQ(outbox(r.alice, address), std::string("order failed gone"));
+    }
+}
