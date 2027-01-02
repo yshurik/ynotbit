@@ -191,12 +191,12 @@ target_link_libraries(feed_scroll_bench PRIVATE bmcore Qt6::Widgets Qt6::Network
 # How smoothly a long chat opens and scrolls (frame times); built only on request:
 #   cmake --build build --target chat_scroll_bench && build/chat_scroll_bench
 qt_add_executable(chat_scroll_bench EXCLUDE_FROM_ALL tools/chat_scroll_bench.cpp
- src/chats_pane.cpp src/chats_pane.h src/letter_render.cpp src/letter_render.h
+ src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/letter_render.cpp src/letter_render.h
  src/letter_document.cpp src/quoting.cpp src/appearance.cpp src/appearance.h assets/icons.qrc)
 target_include_directories(chat_scroll_bench PRIVATE src)
-target_link_libraries(chat_scroll_bench PRIVATE Qt6::Widgets)
+target_link_libraries(chat_scroll_bench PRIVATE bmclient Qt6::Widgets)
 foreach(desktop_target ynotbit desktop_tests groups_ui_tests readme_screenshots feed_scroll_bench)
- target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/new_chat_dialog.cpp src/new_chat_dialog.h
+ target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/new_chat_dialog.cpp src/new_chat_dialog.h
   src/group_dialogs.cpp src/group_dialogs.h src/group_invites_pane.cpp src/group_invites_pane.h
   src/group_pane.cpp src/group_pane.h src/group_about_dialog.cpp src/group_about_dialog.h
   src/join_channel_dialog.cpp src/join_channel_dialog.h src/subscribe_dialog.cpp src/subscribe_dialog.h src/tray_icon.cpp src/tray_icon.h src/desktop_entry.cpp src/desktop_entry.h src/data_migration.cpp src/data_migration.h
@@ -267,7 +267,7 @@ foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
 endforeach()
 qt_add_lupdate(TS_FILES ${YNOTBIT_TS_FILES}
- SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/pybm_import_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
+ SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/card_view.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/pybm_import_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
  LUPDATE_TARGET update_translations
  OPTIONS -no-obsolete -locations none)
 qt_add_lrelease(TS_FILES ${YNOTBIT_TS_FILES} QM_FILES_OUTPUT_VARIABLE YNOTBIT_QM_FILES
@@ -299,6 +299,13 @@ target_link_libraries(picture_tests PRIVATE Qt6::Widgets)
 add_test(NAME pictures COMMAND picture_tests)
 # As on a Retina screen: pictures are kept at twice their size in points.
 set_tests_properties(pictures PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
+qt_add_executable(card_view_tests tests/card_view_tests.cpp src/card_view.cpp src/card_view.h
+ src/chats_pane.cpp src/chats_pane.h src/letter_render.cpp src/letter_render.h
+ src/letter_document.cpp src/quoting.cpp src/appearance.cpp src/appearance.h assets/icons.qrc)
+target_include_directories(card_view_tests PRIVATE src)
+target_link_libraries(card_view_tests PRIVATE bmclient Qt6::Widgets Qt6::Test)
+add_test(NAME card-view COMMAND card_view_tests)
+set_tests_properties(card-view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 qt_add_executable(i18n_tests tests/i18n_tests.cpp src/i18n.cpp src/i18n.h)
 target_include_directories(i18n_tests PRIVATE src)
 target_link_libraries(i18n_tests PRIVATE Qt6::Core)

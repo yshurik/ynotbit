@@ -233,6 +233,56 @@
     </message>
 </context>
 <context>
+    <name>bm::CardBoardWidget</name>
+    <message>
+        <source>Board</source>
+        <translation>棋盤</translation>
+    </message>
+</context>
+<context>
+    <name>bm::CardView</name>
+    <message>
+        <source>Part of this card requires a newer version of ynotbit.</source>
+        <translation>此卡片的部分內容需要較新版本的 ynotbit。</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>文字</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>圖片</translation>
+    </message>
+    <message>
+        <source>Image could not be loaded</source>
+        <translation>無法載入圖片</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>表格</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>進度</translation>
+    </message>
+    <message>
+        <source>Choose a picture…</source>
+        <translation>選擇圖片…</translation>
+    </message>
+    <message>
+        <source>Selected picture preview</source>
+        <translation>已選圖片預覽</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>選擇圖片</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg)</source>
+        <translation>圖片 (*.png *.jpg *.jpeg)</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>

@@ -7,7 +7,7 @@
 #   bmclient_tests --suite groups_chat --stop            the same, up to the first test that fails
 # `core` is the label of all suites here. CMakeLists.txt gives the other tests theirs: node, bots, app,
 # tools and checks.
-set(BMC_AREA_basics bot_trailer chat_format foundation json pow protocol qtstream text updates
+set(BMC_AREA_basics bot_trailer card chat_format foundation json pow protocol qtstream text updates
     wire)
 set(BMC_AREA_mail cache client delivery golden mailbox mailbox_chat mailbox_delivery
     mailbox_import mailbox_query mined_again nickbot path pybitmessage pybm_import scenario sqlite

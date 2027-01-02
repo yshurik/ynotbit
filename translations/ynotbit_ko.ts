@@ -233,6 +233,56 @@
     </message>
 </context>
 <context>
+    <name>bm::CardBoardWidget</name>
+    <message>
+        <source>Board</source>
+        <translation>보드</translation>
+    </message>
+</context>
+<context>
+    <name>bm::CardView</name>
+    <message>
+        <source>Part of this card requires a newer version of ynotbit.</source>
+        <translation>이 카드의 일부를 표시하려면 최신 버전의 ynotbit이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>텍스트</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>이미지</translation>
+    </message>
+    <message>
+        <source>Image could not be loaded</source>
+        <translation>이미지를 불러올 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>표</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>진행률</translation>
+    </message>
+    <message>
+        <source>Choose a picture…</source>
+        <translation>사진 선택…</translation>
+    </message>
+    <message>
+        <source>Selected picture preview</source>
+        <translation>선택한 사진 미리보기</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <translation>사진 선택</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg)</source>
+        <translation>이미지 (*.png *.jpg *.jpeg)</translation>
+    </message>
+</context>
+<context>
     <name>bm::ChatsPane</name>
     <message>
         <source>Chat message</source>

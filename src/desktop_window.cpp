@@ -2155,6 +2155,11 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
                     refreshChannels();
                 }
             });
+    connect(chats_, &ChatsPane::cardReplyRequested, this,
+            [this](const QString &from, const QString &body) {
+                if (session_.sendChat(from, Session::chatPeer(activeChatKey_), body))
+                    refreshChannels();
+            });
     connect(chats_, &ChatsPane::linkClicked, this,
             [this](const QUrl &url) { openLinkAfterAsking(this, url); });
     connect(chats_, &ChatsPane::addContactRequested, this, [this](const QString &peer) {

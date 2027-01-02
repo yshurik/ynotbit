@@ -1,10 +1,12 @@
 #include "chats_pane.h"
+#include "card_view.h"
 #include "letter_render.h"
-#include <QtWidgets>
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextTable>
+#include <QtWidgets>
 #include <bmc/bot_trailer.h>
+#include <bmc/card.h>
 
 namespace bm {
 namespace {
@@ -722,18 +724,51 @@ ChatsPane::Row ChatsPane::makeRow(const QVariantMap &item) {
     bubble->setMaximumWidth(560);
     auto bubbleLayout = new QVBoxLayout(bubble);
     bubbleLayout->setContentsMargins(12, 8, 12, 8);
-    auto body = new BodyLabel(item.value("body").toString(), bubble);
-    // A stranger's link: the window asks before opening one, as for a letter.
-    connect(body, &QLabel::linkActivated, this,
-            [this](const QString &link) { emit linkClicked(QUrl(link)); });
-    bubbleLayout->addWidget(body);
+    const auto bodyText = item.value("body").toString();
+    const auto json = item.value("json").toString();
+    const auto card = (!outgoing && !json.isEmpty()) ? bmc::parseCardFromTrailer(json.toStdString())
+                                                     : std::nullopt;
+    if (!bodyText.trimmed().isEmpty() || !card) {
+        auto body = new BodyLabel(bodyText, bubble);
+        // A stranger's link: the window asks before opening one, as for a letter.
+        connect(body, &QLabel::linkActivated, this,
+                [this](const QString &link) { emit linkClicked(QUrl(link)); });
+        bubbleLayout->addWidget(body);
+    }
+    if (card) {
+        auto cardView = new CardView(bubble);
+        cardView->setDark(dark_);
+        cardView->setCard(*card);
+        connect(cardView, &CardView::linkClicked, this, &ChatsPane::linkClicked);
+        connect(cardView, &CardView::buttonClicked, this,
+                [this, cardView](const QString &cardId, const QString &buttonId,
+                                 const QString &buttonText, const QVariantMap &) {
+                    if (contact_.isEmpty() || identity_.isEmpty())
+                        return;
+                    const auto reply =
+                        bmc::formatCardButtonReply(cardId.toStdString(), buttonId.toStdString(),
+                                                   buttonText.toStdString(), cardView->bmcValues());
+                    emit cardReplyRequested(identity_, QString::fromStdString(reply));
+                });
+        connect(cardView, &CardView::boardClicked, this,
+                [this, cardView](const QString &cardId, const QString &boardId, int cell,
+                                 const QString &label, const QVariantMap &) {
+                    if (contact_.isEmpty() || identity_.isEmpty())
+                        return;
+                    const auto reply =
+                        bmc::formatCardBoardReply(cardId.toStdString(), boardId.toStdString(), cell,
+                                                  label.toStdString(), cardView->bmcValues());
+                    emit cardReplyRequested(identity_, QString::fromStdString(reply));
+                });
+        bubbleLayout->addWidget(cardView);
+    }
     // Under the text, at the right: its time, and for ours how far it has got.
     row.footer = new QHBoxLayout;
     row.footer->setContentsMargins(0, 0, 0, 0);
     row.footer->setSpacing(4);
     row.footer->addStretch(1);
     // A bot's reply carries its JSON: one click copies it, with indents.
-    if (const auto json = item.value("json").toString(); !json.isEmpty()) {
+    if (!json.isEmpty()) {
         auto copy = new QToolButton(bubble);
         copy->setObjectName("chatJsonButton");
         copy->setText("{ }");

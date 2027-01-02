@@ -1,0 +1,116 @@
+# Cards and mini apps
+
+ynotbit can draw interactive cards inside a chat bubble, below the message's words, using native widgets and the app's own theme.
+Bots can send cards in their chat replies without running any code on the receiver.
+
+## Card format
+
+A card is a JSON object:
+
+```json
+{"v":1,"id":"reg","blocks":[...]}
+```
+
+- `v` must be `1`.
+- `id` is an optional string identifying the card (bots use it in `to` when a reply comes back).
+- `blocks` is an array of block objects, drawn from top to bottom.
+
+### Blocks
+
+| `type` | Fields | Notes |
+|---|---|---|
+| `text` | `text` | Markdown, rendered like a chat bubble (no HTML; links ask before opening). At most 4000 characters. |
+| `image` | `src`, `alt`, `size` | `data:image/png;base64,…`, `data:image/jpeg;base64,…`, or `asset:<path>`. `size` is the longer side in px (1 to 1024; by default natural size, capped at the bubble width). |
+| `table` | `header`, `rows` | `header` is an optional array of strings; `rows` is an array of arrays of strings. |
+| `bar` | `label`, `value`, `max` | Progress bar; `max` must be greater than `0`. |
+| `field` | `id`, `label`, `lines`, `max`, `value`, `reset` | Text input (`lines` 1 to 20, default 1; `max` 1 to 4000). |
+| `choice` | `id`, `label`, `options` (`[{id, text}]`), `multi`, `value`, `reset` | Radio buttons when `multi` is false, checkboxes when `multi` is true. `value` is a string or (when `multi` is true) an array of strings. |
+| `check` | `id`, `text`, `value`, `reset` | Checkbox (`value` is a boolean). |
+| `picture` | `id`, `label`, `size`, `reset` | **Choose a picture…** button with a preview. `size` is 64 to 400 px (default 160). |
+| `button` | `id`, `text`, `style`, `enabled` | `style` is `"normal"` (default), `"primary"`, or `"danger"`. `enabled` defaults to `true`. |
+| `row` | `blocks` | Draws child blocks side by side, one level deep (rows cannot be nested). |
+| `board` | `id`, `cols`, `rows`, `cells` | Square-cell grid for games and pickers (see below). |
+
+Input blocks (`field`, `choice`, `check`, `picture`) keep what the user entered when a card is redrawn, unless the block sets
+`"reset":true`.
+
+### The `board` block
+
+```json
+{"type":"board","id":"b","cols":8,"rows":8,"cells":[{"t":"♜","bg":"dark","fg":"text","mark":true,"tap":true}]}
+```
+
+- `cols` and `rows` are whole numbers from `1` to `20`, with `cols * rows <= 400`.
+- `cells` lists cells row by row (any omitted trailing cells are blank and not tappable).
+- Each cell accepts:
+  - `t`: up to 4 characters;
+  - `img`: optional `asset:` or `data:` image;
+  - `bg`, `fg`: optional palette names;
+  - `mark`: boolean highlight (selection, last move);
+  - `tap`: boolean (default `true`) saying whether pressing the cell emits an event.
+- Cells are square, fitted to the bubble width and at most 48 px. Arrow keys move focus and Enter or Space activates the cell.
+
+### The `picture` block
+
+When the user picks a PNG or JPEG file, ynotbit decodes it, scales its longer side to `size` pixels, and re-encodes it as a JPEG at
+quality 70. The card receives only `data:image/jpeg;base64,…` in `values`—never the file path, original bytes, or EXIF metadata.
+
+### Palette
+
+Cards cannot specify arbitrary colours or CSS. `bg` and `fg` accept only 16 named palette entries, mapped by ynotbit to its light
+and dark themes:
+
+`text`, `muted`, `accent`, `good`, `bad`, `warn`, `light`, `dark`, `c1`, `c2`, `c3`, `c4`, `c5`, `c6`, `c7`, `c8`.
+
+### Limits and forward compatibility
+
+- Unknown block types are skipped while the rest of the card is drawn, together with a note that part of the card requires a newer
+  version of ynotbit.
+- At most **200 blocks** in total (counting children inside `row` and skipped unknown blocks).
+- At most **64 KiB of JSON**, excluding `data:` image strings.
+- At most **4000 characters** in any `text` block.
+- At most **20 images** per card (across `image` blocks and `board` cells with `img`), each `data:` image at most **64 KiB**
+  decoded and at most **1024 × 1024 pixels**.
+- No password block exists, and cards always render inside their message bubble.
+
+## Bot cards
+
+A bot can attach a card to any chat reply by putting `"card"` inside its trailer JSON (`docs/bot-trailer.md`):
+
+```text
+Choose a plan:
+mybot: {"v":1,"cmd":"plans","card":{"v":1,"id":"p1","blocks":[{"type":"choice","id":"plan","options":[{"id":"a","text":"Basic"},{"id":"b","text":"Pro"}],"value":"a"},{"type":"button","id":"go","text":"Continue","style":"primary"}]}}
+```
+
+- ynotbit renders the card under the words and keeps the `{ }` JSON copy button in the bubble footer.
+- Clients that do not understand cards still show the bot's words cleanly.
+- Bot cards use `data:` URIs for images; the complete chat message must still fit within Bitmessage's 261 000-byte chat limit.
+
+### Replies from a bot card
+
+Pressing a button sends a chat message back to the bot:
+
+```text
+▶ Continue
+card: {"v":1,"to":"p1","button":"go","values":{"plan":"a"}}
+```
+
+Pressing a tappable board cell sends:
+
+```text
+▶ e2
+card: {"v":1,"to":"g1","board":"b","cell":12,"values":{}}
+```
+
+`values` contains the current value of every `field`, `choice`, `check`, and `picture` block in the card.
+
+### Reserved trailer IDs
+
+The trailer IDs `card` and `miniapp` are reserved by ynotbit (`docs/bot-trailer.md`) and must not be used by third-party bots for
+their own trailers.
+
+## Implementation
+
+- `bmclient/include/bmc/card.h` and `bmclient/src/card.cpp`: Qt-free parser, validator, data-URI checks, and reply formatting.
+- `src/card_view.h` and `src/card_view.cpp`: Qt widget rendering all blocks, the board, the picture picker, and light/dark themes.
+- `tests/bmclient/card_test.cpp` and `tests/card_view_tests.cpp`: unit and widget tests.

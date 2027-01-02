@@ -11,9 +11,10 @@ The last line of the chat text that has anything on it is a trailer when it is:
     <id>: <one line of JSON>
 
 - `id` is a lower case letter followed by 1 to 31 lower case letters, digits or underscores (`[a-z][a-z0-9_]{1,31}`). It names the
-  bot or the service, for example `nickbot`.
+  bot or the service, for example `nickbot`. The ids `card` and `miniapp` are reserved by ynotbit.
 - A colon and one space follow, then a JSON object on one line.
-- The object has a member `v`, a whole number of 1 or more. Every other member is the bot's own.
+- The object has a member `v`, a whole number of 1 or more. Every other member is the bot's own, except `"card"`, which ynotbit draws
+  as an interactive card inside the message's bubble (`docs/mini-apps.md`).
 
 Only the last line counts: a line that looks like a trailer anywhere else is words. Text that does not follow the rule has no
 trailer, and neither has a text longer than the largest chat. A message that is only a trailer has no words.
@@ -29,7 +30,9 @@ An example, from nickbot:
 ## What a client does
 
 ynotbit shows the words and not the line. A small `{ }` button in the bubble copies the JSON, written with a line for each member
-and two spaces of indent per level, with every number as written. The words are Markdown with GitHub's tables, strikethrough and
+and two spaces of indent per level, with every number as written. If the JSON object carries a valid `"card"` member, ynotbit draws
+the card inside the bubble under the words while keeping the `{ }` button; pressing a button or a board cell on a bot card sends a
+chat reply ending in a `card` trailer (`docs/mini-apps.md`). The words are Markdown with GitHub's tables, strikethrough and
 bare links, so a bot may answer with a table. This holds for any bot, from any peer, and it asks for nothing but the line.
 
 A client that does not read the trailer shows the line as text, below the words. The words are never wrong in such a client, only

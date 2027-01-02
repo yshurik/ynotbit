@@ -35,15 +35,17 @@
 namespace bm {
 // A chat as the pane shows it. One we received that ends in a bot's line for programs ("id:
 // {json}", bmc/bot_trailer.h) is shown without that line, from any peer: a bot is not always in
-// the address book under a name, and the line is not lost, the JSON goes with the message. What
-// we sent is never changed.
+// the address book under a name, and the line is not lost, the JSON goes with the message. Our own
+// card replies ("card: {...}") split the same way so the bubble shows the button text cleanly;
+// everything else we sent is never changed.
 struct ShownChat {
     QString body, json;
 };
 static ShownChat shownChat(const QString &body, bool outgoing) {
-    if (!outgoing)
-        if (const auto trailer = bmc::splitBotTrailer(bridge::toStd(body)))
+    if (const auto trailer = bmc::splitBotTrailer(bridge::toStd(body))) {
+        if (!outgoing || trailer->id == bmc::kCardTrailerId)
             return {bridge::fromStd(trailer->words), bridge::fromStd(trailer->json)};
+    }
     return {body, {}};
 }
 // Messages arrive already translated (tr() at each call site).

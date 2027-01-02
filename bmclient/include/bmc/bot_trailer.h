@@ -1,12 +1,19 @@
-// The last line of a bot's chat reply, for programs: "<id>: {json}" (docs/bot-trailer.md). Any bot may
-// end its reply so, and nickbot does ("nickbot: {...}"). A client shows the words above the line,
-// and keeps the JSON for whoever wants it (a button that copies it).
+// The last line of a bot's chat reply, for programs: "<id>: {json}" (docs/bot-trailer.md). Any bot
+// may end its reply so, and nickbot does ("nickbot: {...}"). A client shows the words above the
+// line, and keeps the JSON for whoever wants it (a button that copies it).
 #pragma once
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace bmc {
+// Trailer ids reserved by ynotbit (docs/bot-trailer.md).
+inline constexpr std::string_view kCardTrailerId = "card";
+inline constexpr std::string_view kMiniAppTrailerId = "miniapp";
+inline bool isReservedBotTrailerId(std::string_view id) {
+    return id == kCardTrailerId || id == kMiniAppTrailerId;
+}
+
 struct BotTrailer {
     std::string words; // the text above the line, without the white space that ends it
     std::string id;    // "btcbot"

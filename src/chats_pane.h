@@ -100,6 +100,9 @@ class ChatsPane : public QWidget {
 
   signals:
     void sendRequested(const QString &from, const QString &body);
+    // A button or board cell on a bot card was pressed: send this reply without clearing the
+    // composer.
+    void cardReplyRequested(const QString &from, const QString &body);
     // The reader is near the oldest message shown, and older ones are kept.
     void olderRequested();
     // A link in a message was clicked. The window decides whether it opens.
