@@ -25,7 +25,17 @@ endif()
 
 add_library(appbox STATIC
  src/engine.cpp
- src/pipe.cpp)
+ src/pipe.cpp
+ src/sandbox_probe.cpp)
+if(APPLE)
+ target_sources(appbox PRIVATE src/sandbox_macos.cpp src/sandbox_posix_child.cpp)
+elseif(WIN32)
+ target_sources(appbox PRIVATE src/sandbox_windows.cpp)
+ target_compile_definitions(appbox PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+ target_link_libraries(appbox PUBLIC userenv advapi32 ws2_32)
+else()
+ target_sources(appbox PRIVATE src/sandbox_linux.cpp src/sandbox_posix_child.cpp)
+endif()
 target_include_directories(appbox PUBLIC include)
 target_compile_features(appbox PUBLIC cxx_std_20)
 target_link_libraries(appbox PUBLIC qjs bmclient)

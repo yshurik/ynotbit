@@ -141,6 +141,61 @@ int main(int argc, char **argv) {
     const auto recovered = client.request(QJsonObject{{"cmd", "ping"}});
     CHECK(recovered.ok && recovered.processRestarted, "appbox recovers cleanly after timeout kill");
 
+    // 7. OS sandbox active inside real ynotbit --appbox process.
+    const auto sb = client.request(QJsonObject{{"cmd", "sandbox_status"}});
+    CHECK(sb.ok && sb.body.value("sandboxed").toBool(false) &&
+              !sb.body.value("backend").toString().isEmpty(),
+          "real ynotbit --appbox runs inside active OS sandbox");
+
+    // 8. Real ynotbit --appbox --sandbox-test verifies network sockets fail inside sandbox.
+    {
+        appbox::SandboxedChild probe;
+        std::string startErr;
+        CHECK(probe.start(ynotbitBin.toUtf8().toStdString(), {"--appbox", "--sandbox-test"},
+                          /*sandboxed=*/true, startErr),
+              "spawn real ynotbit --appbox --sandbox-test");
+        std::string line;
+        char ch = 0;
+        while (probe.readExact(&ch, 1, 5000)) {
+            if (ch == '\n')
+                break;
+            if (ch != '\r')
+                line.push_back(ch);
+        }
+        int exitCode = -1;
+        CHECK(probe.waitForExit(5000, &exitCode), "ynotbit --sandbox-test exits cleanly");
+        CHECK(exitCode == 0 && line.find("\"networkBlocked\":true") != std::string::npos &&
+                  line.find("\"sandboxed\":true") != std::string::npos,
+              "real ynotbit --appbox blocks network sockets in OS sandbox");
+    }
+
+    // 9. Fail-closed vs developer-mode exception when sandbox fails.
+    client.setAllowUnsandboxed(false);
+    client.setProgram(ynotbitBin, {"--appbox", "--force-sandbox-fail"});
+    const auto failClosed = client.request(QJsonObject{
+        {"cmd", "load"},
+        {"id", "fc"},
+        {"from", "BM-a"},
+        {"time", 1},
+        {"me", "BM-me"},
+        {"lang", "en"},
+        {"code", "ynotbit.render({v:1,id:'fc',blocks:[]});"},
+    });
+    CHECK(!failClosed.ok && failClosed.error.contains("sandbox", Qt::CaseInsensitive),
+          "normal mode fails closed and explains why when sandbox setup fails");
+
+    client.setAllowUnsandboxed(true);
+    const auto devOk = client.request(QJsonObject{
+        {"cmd", "load"},
+        {"id", "fc"},
+        {"from", "BM-a"},
+        {"time", 1},
+        {"me", "BM-me"},
+        {"lang", "en"},
+        {"code", "ynotbit.render({v:1,id:'fc',blocks:[{type:'text',text:'dev'}]});"},
+    });
+    CHECK(devOk.ok, "developer mode allows running when sandbox setup fails");
+
     client.stop();
     if (failures > 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

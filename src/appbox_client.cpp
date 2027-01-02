@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QProcess>
+#include <vector>
 
 namespace bm {
 AppboxClient::AppboxClient(QObject *parent) : QObject(parent) {}
@@ -22,15 +23,40 @@ void AppboxClient::setTimeoutMs(int timeoutMs) {
         timeoutMs_ = timeoutMs;
 }
 
+void AppboxClient::setAllowUnsandboxed(bool allow) {
+    if (allowUnsandboxed_ == allow)
+        return;
+    stop();
+    allowUnsandboxed_ = allow;
+}
+
 bool AppboxClient::isRunning() const {
+#ifdef _WIN32
+    return child_ && child_->isRunning();
+#else
     return proc_ && proc_->state() == QProcess::Running;
+#endif
 }
 
 qint64 AppboxClient::processId() const {
+#ifdef _WIN32
+    return isRunning() ? qint64(child_->processId()) : 0;
+#else
     return isRunning() ? proc_->processId() : 0;
+#endif
 }
 
 void AppboxClient::stop() {
+#ifdef _WIN32
+    if (!child_)
+        return;
+    if (child_->isRunning()) {
+        child_->closeStdin();
+        if (!child_->waitForExit(500))
+            child_->kill();
+    }
+    child_.reset();
+#else
     if (!proc_)
         return;
     if (proc_->state() != QProcess::NotRunning) {
@@ -41,6 +67,7 @@ void AppboxClient::stop() {
         }
     }
     proc_.reset();
+#endif
 }
 
 void AppboxClient::killForTest() {
@@ -48,6 +75,12 @@ void AppboxClient::killForTest() {
 }
 
 void AppboxClient::killChild() {
+#ifdef _WIN32
+    if (!child_)
+        return;
+    child_->kill();
+    child_.reset();
+#else
     if (!proc_)
         return;
     if (proc_->state() != QProcess::NotRunning) {
@@ -55,25 +88,61 @@ void AppboxClient::killChild() {
         proc_->waitForFinished(1000);
     }
     proc_.reset();
+#endif
 }
 
 bool AppboxClient::ensureStarted(QString &error) {
     if (isRunning())
         return true;
-    proc_ = std::make_unique<QProcess>();
     const QString exe = program_.isEmpty() ? QCoreApplication::applicationFilePath() : program_;
+    QStringList fullArgs = args_;
+    if (allowUnsandboxed_ && !fullArgs.contains("--allow-unsandboxed"))
+        fullArgs << "--allow-unsandboxed";
+
+#ifdef _WIN32
+    std::vector<std::string> stdArgs;
+    stdArgs.reserve(size_t(fullArgs.size()));
+    for (const auto &a : fullArgs)
+        stdArgs.push_back(a.toUtf8().toStdString());
+    const std::string exeUtf8 = exe.toUtf8().toStdString();
+
+    child_ = std::make_unique<appbox::SandboxedChild>();
+    std::string startErr;
+    if (!child_->start(exeUtf8, stdArgs, /*sandboxed=*/true, startErr)) {
+        if (allowUnsandboxed_) {
+            std::string devErr;
+            if (child_->start(exeUtf8, stdArgs, /*sandboxed=*/false, devErr))
+                return true;
+            startErr = devErr;
+        }
+        error = tr("App sandbox could not be set up: %1").arg(QString::fromStdString(startErr));
+        child_.reset();
+        return false;
+    }
+    return true;
+#else
+    proc_ = std::make_unique<QProcess>();
     proc_->setProcessChannelMode(QProcess::SeparateChannels);
-    proc_->start(exe, args_);
+    proc_->start(exe, fullArgs);
     if (!proc_->waitForStarted(timeoutMs_)) {
         error = tr("The app stopped");
         killChild();
         return false;
     }
     return true;
+#endif
 }
 
 bool AppboxClient::readExact(QByteArray &out, int n, int deadlineMs) {
     out.clear();
+#ifdef _WIN32
+    out.resize(n);
+    if (!child_ || !child_->readExact(out.data(), size_t(n), deadlineMs)) {
+        out.clear();
+        return false;
+    }
+    return true;
+#else
     out.reserve(n);
     QElapsedTimer timer;
     timer.start();
@@ -92,6 +161,7 @@ bool AppboxClient::readExact(QByteArray &out, int n, int deadlineMs) {
         }
     }
     return true;
+#endif
 }
 
 AppboxClient::Reply AppboxClient::request(const QJsonObject &cmd) {
@@ -105,11 +175,16 @@ AppboxClient::Reply AppboxClient::request(const QJsonObject &cmd) {
         appbox::encodeFrame(std::string_view(payload.constData(), size_t(payload.size())));
 
     // Retry once if a reused child exited cleanly (e.g. after its 60-second idle timeout) before
-    // QProcess noticed the exit.
+    // the parent noticed the exit.
     for (int attempt = 0; attempt < 2; ++attempt) {
         Reply reply;
+#ifdef _WIN32
+        if (child_ && !child_->isRunning())
+            child_.reset();
+#else
         if (proc_ && proc_->state() == QProcess::Running && proc_->waitForFinished(0))
             proc_.reset();
+#endif
         const bool wasDown = !isRunning();
         if (!ensureStarted(reply.error))
             return reply;
@@ -117,16 +192,26 @@ AppboxClient::Reply AppboxClient::request(const QJsonObject &cmd) {
 
         QElapsedTimer total;
         total.start();
+#ifdef _WIN32
+        const bool wroteOk = child_->writeAll(framed.data(), framed.size(), timeoutMs_);
+#else
         const qint64 written = proc_->write(framed.data(), qint64(framed.size()));
         const bool wroteOk =
             written == qint64(framed.size()) && proc_->waitForBytesWritten(timeoutMs_);
+#endif
         QByteArray header;
         const int rem1 = timeoutMs_ - int(total.elapsed());
         const bool gotHeader = wroteOk && rem1 > 0 && readExact(header, 4, rem1);
         if (!gotHeader) {
+#ifdef _WIN32
+            const bool exitedBeforeTimeout = !wasDown && attempt == 0 &&
+                                             total.elapsed() < timeoutMs_ &&
+                                             (!child_->isRunning() || child_->waitForExit(50));
+#else
             const bool exitedBeforeTimeout =
                 !wasDown && attempt == 0 && total.elapsed() < timeoutMs_ &&
                 (proc_->state() == QProcess::NotRunning || proc_->waitForFinished(50));
+#endif
             killChild();
             if (exitedBeforeTimeout)
                 continue;

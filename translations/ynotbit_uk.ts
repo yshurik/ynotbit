@@ -238,6 +238,10 @@
         <source>The app stopped</source>
         <translation>Застосунок зупинено</translation>
     </message>
+    <message>
+        <source>App sandbox could not be set up: %1</source>
+        <translation>Не вдалося налаштувати пісочницю застосунку: %1</translation>
+    </message>
 </context>
 <context>
     <name>bm::CardBoardWidget</name>

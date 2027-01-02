@@ -1,4 +1,6 @@
 #include <appbox/appbox.h>
+#include <appbox/sandbox.h>
+#include <bmc/json.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -110,6 +112,24 @@ bool writeAll(const void *data, size_t n) {
 #endif
     return true;
 }
+
+std::string formatSandboxStatusJson(bool sandboxed, const std::string &backend,
+                                    const std::string &err) {
+    std::string out = "{\"ok\":true,\"sandboxed\":";
+    out += sandboxed ? "true" : "false";
+    out += ",\"backend\":";
+    out += bmc::json::quote(backend);
+    if (!err.empty()) {
+        out += ",\"error\":";
+        out += bmc::json::quote(err);
+    }
+    out += '}';
+    return out;
+}
+
+std::string formatErrorJson(const std::string &msg) {
+    return "{\"ok\":false,\"error\":" + bmc::json::quote(msg) + '}';
+}
 } // namespace
 
 std::string encodeFrame(std::string_view payload) {
@@ -131,15 +151,61 @@ int runAppboxPipe(int argc, char **argv) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     int64_t idleMs = kIdleTimeoutMs;
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (std::string_view(argv[i]) == "--idle-ms") {
-            const long long v = std::atoll(argv[i + 1]);
+    bool allowUnsandboxed = false;
+    bool forceSandboxFail = false;
+    bool sandboxSelfTest = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--idle-ms" && i + 1 < argc) {
+            const long long v = std::atoll(argv[++i]);
             if (v > 0)
                 idleMs = v;
+        } else if (arg == "--allow-unsandboxed") {
+            allowUnsandboxed = true;
+        } else if (arg == "--force-sandbox-fail") {
+            forceSandboxFail = true;
+        } else if (arg == "--sandbox-test") {
+            sandboxSelfTest = true;
         }
     }
 
-    Engine engine;
+    std::string sandboxError;
+    bool sandboxed = false;
+    if (forceSandboxFail) {
+        sandboxError = "Simulated sandbox failure";
+    } else {
+        sandboxed = enterSandbox(sandboxError);
+    }
+    const auto status = sandboxStatus();
+    const std::string backend = status.backend;
+
+    if (sandboxSelfTest) {
+        const auto probe = probeNetworkBlocked();
+        bool jsOk = false;
+        if (sandboxed) {
+            Engine engine;
+            const std::string r = engine.handleRequest(
+                R"({"cmd":"load","id":"sb","from":"BM-a","time":1,"me":"BM-a","lang":"en","code":"ynotbit.render({v:1,id:'sb',blocks:[{type:'text',text:'ok'}]});"})");
+            const auto parsed = bmc::json::parse(r);
+            jsOk = parsed && parsed->at("ok").toBool(false);
+        }
+        std::printf("{\"sandboxed\":%s,\"backend\":%s,\"networkBlocked\":%s,\"jsOk\":%s,"
+                    "\"details\":%s,\"error\":%s}\n",
+                    sandboxed ? "true" : "false", bmc::json::quote(backend).c_str(),
+                    probe.blocked ? "true" : "false", jsOk ? "true" : "false",
+                    bmc::json::quote(probe.details).c_str(),
+                    bmc::json::quote(sandboxError).c_str());
+        std::fflush(stdout);
+        return (sandboxed && probe.blocked && jsOk) ? 0 : 1;
+    }
+
+    // Fail closed when the OS sandbox could not be set up unless developer mode explicitly
+    // permits running unsandboxed. Never instantiate QuickJS in fail-closed mode.
+    const bool canRunEngine = sandboxed || allowUnsandboxed;
+    std::unique_ptr<Engine> engine;
+    if (canRunEngine)
+        engine = std::make_unique<Engine>();
+
     for (;;) {
         const WaitResult w = waitForStdin(idleMs);
         if (w != WaitResult::Ready)
@@ -157,7 +223,17 @@ int runAppboxPipe(int argc, char **argv) {
         if (!readExact(reinterpret_cast<uint8_t *>(payload.data()), len))
             return 0;
 
-        const std::string reply = engine.handleRequest(payload);
+        std::string reply;
+        const auto doc = bmc::json::parse(payload);
+        const std::string cmd = (doc && doc->isObject()) ? doc->at("cmd").toString() : "";
+        if (cmd == "sandbox_status") {
+            reply = formatSandboxStatusJson(sandboxed, backend, sandboxError);
+        } else if (!canRunEngine) {
+            reply = formatErrorJson("App sandbox could not be set up: " + sandboxError);
+        } else {
+            reply = engine->handleRequest(payload);
+        }
+
         const std::string framed = encodeFrame(reply);
         if (!writeAll(framed.data(), framed.size()))
             return 0;

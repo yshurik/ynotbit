@@ -238,6 +238,10 @@
         <source>The app stopped</source>
         <translation>應用程式已停止</translation>
     </message>
+    <message>
+        <source>App sandbox could not be set up: %1</source>
+        <translation>無法設定應用程式沙箱：%1</translation>
+    </message>
 </context>
 <context>
     <name>bm::CardBoardWidget</name>

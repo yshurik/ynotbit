@@ -238,6 +238,10 @@
         <source>The app stopped</source>
         <translation>Die App wurde angehalten</translation>
     </message>
+    <message>
+        <source>App sandbox could not be set up: %1</source>
+        <translation>App-Sandbox konnte nicht eingerichtet werden: %1</translation>
+    </message>
 </context>
 <context>
     <name>bm::CardBoardWidget</name>

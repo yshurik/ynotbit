@@ -139,6 +139,21 @@ developer diagnostics):
 - `ynotbit.openChat()` — requests opening the chat with the app's sender (allowed only inside
   `onEvent`).
 
+### OS network sandbox
+
+Before evaluating any mini-app JavaScript, `--appbox` enforces an operating-system network sandbox:
+
+- **macOS:** Seatbelt (`sandbox_init`) denying network access (`network*`), system sockets, file
+  writes, and `process-exec*` / `process-fork`.
+- **Linux:** `seccomp-bpf` (`PR_SET_NO_NEW_PRIVS` + `SECCOMP_MODE_FILTER`) refusing socket/network
+  syscalls, `io_uring_setup`/`io_uring_enter`/`io_uring_register`, and `execve`/`execveat` with
+  `EPERM`.
+- **Windows:** launched inside a capability-free AppContainer (`CapabilityCount = 0`) and verified
+  inside the child token (`TokenIsAppContainer` + zero `TokenCapabilities`).
+
+If the sandbox cannot be set up, `--appbox` fails closed without starting QuickJS and reports why
+(with developer mode as the explicit exception).
+
 ### Runtime limits
 
 - Each loaded instance has its own `JSRuntime` with **32 MB** memory limit (`JS_SetMemoryLimit`),

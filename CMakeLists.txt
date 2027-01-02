@@ -167,6 +167,13 @@ if(MSVC)
 endif()
 add_test(NAME appbox COMMAND appbox_tests)
 set_tests_properties(appbox PROPERTIES LABELS core TIMEOUT 60)
+add_executable(appbox_sandbox_tests tests/appbox/sandbox_test.cpp)
+target_link_libraries(appbox_sandbox_tests PRIVATE appbox)
+if(MSVC)
+ target_link_options(appbox_sandbox_tests PRIVATE /STACK:8388608)
+endif()
+add_test(NAME appbox-sandbox COMMAND appbox_sandbox_tests)
+set_tests_properties(appbox-sandbox PROPERTIES LABELS core TIMEOUT 60)
 # bmnode: the node without Qt, for the container, the bot library and the node tests. The notbit
 # daemon plus the std relay bridge, which is the symbol the daemon calls once a second.
 add_executable(bmnode bmnode/main.cpp bmclient/src/relay_bridge.cpp)

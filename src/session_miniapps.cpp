@@ -156,8 +156,10 @@ bmc::AppPackageResult buildBuiltinMiniAppPackage(const QString &builtinId) {
 } // namespace
 
 AppboxClient &Session::appbox() {
-    if (!appbox_)
+    if (!appbox_) {
         appbox_ = std::make_unique<AppboxClient>(this);
+        appbox_->setAllowUnsandboxed(developerMode());
+    }
     return *appbox_;
 }
 
@@ -177,6 +179,8 @@ void Session::setDeveloperMode(bool on) {
     if (developerMode() == on)
         return;
     QSettings().setValue("miniapps/developerMode", on);
+    if (appbox_)
+        appbox_->setAllowUnsandboxed(on);
     emit changed();
 }
 

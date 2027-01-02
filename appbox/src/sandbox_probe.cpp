@@ -1,0 +1,173 @@
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <cerrno>
+#include <cstring>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#ifndef __NR_io_uring_setup
+#define __NR_io_uring_setup 425
+#endif
+#endif
+#endif
+
+#include <appbox/sandbox.h>
+#include <cstdint>
+#include <string>
+
+namespace appbox {
+namespace {
+#ifdef _WIN32
+bool isPermDenied(int err) {
+    return err == WSAEACCES;
+}
+#else
+bool isPermDenied(int err) {
+    return err == EPERM || err == EACCES;
+}
+#endif
+} // namespace
+
+NetworkProbeResult probeNetworkBlocked() {
+    NetworkProbeResult res;
+    bool tcpBlocked = false;
+    bool udpBlocked = false;
+    std::string detail;
+
+#ifdef _WIN32
+    WSADATA wsa{};
+    const int wsaRc = WSAStartup(MAKEWORD(2, 2), &wsa);
+    if (wsaRc != 0) {
+        detail += "WSAStartup=" + std::to_string(wsaRc);
+        res.blocked = isPermDenied(wsaRc);
+        res.details = detail;
+        return res;
+    }
+
+    // 1. TCP socket / bind / connect
+    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) {
+        const int err = WSAGetLastError();
+        tcpBlocked = isPermDenied(err);
+        detail += "tcp_socket_err=" + std::to_string(err);
+    } else {
+        sockaddr_in dst{};
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(80);
+        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
+        const int cRc = ::connect(s, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
+        const int cErr = (cRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
+
+        sockaddr_in local{};
+        local.sin_family = AF_INET;
+        local.sin_port = htons(0);
+        inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
+        const int bRc = ::bind(s, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
+        const int bErr = (bRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
+
+        closesocket(s);
+        tcpBlocked = (cRc == SOCKET_ERROR && isPermDenied(cErr)) &&
+                     (bRc == SOCKET_ERROR && isPermDenied(bErr));
+        detail +=
+            "tcp_connect_err=" + std::to_string(cErr) + ",tcp_bind_err=" + std::to_string(bErr);
+    }
+
+    // 2. UDP socket / sendto
+    SOCKET u = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (u == INVALID_SOCKET) {
+        const int err = WSAGetLastError();
+        udpBlocked = isPermDenied(err);
+        detail += ",udp_socket_err=" + std::to_string(err);
+    } else {
+        sockaddr_in dst{};
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(80);
+        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
+        const int sRc =
+            ::sendto(u, "x", 1, 0, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
+        const int sErr = (sRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
+        closesocket(u);
+        udpBlocked = (sRc == SOCKET_ERROR && isPermDenied(sErr));
+        detail += ",udp_sendto_err=" + std::to_string(sErr);
+    }
+
+    WSACleanup();
+    res.blocked = tcpBlocked && udpBlocked;
+    res.details = detail;
+    return res;
+#else
+    // 1. TCP socket / connect / bind
+    int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) {
+        const int err = errno;
+        tcpBlocked = isPermDenied(err);
+        detail += "tcp_socket_errno=" + std::to_string(err);
+    } else {
+        sockaddr_in dst{};
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(80);
+        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
+        const int cRc = ::connect(s, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
+        const int cErr = (cRc < 0) ? errno : 0;
+
+        sockaddr_in local{};
+        local.sin_family = AF_INET;
+        local.sin_port = htons(0);
+        inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
+        const int bRc = ::bind(s, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
+        const int bErr = (bRc < 0) ? errno : 0;
+
+        ::close(s);
+        tcpBlocked = (cRc < 0 && isPermDenied(cErr)) && (bRc < 0 && isPermDenied(bErr));
+        detail +=
+            "tcp_connect_errno=" + std::to_string(cErr) + ",tcp_bind_errno=" + std::to_string(bErr);
+    }
+
+    // 2. UDP socket / sendto
+    int u = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (u < 0) {
+        const int err = errno;
+        udpBlocked = isPermDenied(err);
+        detail += ",udp_socket_errno=" + std::to_string(err);
+    } else {
+        sockaddr_in dst{};
+        dst.sin_family = AF_INET;
+        dst.sin_port = htons(80);
+        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
+        const ssize_t sRc =
+            ::sendto(u, "x", 1, 0, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
+        const int sErr = (sRc < 0) ? errno : 0;
+        ::close(u);
+        udpBlocked = (sRc < 0 && isPermDenied(sErr));
+        detail += ",udp_sendto_errno=" + std::to_string(sErr);
+    }
+
+    bool uringBlocked = true;
+#ifdef __linux__
+    uint8_t params[120] = {};
+    const long urc = ::syscall(__NR_io_uring_setup, 1, params);
+    const int uerr = (urc < 0) ? errno : 0;
+    if (urc >= 0)
+        ::close(int(urc));
+    uringBlocked = (urc < 0 && (isPermDenied(uerr) || uerr == ENOSYS));
+    detail += ",io_uring_errno=" + std::to_string(uerr);
+#endif
+
+    res.blocked = tcpBlocked && udpBlocked && uringBlocked;
+    res.details = detail;
+    return res;
+#endif
+}
+} // namespace appbox

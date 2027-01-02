@@ -238,6 +238,10 @@
         <source>The app stopped</source>
         <translation>L&apos;application s&apos;est arrêtée</translation>
     </message>
+    <message>
+        <source>App sandbox could not be set up: %1</source>
+        <translation>Impossible de configurer le bac à sable de l'application : %1</translation>
+    </message>
 </context>
 <context>
     <name>bm::CardBoardWidget</name>
