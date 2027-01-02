@@ -32,6 +32,7 @@ SHIPPED = {
     "miniz": "licenses/miniz.txt",
     "notbit": "third_party/notbit/COPYING",  # the packages copy it as notbit.txt
     "qrcodegen": "licenses/qrcodegen.txt",
+    "quickjs": "licenses/quickjs.txt",
     "secp256k1": "licenses/secp256k1.txt",
     "swagger-ui": "licenses/swagger-ui.txt",
     "utf8proc": "licenses/utf8proc.txt",
@@ -98,9 +99,11 @@ def main(argv):
             problems.append(f"{SHIPPED[name]}, the licence of {name}, is missing")
 
     qrcodegen = ROOT / "third_party" / "qrcodegen" / "qrcodegen.hpp"
+    quickjs = ROOT / "third_party" / "quickjs"
     utf8proc = ROOT / "third_party" / "utf8proc"
     for shipped, source, notice in (
         ("licenses/qrcodegen.txt", qrcodegen, comment_notice(qrcodegen)),
+        ("licenses/quickjs.txt", quickjs / "LICENSE", read(quickjs / "LICENSE")),
         ("licenses/secp256k1.txt", secp256k1 / "COPYING", read(secp256k1 / "COPYING")),
         ("licenses/miniupnpc.txt", miniupnpc / "miniupnpc" / "LICENSE",
          read(miniupnpc / "miniupnpc" / "LICENSE")),
@@ -130,6 +133,12 @@ def main(argv):
         names.append("utf8proc " + ".".join(found.group(1) for found in parts))
     else:
         problems.append("third_party/utf8proc/utf8proc.h does not say which utf8proc is built")
+    qjs_readme = read(quickjs / "README.md")
+    qjs_ver = re.search(r"Version:\s*quickjs-ng\s+(\d+\.\d+\.\d+)", qjs_readme)
+    if qjs_ver:
+        names.append("quickjs-ng " + qjs_ver.group(1))
+    else:
+        problems.append("third_party/quickjs/README.md does not say which quickjs-ng is built")
     third_party = read(ROOT / "THIRD_PARTY.md")
     problems += [f"THIRD_PARTY.md does not name {name}"
                  for name in names if name not in third_party]

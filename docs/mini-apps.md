@@ -109,8 +109,49 @@ card: {"v":1,"to":"g1","board":"b","cell":12,"values":{}}
 The trailer IDs `card` and `miniapp` are reserved by ynotbit (`docs/bot-trailer.md`) and must not be used by third-party bots for
 their own trailers.
 
+## Isolated runner (`--appbox`) and JavaScript interface (`api` 1)
+
+Mini-app JavaScript never runs inside the main ynotbit process. ynotbit spawns itself with
+`ynotbit --appbox` (no window, no Qt GUI) and talks to it over a 4-byte big-endian length-prefixed
+JSON pipe on stdin/stdout.
+
+### Host object (`ynotbit`)
+
+The QuickJS runtime is built without `std`, `os`, or `bjson` modules, and provides no `fetch`,
+`XMLHttpRequest`, `require`, or timers. Its only host object is `ynotbit` (plus `console.log` for
+developer diagnostics):
+
+- `ynotbit.render(card)` — validates and stages a card for the current batch (the last card rendered
+  during a load, event, or updates batch is returned).
+- `ynotbit.onEvent(fn)` — registers `fn({type, id, cell, values})` for button and board presses.
+- `ynotbit.send(payload, words)` — queues an update; allowed **only** inside `onEvent`, rejected for
+  read-only Feed readers, and bounded by payload size (16 KiB in chats, up to 250 000 bytes for Feed
+  authors), per-event send count (1 in chats, up to 10 for Feed authors), hourly rate (30/hour in
+  chats), and `words` length (≤ 200 characters).
+- `ynotbit.onUpdate(fn)` — registers `fn({from, self, time, payload, snapshot})`.
+- `ynotbit.storage.get(key)` / `ynotbit.storage.set(key, value)` — local per-instance JSON storage
+  capped at 256 KiB.
+- `ynotbit.me` — `{address}` in chats/groups or for a Feed app's author; `null` for a Feed reader.
+- `ynotbit.instance` — `{id, from, time}`.
+- `ynotbit.lang` — UI language code (e.g. `"en"`, `"ru"`).
+- `ynotbit.onSnapshot(fn)` — registers `fn()` returning up to 10 snapshot pages (≤ 250 000 bytes
+  each).
+- `ynotbit.openChat()` — requests opening the chat with the app's sender (allowed only inside
+  `onEvent`).
+
+### Runtime limits
+
+- Each loaded instance has its own `JSRuntime` with **32 MB** memory limit (`JS_SetMemoryLimit`),
+  **1 MB** stack limit (`JS_SetMaxStackSize`), and **200 ms** per-call timeout
+  (`JS_SetInterruptHandler`, covering both synchronous calls and Promise microtasks).
+- At most **20** instances stay loaded concurrently (LRU eviction).
+- `--appbox` exits automatically after **60 seconds** idle, and `AppboxClient` kills and restarts
+  the process if a request goes unanswered for **2 seconds** (reporting *"The app stopped"*).
+
 ## Implementation
 
 - `bmclient/include/bmc/card.h` and `bmclient/src/card.cpp`: Qt-free parser, validator, data-URI checks, and reply formatting.
+- `appbox/include/appbox/appbox.h`, `appbox/src/engine.cpp`, and `appbox/src/pipe.cpp`: QuickJS (`third_party/quickjs/`) runner, limits, and length-prefixed pipe.
+- `src/appbox_client.h` and `src/appbox_client.cpp`: Qt `QProcess` client with 2-second timeout and crash recovery.
 - `src/card_view.h` and `src/card_view.cpp`: Qt widget rendering all blocks, the board, the picture picker, and light/dark themes.
-- `tests/bmclient/card_test.cpp` and `tests/card_view_tests.cpp`: unit and widget tests.
+- `tests/bmclient/card_test.cpp`, `tests/appbox/appbox_test.cpp`, `tests/appbox_client_tests.cpp`, and `tests/card_view_tests.cpp`: unit, process, and widget tests.

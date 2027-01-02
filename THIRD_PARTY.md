@@ -65,6 +65,10 @@
   for its data (`licenses/utf8proc.txt`). Vendored unchanged in `third_party/utf8proc/`,
   whose README lists the checksums; it brings a group's title to the form its keys come
   from, so the version stays at Unicode 18.0.
+- quickjs-ng 0.19.0: https://github.com/quickjs-ng/quickjs, MIT (`licenses/quickjs.txt`).
+  Core engine files vendored unchanged in `third_party/quickjs/`, whose README lists the
+  checksums; it runs mini app JavaScript inside the isolated `--appbox` process without
+  standard OS/filesystem modules.
 
 The built-in sound theme's clips are synthesized by `scripts/make-default-theme.py`,
 which is part of this project, so they carry no third party's rights and ship under

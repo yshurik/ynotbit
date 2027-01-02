@@ -233,6 +233,13 @@
     </message>
 </context>
 <context>
+    <name>bm::AppboxClient</name>
+    <message>
+        <source>The app stopped</source>
+        <translation>앱이 중지되었습니다</translation>
+    </message>
+</context>
+<context>
     <name>bm::CardBoardWidget</name>
     <message>
         <source>Board</source>

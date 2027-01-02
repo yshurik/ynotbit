@@ -233,6 +233,13 @@
     </message>
 </context>
 <context>
+    <name>bm::AppboxClient</name>
+    <message>
+        <source>The app stopped</source>
+        <translation>O aplicativo parou</translation>
+    </message>
+</context>
+<context>
     <name>bm::CardBoardWidget</name>
     <message>
         <source>Board</source>

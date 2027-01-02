@@ -1,20 +1,21 @@
-#include "session.h"
 #include "appearance.h"
+#include "data_migration.h"
+#include "desktop_entry.h"
 #include "desktop_window.h"
 #include "i18n.h"
 #include "local_api.h"
 #include "mac_integration.h"
 #include "mcp_stdio.h"
+#include "session.h"
 #include "single_instance.h"
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
-#include "data_migration.h"
-#include "desktop_entry.h"
-#include <QWindow>
 #include <QTimer>
+#include <QWindow>
+#include <appbox/appbox.h>
 #include <iostream>
 extern "C" {
 int ntb_daemon(int argc, char **argv);
@@ -26,6 +27,10 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i)
         if (std::string(argv[i]) == "--mcp-stdio")
             return bm::runMcpStdio(argc, argv);
+    // Isolated QuickJS runner for mini apps: no window, no Qt GUI, only the length-prefixed pipe.
+    for (int i = 1; i < argc; ++i)
+        if (std::string(argv[i]) == "--appbox")
+            return appbox::runAppboxPipe(argc, argv);
     QApplication app(argc, argv);
     // An earlier version's identifier was NotbitDesktop/Notbit Desktop; what it left is moved to
     // the new one before anything reads it.

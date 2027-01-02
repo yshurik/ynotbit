@@ -84,8 +84,12 @@ if(WIN32)
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/ynotbit.ico")
 endif()
 target_link_libraries(ynotbit PRIVATE bmcore Qt6::Widgets Qt6::Network)
-# A windowed app on Windows: no console window opens alongside it.
+# A windowed app on Windows: no console window opens alongside it. Also give the main thread an
+# 8 MB stack on MSVC so QuickJS's 1 MB JS stack limit never collides with Windows' 1 MB default.
 set_target_properties(ynotbit PROPERTIES WIN32_EXECUTABLE TRUE)
+if(MSVC)
+ target_link_options(ynotbit PRIVATE /STACK:8388608)
+endif()
 target_sources(ynotbit PRIVATE src/relay_bridge.cpp)
 target_link_libraries(ynotbit PRIVATE notbit_engine)
 set_target_properties(ynotbit PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "ynotbit" MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.yshurik.ynotbit" MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}" MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
@@ -196,14 +200,14 @@ qt_add_executable(chat_scroll_bench EXCLUDE_FROM_ALL tools/chat_scroll_bench.cpp
 target_include_directories(chat_scroll_bench PRIVATE src)
 target_link_libraries(chat_scroll_bench PRIVATE bmclient Qt6::Widgets)
 foreach(desktop_target ynotbit desktop_tests groups_ui_tests readme_screenshots feed_scroll_bench)
- target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/new_chat_dialog.cpp src/new_chat_dialog.h
+ target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/appbox_client.cpp src/appbox_client.h src/new_chat_dialog.cpp src/new_chat_dialog.h
   src/group_dialogs.cpp src/group_dialogs.h src/group_invites_pane.cpp src/group_invites_pane.h
   src/group_pane.cpp src/group_pane.h src/group_about_dialog.cpp src/group_about_dialog.h
   src/join_channel_dialog.cpp src/join_channel_dialog.h src/subscribe_dialog.cpp src/subscribe_dialog.h src/tray_icon.cpp src/tray_icon.h src/desktop_entry.cpp src/desktop_entry.h src/data_migration.cpp src/data_migration.h
   src/app_badge.cpp src/app_badge.h src/rail_badge.cpp src/rail_badge.h src/pybm_import_dialog.cpp src/pybm_import_dialog.h src/nick_client.cpp src/nick_client.h src/nickbots_page.cpp src/nickbots_page.h src/nickname_dialog.cpp src/nickname_dialog.h src/find_people_dialog.cpp src/find_people_dialog.h src/sound_notifier.cpp src/sound_notifier.h assets/sounds.qrc
   src/http_server.cpp src/http_server.h src/websocket.cpp src/websocket.h src/api_access.cpp src/api_access.h src/api_ops.cpp src/api_ops.h
   src/api_events.cpp src/api_events.h src/mcp_server.cpp src/mcp_server.h src/local_api.cpp src/local_api.h src/api_page.cpp src/api_page.h)
- target_link_libraries(${desktop_target} PRIVATE Qt6::Multimedia)
+ target_link_libraries(${desktop_target} PRIVATE appbox Qt6::Multimedia)
  if(APPLE)
   # The Dock icon and bringing the app forward (src/mac_integration.mm).
   target_sources(${desktop_target} PRIVATE src/mac_integration.mm src/mac_integration.h)
@@ -267,7 +271,7 @@ foreach(lang IN LISTS YNOTBIT_LANGUAGES)
  list(APPEND YNOTBIT_TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/translations/ynotbit_${lang}.ts)
 endforeach()
 qt_add_lupdate(TS_FILES ${YNOTBIT_TS_FILES}
- SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/card_view.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/pybm_import_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
+ SOURCES src/desktop_window.cpp src/letter_render.cpp src/chats_pane.cpp src/card_view.cpp src/appbox_client.cpp src/new_chat_dialog.cpp src/group_dialogs.cpp src/group_invites_pane.cpp src/group_pane.cpp src/group_about_dialog.cpp src/join_channel_dialog.cpp src/subscribe_dialog.cpp src/settings_pane.cpp src/new_vault_dialog.cpp src/pybm_import_dialog.cpp src/session.cpp src/session_groups.cpp src/feed_view.cpp src/feed_card.cpp src/markdown_edit.cpp src/post_box.cpp src/updates.cpp src/nick_client.cpp src/nickbots_page.cpp src/nickname_dialog.cpp src/find_people_dialog.cpp src/api_page.cpp src/local_api.cpp src/i18n/error_catalog.cpp
  LUPDATE_TARGET update_translations
  OPTIONS -no-obsolete -locations none)
 qt_add_lrelease(TS_FILES ${YNOTBIT_TS_FILES} QM_FILES_OUTPUT_VARIABLE YNOTBIT_QM_FILES
@@ -306,6 +310,12 @@ target_include_directories(card_view_tests PRIVATE src)
 target_link_libraries(card_view_tests PRIVATE bmclient Qt6::Widgets Qt6::Test)
 add_test(NAME card-view COMMAND card_view_tests)
 set_tests_properties(card-view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+qt_add_executable(appbox_client_tests tests/appbox_client_tests.cpp src/appbox_client.cpp src/appbox_client.h)
+target_include_directories(appbox_client_tests PRIVATE src)
+target_link_libraries(appbox_client_tests PRIVATE appbox Qt6::Core)
+add_dependencies(appbox_client_tests ynotbit)
+add_test(NAME appbox-client COMMAND appbox_client_tests $<TARGET_FILE:ynotbit>)
+set_tests_properties(appbox-client PROPERTIES TIMEOUT 60)
 qt_add_executable(i18n_tests tests/i18n_tests.cpp src/i18n.cpp src/i18n.h)
 target_include_directories(i18n_tests PRIVATE src)
 target_link_libraries(i18n_tests PRIVATE Qt6::Core)
