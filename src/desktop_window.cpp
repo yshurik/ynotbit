@@ -2165,8 +2165,19 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
         return session_.miniAppAsset(instId, assetPath);
     });
     chats_->setDeveloperMode(session_.developerMode());
-    connect(&session_, &Session::changed, this,
-            [this] { chats_->setDeveloperMode(session_.developerMode()); });
+    connect(&session_, &Session::changed, this, [this] {
+        chats_->setDeveloperMode(session_.developerMode());
+        if (feed_)
+            feed_->setDeveloperMode(session_.developerMode());
+    });
+    session_.setFeedPowConfirmer([this](int estimatedSeconds, int postCount) {
+        const int mins = std::max(1, (estimatedSeconds + 30) / 60);
+        const QString msg = tr("This update sends %1 broadcast(s) living 28 days.\n\n"
+                               "Estimated proof of work: about %2 minute(s). Continue?")
+                                .arg(postCount)
+                                .arg(mins);
+        return QMessageBox::question(this, tr("Publish mini app update"), msg) == QMessageBox::Yes;
+    });
     connect(&session_, &Session::miniAppOpenChatRequested, this,
             [this](const QString &local, const QString &peer) { startChat(local, peer); });
     connect(chats_, &ChatsPane::openMiniAppRequested, this, [this](const QString &instId) {
@@ -2592,6 +2603,109 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
     connect(feed_, &FeedView::addContactRequested, this, [this](const QString &address) {
         if (editContact(address))
             feed_->setSource(feed_->source(), feed_->label()); // names on every card
+    });
+    feed_->setDeveloperMode(session_.developerMode());
+    auto confirmFeedPublish = [this](const QVariantMap &info, bool defaultRepublish,
+                                     bool &republishOut) -> bool {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Publish mini app"));
+        auto *layout = new QVBoxLayout(&dlg);
+        const int estSec = info.value("estimatedSeconds").toInt();
+        const QString estText = estSec >= 60 ? tr("about %1 minute(s)").arg((estSec + 30) / 60)
+                                             : tr("about %1 seconds").arg(estSec);
+        auto *summary = new QLabel(
+            tr("Publish mini app \"%1\" (%2, %3) to your Feed?\n\n"
+               "Every post of a Feed app lives 28 days. Estimated proof of work: %4.")
+                .arg(info.value("name").toString(), info.value("version").toString(),
+                     QLocale().formattedDataSize(info.value("sizeBytes").toLongLong()), estText),
+            &dlg);
+        summary->setWordWrap(true);
+        layout->addWidget(summary);
+        auto *repubBox = new QCheckBox(
+            tr("Publish again every 21 days (keeps the app available to new subscribers; repeats "
+               "proof of work for the package and snapshot)"),
+            &dlg);
+        repubBox->setChecked(defaultRepublish);
+        layout->addWidget(repubBox);
+        auto *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        btns->button(QDialogButtonBox::Ok)->setText(tr("Publish"));
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        layout->addWidget(btns);
+        if (dlg.exec() != QDialog::Accepted)
+            return false;
+        republishOut = repubBox->isChecked();
+        return true;
+    };
+    connect(feed_, &FeedView::publishBuiltinMiniAppRequested, this,
+            [this, confirmFeedPublish](const QString &from, const QString &builtinId) {
+                const QVariantMap info = session_.inspectFeedBuiltinMiniApp(builtinId);
+                if (!info.value("ok").toBool()) {
+                    QMessageBox::warning(this, tr("Invalid mini app"),
+                                         info.value("error").toString());
+                    return;
+                }
+                bool republish = false;
+                if (confirmFeedPublish(info, builtinId == QStringLiteral("catalog"), republish)) {
+                    if (session_.publishFeedBuiltinMiniApp(from, builtinId, republish))
+                        feed_->refresh();
+                }
+            });
+    connect(feed_, &FeedView::publishMiniAppFileRequested, this,
+            [this, confirmFeedPublish](const QString &from) {
+                const QString path = QFileDialog::getOpenFileName(
+                    this, tr("Choose a mini app package"), Session::defaultFolder(),
+                    tr("Mini app packages (*.ynapp *.zip)"));
+                if (path.isEmpty())
+                    return;
+                const QVariantMap info = session_.inspectFeedMiniAppFile(path);
+                if (!info.value("ok").toBool()) {
+                    QMessageBox::warning(this, tr("Invalid mini app"),
+                                         info.value("error").toString());
+                    return;
+                }
+                bool republish = false;
+                if (confirmFeedPublish(info, false, republish)) {
+                    if (session_.publishFeedMiniAppFile(from, path, republish))
+                        feed_->refresh();
+                }
+            });
+    connect(feed_, &FeedView::openMiniAppFolderRequested, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Open a mini app folder"),
+                                                              Session::defaultFolder());
+        if (dir.isEmpty())
+            return;
+        auto *dlg = new MiniAppDevDialog(session_, dir, appearance_.dark(), this);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        dlg->show();
+    });
+    connect(feed_, &FeedView::openMiniAppRequested, this, [this](const QString &instId) {
+        if (session_.openMiniApp(instId))
+            feed_->refresh();
+    });
+    connect(feed_, &FeedView::miniAppEventRequested, this,
+            [this](const QString &instId, const QVariantMap &event) {
+                if (session_.triggerMiniAppEvent(instId, event))
+                    feed_->refresh();
+            });
+    connect(feed_, &FeedView::freeFeedMiniAppSpaceRequested, this, [this](const QString &instId) {
+        session_.freeFeedMiniAppSpace(instId);
+        feed_->refresh();
+    });
+    connect(feed_, &FeedView::setFeedMiniAppRepublishRequested, this,
+            [this](const QString &instId, bool enabled) {
+                session_.setFeedMiniAppRepublish(instId, enabled);
+                feed_->refresh();
+            });
+    connect(feed_, &FeedView::removeFeedMiniAppRequested, this, [this](const QString &instId) {
+        if (QMessageBox::question(
+                this, tr("Remove the app"),
+                tr("Remove this mini app, its updates, and its local storage?\n\n"
+                   "Later posts of this app from this author will show only their words.")) ==
+            QMessageBox::Yes) {
+            if (session_.removeFeedMiniApp(instId))
+                feed_->refresh();
+        }
     });
     // A post read in the feed may clear its sender's bold in the rail.
     connect(&session_, &Session::messageRead, this, [this] {

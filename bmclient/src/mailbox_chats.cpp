@@ -97,6 +97,74 @@ void Mailbox::storeRouted(const std::string &id, const std::string &sender,
                    "it is marked as a chat but is not a well-formed one");
         if (c >= 0)
             advance(c);
+    } else if (folder == "Broadcasts") {
+        const auto ma = miniAppTrailerOf(body);
+        if (ma && ma->kind == MiniAppTrailerKind::Package) {
+            if (const auto pkg = parseAppPackage(ma->pkgZip)) {
+                MiniAppStore miniApps(*this);
+                if (!miniApps.isFeedAppRemoved(sender, pkg.package->manifest.id)) {
+                    const int64_t expiry = expires > 0 ? expires : (now() + kMiniAppFeedTtlSeconds);
+                    const int64_t sentTime = expiry - kMiniAppFeedTtlSeconds;
+                    const std::string instId = feedInstanceId(sender, pkg.package->manifest.id);
+                    const auto existing = miniApps.instanceById(instId);
+                    if (!existing) {
+                        store(id, sender, recipient, subject, body, c, folder, objectHash,
+                              signedId);
+                        miniApps.registerFeedPackage(sender, id, sentTime, false, *pkg.package,
+                                                     false);
+                    } else {
+                        const auto reg = miniApps.registerFeedPackage(
+                            sender, existing->messageId, sentTime, existing->outgoing, *pkg.package,
+                            existing->republishEnabled);
+                        if (reg.codeUpdated && !existing->messageId.empty()) {
+                            Statement touch(
+                                db_,
+                                "UPDATE messages SET received=MAX(received,?),subject=?,body=?,"
+                                "unread=CASE WHEN ?<>0 THEN 1 ELSE unread END "
+                                "WHERE hash=? AND folder='Broadcasts'");
+                            touch.number(1, now());
+                            touch.text(2, subject);
+                            touch.text(3, body);
+                            touch.number(4, existing->outgoing ? 0 : 1);
+                            touch.text(5, existing->messageId);
+                            touch.row();
+                        }
+                        if (c >= 0)
+                            advance(c);
+                    }
+                    return;
+                }
+            }
+        } else if (ma && ma->kind == MiniAppTrailerKind::Update &&
+                   isValidMiniAppId(ma->instanceId)) {
+            MiniAppStore miniApps(*this);
+            if (!miniApps.isFeedAppRemoved(sender, ma->instanceId)) {
+                const int64_t expiry = expires > 0 ? expires : (now() + kMiniAppFeedTtlSeconds);
+                const int64_t sentTime = expiry - kMiniAppFeedTtlSeconds;
+                const std::string contentHash = miniAppContentHash(sender, "", body, expiry);
+                const auto ingested =
+                    miniApps.ingestFeedUpdate(sender, ma->instanceId, contentHash, sentTime, expiry,
+                                              ma->payloadJson, false, ma->snapshot);
+                if (ingested.accepted && ingested.instancePresent) {
+                    if (const auto inst =
+                            miniApps.instanceById(feedInstanceId(sender, ma->instanceId))) {
+                        if (!inst->messageId.empty()) {
+                            Statement touch(db_, "UPDATE messages SET received=MAX(received,?),"
+                                                 "unread=CASE WHEN ?<>0 THEN 1 ELSE unread END "
+                                                 "WHERE hash=? AND folder='Broadcasts'");
+                            touch.number(1, now());
+                            touch.number(2, (!inst->opened && !inst->outgoing) ? 1 : 0);
+                            touch.text(3, inst->messageId);
+                            touch.row();
+                        }
+                    }
+                }
+                if (c >= 0)
+                    advance(c);
+                return;
+            }
+        }
+        store(id, sender, recipient, subject, body, c, folder, objectHash, signedId);
     } else {
         store(id, sender, recipient, subject, body, c, folder, objectHash, signedId);
     }

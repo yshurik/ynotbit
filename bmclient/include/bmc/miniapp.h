@@ -18,6 +18,11 @@ inline constexpr size_t kMiniAppMaxOrphansPerConv = 500;
 inline constexpr size_t kMiniAppMaxUpdatesPerInstance = 5000;
 inline constexpr size_t kMiniAppMaxChatUpdateBytes = 16 * 1024;
 inline constexpr size_t kMiniAppMaxFeedUpdateBytes = 250000;
+inline constexpr int64_t kMiniAppFeedTtlSeconds = 28LL * 86400LL;
+inline constexpr int64_t kMiniAppFeedRepublishSeconds = 21LL * 86400LL;
+inline constexpr size_t kMiniAppFeedMaxSendsPerEvent = 10;
+inline constexpr size_t kMiniAppFeedMaxSendsPerHour = 20;
+inline constexpr int kMiniAppMaxSnapshotPages = 10;
 
 struct AppManifest {
     int version = 1;
@@ -86,11 +91,15 @@ struct MiniAppTrailer {
 // Parses the JSON portion of a `miniapp: {...}` trailer line.
 std::optional<MiniAppTrailer> parseMiniAppTrailer(std::string_view trailerJson);
 
-// Formats a chat/post body carrying a mini-app package or update.
+// Formats a chat/post body carrying a mini-app package or update (optionally a snapshot page).
 std::string formatMiniAppPackageMessage(std::string_view name, ByteView zipBytes,
                                         std::string_view words = {});
 std::string formatMiniAppUpdateMessage(std::string_view instanceId, std::string_view payloadJson,
-                                       std::string_view appName, std::string_view words = {});
+                                       std::string_view appName, std::string_view words = {},
+                                       const std::optional<MiniAppSnapshotMeta> &snapshot = {});
+
+// Deterministic key for a Feed mini-app instance: one per (author address, manifest id).
+std::string feedInstanceId(std::string_view author, std::string_view appId);
 
 // Deterministic 32-hex-char content hash over the signed fields of a message (independent of PoW).
 std::string miniAppContentHash(std::string_view sender, std::string_view recipient,

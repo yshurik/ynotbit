@@ -1666,6 +1666,58 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Open a mini app folder</source>
         <translation>Открыть папку мини-приложения</translation>
     </message>
+    <message>
+        <source>This update sends %1 broadcast(s) living 28 days.
+
+Estimated proof of work: about %2 minute(s). Continue?</source>
+        <translation>Это обновление отправит %1 рассылку(и) со сроком жизни 28 дней.
+
+Оценочное время доказательства работы: около %2 мин. Продолжить?</translation>
+    </message>
+    <message>
+        <source>Publish mini app update</source>
+        <translation>Опубликовать обновление мини-приложения</translation>
+    </message>
+    <message>
+        <source>Publish mini app</source>
+        <translation>Опубликовать мини-приложение</translation>
+    </message>
+    <message>
+        <source>about %1 minute(s)</source>
+        <translation>около %1 мин.</translation>
+    </message>
+    <message>
+        <source>about %1 seconds</source>
+        <translation>около %1 сек.</translation>
+    </message>
+    <message>
+        <source>Publish mini app &quot;%1&quot; (%2, %3) to your Feed?
+
+Every post of a Feed app lives 28 days. Estimated proof of work: %4.</source>
+        <translation>Опубликовать мини-приложение «%1» (%2, %3) в вашей ленте?
+
+Каждый пост приложения в ленте живёт 28 дней. Оценочное время доказательства работы: %4.</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days (keeps the app available to new subscribers; repeats proof of work for the package and snapshot)</source>
+        <translation>Публиковать заново каждые 21 день (сохраняет приложение доступным для новых подписчиков; повторяет доказательство работы для пакета и снимка)</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Опубликовать</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>Удалить приложение</translation>
+    </message>
+    <message>
+        <source>Remove this mini app, its updates, and its local storage?
+
+Later posts of this app from this author will show only their words.</source>
+        <translation>Удалить это мини-приложение, его обновления и локальное хранилище?
+
+Дальнейшие посты этого приложения от этого автора будут показывать только текст.</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1985,6 +2037,10 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Mailbox key is not in this vault</source>
         <translation>Ключ почтового ящика отсутствует в этом хранилище</translation>
     </message>
+    <message>
+        <source>Invalid broadcast lifetime</source>
+        <translation>Недопустимый срок жизни рассылки</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -2073,6 +2129,42 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>Already archived</source>
         <translation>Уже в архиве</translation>
+    </message>
+    <message>
+        <source>Mini app options</source>
+        <translation>Параметры мини-приложения</translation>
+    </message>
+    <message>
+        <source>Free the space (%1)</source>
+        <translation>Освободить место (%1)</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days</source>
+        <translation>Публиковать заново каждые 21 день</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>Удалить приложение</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Требуется более новая версия ynotbit</translation>
+    </message>
+    <message>
+        <source>Size: %1 · Sender: %2</source>
+        <translation>Размер: %1 · Отправитель: %2</translation>
+    </message>
+    <message>
+        <source>This sender is not in your contacts.</source>
+        <translation>Этого отправителя нет в ваших контактах.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>This app is full and cannot accept more updates.</source>
+        <translation>Приложение заполнено и больше не принимает обновления.</translation>
     </message>
 </context>
 <context>
@@ -4036,6 +4128,38 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>The post could not be sent: %1</source>
         <translation>Не удалось отправить пост: %1</translation>
+    </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>Мини-приложение…</translation>
+    </message>
+    <message>
+        <source>Publish a mini app</source>
+        <translation>Опубликовать мини-приложение</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>Меню мини-приложений</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>Каталог</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>Опрос</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>Шахматы</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>Из файла…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>Открыть мини-приложение из папки…</translation>
     </message>
 </context>
 <context>

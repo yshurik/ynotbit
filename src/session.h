@@ -98,10 +98,11 @@ class Session : public QObject {
     void checkGroupEvents();
     int groupUnreadTotal() const;
     int miniAppUnreadTotal() const;
-    QVariantMap miniAppBubbleData(const QString &messageId) const;
-    bool runMiniAppFullReplay(const std::string &instanceId, bool markUnread);
+    bool runMiniAppFullReplay(const std::string &instanceId, bool markUnread,
+                              int rollbackSends = 0);
     std::unique_ptr<AppboxClient> appbox_;
     QHash<QString, QString> miniAppErrors_;
+    std::function<bool(int estimatedSeconds, int postCount)> feedPowConfirmer_;
     QStringList ownedOpenGroups(const QString &address) const;
     void bindMailboxToCache();
     void startNode();
@@ -191,8 +192,8 @@ class Session : public QObject {
         return torFound() && !offline_;
     }
     QString torAddress() const;
-    // The proxy the node is started with: Tor's address while detecting finds it, none while it does
-    // not, else the saved proxy.
+    // The proxy the node is started with: Tor's address while detecting finds it, none while it
+    // does not, else the saved proxy.
     QString activeProxy() const;
     // The node's connected peers, as it last listed them; none while it is not running.
     std::vector<bmc::NodePeer> peers() const;
@@ -581,16 +582,32 @@ class Session : public QObject {
     void setGroupNameMismatchWarning(const QString &address, const QString &warning);
 
     // Mini apps (docs/mini-apps.md).
+    using FeedPowConfirmer = std::function<bool(int estimatedSeconds, int postCount)>;
     AppboxClient &appbox();
     void setAppboxProgram(const QString &program, const QStringList &args = {"--appbox"});
+    void setFeedPowConfirmer(FeedPowConfirmer confirmer);
     bool developerMode() const;
     void setDeveloperMode(bool on);
+    QVariantMap miniAppBubbleData(const QString &messageId) const;
     QVariantMap inspectMiniAppFile(const QString &filePath);
     bool sendMiniAppFile(const QString &from, const QString &peer, const QString &filePath,
                          QString *instanceIdOut = nullptr);
     QVariantMap inspectBuiltinMiniApp(const QString &builtinId);
     bool sendBuiltinMiniApp(const QString &from, const QString &peer, const QString &builtinId,
                             QString *instanceIdOut = nullptr);
+    QVariantMap inspectFeedMiniAppFile(const QString &filePath);
+    QVariantMap inspectFeedBuiltinMiniApp(const QString &builtinId);
+    bool publishFeedMiniAppFile(const QString &from, const QString &filePath,
+                                bool republishEvery21Days = false,
+                                QString *instanceIdOut = nullptr);
+    bool publishFeedBuiltinMiniApp(const QString &from, const QString &builtinId,
+                                   bool republishEvery21Days = false,
+                                   QString *instanceIdOut = nullptr);
+    bool republishFeedMiniApp(const QString &instanceId);
+    int processDueFeedRepublishes();
+    qint64 freeFeedMiniAppSpace(const QString &instanceId);
+    bool removeFeedMiniApp(const QString &instanceId);
+    bool setFeedMiniAppRepublish(const QString &instanceId, bool enabled);
     bool openMiniApp(const QString &instanceId);
     bool triggerMiniAppEvent(const QString &instanceId, const QVariantMap &event);
     void processPendingMiniAppUpdates(bool markUnread = true);

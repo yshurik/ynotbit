@@ -85,6 +85,8 @@ class CardView : public QWidget {
 
     // Current values of all field, choice, check, and picture controls in the card.
     QVariantMap values() const;
+    // Restores previously typed/selected values (e.g. when a pooled FeedCard is re-bound).
+    void setValues(const QVariantMap &values);
     std::map<std::string, bmc::json::Value> bmcValues() const;
 
   signals:

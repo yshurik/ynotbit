@@ -209,6 +209,46 @@ PostBox::PostBox(Session &session, QWidget *parent) : QFrame(parent), session_(s
         editor_->setFocus();
     });
     toolRow->addWidget(paperclip);
+    // Mini app… menu (built-in Catalog, Poll, Chess; from a file; developer folder).
+    miniAppButton_ = new QToolButton;
+    miniAppButton_->setObjectName("postMiniApp");
+    miniAppButton_->setText(tr("Mini app…"));
+    miniAppButton_->setToolTip(tr("Publish a mini app"));
+    miniAppButton_->setAccessibleName(tr("Mini app menu"));
+    miniAppButton_->setFixedHeight(kToolButton);
+    miniAppButton_->setPopupMode(QToolButton::InstantPopup);
+    miniAppButton_->setAutoRaise(true);
+    miniAppButton_->setCursor(Qt::PointingHandCursor);
+    miniAppButton_->setFocusPolicy(Qt::NoFocus);
+    miniAppMenu_ = new QMenu(miniAppButton_);
+    miniAppMenu_->setObjectName("postMiniAppMenu");
+    auto *catalogAct = miniAppMenu_->addAction(tr("Catalog"));
+    connect(catalogAct, &QAction::triggered, this, [this] {
+        if (!from_.isEmpty())
+            emit publishBuiltinMiniAppRequested(from_, QStringLiteral("catalog"));
+    });
+    auto *pollAct = miniAppMenu_->addAction(tr("Poll"));
+    connect(pollAct, &QAction::triggered, this, [this] {
+        if (!from_.isEmpty())
+            emit publishBuiltinMiniAppRequested(from_, QStringLiteral("poll"));
+    });
+    auto *chessAct = miniAppMenu_->addAction(tr("Chess"));
+    connect(chessAct, &QAction::triggered, this, [this] {
+        if (!from_.isEmpty())
+            emit publishBuiltinMiniAppRequested(from_, QStringLiteral("chess"));
+    });
+    miniAppMenu_->addSeparator();
+    auto *fromFileAct = miniAppMenu_->addAction(tr("From a file…"));
+    connect(fromFileAct, &QAction::triggered, this, [this] {
+        if (!from_.isEmpty())
+            emit publishMiniAppFileRequested(from_);
+    });
+    openFolderAction_ = miniAppMenu_->addAction(tr("Open a mini app from a folder…"));
+    openFolderAction_->setVisible(session_.developerMode());
+    connect(openFolderAction_, &QAction::triggered, this,
+            [this] { emit openMiniAppFolderRequested(); });
+    miniAppButton_->setMenu(miniAppMenu_);
+    toolRow->addWidget(miniAppButton_);
     toolRow->addStretch();
     // How much of a letter the text takes, from half full on, as the composer shows it.
     meter_ = new QWidget;
@@ -407,6 +447,11 @@ void PostBox::open(bool expanded, bool focus) {
     contentChanged();
 }
 
+void PostBox::setDeveloperMode(bool on) {
+    if (openFolderAction_)
+        openFolderAction_->setVisible(on);
+}
+
 void PostBox::setDark(bool dark) {
     if (dark == dark_)
         return;
@@ -536,6 +581,8 @@ void PostBox::showChoice() {
 void PostBox::updateState() {
     const bool any = !choices_.isEmpty();
     prompt_->setEnabled(any);
+    if (miniAppButton_)
+        miniAppButton_->setEnabled(any);
     prompt_->setText(any ? tr("What's on your mind?")
                          : tr("No identity to post from. Add one on the Identities page."));
     const bool several = choices_.size() > 1;

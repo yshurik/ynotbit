@@ -383,6 +383,12 @@ QVariantMap CardView::values() const {
     return savedValues_;
 }
 
+void CardView::setValues(const QVariantMap &values) {
+    savedValues_ = values;
+    if (hasCard_)
+        rebuild();
+}
+
 std::map<std::string, bmc::json::Value> CardView::bmcValues() const {
     std::map<std::string, bmc::json::Value> out;
     for (auto it = savedValues_.cbegin(); it != savedValues_.cend(); ++it) {

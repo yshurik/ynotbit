@@ -50,6 +50,7 @@ class FeedView : public QWidget {
         return label_;
     }
     void setDark(bool dark);
+    void setDeveloperMode(bool on);
     // Rows read from the mailbox at a time.
     static constexpr int kPageSize = 50;
     // A card on screen this long (at least half of it) counts as read.
@@ -88,6 +89,14 @@ class FeedView : public QWidget {
     // to continue in the composer.
     void composerRequested(const QVariantMap &draft);
     void addContactRequested(const QString &address);
+    void publishBuiltinMiniAppRequested(const QString &from, const QString &builtinId);
+    void publishMiniAppFileRequested(const QString &from);
+    void openMiniAppFolderRequested();
+    void openMiniAppRequested(const QString &instanceId);
+    void miniAppEventRequested(const QString &instanceId, const QVariantMap &event);
+    void freeFeedMiniAppSpaceRequested(const QString &instanceId);
+    void setFeedMiniAppRepublishRequested(const QString &instanceId, bool enabled);
+    void removeFeedMiniAppRequested(const QString &instanceId);
 
   protected:
     void showEvent(QShowEvent *event) override;
@@ -184,5 +193,7 @@ class FeedView : public QWidget {
     int width_ = 0;                       // the width of a card: the viewport's, less its margin
     Anchor pendingAnchor_;                // where the reader was when the width changed
     QHash<QString, QDateTime> seenSince_; // unread cards on screen, since when
+    // Typed form values kept per Feed mini-app instance while ynotbit runs, across card pooling.
+    QHash<QString, QVariantMap> savedMiniAppValues_;
 };
 } // namespace bm

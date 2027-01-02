@@ -148,6 +148,22 @@ developer diagnostics):
 - `--appbox` exits automatically after **60 seconds** idle, and `AppboxClient` kills and restarts
   the process if a request goes unanswered for **2 seconds** (reporting *"The app stopped"*).
 
+### Feed mini apps (the shop window)
+
+- Feed mini apps are published from `PostBox` (**Mini app…**) as 28-day Bitmessage broadcasts.
+- A Feed instance is keyed by `(author address, manifest.id)`: a later package from the same author
+  updates the code in place while keeping local storage, updates, and opened state.
+- Only the author can call `ynotbit.send(...)` (up to 250 000 bytes per update, 10 sends per event,
+  20 sends per hour; presses whose estimated proof of work exceeds 1 minute ask first). At readers,
+  `ynotbit.me` is `null` and `send` fails.
+- Snapshots (`ynotbit.onSnapshot`) emit 1 to 10 pages tagged with `"s":{"n":<n>,"page":k,"of":N}`.
+  Copies replay from the highest complete snapshot `n` followed by later regular updates, and the
+  card menu offers **Free the space** to delete skipped older snapshots and updates.
+- Authors can opt in to **Publish again every 21 days** (on by default for the built-in **Catalog**
+  app) to keep the package and latest snapshot alive on the 28-day network.
+- **Remove the app** in a Feed card's menu deletes the instance, updates, and storage and makes
+  later posts of that app from that author render only their fallback words.
+
 ## Implementation
 
 - `bmclient/include/bmc/card.h` and `bmclient/src/card.cpp`: Qt-free parser, validator, data-URI checks, and reply formatting.

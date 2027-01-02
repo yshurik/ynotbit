@@ -1666,6 +1666,58 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Open a mini app folder</source>
         <translation>打开小程序文件夹</translation>
     </message>
+    <message>
+        <source>This update sends %1 broadcast(s) living 28 days.
+
+Estimated proof of work: about %2 minute(s). Continue?</source>
+        <translation>此更新将发送 %1 条有效期为 28 天的广播。
+
+预计工作量证明耗时：约 %2 分钟。是否继续？</translation>
+    </message>
+    <message>
+        <source>Publish mini app update</source>
+        <translation>发布小程序更新</translation>
+    </message>
+    <message>
+        <source>Publish mini app</source>
+        <translation>发布小程序</translation>
+    </message>
+    <message>
+        <source>about %1 minute(s)</source>
+        <translation>约 %1 分钟</translation>
+    </message>
+    <message>
+        <source>about %1 seconds</source>
+        <translation>约 %1 秒</translation>
+    </message>
+    <message>
+        <source>Publish mini app &quot;%1&quot; (%2, %3) to your Feed?
+
+Every post of a Feed app lives 28 days. Estimated proof of work: %4.</source>
+        <translation>将小程序“%1”（%2，%3）发布到你的动态？
+
+动态小程序的每条帖子有效期为 28 天。预计工作量证明耗时：%4。</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days (keeps the app available to new subscribers; repeats proof of work for the package and snapshot)</source>
+        <translation>每 21 天重新发布一次（让新订阅者也能获取此应用；会重新为安装包和快照执行工作量证明）</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>移除此应用</translation>
+    </message>
+    <message>
+        <source>Remove this mini app, its updates, and its local storage?
+
+Later posts of this app from this author will show only their words.</source>
+        <translation>移除此小程序、其更新和本地存储？
+
+该作者此后发布的此应用帖子将仅显示文字内容。</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1985,6 +2037,10 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Mailbox key is not in this vault</source>
         <translation>邮箱密钥不在此保险库中</translation>
     </message>
+    <message>
+        <source>Invalid broadcast lifetime</source>
+        <translation>无效的广播有效期</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -2073,6 +2129,42 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>Already archived</source>
         <translation>已归档</translation>
+    </message>
+    <message>
+        <source>Mini app options</source>
+        <translation>小程序选项</translation>
+    </message>
+    <message>
+        <source>Free the space (%1)</source>
+        <translation>释放空间（%1）</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days</source>
+        <translation>每 21 天重新发布一次</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>移除此应用</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>需要更新版本的 ynotbit</translation>
+    </message>
+    <message>
+        <source>Size: %1 · Sender: %2</source>
+        <translation>大小：%1 · 发送者：%2</translation>
+    </message>
+    <message>
+        <source>This sender is not in your contacts.</source>
+        <translation>此发送者不在您的联系人中。</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>This app is full and cannot accept more updates.</source>
+        <translation>此应用已满，无法接收更多更新。</translation>
     </message>
 </context>
 <context>
@@ -4036,6 +4128,38 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>The post could not be sent: %1</source>
         <translation>无法发送帖子：%1</translation>
+    </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>小程序…</translation>
+    </message>
+    <message>
+        <source>Publish a mini app</source>
+        <translation>发布小程序</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>小程序菜单</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>商品目录</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>投票</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>国际象棋</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>从文件…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>从文件夹打开小程序…</translation>
     </message>
 </context>
 <context>

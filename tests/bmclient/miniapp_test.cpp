@@ -244,3 +244,124 @@ TEST(miniapp_store_ordering_dedup_orphans_cap_and_delete) {
     mb.close();
     std::filesystem::remove(path);
 }
+
+TEST(feed_miniapp_store_snapshots_and_removal) {
+    const int64_t t0 = now();
+    const std::string path =
+        (std::filesystem::temp_directory_path() / ("ynotbit-ma-feed-" + uuid() + ".db")).string();
+    Secret key(32);
+    for (size_t i = 0; i < key.size(); ++i)
+        key.data()[i] = 0x55;
+
+    Mailbox mb;
+    mb.create(path, "k1", key);
+    MiniAppStore store(mb);
+
+    const std::string author = "BM-author";
+    const std::string appId = "catalog";
+    const std::string instId = feedInstanceId(author, appId);
+
+    // 1. First Feed package via Mailbox::storeRouted creates 1 Broadcast row + 1 Feed instance.
+    const auto pkg1 = packAppFiles({
+        {"manifest.json",
+         bytesOf(R"({"v":1,"id":"catalog","name":"Catalog","version":"1.0","api":1})")},
+        {"app.js", bytesOf("ynotbit.render({v:1,id:'c',blocks:[{type:'text',text:'v1'}]});")},
+    });
+    CHECK(pkg1.package.has_value());
+    const auto pkg1Body = formatMiniAppPackageMessage("Catalog", pkg1.package->zipBytes, "v1 post");
+    mb.storeRouted("bc-pkg-1", author, author, "Catalog", pkg1Body, -1, "Broadcasts",
+                   t0 + kMiniAppFeedTtlSeconds);
+    CHECK_EQ(mb.messageCount("Broadcasts", ""), 1);
+    const auto inst1 = store.instanceById(instId);
+    CHECK(inst1.has_value() && inst1->feed && inst1->version == "1.0" && !inst1->opened);
+
+    // Open and write local storage.
+    store.markOpened(instId);
+    store.saveRunResult(instId, R"({"v":1,"blocks":[]})", 0, "", {{"fav", std::string("\"mug\"")}},
+                        false);
+
+    // 2. Newer package from same author replaces code, keeps opened + storage + single card.
+    const auto pkg2 = packAppFiles({
+        {"manifest.json",
+         bytesOf(R"({"v":1,"id":"catalog","name":"Catalog","version":"1.1","api":1})")},
+        {"app.js", bytesOf("ynotbit.render({v:1,id:'c',blocks:[{type:'text',text:'v2'}]});")},
+    });
+    CHECK(pkg2.package.has_value());
+    const auto pkg2Body = formatMiniAppPackageMessage("Catalog", pkg2.package->zipBytes, "v2 post");
+    mb.storeRouted("bc-pkg-2", author, author, "Catalog", pkg2Body, -1, "Broadcasts",
+                   t0 + 60 + kMiniAppFeedTtlSeconds);
+    CHECK_EQ(mb.messageCount("Broadcasts", ""), 1);
+    const auto inst2 = store.instanceById(instId);
+    CHECK(inst2 && inst2->version == "1.1" && inst2->opened && inst2->needsReplay);
+    CHECK_EQ(store.storageForInstance(instId).at("fav"), "\"mug\"");
+
+    // 3. Regular updates do not add extra Broadcast rows and replay in expiry order.
+    const auto u1Body = formatMiniAppUpdateMessage(appId, R"({"op":"a","v":1})", "Catalog");
+    const auto u2Body = formatMiniAppUpdateMessage(appId, R"({"op":"a","v":2})", "Catalog");
+    mb.storeRouted("bc-u1", author, author, "Catalog", u1Body, -1, "Broadcasts",
+                   t0 + 100 + kMiniAppFeedTtlSeconds);
+    mb.storeRouted("bc-u2", author, author, "Catalog", u2Body, -1, "Broadcasts",
+                   t0 + 200 + kMiniAppFeedTtlSeconds);
+    CHECK_EQ(mb.messageCount("Broadcasts", ""), 1);
+    CHECK_EQ(store.activeReplayUpdates(instId).size(), size_t(2));
+    CHECK_EQ(store.reclaimableBytes(instId), int64_t(0));
+
+    // 4. Multi-page snapshot: page 1/2 alone is incomplete; page 2/2 completes snapshot 1 and
+    // skips u1 & u2; later u3 replays after [page1, page2].
+    const int64_t snapExp = t0 + 300 + kMiniAppFeedTtlSeconds;
+    const auto s1p2Body = formatMiniAppUpdateMessage(appId, R"({"op":"snapshot","p":2})", "Catalog",
+                                                     "Snap 1/2", MiniAppSnapshotMeta{1, 2, 2});
+    const auto s1p1Body = formatMiniAppUpdateMessage(appId, R"({"op":"snapshot","p":1})", "Catalog",
+                                                     "Snap 1/1", MiniAppSnapshotMeta{1, 1, 2});
+    mb.storeRouted("bc-s1p2", author, author, "Catalog", s1p2Body, -1, "Broadcasts", snapExp);
+    CHECK_EQ(store.activeSnapshotNumber(instId), int64_t(0));
+    CHECK_EQ(store.activeReplayUpdates(instId).size(), size_t(2));
+
+    mb.storeRouted("bc-s1p1", author, author, "Catalog", s1p1Body, -1, "Broadcasts", snapExp);
+    CHECK_EQ(store.activeSnapshotNumber(instId), int64_t(1));
+
+    const auto u3Body = formatMiniAppUpdateMessage(appId, R"({"op":"a","v":3})", "Catalog");
+    mb.storeRouted("bc-u3", author, author, "Catalog", u3Body, -1, "Broadcasts",
+                   t0 + 400 + kMiniAppFeedTtlSeconds);
+
+    const auto replay = store.activeReplayUpdates(instId);
+    CHECK_EQ(replay.size(), size_t(3));
+    CHECK_EQ(replay[0].snapshotPage, 1);
+    CHECK_EQ(replay[1].snapshotPage, 2);
+    CHECK_EQ(replay[2].snapshotNumber, int64_t(0));
+    CHECK(replay[2].payloadJson.find("\"v\":3") != std::string::npos);
+
+    // 5. Reclaimable bytes & Free the space deletes u1 and u2 only.
+    const int64_t reclaim = store.reclaimableBytes(instId);
+    CHECK(reclaim > 0);
+    const int64_t freed = store.freeOldSnapshots(instId);
+    CHECK_EQ(freed, reclaim);
+    CHECK_EQ(store.reclaimableBytes(instId), int64_t(0));
+    CHECK_EQ(store.activeReplayUpdates(instId).size(), size_t(3));
+
+    // 6. 21-day republish schedule check.
+    store.registerFeedPackage("BM-self", "self-msg", t0, true, *pkg2.package, true);
+    const std::string selfInst = feedInstanceId("BM-self", appId);
+    CHECK(store.dueRepublishInstances(t0 + 20LL * 86400LL).empty());
+    const auto due = store.dueRepublishInstances(t0 + 21LL * 86400LL);
+    CHECK_EQ(due.size(), size_t(1));
+    CHECK_EQ(due[0].instanceId, selfInst);
+    store.setRepublishEnabled(selfInst, false);
+    CHECK(store.dueRepublishInstances(t0 + 30LL * 86400LL).empty());
+
+    // 7. Remove the app: deletes instance/updates/storage/anchor; later posts show only words.
+    store.removeFeedApp(instId);
+    CHECK(store.isFeedAppRemoved(author, appId));
+    CHECK(!store.instanceById(instId).has_value());
+    CHECK_EQ(mb.messageCount("Broadcasts", ""), 0);
+
+    const auto laterBody =
+        formatMiniAppUpdateMessage(appId, R"({"op":"a","v":9})", "Catalog", "Just fallback words");
+    mb.storeRouted("bc-later", author, author, "Catalog", laterBody, -1, "Broadcasts",
+                   t0 + 500 + kMiniAppFeedTtlSeconds);
+    CHECK(!store.instanceById(instId).has_value());
+    CHECK_EQ(mb.messageCount("Broadcasts", ""), 1);
+
+    mb.close();
+    std::filesystem::remove(path);
+}

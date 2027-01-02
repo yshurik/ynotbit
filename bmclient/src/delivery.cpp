@@ -597,8 +597,8 @@ int Delivery::catchUpBroadcasts(Cache &cache, Mailbox &m, const Vault &v,
                 noteRelease(m, d, publisher);
                 m.reveal(d.sender.address); // a post: a pending subscription is listed now
                 learnSignedIds(cache, m, v, d);
-                m.store(o.hash, d.message.from, d.message.to, d.message.subject, d.message.body, -1,
-                        "Broadcasts", o.hash, hex(d.id));
+                m.storeRouted(o.hash, d.message.from, d.message.to, d.message.subject,
+                              d.message.body, -1, "Broadcasts", h->expires, o.hash, hex(d.id));
                 if (ownPost(v, d.message.from))
                     m.markRead(o.hash); // the user wrote it: not news
                 ++count;

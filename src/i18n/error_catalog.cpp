@@ -16,6 +16,7 @@ static const char *const kErrorCatalog[] = {
     QT_TRANSLATE_NOOP("bm::Errors", "A chan cannot send public mail"),
     QT_TRANSLATE_NOOP("bm::Errors", "Subject must be one line"),
     QT_TRANSLATE_NOOP("bm::Errors", "Letter is too large"),
+    QT_TRANSLATE_NOOP("bm::Errors", "Invalid broadcast lifetime"),
     QT_TRANSLATE_NOOP("bm::Errors", "Invalid outgoing object"),
     QT_TRANSLATE_NOOP("bm::Errors", "Cannot queue encrypted object for relay"),
     QT_TRANSLATE_NOOP("bm::Errors", "Only drafts can be edited"),

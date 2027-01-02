@@ -378,7 +378,8 @@ std::string formatMiniAppPackageMessage(std::string_view name, ByteView zipBytes
 }
 
 std::string formatMiniAppUpdateMessage(std::string_view instanceId, std::string_view payloadJson,
-                                       std::string_view appName, std::string_view words) {
+                                       std::string_view appName, std::string_view words,
+                                       const std::optional<MiniAppSnapshotMeta> &snapshot) {
     std::string header = sanitizeWords(words);
     if (header.empty()) {
         header = "An update of the mini app «";
@@ -392,7 +393,25 @@ std::string formatMiniAppUpdateMessage(std::string_view instanceId, std::string_
     out += json::quote(instanceId);
     out += ",\"u\":";
     out += payloadJson;
+    if (snapshot && snapshot->number >= 1 && snapshot->page >= 1 && snapshot->of >= 1 &&
+        snapshot->page <= snapshot->of && snapshot->of <= kMiniAppMaxSnapshotPages) {
+        out += ",\"s\":{\"n\":";
+        out += std::to_string(snapshot->number);
+        out += ",\"page\":";
+        out += std::to_string(snapshot->page);
+        out += ",\"of\":";
+        out += std::to_string(snapshot->of);
+        out += '}';
+    }
     out += '}';
+    return out;
+}
+
+std::string feedInstanceId(std::string_view author, std::string_view appId) {
+    std::string out = "feed:";
+    out += author;
+    out += ':';
+    out += appId;
     return out;
 }
 

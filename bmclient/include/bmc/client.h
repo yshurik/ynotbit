@@ -82,6 +82,9 @@ class Client {
     // Queues a draft as an outgoing letter; the recipient's key may already be kept, so the kept
     // broadcasts and keys are read again.
     void sendLetter(const std::string &id, int64_t now);
+    // Saves and queues a broadcast with an explicit TTL (up to 28 days, used by Feed mini apps).
+    std::string sendFeedBroadcast(const std::string &from, const std::string &subject,
+                                  const std::string &body, int64_t ttlSeconds, int64_t now);
     // Listens for the broadcasts of a person the user deals with (Delivery::watchPerson). Nothing
     // is thrown: a person not watched is no reason to refuse what the user was doing.
     bool watchPerson(const std::string &address);

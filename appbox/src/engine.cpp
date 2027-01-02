@@ -801,6 +801,12 @@ std::string Engine::handleRequest(std::string_view requestJson) {
             return makeErrorResponse(err, inst->batchLogs);
 
         const std::string response = makeBatchResponse(*inst);
+        if (const auto *prev = impl_->findAndTouch(id)) {
+            inst->sendTimesMs = prev->sendTimesMs;
+            const int64_t rollback = doc->at("rollbackSends").toInteger(0);
+            for (int64_t r = 0; r < rollback && !inst->sendTimesMs.empty(); ++r)
+                inst->sendTimesMs.pop_back();
+        }
         impl_->insert(std::move(inst));
         return response;
     }

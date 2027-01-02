@@ -1666,6 +1666,58 @@ Preuve de travail estimée : environ %4 secondes.</translation>
         <source>Open a mini app folder</source>
         <translation>Ouvrir un dossier de mini-app</translation>
     </message>
+    <message>
+        <source>This update sends %1 broadcast(s) living 28 days.
+
+Estimated proof of work: about %2 minute(s). Continue?</source>
+        <translation>Cette mise à jour envoie %1 diffusion(s) valable(s) 28 jours.
+
+Preuve de travail estimée : environ %2 minute(s). Continuer ?</translation>
+    </message>
+    <message>
+        <source>Publish mini app update</source>
+        <translation>Publier la mise à jour de la mini-app</translation>
+    </message>
+    <message>
+        <source>Publish mini app</source>
+        <translation>Publier une mini-app</translation>
+    </message>
+    <message>
+        <source>about %1 minute(s)</source>
+        <translation>environ %1 minute(s)</translation>
+    </message>
+    <message>
+        <source>about %1 seconds</source>
+        <translation>environ %1 secondes</translation>
+    </message>
+    <message>
+        <source>Publish mini app &quot;%1&quot; (%2, %3) to your Feed?
+
+Every post of a Feed app lives 28 days. Estimated proof of work: %4.</source>
+        <translation>Publier la mini-app « %1 » (%2, %3) dans votre fil ?
+
+Chaque publication d&apos;une mini-app du fil dure 28 jours. Preuve de travail estimée : %4.</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days (keeps the app available to new subscribers; repeats proof of work for the package and snapshot)</source>
+        <translation>Republier tous les 21 jours (garde l&apos;app disponible pour les nouveaux abonnés ; répète la preuve de travail pour le paquet et l&apos;instantané)</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Publier</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>Supprimer l&apos;application</translation>
+    </message>
+    <message>
+        <source>Remove this mini app, its updates, and its local storage?
+
+Later posts of this app from this author will show only their words.</source>
+        <translation>Supprimer cette mini-app, ses mises à jour et son stockage local ?
+
+Les publications ultérieures de cette app par cet auteur n&apos;afficheront que leur texte.</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1985,6 +2037,10 @@ Preuve de travail estimée : environ %4 secondes.</translation>
         <source>Mailbox key is not in this vault</source>
         <translation>La clé de la boîte aux lettres n’est pas dans ce coffre</translation>
     </message>
+    <message>
+        <source>Invalid broadcast lifetime</source>
+        <translation>Durée de vie de diffusion invalide</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -2073,6 +2129,42 @@ Preuve de travail estimée : environ %4 secondes.</translation>
     <message>
         <source>Already archived</source>
         <translation>Déjà archivée</translation>
+    </message>
+    <message>
+        <source>Mini app options</source>
+        <translation>Options de la mini-app</translation>
+    </message>
+    <message>
+        <source>Free the space (%1)</source>
+        <translation>Libérer l&apos;espace (%1)</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days</source>
+        <translation>Republier tous les 21 jours</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>Supprimer l&apos;application</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Nécessite une version plus récente de ynotbit</translation>
+    </message>
+    <message>
+        <source>Size: %1 · Sender: %2</source>
+        <translation>Taille : %1 · Expéditeur : %2</translation>
+    </message>
+    <message>
+        <source>This sender is not in your contacts.</source>
+        <translation>Cet expéditeur ne figure pas dans vos contacts.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>This app is full and cannot accept more updates.</source>
+        <translation>Cette application est pleine et ne peut plus accepter de mises à jour.</translation>
     </message>
 </context>
 <context>
@@ -4036,6 +4128,38 @@ Preuve de travail estimée : environ %4 secondes.</translation>
     <message>
         <source>The post could not be sent: %1</source>
         <translation>La publication n’a pas pu être envoyée&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>Mini-app…</translation>
+    </message>
+    <message>
+        <source>Publish a mini app</source>
+        <translation>Publier une mini-app</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>Menu des mini-apps</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>Catalogue</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>Sondage</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>Échecs</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>Depuis un fichier…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>Ouvrir une mini-app depuis un dossier…</translation>
     </message>
 </context>
 <context>

@@ -1666,6 +1666,58 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Open a mini app folder</source>
         <translation>미니 앱 폴더 열기</translation>
     </message>
+    <message>
+        <source>This update sends %1 broadcast(s) living 28 days.
+
+Estimated proof of work: about %2 minute(s). Continue?</source>
+        <translation>이 업데이트는 28일간 유지되는 브로드캐스트 %1개를 전송합니다.
+
+예상 작업 증명 시간: 약 %2분. 계속할까요?</translation>
+    </message>
+    <message>
+        <source>Publish mini app update</source>
+        <translation>미니 앱 업데이트 게시</translation>
+    </message>
+    <message>
+        <source>Publish mini app</source>
+        <translation>미니 앱 게시</translation>
+    </message>
+    <message>
+        <source>about %1 minute(s)</source>
+        <translation>약 %1분</translation>
+    </message>
+    <message>
+        <source>about %1 seconds</source>
+        <translation>약 %1초</translation>
+    </message>
+    <message>
+        <source>Publish mini app &quot;%1&quot; (%2, %3) to your Feed?
+
+Every post of a Feed app lives 28 days. Estimated proof of work: %4.</source>
+        <translation>미니 앱 &quot;%1&quot;(%2, %3)을(를) 피드에 게시할까요?
+
+피드 앱의 모든 게시물은 28일간 유지됩니다. 예상 작업 증명 시간: %4.</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days (keeps the app available to new subscribers; repeats proof of work for the package and snapshot)</source>
+        <translation>21일마다 다시 게시 (새 구독자도 앱을 받을 수 있도록 유지하며 패키지와 스냅샷의 작업 증명을 다시 수행합니다)</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>게시</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>앱 제거</translation>
+    </message>
+    <message>
+        <source>Remove this mini app, its updates, and its local storage?
+
+Later posts of this app from this author will show only their words.</source>
+        <translation>이 미니 앱과 업데이트, 로컬 저장소를 제거할까요?
+
+이후 이 작성자의 해당 앱 게시물은 텍스트만 표시됩니다.</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1985,6 +2037,10 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Mailbox key is not in this vault</source>
         <translation>메일함 키가 이 보관함에 없습니다</translation>
     </message>
+    <message>
+        <source>Invalid broadcast lifetime</source>
+        <translation>잘못된 브로드캐스트 유효 기간입니다</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -2073,6 +2129,42 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>Already archived</source>
         <translation>이미 보관됨</translation>
+    </message>
+    <message>
+        <source>Mini app options</source>
+        <translation>미니 앱 옵션</translation>
+    </message>
+    <message>
+        <source>Free the space (%1)</source>
+        <translation>공간 확보 (%1)</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days</source>
+        <translation>21일마다 다시 게시</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>앱 제거</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>최신 버전의 ynotbit이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Size: %1 · Sender: %2</source>
+        <translation>크기: %1 · 보낸 사람: %2</translation>
+    </message>
+    <message>
+        <source>This sender is not in your contacts.</source>
+        <translation>이 보낸 사람은 연락처에 없습니다.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>This app is full and cannot accept more updates.</source>
+        <translation>이 앱이 가득 차서 더 이상 업데이트를 받을 수 없습니다.</translation>
     </message>
 </context>
 <context>
@@ -4036,6 +4128,38 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>The post could not be sent: %1</source>
         <translation>게시물을 보내지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>미니 앱…</translation>
+    </message>
+    <message>
+        <source>Publish a mini app</source>
+        <translation>미니 앱 게시</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>미니 앱 메뉴</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>카탈로그</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>투표</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>체스</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>파일에서…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>폴더에서 미니 앱 열기…</translation>
     </message>
 </context>
 <context>

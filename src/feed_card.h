@@ -8,6 +8,7 @@
 // thousands of rows by their heights needs (a layout that settles later would make every height
 // a guess until then). The rules are the old card's: margins 16/12/16/8, eight pixels between
 // rows, the buttons in as many columns as fit beside the text.
+#include "card_view.h"
 #include "letter_render.h"
 #include "nick_client.h"
 #include <QDateTime>
@@ -17,7 +18,9 @@
 
 class QGridLayout;
 class QLabel;
+class QMenu;
 class QToolButton;
+class QVBoxLayout;
 namespace bm {
 class EllipsisLabel;
 
@@ -63,9 +66,9 @@ class FeedCard : public QFrame {
     // The top line of a card in the Feed: who posted.
     struct Sender {
         QString address;
-        ShownName name;        // the user's name for it and its nickname; empty: show the address only
-        bool askable = false;  // a nickname can be asked for: the query button is there
-        bool asking = false;   // ...and a question is out: it waits
+        ShownName name; // the user's name for it and its nickname; empty: show the address only
+        bool askable = false; // a nickname can be asked for: the query button is there
+        bool asking = false;  // ...and a question is out: it waits
     };
 
     explicit FeedCard(QWidget *parent = nullptr);
@@ -81,6 +84,21 @@ class FeedCard : public QFrame {
     // sender's own view, which has none. `expanded`: the reader asked for all of a long post. Call
     // fitTo() next: the size of a card is not kept.
     void bind(const QVariantMap &letter, const Sender *top, bool dark, bool expanded = false);
+    // Binds a Feed mini-app instance to this card (replacing the fallback body text). Call after
+    // bind() and before fitTo().
+    void bindMiniApp(const QVariantMap &miniApp, CardView::AssetLoader assetLoader = {},
+                     const QVariantMap &savedValues = {});
+    bool hasMiniApp() const {
+        return hasMiniApp_;
+    }
+    QString miniAppInstanceId() const {
+        return miniAppInstanceId_;
+    }
+    QString miniAppFingerprint() const {
+        return miniAppFingerprint_;
+    }
+    QVariantMap miniAppValues() const;
+    static QString makeMiniAppFingerprint(const QVariantMap &miniApp);
     // The reader's choice for a long post: all of it, or its first lines. A card does not choose
     // for itself (its button only asks, see expandRequested): the feed keeps what was chosen,
     // since the card goes on to show other posts.
@@ -141,6 +159,12 @@ class FeedCard : public QFrame {
     void expandRequested(const QString &hash, bool expanded);
     // The card's height changed after fitTo(): its text was replaced, or its time got longer.
     void heightChanged(int height);
+    // Feed mini-app interactions.
+    void openMiniAppRequested(const QString &instanceId);
+    void miniAppEventRequested(const QString &instanceId, const QVariantMap &event);
+    void freeMiniAppSpaceRequested(const QString &instanceId);
+    void setMiniAppRepublishRequested(const QString &instanceId, bool enabled);
+    void removeMiniAppRequested(const QString &instanceId);
 
   private:
     void arrange(int columns);
@@ -148,19 +172,27 @@ class FeedCard : public QFrame {
     void applyStar();
     void placeByline();
     void relayout();
+    void clearMiniApp();
+    int miniAppHeightFor(int width);
 
     QVariantMap letter_;
     QString hash_;
     QDateTime storedAt_;
     Sender sender_;
     bool hasTop_ = false, unread_ = false, starred_ = false, archived_ = false, dark_ = false,
-         fitting_ = false, expanded_ = false, collapsible_ = false;
+         fitting_ = false, expanded_ = false, collapsible_ = false, hasMiniApp_ = false;
     int width_ = 0, columns_ = 1, oneColumnWidth_ = 0, oneColumnHeight_ = 0, bylineY_ = 0,
         innerLeft_ = 0, innerWidth_ = 0;
     QLabel *icon_, *name_, *title_, *dot_, *time_;
     EllipsisLabel *address_;
     QToolButton *topCopy_, *topMessage_, *topAsk_, *more_, *star_, *archive_;
     FeedBody *body_;
+    QWidget *miniAppBox_ = nullptr;   // clipping container for a Feed mini app
+    QWidget *miniAppInner_ = nullptr; // full-height mini-app content inside miniAppBox_
+    QVBoxLayout *miniAppLayout_ = nullptr;
+    CardView *miniAppCardView_ = nullptr;
+    QString miniAppInstanceId_;
+    QString miniAppFingerprint_;
     QWidget *actions_;
     QGridLayout *grid_;
     QList<QToolButton *> buttons_; // copy, open, archive, trash: what is done to the post itself

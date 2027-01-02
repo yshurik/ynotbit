@@ -50,7 +50,7 @@ function(add_coolname target)
  qt_add_resources(${target} "coolname_data" PREFIX "/coolname" BASE ${COOLNAME_DIR}
   FILES ${COOLNAME_DATA} ${COOLNAME_DIR}/excluded.txt)
 endfunction()
-# Built-in mini apps (Poll, Chess) packed from resources into ordinary .ynapp packages.
+# Built-in mini apps (Poll, Chess, Catalog) packed from resources into ordinary .ynapp packages.
 set(MINIAPPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/miniapps)
 file(GLOB_RECURSE MINIAPPS_FILES CONFIGURE_DEPENDS ${MINIAPPS_DIR}/*)
 function(add_builtin_miniapps target)
@@ -186,6 +186,16 @@ add_builtin_miniapps(groups_ui_tests)
 target_link_libraries(groups_ui_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME groups-ui COMMAND groups_ui_tests)
 set_tests_properties(groups-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+qt_add_executable(miniapp_feed_tests tests/miniapp_feed_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session_miniapps.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h
+ assets/icons.qrc
+ third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
+target_include_directories(miniapp_feed_tests PRIVATE third_party/qrcodegen)
+add_coolname(miniapp_feed_tests)
+add_builtin_miniapps(miniapp_feed_tests)
+target_link_libraries(miniapp_feed_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
+add_dependencies(miniapp_feed_tests ynotbit)
+add_test(NAME miniapp-feed COMMAND miniapp_feed_tests $<TARGET_FILE:ynotbit>)
+set_tests_properties(miniapp-feed PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 # README screenshots from demo data; built only on request:
 #   cmake --build build --target readme_screenshots && build/readme_screenshots docs/images
 qt_add_executable(readme_screenshots EXCLUDE_FROM_ALL tools/readme_screenshots.cpp
@@ -211,7 +221,7 @@ qt_add_executable(chat_scroll_bench EXCLUDE_FROM_ALL tools/chat_scroll_bench.cpp
  src/letter_document.cpp src/quoting.cpp src/appearance.cpp src/appearance.h assets/icons.qrc)
 target_include_directories(chat_scroll_bench PRIVATE src)
 target_link_libraries(chat_scroll_bench PRIVATE bmclient Qt6::Widgets)
-foreach(desktop_target ynotbit desktop_tests groups_ui_tests readme_screenshots feed_scroll_bench)
+foreach(desktop_target ynotbit desktop_tests groups_ui_tests miniapp_feed_tests readme_screenshots feed_scroll_bench)
  target_sources(${desktop_target} PRIVATE src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/appbox_client.cpp src/appbox_client.h src/miniapp_dev_dialog.cpp src/miniapp_dev_dialog.h src/new_chat_dialog.cpp src/new_chat_dialog.h
   src/group_dialogs.cpp src/group_dialogs.h src/group_invites_pane.cpp src/group_invites_pane.h
   src/group_pane.cpp src/group_pane.h src/group_about_dialog.cpp src/group_about_dialog.h

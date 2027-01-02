@@ -998,6 +998,7 @@ void Session::tick() {
             flushPendingGroupNames();
             checkGroupEvents();
             processPendingMiniAppUpdates();
+            processDueFeedRepublishes();
             nicks_->tick();
         }
     } catch (const std::exception &e) {

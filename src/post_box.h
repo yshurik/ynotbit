@@ -46,6 +46,7 @@ class PostBox : public QFrame {
     // Opens the box (and focuses the editor) or closes it; the text stays.
     void setExpanded(bool expanded);
     void setDark(bool dark);
+    void setDeveloperMode(bool on);
     // The identities may have changed: the ones to post from, and which one is chosen.
     void refresh();
     // The line that says what a post is doing, from the state of its letter (and the error the
@@ -72,6 +73,10 @@ class PostBox : public QFrame {
     // Open in composer: the text was saved as a draft (a broadcast, as Session::message gives it),
     // the box is empty again, and the window opens the composer for the draft.
     void composerRequested(QVariantMap draft);
+    // Mini app… menu in the Feed post box.
+    void publishBuiltinMiniAppRequested(const QString &from, const QString &builtinId);
+    void publishMiniAppFileRequested(const QString &from);
+    void openMiniAppFolderRequested();
 
   protected:
     bool event(QEvent *event) override;
@@ -152,6 +157,9 @@ class PostBox : public QFrame {
     QProgressBar *sizeBar_;
     QWidget *meter_;
     QToolButton *composerButton_;
+    QToolButton *miniAppButton_ = nullptr;
+    QMenu *miniAppMenu_ = nullptr;
+    QAction *openFolderAction_ = nullptr;
     QPushButton *prompt_, *postButton_;
     QToolButton *identity_;
     QMenu *menu_ = nullptr;

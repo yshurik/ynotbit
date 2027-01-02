@@ -1176,6 +1176,7 @@ void Mailbox::restoreMessage(const std::string &id) {
 
 void Mailbox::deleteMessage(const std::string &id) {
     require(message(id).folder == "Trash", "Move the letter to Trash first");
+    MiniAppStore(*this).deleteByMessageId(id);
     Transaction t(db_);
     Statement jobs(db_, "DELETE FROM network_jobs WHERE owner=?");
     jobs.text(1, id);
@@ -1190,6 +1191,7 @@ void Mailbox::markRead(const std::string &id) {
     Statement s(db_, "UPDATE messages SET unread=0 WHERE hash=? AND unread<>0");
     s.text(1, id);
     s.row();
+    MiniAppStore(*this).clearFeedUnreadByMessage(id);
 }
 
 int Mailbox::markRead(const std::vector<std::string> &ids) {
@@ -1197,6 +1199,7 @@ int Mailbox::markRead(const std::vector<std::string> &ids) {
         return 0;
     Transaction t(db_);
     int changed = 0;
+    MiniAppStore miniApps(*this);
     {
         Statement s(db_, "UPDATE messages SET unread=0 WHERE hash=? AND unread<>0");
         for (const auto &id : ids) {
@@ -1204,6 +1207,7 @@ int Mailbox::markRead(const std::vector<std::string> &ids) {
             s.text(1, id);
             s.row();
             changed += sqlite3_changes(db_);
+            miniApps.clearFeedUnreadByMessage(id);
         }
     }
     t.commit();
@@ -1213,14 +1217,18 @@ int Mailbox::markRead(const std::vector<std::string> &ids) {
 int Mailbox::markAllRead(const std::string &folder, const std::string &recipient) {
     // One statement: the update hook of this connection tells the list of what changed, and a
     // folder with nothing unread changes nothing.
-    Statement s(db_, recipient.empty() ? "UPDATE messages SET unread=0 WHERE folder=?1 AND unread<>0"
-                                       : "UPDATE messages SET unread=0 WHERE folder=?1 AND "
-                                         "recipient=?2 AND unread<>0");
+    Statement s(db_, recipient.empty()
+                         ? "UPDATE messages SET unread=0 WHERE folder=?1 AND unread<>0"
+                         : "UPDATE messages SET unread=0 WHERE folder=?1 AND "
+                           "recipient=?2 AND unread<>0");
     s.text(1, folder);
     if (!recipient.empty())
         s.text(2, recipient);
     s.row();
-    return sqlite3_changes(db_);
+    const int changed = sqlite3_changes(db_);
+    if (folder == "Broadcasts")
+        MiniAppStore(*this).clearFeedUnreadBySender(recipient);
+    return changed;
 }
 
 bool Mailbox::isBroadcastSource(const std::string &address) const {

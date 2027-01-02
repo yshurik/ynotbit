@@ -15,23 +15,25 @@ constexpr int kBottom = 16;     // under the last card
 constexpr int kRight = 8;       // between the cards and the scroll bar
 constexpr int kSpareLimit = 24; // cards kept for later; more are deleted
 constexpr int kLoadAhead = 15;  // the next page is read when the cards come this close to the end
-constexpr int kOverlap = 8;     // rows of what is read that the next page reads again, to find the rows that left
-constexpr int kPasses = 4;      // times a call lays rows out again, as long as that moves anything
+constexpr int kOverlap =
+    8; // rows of what is read that the next page reads again, to find the rows that left
+constexpr int kPasses = 4; // times a call lays rows out again, as long as that moves anything
 constexpr int kRounds = 8;
 
-// The top line of a post in the Feed. `row` is the post as the letter list shows it, which names the
-// sender by what the user calls it and what it calls itself.
+// The top line of a post in the Feed. `row` is the post as the letter list shows it, which names
+// the sender by what the user calls it and what it calls itself.
 FeedCard::Sender senderOf(const QString &address, const QVariantMap &row, bool askable,
                           bool asking) {
     return {address,
-            ShownName{row.value("fromName").toString(), row.value("fromNick").toString(),
-                      row.value("fromNickColor", -1).toInt(), {}},
+            ShownName{row.value("fromName").toString(),
+                      row.value("fromNick").toString(),
+                      row.value("fromNickColor", -1).toInt(),
+                      {}},
             askable, asking};
 }
 } // namespace
 
-QToolButton *actionButton(const QString &name, const QString &icon, const QString &tip,
-                          bool dark) {
+QToolButton *actionButton(const QString &name, const QString &icon, const QString &tip, bool dark) {
     auto b = new QToolButton;
     b->setObjectName(name);
     b->setIcon(materialIcon(icon, iconColor(dark)));
@@ -169,6 +171,12 @@ FeedView::FeedView(Session &session, QWidget *parent) : QWidget(parent), session
     postBox_->hide();
     connect(postBox_, &PostBox::heightChanged, this, &FeedView::headResized);
     connect(postBox_, &PostBox::composerRequested, this, &FeedView::composerRequested);
+    connect(postBox_, &PostBox::publishBuiltinMiniAppRequested, this,
+            &FeedView::publishBuiltinMiniAppRequested);
+    connect(postBox_, &PostBox::publishMiniAppFileRequested, this,
+            &FeedView::publishMiniAppFileRequested);
+    connect(postBox_, &PostBox::openMiniAppFolderRequested, this,
+            &FeedView::openMiniAppFolderRequested);
     // The reader opened the box: all of it in sight, from its top.
     connect(postBox_, &PostBox::opened, this,
             [this] { scroll_->verticalScrollBar()->setValue(0); });
@@ -203,6 +211,9 @@ void FeedView::setDark(bool dark) {
         card->setDark(dark_);
     for (auto card : std::as_const(spare_))
         card->setDark(dark_);
+}
+void FeedView::setDeveloperMode(bool on) {
+    postBox_->setDeveloperMode(on);
 }
 void FeedView::updateHeader() {
     const bool any = !address_.isEmpty();
@@ -468,9 +479,23 @@ FeedCard *FeedView::takeCard() {
             [this](QString hash, bool starred) { star(hash, starred); });
     connect(card, &FeedCard::expandRequested, this,
             [this](QString hash, bool expanded) { setExpanded(hash, expanded); });
+    connect(card, &FeedCard::openMiniAppRequested, this, &FeedView::openMiniAppRequested);
+    connect(card, &FeedCard::miniAppEventRequested, this,
+            [this](const QString &instId, const QVariantMap &event) {
+                if (event.contains("values"))
+                    savedMiniAppValues_[instId] = event.value("values").toMap();
+                emit miniAppEventRequested(instId, event);
+            });
+    connect(card, &FeedCard::freeMiniAppSpaceRequested, this,
+            &FeedView::freeFeedMiniAppSpaceRequested);
+    connect(card, &FeedCard::setMiniAppRepublishRequested, this,
+            &FeedView::setFeedMiniAppRepublishRequested);
+    connect(card, &FeedCard::removeMiniAppRequested, this, &FeedView::removeFeedMiniAppRequested);
     return card;
 }
 void FeedView::releaseCard(FeedCard *card) {
+    if (card->hasMiniApp() && !card->miniAppInstanceId().isEmpty())
+        savedMiniAppValues_[card->miniAppInstanceId()] = card->miniAppValues();
     seenSince_.remove(card->hash());
     card->hide();
     spare_ << card;
@@ -479,15 +504,26 @@ void FeedView::releaseCard(FeedCard *card) {
 }
 void FeedView::bindCard(FeedCard *card, const QVariantMap &letter, const QVariantMap &row,
                         QHash<QString, Ask> &seen) {
-    const bool open = expanded_.contains(letter["hash"].toString());
+    const QString hash = letter["hash"].toString();
+    const bool open = expanded_.contains(hash);
     if (!showsSenders()) { // one sender's view: the header says whose the posts are
         card->bind(letter, nullptr, dark_, open);
-        return;
+    } else {
+        const auto from = letter["from"].toString();
+        const auto ask = askOf(from, seen);
+        const auto top = senderOf(from, row, ask.askable, ask.asking);
+        card->bind(letter, &top, dark_, open);
     }
-    const auto from = letter["from"].toString();
-    const auto ask = askOf(from, seen);
-    const auto top = senderOf(from, row, ask.askable, ask.asking);
-    card->bind(letter, &top, dark_, open);
+    const auto miniApp = session_.miniAppBubbleData(hash);
+    if (!miniApp.isEmpty()) {
+        const QString instId = miniApp.value("instanceId").toString();
+        card->bindMiniApp(
+            miniApp,
+            [this, instId](const QString &assetPath) {
+                return session_.miniAppAsset(instId, assetPath);
+            },
+            savedMiniAppValues_.value(instId));
+    }
 }
 
 // One pass over the rows near the screen (a screen above it and two below): the cards of the rows
@@ -580,8 +616,7 @@ void FeedView::placeCards() {
         settled = !moved && !headDirty_;
         // The next page is read before the end is reached.
         if (hasMore_ && !heights_.empty()) {
-            const int last =
-                heights_.indexAt(bar->value() + 2 * scroll_->viewport()->height());
+            const int last = heights_.indexAt(bar->value() + 2 * scroll_->viewport()->height());
             if (last >= int(hashes_.size()) - kLoadAhead) {
                 const auto before = hashes_.size();
                 loadMore();
@@ -705,7 +740,7 @@ void FeedView::refresh() {
         return;
     if (boxed())
         postBox_->refresh(); // an identity came or went
-    updateAsk(); // a nickname came, or a question went unanswered
+    updateAsk();             // a nickname came, or a question went unanswered
     QStringList newest;
     for (const auto &row : page(0, kPageSize))
         newest << row.toMap()["hash"].toString();
@@ -715,8 +750,18 @@ void FeedView::refresh() {
     for (int i = 0; i < newest.size() && join < 0; ++i)
         if (known_.contains(newest[i]))
             join = i;
-    if (join < 0) {
-        // Nothing in common: the list changed wholesale (or was empty): read it again.
+    bool reordered = false;
+    if (join >= 0) {
+        const int at = int(hashes_.indexOf(newest[join]));
+        for (int row = 0; row < at; ++row) {
+            if (newest.contains(hashes_[row])) {
+                reordered = true;
+                break;
+            }
+        }
+    }
+    if (join < 0 || reordered) {
+        // Nothing in common, or a Feed mini app moved to the top on a new update: read again.
         if (!hashes_.isEmpty() || !newest.isEmpty())
             setSource(address_, label_);
         return;
@@ -779,13 +824,36 @@ void FeedView::refresh() {
             const auto ask = askOf(from, seen);
             card->setSender(senderOf(from, *found, ask.askable, ask.asking));
         }
+        const auto miniApp = session_.miniAppBubbleData(hash);
+        const QString nextFp = FeedCard::makeMiniAppFingerprint(miniApp);
+        if (nextFp != card->miniAppFingerprint()) {
+            const QString instId = miniApp.value("instanceId").toString();
+            if (card->hasMiniApp() && !card->miniAppInstanceId().isEmpty())
+                savedMiniAppValues_[card->miniAppInstanceId()] = card->miniAppValues();
+            if (miniApp.isEmpty()) {
+                card->bindMiniApp({});
+            } else {
+                card->bindMiniApp(
+                    miniApp,
+                    [this, instId](const QString &assetPath) {
+                        return session_.miniAppAsset(instId, assetPath);
+                    },
+                    savedMiniAppValues_.value(instId));
+            }
+            if (width_ > 0) {
+                const int before = card->height();
+                const int after = card->fitTo(width_);
+                if (after != before)
+                    cardResized(card);
+            }
+        }
         card->updateTime(now); // last: a longer time may move the cards, and this one with them
     }
 }
 void FeedView::trackReading() {
     if (!isVisible())
         return;
-    updateAsk(); // a question that went unanswered for an hour is over: the button is back
+    updateAsk();       // a question that went unanswered for an hour is over: the button is back
     updateAskStates(); // ...on the posts of the Feed too
     const auto viewport = scroll_->viewport();
     const QRect seen(QPoint(0, 0), viewport->size());

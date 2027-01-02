@@ -1666,6 +1666,58 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Open a mini app folder</source>
         <translation>ミニアプリフォルダーを開く</translation>
     </message>
+    <message>
+        <source>This update sends %1 broadcast(s) living 28 days.
+
+Estimated proof of work: about %2 minute(s). Continue?</source>
+        <translation>この更新は28日間有効なブロードキャストを %1 件送信します。
+
+推定プルーフオブワーク時間: 約 %2 分。続行しますか？</translation>
+    </message>
+    <message>
+        <source>Publish mini app update</source>
+        <translation>ミニアプリの更新を公開</translation>
+    </message>
+    <message>
+        <source>Publish mini app</source>
+        <translation>ミニアプリを公開</translation>
+    </message>
+    <message>
+        <source>about %1 minute(s)</source>
+        <translation>約 %1 分</translation>
+    </message>
+    <message>
+        <source>about %1 seconds</source>
+        <translation>約 %1 秒</translation>
+    </message>
+    <message>
+        <source>Publish mini app &quot;%1&quot; (%2, %3) to your Feed?
+
+Every post of a Feed app lives 28 days. Estimated proof of work: %4.</source>
+        <translation>ミニアプリ「%1」（%2、%3）をフィードに公開しますか？
+
+フィードアプリの投稿はすべて28日間有効です。推定プルーフオブワーク時間: %4。</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days (keeps the app available to new subscribers; repeats proof of work for the package and snapshot)</source>
+        <translation>21日ごとに再公開する（新規購読者にもアプリを届け続けます。パッケージとスナップショットのプルーフオブワークを再実行します）</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>アプリを削除</translation>
+    </message>
+    <message>
+        <source>Remove this mini app, its updates, and its local storage?
+
+Later posts of this app from this author will show only their words.</source>
+        <translation>このミニアプリ、その更新、およびローカルストレージを削除しますか？
+
+この作成者による今後のこのアプリの投稿はテキストのみ表示されます。</translation>
+    </message>
 </context>
 <context>
     <name>bm::Errors</name>
@@ -1985,6 +2037,10 @@ Estimated proof of work: about %4 seconds.</source>
         <source>Mailbox key is not in this vault</source>
         <translation>メールボックスの鍵がこの保管庫にありません</translation>
     </message>
+    <message>
+        <source>Invalid broadcast lifetime</source>
+        <translation>無効なブロードキャスト有効期間です</translation>
+    </message>
 </context>
 <context>
     <name>bm::FeedView</name>
@@ -2073,6 +2129,42 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>Already archived</source>
         <translation>すでにアーカイブ済み</translation>
+    </message>
+    <message>
+        <source>Mini app options</source>
+        <translation>ミニアプリのオプション</translation>
+    </message>
+    <message>
+        <source>Free the space (%1)</source>
+        <translation>空き容量を増やす (%1)</translation>
+    </message>
+    <message>
+        <source>Publish again every 21 days</source>
+        <translation>21日ごとに再公開する</translation>
+    </message>
+    <message>
+        <source>Remove the app</source>
+        <translation>アプリを削除</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>新しいバージョンの ynotbit が必要です</translation>
+    </message>
+    <message>
+        <source>Size: %1 · Sender: %2</source>
+        <translation>サイズ: %1 · 送信者: %2</translation>
+    </message>
+    <message>
+        <source>This sender is not in your contacts.</source>
+        <translation>この送信者は連絡先に登録されていません。</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>This app is full and cannot accept more updates.</source>
+        <translation>このアプリは上限に達しているため、これ以上更新を受け付けられません。</translation>
     </message>
 </context>
 <context>
@@ -4036,6 +4128,38 @@ Estimated proof of work: about %4 seconds.</source>
     <message>
         <source>The post could not be sent: %1</source>
         <translation>投稿を送信できませんでした：%1</translation>
+    </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>ミニアプリ…</translation>
+    </message>
+    <message>
+        <source>Publish a mini app</source>
+        <translation>ミニアプリを公開</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>ミニアプリメニュー</translation>
+    </message>
+    <message>
+        <source>Catalog</source>
+        <translation>カタログ</translation>
+    </message>
+    <message>
+        <source>Poll</source>
+        <translation>投票</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>チェス</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>ファイルから…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>フォルダーからミニアプリを開く…</translation>
     </message>
 </context>
 <context>

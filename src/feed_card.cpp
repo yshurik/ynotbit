@@ -8,11 +8,18 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <algorithm>
+#include <bmc/bot_trailer.h>
+#include <bmc/card.h>
 #include <cmath>
 
 namespace bm {
@@ -26,6 +33,8 @@ constexpr int kAfterAddress = 6; // between the address and the buttons beside i
 constexpr int kBetweenButtons = 4;
 constexpr int kBeforeMore = 4;     // between a cut post and its "Show more"
 constexpr int kLeastAddress = 120; // the width the address keeps before the name gives way
+constexpr int kMiniAppCutHeight = 420;
+constexpr int kMiniAppMinHidden = 80;
 } // namespace
 
 FeedBody::FeedBody(QWidget *parent) : LetterView(parent) {
@@ -161,9 +170,10 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     body_->setObjectName("feedBody");
     connect(body_, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
         if (url.scheme() == "https" &&
-            QMessageBox::question(this, FeedView::tr("Open link"),
-                                  FeedView::tr("Open this link in your browser?\n%1")
-                                      .arg(url.toDisplayString())) == QMessageBox::Yes)
+            QMessageBox::question(
+                this, FeedView::tr("Open link"),
+                FeedView::tr("Open this link in your browser?\n%1").arg(url.toDisplayString())) ==
+                QMessageBox::Yes)
             QDesktopServices::openUrl(url);
     });
     // The text changed by itself: the card is as tall as the new text needs.
@@ -171,6 +181,15 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
         if (!fitting_ && width_ > 0)
             relayout();
     });
+
+    miniAppBox_ = new QWidget(this);
+    miniAppBox_->setObjectName("feedMiniAppBox");
+    miniAppBox_->hide();
+    miniAppInner_ = new QWidget(miniAppBox_);
+    miniAppInner_->setObjectName("feedMiniAppInner");
+    miniAppLayout_ = new QVBoxLayout(miniAppInner_);
+    miniAppLayout_->setContentsMargins(0, 0, 0, 0);
+    miniAppLayout_->setSpacing(6);
 
     // A long post is cut after its first lines: this asks for the rest, or for the cut again.
     more_ = new QToolButton(this);
@@ -203,7 +222,8 @@ FeedCard::FeedCard(QWidget *parent) : QFrame(parent) {
     auto archive = actionButton("feedArchive", "archive", FeedView::tr("Archive"), dark_);
     archive_ = archive;
     auto trash = actionButton("feedTrash", "delete", FeedView::tr("Trash"), dark_);
-    for (auto [button, folder] : {std::pair{archive, QString("Archive")}, {trash, QString("Trash")}})
+    for (auto [button, folder] :
+         {std::pair{archive, QString("Archive")}, {trash, QString("Trash")}})
         connect(button, &QToolButton::clicked, this,
                 [this, folder] { emit moveRequested(hash_, folder); });
     buttons_ = {copy, open, archive, trash};
@@ -239,6 +259,8 @@ void FeedCard::setDark(bool dark) {
     topAsk_->setIcon(materialIcon("question", color));
     applyStar();
     styleActionGroup(actions_, dark_);
+    if (miniAppCardView_)
+        miniAppCardView_->setDark(dark_);
 }
 
 // The star's icon, tip and name for what the post is now: the outline to keep it, the filled star
@@ -334,8 +356,227 @@ bool FeedCard::titleRepeatsText(const QString &subject, const QString &body) {
     return cut || line.size() == title.size() || !line.at(title.size()).isLetterOrNumber();
 }
 
+void FeedCard::clearMiniApp() {
+    hasMiniApp_ = false;
+    miniAppInstanceId_.clear();
+    miniAppFingerprint_.clear();
+    miniAppCardView_ = nullptr;
+    while (auto *item = miniAppLayout_->takeAt(0)) {
+        if (auto *w = item->widget())
+            delete w;
+        delete item;
+    }
+    miniAppBox_->hide();
+    body_->show();
+}
+
+QVariantMap FeedCard::miniAppValues() const {
+    return miniAppCardView_ ? miniAppCardView_->values() : QVariantMap{};
+}
+
+QString FeedCard::makeMiniAppFingerprint(const QVariantMap &miniApp) {
+    if (miniApp.isEmpty())
+        return {};
+    return miniApp.value("instanceId").toString() + '|' +
+           QString::number(miniApp.value("opened").toBool() ? 1 : 0) + '|' +
+           QString::number(miniApp.value("full").toBool() ? 1 : 0) + '|' +
+           QString::number(miniApp.value("needsNewer").toBool() ? 1 : 0) + '|' +
+           QString::number(miniApp.value("republishEnabled").toBool() ? 1 : 0) + '|' +
+           QString::number(miniApp.value("reclaimableBytes").toLongLong()) + '|' +
+           miniApp.value("error").toString() + '|' + miniApp.value("lastCard").toString();
+}
+
+void FeedCard::bindMiniApp(const QVariantMap &miniApp, CardView::AssetLoader assetLoader,
+                           const QVariantMap &savedValues) {
+    fitting_ = true;
+    clearMiniApp();
+    if (miniApp.isEmpty()) {
+        fitting_ = false;
+        return;
+    }
+
+    hasMiniApp_ = true;
+    miniAppInstanceId_ = miniApp.value("instanceId").toString();
+    miniAppFingerprint_ = makeMiniAppFingerprint(miniApp);
+    body_->hide();
+    miniAppBox_->show();
+
+    const QString instId = miniAppInstanceId_;
+    const QString appName = miniApp.value("name").toString();
+    const QString appVer = miniApp.value("version").toString();
+    const bool needsNewer = miniApp.value("needsNewer").toBool();
+    const bool opened = miniApp.value("opened").toBool();
+    const bool full = miniApp.value("full").toBool();
+    const bool outgoing = miniApp.value("outgoing").toBool();
+    const bool republishOn = miniApp.value("republishEnabled").toBool();
+    const qint64 reclaimable = miniApp.value("reclaimableBytes").toLongLong();
+    const QString appError = miniApp.value("error").toString();
+
+    auto *headWidget = new QWidget(miniAppInner_);
+    auto *headRow = new QHBoxLayout(headWidget);
+    headRow->setContentsMargins(0, 0, 0, 0);
+    headRow->setSpacing(6);
+    const QByteArray iconBytes = miniApp.value("iconBytes").toByteArray();
+    if (!iconBytes.isEmpty()) {
+        const QImage img = decodeCardImage(iconBytes);
+        if (!img.isNull()) {
+            auto *ico = new QLabel(headWidget);
+            ico->setObjectName("feedMiniAppIcon");
+            ico->setPixmap(QPixmap::fromImage(img).scaled(18, 18, Qt::KeepAspectRatio,
+                                                          Qt::SmoothTransformation));
+            ico->setFixedSize(18, 18);
+            headRow->addWidget(ico);
+        }
+    }
+    auto *appTitle = new QLabel(
+        appVer.isEmpty() ? appName : QString("%1 · %2").arg(appName, appVer), headWidget);
+    appTitle->setObjectName("feedMiniAppTitle");
+    appTitle->setTextFormat(Qt::PlainText);
+    appTitle->setStyleSheet("font-weight:600;");
+    headRow->addWidget(appTitle);
+    headRow->addStretch();
+
+    auto *menuBtn = new QToolButton(headWidget);
+    menuBtn->setObjectName("feedMiniAppMenuButton");
+    menuBtn->setText(QStringLiteral("⋯"));
+    menuBtn->setToolTip(FeedView::tr("Mini app options"));
+    menuBtn->setAccessibleName(FeedView::tr("Mini app options"));
+    menuBtn->setAutoRaise(true);
+    menuBtn->setCursor(Qt::PointingHandCursor);
+    menuBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(menuBtn);
+    menu->setObjectName("feedMiniAppMenu");
+    if (reclaimable > 0) {
+        const QString sizeStr =
+            QLocale().formattedDataSize(reclaimable, 0, QLocale::DataSizeTraditionalFormat);
+        auto *freeAct = menu->addAction(FeedView::tr("Free the space (%1)").arg(sizeStr));
+        freeAct->setObjectName("feedMiniAppFreeSpaceAction");
+        connect(freeAct, &QAction::triggered, this,
+                [this, instId] { emit freeMiniAppSpaceRequested(instId); });
+    }
+    if (outgoing) {
+        auto *repubAct = menu->addAction(FeedView::tr("Publish again every 21 days"));
+        repubAct->setObjectName("feedMiniAppRepublishAction");
+        repubAct->setCheckable(true);
+        repubAct->setChecked(republishOn);
+        connect(repubAct, &QAction::toggled, this, [this, instId](bool checked) {
+            emit setMiniAppRepublishRequested(instId, checked);
+        });
+    }
+    auto *removeAct = menu->addAction(FeedView::tr("Remove the app"));
+    removeAct->setObjectName("feedMiniAppRemoveAction");
+    connect(removeAct, &QAction::triggered, this,
+            [this, instId] { emit removeMiniAppRequested(instId); });
+    menuBtn->setMenu(menu);
+    headRow->addWidget(menuBtn);
+    miniAppLayout_->addWidget(headWidget);
+
+    if (needsNewer) {
+        auto *newer = new QLabel(FeedView::tr("Needs a newer ynotbit"), miniAppInner_);
+        newer->setObjectName("feedMiniAppNeedsNewer");
+        newer->setStyleSheet("color:palette(mid);");
+        newer->setWordWrap(true);
+        miniAppLayout_->addWidget(newer);
+    } else if (!opened) {
+        auto *box = new QFrame(miniAppInner_);
+        box->setObjectName("feedMiniAppPlaceholder");
+        box->setStyleSheet("QFrame#feedMiniAppPlaceholder{border:1px solid palette(midlight);"
+                           "border-radius:8px;}");
+        auto *pv = new QVBoxLayout(box);
+        pv->setContentsMargins(10, 8, 10, 8);
+        pv->setSpacing(6);
+        const QString meta =
+            FeedView::tr("Size: %1 · Sender: %2")
+                .arg(QLocale().formattedDataSize(miniApp.value("sizeBytes").toLongLong()),
+                     miniApp.value("sender").toString());
+        auto *metaLbl = new QLabel(meta, box);
+        metaLbl->setObjectName("feedMiniAppMeta");
+        metaLbl->setStyleSheet("color:palette(mid);font-size:12px;");
+        metaLbl->setWordWrap(true);
+        pv->addWidget(metaLbl);
+        if (!miniApp.value("senderIsContact").toBool()) {
+            auto *warn = new QLabel(FeedView::tr("This sender is not in your contacts."), box);
+            warn->setObjectName("feedMiniAppStrangerWarning");
+            warn->setStyleSheet("color:#b76e00;font-size:12px;");
+            warn->setWordWrap(true);
+            pv->addWidget(warn);
+        }
+        auto *openBtn = new QPushButton(FeedView::tr("Open"), box);
+        openBtn->setObjectName("feedMiniAppOpenButton");
+        openBtn->setCursor(Qt::PointingHandCursor);
+        openBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        connect(openBtn, &QPushButton::clicked, this,
+                [this, instId] { emit openMiniAppRequested(instId); });
+        pv->addWidget(openBtn);
+        miniAppLayout_->addWidget(box);
+    } else {
+        if (full) {
+            auto *fullLbl = new QLabel(
+                FeedView::tr("This app is full and cannot accept more updates."), miniAppInner_);
+            fullLbl->setObjectName("feedMiniAppFullNotice");
+            fullLbl->setStyleSheet("color:palette(mid);font-size:12px;");
+            fullLbl->setWordWrap(true);
+            miniAppLayout_->addWidget(fullLbl);
+        }
+        if (!appError.isEmpty()) {
+            auto *errLbl = new QLabel(appError, miniAppInner_);
+            errLbl->setObjectName("feedMiniAppError");
+            errLbl->setStyleSheet("color:#c62828;font-size:12px;");
+            errLbl->setWordWrap(true);
+            miniAppLayout_->addWidget(errLbl);
+        }
+        const QString lastCard = miniApp.value("lastCard").toString();
+        if (!lastCard.isEmpty()) {
+            const auto parsed = bmc::parseCard(lastCard.toStdString());
+            if (parsed.card) {
+                auto *cv = new CardView(miniAppInner_);
+                cv->setObjectName("feedMiniAppCardView");
+                cv->setDark(dark_);
+                if (assetLoader)
+                    cv->setAssetLoader(std::move(assetLoader));
+                if (!savedValues.isEmpty())
+                    cv->setValues(savedValues);
+                cv->setCard(*parsed.card);
+                connect(cv, &CardView::buttonClicked, this,
+                        [this, instId](const QString &, const QString &buttonId, const QString &,
+                                       const QVariantMap &values) {
+                            emit miniAppEventRequested(
+                                instId, {{"type", "button"}, {"id", buttonId}, {"values", values}});
+                        });
+                connect(cv, &CardView::boardClicked, this,
+                        [this, instId](const QString &, const QString &boardId, int cell,
+                                       const QString &, const QVariantMap &values) {
+                            emit miniAppEventRequested(instId, {{"type", "board"},
+                                                                {"id", boardId},
+                                                                {"cell", cell},
+                                                                {"values", values}});
+                        });
+                connect(cv, &CardView::linkClicked, this, [this](const QUrl &url) {
+                    if (url.scheme() == "https" &&
+                        QMessageBox::question(this, FeedView::tr("Open link"),
+                                              FeedView::tr("Open this link in your browser?\n%1")
+                                                  .arg(url.toDisplayString())) == QMessageBox::Yes)
+                        QDesktopServices::openUrl(url);
+                });
+                miniAppCardView_ = cv;
+                miniAppLayout_->addWidget(cv);
+            }
+        }
+    }
+    fitting_ = false;
+}
+
+int FeedCard::miniAppHeightFor(int width) {
+    miniAppInner_->setFixedWidth(width);
+    miniAppLayout_->activate();
+    const int h = miniAppLayout_->hasHeightForWidth() ? miniAppLayout_->totalHeightForWidth(width)
+                                                      : miniAppLayout_->totalSizeHint().height();
+    return std::max(1, h);
+}
+
 void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, bool expanded) {
     fitting_ = true; // what changes here is not news to the card
+    clearMiniApp();
     expanded_ = expanded;
     letter_ = letter;
     hash_ = letter["hash"].toString();
@@ -343,7 +584,13 @@ void FeedCard::bind(const QVariantMap &letter, const Sender *top, bool dark, boo
     setProperty("hash", hash_);
     setProperty("storedAt", storedAt_);
     setDark(dark);
-    const auto subject = letter["subject"].toString(), text = letter["body"].toString();
+    const auto subject = letter["subject"].toString();
+    QString text = letter["body"].toString();
+    // If a Feed mini app was removed, later posts from that author show only their words.
+    if (const auto trailer = bmc::splitBotTrailer(text.toStdString());
+        trailer && trailer->id == bmc::kMiniAppTrailerId) {
+        text = QString::fromStdString(trailer->words);
+    }
     title_->setText(titleRepeatsText(subject, text) ? QString() : subject);
     time_->setText(relativeTime(storedAt_, QDateTime::currentDateTime()));
     time_->setToolTip(letter["received"].toString());
@@ -470,24 +717,48 @@ int FeedCard::fitTo(int width) {
     }
     const int rowHeight = std::max(1, buttons_.first()->sizeHint().height());
     const int oneColumnBody = std::max(1, innerWidth_ - oneColumnWidth_ - kSpacing);
-    const int wholeHeight = body_->heightFor(oneColumnBody);
-    // A long post shows its first lines, as many as one column of the buttons is tall, and a
-    // button for the rest. Not a post that would lose only a line or two: that button would cost
-    // more than it saves. The buttons are in one column beside a cut post, as beside a tall one.
-    const auto cut = body_->cutAt(oneColumnHeight_, kHiddenLines);
-    collapsible_ = cut.hidden >= kHiddenLines;
-    const int oneColumnText = collapsible_ && !expanded_ ? cut.height : wholeHeight;
-    const int rows = collapsible_ ? int(buttons_.size())
-                                  : std::clamp(oneColumnText / rowHeight, 1, int(buttons_.size()));
-    const int columns = (int(buttons_.size()) + rows - 1) / rows; // 1, 2 or 4: full grids
-    if (columns != columns_)
-        arrange(columns);
-    const auto group = actions_->sizeHint();
-    const int bodyWidth = std::max(1, innerWidth_ - group.width() - kSpacing);
-    const int bodyHeight = columns == 1 ? oneColumnText : body_->heightFor(bodyWidth);
-    // Both at the top: the text's height is its own, and a short post would otherwise be centred
-    // in the height the buttons give the row.
-    body_->setGeometry(innerLeft_, y, bodyWidth, bodyHeight);
+    int bodyHeight = 0;
+    int bodyWidth = 0;
+    QSize group;
+    if (hasMiniApp_) {
+        const int wholeHeight = miniAppHeightFor(oneColumnBody);
+        collapsible_ = wholeHeight > (kMiniAppCutHeight + kMiniAppMinHidden);
+        const int oneColumnText = collapsible_ && !expanded_ ? kMiniAppCutHeight : wholeHeight;
+        const int rows = collapsible_
+                             ? int(buttons_.size())
+                             : std::clamp(oneColumnText / rowHeight, 1, int(buttons_.size()));
+        const int columns = (int(buttons_.size()) + rows - 1) / rows;
+        if (columns != columns_)
+            arrange(columns);
+        group = actions_->sizeHint();
+        bodyWidth = std::max(1, innerWidth_ - group.width() - kSpacing);
+        const int fullAppHeight = columns == 1 ? wholeHeight : miniAppHeightFor(bodyWidth);
+        collapsible_ = fullAppHeight > (kMiniAppCutHeight + kMiniAppMinHidden);
+        bodyHeight = collapsible_ && !expanded_ ? kMiniAppCutHeight : fullAppHeight;
+        miniAppInner_->setGeometry(0, 0, bodyWidth, fullAppHeight);
+        miniAppBox_->setGeometry(innerLeft_, y, bodyWidth, bodyHeight);
+    } else {
+        const int wholeHeight = body_->heightFor(oneColumnBody);
+        // A long post shows its first lines, as many as one column of the buttons is tall, and a
+        // button for the rest. Not a post that would lose only a line or two: that button would
+        // cost more than it saves. The buttons are in one column beside a cut post, as beside a
+        // tall one.
+        const auto cut = body_->cutAt(oneColumnHeight_, kHiddenLines);
+        collapsible_ = cut.hidden >= kHiddenLines;
+        const int oneColumnText = collapsible_ && !expanded_ ? cut.height : wholeHeight;
+        const int rows = collapsible_
+                             ? int(buttons_.size())
+                             : std::clamp(oneColumnText / rowHeight, 1, int(buttons_.size()));
+        const int columns = (int(buttons_.size()) + rows - 1) / rows; // 1, 2 or 4: full grids
+        if (columns != columns_)
+            arrange(columns);
+        group = actions_->sizeHint();
+        bodyWidth = std::max(1, innerWidth_ - group.width() - kSpacing);
+        bodyHeight = columns == 1 ? oneColumnText : body_->heightFor(bodyWidth);
+        // Both at the top: the text's height is its own, and a short post would otherwise be
+        // centred in the height the buttons give the row.
+        body_->setGeometry(innerLeft_, y, bodyWidth, bodyHeight);
+    }
     actions_->setGeometry(innerLeft_ + bodyWidth + kSpacing, y, group.width(), group.height());
     grid_->setGeometry(QRect(QPoint(0, 0), group));
     y += std::max(bodyHeight, group.height());

@@ -87,15 +87,35 @@ QString currentUiLang() {
 }
 
 // Conservative rough PoW time estimate in seconds for a chat message of `messageBytes` bytes
-// living for kChatTtlSeconds (4 days).
+// living for 4 days (~1 min at 260 KB on a laptop).
 int estimateChatPowSeconds(size_t messageBytes) {
-    // At 190 KB ZIP (~255 KB base64) a 4-day chat takes roughly ~60 s on a typical laptop CPU.
-    const double scaled = (double(messageBytes) / 260000.0) * 60.0;
+    const double scaled = (double(messageBytes + 1000) / 260000.0) * 60.0;
     return std::max(1, int(std::ceil(scaled)));
 }
 
+// Conservative rough PoW time estimate in seconds for a 28-day Feed broadcast (~6 min at 260 KB
+// on a laptop, per docs/mini-apps.md).
+int estimateFeedPowSeconds(size_t messageBytes) {
+    const double scaled = (double(messageBytes + 1000) / 260000.0) * 360.0;
+    return std::max(1, int(std::ceil(scaled)));
+}
+
+std::pair<int64_t, std::string> replayWatermark(const std::vector<bmc::MiniAppUpdate> &updates) {
+    int64_t maxExp = 0;
+    std::string maxHash;
+    for (const auto &u : updates) {
+        if (maxHash.empty() || u.expiry > maxExp ||
+            (u.expiry == maxExp && u.contentHash > maxHash)) {
+            maxExp = u.expiry;
+            maxHash = u.contentHash;
+        }
+    }
+    return {maxExp, maxHash};
+}
+
 bmc::AppPackageResult buildBuiltinMiniAppPackage(const QString &builtinId) {
-    if (builtinId != QStringLiteral("poll") && builtinId != QStringLiteral("chess"))
+    if (builtinId != QStringLiteral("poll") && builtinId != QStringLiteral("chess") &&
+        builtinId != QStringLiteral("catalog"))
         return {std::nullopt, "Unknown built-in mini app"};
 
     const QString prefix = QStringLiteral(":/miniapps/") + builtinId + '/';
@@ -143,6 +163,10 @@ AppboxClient &Session::appbox() {
 
 void Session::setAppboxProgram(const QString &program, const QStringList &args) {
     appbox().setProgram(program, args);
+}
+
+void Session::setFeedPowConfirmer(FeedPowConfirmer confirmer) {
+    feedPowConfirmer_ = std::move(confirmer);
 }
 
 bool Session::developerMode() const {
@@ -201,6 +225,10 @@ QVariantMap Session::miniAppBubbleData(const QString &messageId) const {
             {"opened", inst->opened},
             {"unread", inst->unread},
             {"full", inst->full},
+            {"feed", inst->feed},
+            {"outgoing", inst->outgoing},
+            {"republishEnabled", inst->republishEnabled},
+            {"reclaimableBytes", qint64(inst->feed ? store.reclaimableBytes(inst->instanceId) : 0)},
             {"lastCard", bridge::fromStd(inst->lastCard)},
             {"error", miniAppErrors_.value(idStr)},
             {"iconBytes", iconBytes},
@@ -284,6 +312,14 @@ QVariantMap Session::inspectMiniAppFile(const QString &filePath) {
     out["version"] = bridge::fromStd(parsed.package->manifest.versionStr);
     out["sizeBytes"] = qint64(parsed.package->zipBytes.size());
     out["estimatedSeconds"] = estimateChatPowSeconds(wireMsg.size());
+    out["estimatedFeedSeconds"] = estimateFeedPowSeconds(wireMsg.size());
+    return out;
+}
+
+QVariantMap Session::inspectFeedMiniAppFile(const QString &filePath) {
+    QVariantMap out = inspectMiniAppFile(filePath);
+    if (out.value("ok").toBool())
+        out["estimatedSeconds"] = out.value("estimatedFeedSeconds");
     return out;
 }
 
@@ -322,6 +358,14 @@ QVariantMap Session::inspectBuiltinMiniApp(const QString &builtinId) {
     out["version"] = bridge::fromStd(parsed.package->manifest.versionStr);
     out["sizeBytes"] = qint64(parsed.package->zipBytes.size());
     out["estimatedSeconds"] = estimateChatPowSeconds(wireMsg.size());
+    out["estimatedFeedSeconds"] = estimateFeedPowSeconds(wireMsg.size());
+    return out;
+}
+
+QVariantMap Session::inspectFeedBuiltinMiniApp(const QString &builtinId) {
+    QVariantMap out = inspectBuiltinMiniApp(builtinId);
+    if (out.value("ok").toBool())
+        out["estimatedSeconds"] = out.value("estimatedFeedSeconds");
     return out;
 }
 
@@ -356,7 +400,113 @@ bool Session::sendBuiltinMiniApp(const QString &from, const QString &peer, const
     return sent;
 }
 
-bool Session::runMiniAppFullReplay(const std::string &instanceId, bool markUnread) {
+bool Session::publishFeedBuiltinMiniApp(const QString &from, const QString &builtinId,
+                                        bool republishEvery21Days, QString *instanceIdOut) {
+    bool sent = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        const auto info = inspectFeedBuiltinMiniApp(builtinId);
+        check(info.value("ok").toBool(), info.value("error").toString());
+        const auto parsed = buildBuiltinMiniAppPackage(builtinId);
+        check(parsed.package.has_value(), bridge::fromStd(parsed.error));
+
+        const std::string fromStd = bridge::toStd(from);
+        const std::string subject = parsed.package->manifest.name;
+        const std::string body =
+            bmc::formatMiniAppPackageMessage(subject, parsed.package->zipBytes);
+        const int64_t tNow = bmc::now();
+        client_->sendFeedBroadcast(fromStd, subject, body, bmc::kMiniAppFeedTtlSeconds, tNow);
+
+        // Follow own address so the Feed shows our published app, matching PostBox::follow().
+        bool alreadySub = false;
+        for (const auto &s : mailboxCore_->subscriptions())
+            if (s.address == fromStd)
+                alreadySub = true;
+        if (!alreadySub)
+            mailboxCore_->subscribe(fromStd, {});
+
+        bmc::MiniAppStore store(*mailboxCore_);
+        store.clearFeedAppRemoved(fromStd, parsed.package->manifest.id);
+        const std::string instId = bmc::feedInstanceId(fromStd, parsed.package->manifest.id);
+        const auto existing = store.instanceById(instId);
+        std::string anchorId;
+        if (!existing) {
+            anchorId = "feedapp-" +
+                       bmc::miniAppContentHash(fromStd, parsed.package->manifest.id, "anchor", 0);
+            mailboxCore_->store(anchorId, fromStd, fromStd, subject, body, -1, "Broadcasts");
+            mailboxCore_->markRead(anchorId);
+        } else {
+            anchorId = existing->messageId;
+        }
+        store.registerFeedPackage(fromStd, anchorId, tNow, true, *parsed.package,
+                                  republishEvery21Days);
+        runMiniAppFullReplay(instId, false);
+        if (instanceIdOut)
+            *instanceIdOut = bridge::fromStd(instId);
+        unreadAt_.reset();
+        refresh();
+        sent = true;
+    });
+    return sent;
+}
+
+bool Session::publishFeedMiniAppFile(const QString &from, const QString &filePath,
+                                     bool republishEvery21Days, QString *instanceIdOut) {
+    bool sent = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        const auto info = inspectFeedMiniAppFile(filePath);
+        check(info.value("ok").toBool(), info.value("error").toString());
+
+        QFile f(filePath);
+        check(f.open(QIODevice::ReadOnly), tr("Could not open package file."));
+        const QByteArray raw = f.readAll();
+        const bmc::ByteView view(reinterpret_cast<const uint8_t *>(raw.constData()),
+                                 size_t(raw.size()));
+        const auto parsed = bmc::parseAppPackage(view);
+        check(parsed.package.has_value(), bridge::fromStd(parsed.error));
+
+        const std::string fromStd = bridge::toStd(from);
+        const std::string subject = parsed.package->manifest.name;
+        const std::string body =
+            bmc::formatMiniAppPackageMessage(subject, parsed.package->zipBytes);
+        const int64_t tNow = bmc::now();
+        client_->sendFeedBroadcast(fromStd, subject, body, bmc::kMiniAppFeedTtlSeconds, tNow);
+
+        bool alreadySub = false;
+        for (const auto &s : mailboxCore_->subscriptions())
+            if (s.address == fromStd)
+                alreadySub = true;
+        if (!alreadySub)
+            mailboxCore_->subscribe(fromStd, {});
+
+        bmc::MiniAppStore store(*mailboxCore_);
+        store.clearFeedAppRemoved(fromStd, parsed.package->manifest.id);
+        const std::string instId = bmc::feedInstanceId(fromStd, parsed.package->manifest.id);
+        const auto existing = store.instanceById(instId);
+        std::string anchorId;
+        if (!existing) {
+            anchorId = "feedapp-" +
+                       bmc::miniAppContentHash(fromStd, parsed.package->manifest.id, "anchor", 0);
+            mailboxCore_->store(anchorId, fromStd, fromStd, subject, body, -1, "Broadcasts");
+            mailboxCore_->markRead(anchorId);
+        } else {
+            anchorId = existing->messageId;
+        }
+        store.registerFeedPackage(fromStd, anchorId, tNow, true, *parsed.package,
+                                  republishEvery21Days);
+        runMiniAppFullReplay(instId, false);
+        if (instanceIdOut)
+            *instanceIdOut = bridge::fromStd(instId);
+        unreadAt_.reset();
+        refresh();
+        sent = true;
+    });
+    return sent;
+}
+
+bool Session::runMiniAppFullReplay(const std::string &instanceId, bool markUnread,
+                                   int rollbackSends) {
     if (!mailboxOpen())
         return false;
     bmc::MiniAppStore store(*mailboxCore_);
@@ -367,12 +517,12 @@ bool Session::runMiniAppFullReplay(const std::string &instanceId, bool markUnrea
     if (!parsed)
         return false;
 
-    const auto updates = store.updatesForInstance(instanceId);
+    const auto updates = store.activeReplayUpdates(instanceId);
     QJsonArray updArr;
     for (const auto &u : updates)
         updArr.append(updateToJson(u));
 
-    const auto reply = appbox().request(QJsonObject{
+    QJsonObject loadReq{
         {"cmd", "load"},
         {"id", bridge::fromStd(inst->instanceId)},
         {"from", bridge::fromStd(inst->sender)},
@@ -384,16 +534,23 @@ bool Session::runMiniAppFullReplay(const std::string &instanceId, bool markUnrea
         {"code", bridge::fromStd(parsed.package->appJs)},
         {"storage", storageToJson(store.storageForInstance(instanceId))},
         {"updates", updArr},
-    });
+    };
+    if (rollbackSends > 0)
+        loadReq.insert("rollbackSends", rollbackSends);
+    if (inst->feed) {
+        loadReq.insert("maxSendBytes", qint64(bmc::kMiniAppMaxFeedUpdateBytes));
+        loadReq.insert("maxSendsPerEvent", qint64(bmc::kMiniAppFeedMaxSendsPerEvent));
+        loadReq.insert("maxSendsPerHour", qint64(bmc::kMiniAppFeedMaxSendsPerHour));
+    }
 
+    const auto reply = appbox().request(loadReq);
     const QString idKey = bridge::fromStd(instanceId);
     if (!reply.ok) {
         miniAppErrors_[idKey] = reply.error;
         return false;
     }
     miniAppErrors_.remove(idKey);
-    const int64_t lastExp = updates.empty() ? 0 : updates.back().expiry;
-    const std::string lastHash = updates.empty() ? std::string() : updates.back().contentHash;
+    const auto [lastExp, lastHash] = replayWatermark(updates);
     store.saveRunResult(instanceId, extractCardJson(reply.body), lastExp, lastHash,
                         extractStorageWrites(reply.body), markUnread);
     return true;
@@ -449,6 +606,8 @@ bool Session::openMiniApp(const QString &instanceId) {
         store.markOpened(idStd);
         ok = runMiniAppFullReplay(idStd, false);
         store.clearUnread(idStd);
+        if (inst->feed && !inst->messageId.empty())
+            mailboxCore_->markRead(inst->messageId);
         unreadAt_.reset();
         refresh();
     });
@@ -488,41 +647,214 @@ bool Session::triggerMiniAppEvent(const QString &instanceId, const QVariantMap &
         }
         miniAppErrors_.remove(instanceId);
 
-        const auto writes = extractStorageWrites(reply.body);
-        const auto card = extractCardJson(reply.body);
-        store.saveRunResult(idStd, card, inst->lastAppliedExpiry, inst->lastAppliedHash, writes,
-                            false);
-        store.clearUnread(idStd);
-
         const auto sends = reply.body.value("sends").toArray();
-        bool sentAny = false;
+        // Pre-format Feed broadcasts and ask confirmation when total PoW exceeds 1 minute.
+        struct PreparedSend {
+            std::string payloadJson;
+            std::string words;
+            std::string msgBody;
+        };
+        std::vector<PreparedSend> prepared;
+        int totalEstSeconds = 0;
         for (const auto &sv : sends) {
             const auto sObj = sv.toObject();
             const auto wrapped =
                 QJsonDocument(QJsonArray{sObj.value("payload")}).toJson(QJsonDocument::Compact);
             if (wrapped.size() < 2)
                 continue;
-            const std::string payloadJson(wrapped.constData() + 1, size_t(wrapped.size() - 2));
-            const std::string words = bridge::toStd(sObj.value("words").toString());
-            const std::string msgBody =
-                bmc::formatMiniAppUpdateMessage(idStd, payloadJson, inst->name, words);
-            const int64_t tNow = bmc::now();
-            const int64_t expires = tNow + bmc::kChatTtlSeconds;
-            client_->sendChat(inst->localAddress, inst->peerAddress, msgBody, tNow);
-            const std::string cHash =
-                bmc::miniAppContentHash(inst->localAddress, inst->peerAddress, msgBody, expires);
-            store.ingestUpdate(inst->localAddress, inst->peerAddress, idStd, cHash,
-                               inst->localAddress, true, tNow, expires, payloadJson);
-            sentAny = true;
+            std::string payloadJson(wrapped.constData() + 1, size_t(wrapped.size() - 2));
+            std::string words = bridge::toStd(sObj.value("words").toString());
+            const std::string wireId = inst->feed ? inst->appId : idStd;
+            std::string msgBody =
+                bmc::formatMiniAppUpdateMessage(wireId, payloadJson, inst->name, words);
+            if (inst->feed)
+                totalEstSeconds += estimateFeedPowSeconds(msgBody.size());
+            prepared.push_back({std::move(payloadJson), std::move(words), std::move(msgBody)});
+        }
+
+        if (inst->feed && !prepared.empty() && totalEstSeconds > 60 && feedPowConfirmer_) {
+            if (!feedPowConfirmer_(totalEstSeconds, int(prepared.size()))) {
+                // Reload instance to discard any unconfirmed in-memory state mutations and undo
+                // the un-sent rate-limit slots.
+                runMiniAppFullReplay(idStd, false, int(prepared.size()));
+                refresh();
+                return;
+            }
+        }
+
+        const auto writes = extractStorageWrites(reply.body);
+        const auto card = extractCardJson(reply.body);
+        store.saveRunResult(idStd, card, inst->lastAppliedExpiry, inst->lastAppliedHash, writes,
+                            false);
+        store.clearUnread(idStd);
+
+        bool sentAny = false;
+        const int64_t tNow = bmc::now();
+        for (const auto &ps : prepared) {
+            if (inst->feed) {
+                if (!inst->outgoing)
+                    continue; // Readers can never send updates in a Feed app.
+                const int64_t expires = tNow + bmc::kMiniAppFeedTtlSeconds;
+                const std::string subject = ps.words.empty() ? inst->name : ps.words;
+                client_->sendFeedBroadcast(inst->localAddress, subject, ps.msgBody,
+                                           bmc::kMiniAppFeedTtlSeconds, tNow);
+                const std::string cHash =
+                    bmc::miniAppContentHash(inst->localAddress, "", ps.msgBody, expires);
+                store.ingestFeedUpdate(inst->localAddress, inst->appId, cHash, tNow, expires,
+                                       ps.payloadJson, true);
+                sentAny = true;
+            } else {
+                const int64_t expires = tNow + bmc::kChatTtlSeconds;
+                client_->sendChat(inst->localAddress, inst->peerAddress, ps.msgBody, tNow);
+                const std::string cHash = bmc::miniAppContentHash(
+                    inst->localAddress, inst->peerAddress, ps.msgBody, expires);
+                store.ingestUpdate(inst->localAddress, inst->peerAddress, idStd, cHash,
+                                   inst->localAddress, true, tNow, expires, ps.payloadJson);
+                sentAny = true;
+            }
         }
         if (sentAny)
             processPendingMiniAppUpdates(false);
 
-        if (reply.body.value("openChat").toBool(false))
-            emit miniAppOpenChatRequested(bridge::fromStd(inst->localAddress),
-                                          bridge::fromStd(inst->sender));
+        if (reply.body.value("openChat").toBool(false)) {
+            std::string localAddr = inst->localAddress;
+            if (inst->feed && !inst->outgoing && vaultCore_->unlocked()) {
+                localAddr.clear();
+                for (const auto &id : vaultCore_->identities()) {
+                    if (!id.chan) {
+                        localAddr = id.address;
+                        break;
+                    }
+                }
+            }
+            if (!localAddr.empty())
+                emit miniAppOpenChatRequested(bridge::fromStd(localAddr),
+                                              bridge::fromStd(inst->sender));
+        }
 
         unreadAt_.reset();
+        refresh();
+        ok = true;
+    });
+    return ok;
+}
+
+bool Session::republishFeedMiniApp(const QString &instanceId) {
+    bool ok = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        const std::string idStd = bridge::toStd(instanceId);
+        bmc::MiniAppStore store(*mailboxCore_);
+        const auto inst = store.instanceById(idStd);
+        check(inst.has_value() && inst->feed && inst->outgoing, tr("Mini app not found"));
+        const auto parsed = bmc::parseAppPackage(inst->pkgZip);
+        check(parsed.package.has_value(), bridge::fromStd(parsed.error));
+
+        // Ensure the instance is loaded with its latest state before requesting a snapshot.
+        auto snapReply = appbox().request(QJsonObject{{"cmd", "snapshot"}, {"id", instanceId}});
+        if (!snapReply.ok && snapReply.error == QStringLiteral("Instance not loaded")) {
+            if (runMiniAppFullReplay(idStd, false))
+                snapReply = appbox().request(QJsonObject{{"cmd", "snapshot"}, {"id", instanceId}});
+        }
+
+        const int64_t tNow = bmc::now();
+        const int64_t expires = tNow + bmc::kMiniAppFeedTtlSeconds;
+
+        // 1. Republish the newest package (28-day TTL).
+        const std::string pkgBody = bmc::formatMiniAppPackageMessage(inst->name, inst->pkgZip);
+        client_->sendFeedBroadcast(inst->localAddress, inst->name, pkgBody,
+                                   bmc::kMiniAppFeedTtlSeconds, tNow);
+
+        // 2. Publish snapshot pages if the app implements onSnapshot() and returned pages.
+        int64_t nextN = std::max<int64_t>(1, inst->nextSnapshotN);
+        if (snapReply.ok && snapReply.body.value("pages").isArray()) {
+            const auto pages = snapReply.body.value("pages").toArray();
+            if (!pages.isEmpty() && pages.size() <= bmc::kMiniAppMaxSnapshotPages) {
+                const int totalPages = int(pages.size());
+                for (int i = 0; i < totalPages; ++i) {
+                    const auto wrapped =
+                        QJsonDocument(QJsonArray{pages.at(i)}).toJson(QJsonDocument::Compact);
+                    if (wrapped.size() < 2)
+                        continue;
+                    const std::string payloadJson(wrapped.constData() + 1,
+                                                  size_t(wrapped.size() - 2));
+                    const bmc::MiniAppSnapshotMeta meta{nextN, i + 1, totalPages};
+                    const std::string words =
+                        "Snapshot " + std::to_string(nextN) + " (" + std::to_string(i + 1) + "/" +
+                        std::to_string(totalPages) + ") of «" + inst->name + "»";
+                    const std::string msgBody = bmc::formatMiniAppUpdateMessage(
+                        inst->appId, payloadJson, inst->name, words, meta);
+                    client_->sendFeedBroadcast(inst->localAddress, inst->name, msgBody,
+                                               bmc::kMiniAppFeedTtlSeconds, tNow);
+                    const std::string cHash =
+                        bmc::miniAppContentHash(inst->localAddress, "", msgBody, expires);
+                    store.ingestFeedUpdate(inst->localAddress, inst->appId, cHash, tNow, expires,
+                                           payloadJson, true, meta);
+                }
+                ++nextN;
+            }
+        }
+
+        store.recordPublished(idStd, tNow, nextN);
+        runMiniAppFullReplay(idStd, false);
+        unreadAt_.reset();
+        refresh();
+        ok = true;
+    });
+    return ok;
+}
+
+int Session::processDueFeedRepublishes() {
+    if (!mailboxOpen() || !vaultCore_->unlocked())
+        return 0;
+    int published = 0;
+    try {
+        bmc::MiniAppStore store(*mailboxCore_);
+        const auto due = store.dueRepublishInstances(bmc::now());
+        for (const auto &inst : due) {
+            if (republishFeedMiniApp(bridge::fromStd(inst.instanceId)))
+                ++published;
+        }
+    } catch (const std::exception &) {
+        // Keep trying on subsequent ticks.
+    }
+    return published;
+}
+
+qint64 Session::freeFeedMiniAppSpace(const QString &instanceId) {
+    qint64 freed = 0;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        bmc::MiniAppStore store(*mailboxCore_);
+        freed = qint64(store.freeOldSnapshots(bridge::toStd(instanceId)));
+        refresh();
+    });
+    return freed;
+}
+
+bool Session::removeFeedMiniApp(const QString &instanceId) {
+    bool ok = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        const std::string idStd = bridge::toStd(instanceId);
+        bmc::MiniAppStore store(*mailboxCore_);
+        store.removeFeedApp(idStd);
+        if (appbox_ && appbox_->isRunning())
+            appbox_->request(QJsonObject{{"cmd", "unload"}, {"id", instanceId}});
+        miniAppErrors_.remove(instanceId);
+        unreadAt_.reset();
+        refresh();
+        ok = true;
+    });
+    return ok;
+}
+
+bool Session::setFeedMiniAppRepublish(const QString &instanceId, bool enabled) {
+    bool ok = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        bmc::MiniAppStore store(*mailboxCore_);
+        store.setRepublishEnabled(bridge::toStd(instanceId), enabled);
         refresh();
         ok = true;
     });

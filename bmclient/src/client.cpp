@@ -2,6 +2,7 @@
 #include <bmc/client.h>
 #include <bmc/error.h>
 #include <bmc/identity.h>
+#include <bmc/miniapp.h>
 #include <bmc/text.h>
 #include <bmc/wire.h>
 #include <set>
@@ -153,6 +154,28 @@ void Client::sendLetter(const std::string &id, int64_t now) {
     if (kind != "broadcast")
         watchPerson(m.to);
     Delivery::rereadKept(*mailbox_); // the recipient's key may already be kept
+}
+
+std::string Client::sendFeedBroadcast(const std::string &from, const std::string &subject,
+                                      const std::string &body, int64_t ttlSeconds, int64_t now) {
+    require(mailbox_->isOpen(), "Open a mailbox first");
+    bool own = false, chan = false;
+    for (const auto &i : vault_->identities())
+        if (i.address == from) {
+            own = true;
+            chan = i.chan;
+        }
+    require(own, "Choose a sender from this vault");
+    require(!chan, "A chan cannot send public mail");
+    require(ttlSeconds > 0 && ttlSeconds <= kMiniAppFeedTtlSeconds, "Invalid broadcast lifetime");
+    require(subject.find_first_of("\r\n") == std::string::npos, "Subject must be one line");
+    require(!text::trim(body).empty(), "Write a message before sending");
+    require(letterTextBytes(subject, body) <= kMaxLetterText, "Letter is too large");
+    const std::string id = mailbox_->saveDraft({}, from, {}, subject, body);
+    mailbox_->setSetting("draftkind:" + id, "broadcast");
+    mailbox_->queueDraft(id, "broadcast", now + ttlSeconds);
+    Delivery::rereadKept(*mailbox_);
+    return id;
 }
 
 bool Client::watchPerson(const std::string &address) {
