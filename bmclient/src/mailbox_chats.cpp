@@ -2,10 +2,13 @@
 // network works through. This is src/chat_store.cpp of the previous release, character for
 // character, plus the chat halves of outbox(), outgoing() and acknowledge() (mailbox.cpp).
 #include <algorithm>
+#include <bmc/bot_trailer.h>
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
 #include <bmc/error.h>
 #include <bmc/mailbox.h>
+#include <bmc/miniapp.h>
+#include <bmc/miniapp_store.h>
 #include <bmc/random.h>
 #include <bmc/sqlite.h>
 #include <bmc/text.h>
@@ -36,6 +39,13 @@ const char *kChatOutboxColumns =
     "o.id,'direct',o.state,o.error,o.object_hash,o.ack_token,o.ack_object,"
     "o.expires,o.next_attempt,o.attempts,m.local_address,m.peer_address,m.seqno,"
     "m.body,m.received FROM chat_outbox o JOIN chat_messages m ON m.id=o.id";
+
+std::optional<MiniAppTrailer> miniAppTrailerOf(std::string_view body) {
+    const auto trailer = splitBotTrailer(body);
+    if (!trailer || trailer->id != kMiniAppTrailerId)
+        return std::nullopt;
+    return parseMiniAppTrailer(trailer->json);
+}
 } // namespace
 
 std::vector<OutboxItem> Mailbox::outboxChats() const {
@@ -178,6 +188,17 @@ void Mailbox::storeChat(const std::string &id, const std::string &sender,
                               " s before it was read");
     const auto local = outgoing ? sender : recipient, peer = outgoing ? recipient : sender;
     const char *direction = outgoing ? "out" : "in";
+    // Incoming mini-app updates live with their instance (miniapp_updates), never as chat bubbles.
+    const auto miniApp = miniAppTrailerOf(body);
+    if (miniApp && miniApp->kind == MiniAppTrailerKind::Update) {
+        if (miniApp->payloadJson.size() <= kMiniAppMaxChatUpdateBytes) {
+            const auto contentHash = miniAppContentHash(sender, recipient, body, expires);
+            MiniAppStore(*this).ingestUpdate(local, peer, miniApp->instanceId, contentHash, sender,
+                                             outgoing, expires - kChatTtlSeconds, expires,
+                                             miniApp->payloadJson, miniApp->snapshot);
+        }
+        return;
+    }
     Statement s(db_, "INSERT OR IGNORE INTO "
                      "chat_messages(id,local_address,peer_address,direction,seqno,body,received,"
                      "expires,state,unread) "
@@ -193,6 +214,14 @@ void Mailbox::storeChat(const std::string &id, const std::string &sender,
     s.number(9, outgoing ? 0 : 1);
     s.row();
     if (sqlite3_changes(db_) > 0) {
+        if (miniApp && miniApp->kind == MiniAppTrailerKind::Package) {
+            if (const auto parsed = parseAppPackage(miniApp->pkgZip)) {
+                const auto instId = miniAppContentHash(sender, recipient, body, expires);
+                MiniAppStore(*this).registerPackage(local, peer, id, instId, sender,
+                                                    expires - kChatTtlSeconds, outgoing,
+                                                    *parsed.package);
+            }
+        }
         if (!outgoing) {
             ++incomingChats_;
             noteArrival(sender);
@@ -256,31 +285,28 @@ ImportCounts Mailbox::importChats(const std::vector<ImportedChat> &chats) {
 std::vector<ChatMessage> Mailbox::chatMessages(const std::string &local, const std::string &peer,
                                                int limit, bool *more) const {
     std::vector<ChatMessage> result;
-    // A window is the newest messages, read newest first off the conversation's index, one
-    // more than asked for to know whether older ones are left, and turned around.
-    Statement s(
-        db_,
-        limit > 0
-            ? "SELECT id,local_address,peer_address,direction,seqno,body,received,expires,state "
-              "FROM chat_messages WHERE local_address=? AND peer_address=? "
-              "ORDER BY received DESC,rowid DESC LIMIT ?"
-            : "SELECT id,local_address,peer_address,direction,seqno,body,received,expires,state "
-              "FROM chat_messages WHERE local_address=? AND peer_address=? "
-              "ORDER BY received,rowid");
+    // A window is the newest visible messages (outgoing mini-app updates travel through
+    // chat_outbox, so they are skipped here), read newest first off the conversation's index.
+    Statement s(db_, "SELECT id,local_address,peer_address,direction,seqno,body,received,expires,"
+                     "state FROM chat_messages WHERE local_address=? AND peer_address=? "
+                     "ORDER BY received DESC,rowid DESC");
     s.text(1, local);
     s.text(2, peer);
-    if (limit > 0)
-        s.number(3, int64_t(limit) + 1);
-    while (s.row())
-        result.push_back(ChatMessage{s.text(0), s.text(1), s.text(2), s.text(5), s.text(8),
-                                     s.number(4), s.number(6), s.number(7), s.text(3) == "out"});
-    if (more)
-        *more = limit > 0 && int(result.size()) > limit;
-    if (limit > 0) {
-        if (int(result.size()) > limit)
-            result.pop_back();
-        std::reverse(result.begin(), result.end());
+    bool hasMore = false;
+    while (s.row()) {
+        const auto body = s.text(5);
+        if (const auto ma = miniAppTrailerOf(body); ma && ma->kind == MiniAppTrailerKind::Update)
+            continue;
+        if (limit > 0 && int(result.size()) >= limit) {
+            hasMore = true;
+            break;
+        }
+        result.push_back(ChatMessage{s.text(0), s.text(1), s.text(2), body, s.text(8), s.number(4),
+                                     s.number(6), s.number(7), s.text(3) == "out"});
     }
+    if (more)
+        *more = hasMore;
+    std::reverse(result.begin(), result.end());
     return result;
 }
 
@@ -340,6 +366,17 @@ bool Mailbox::markChatMessageRead(const std::string &id) {
     s.text(1, id);
     s.row();
     return sqlite3_changes(db_) > 0;
+}
+
+bool Mailbox::deleteChatMessage(const std::string &id) {
+    Transaction t(db_);
+    MiniAppStore(*this).deleteByMessageId(id);
+    Statement s(db_, "DELETE FROM chat_messages WHERE id=?");
+    s.text(1, id);
+    s.row();
+    const bool deleted = sqlite3_changes(db_) > 0;
+    t.commit();
+    return deleted;
 }
 
 void Mailbox::endChatDeliveries(int64_t time) {

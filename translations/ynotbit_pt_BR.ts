@@ -359,6 +359,62 @@
         <source>Asked a nickbot. The answer takes a few minutes.</source>
         <translation>Pergunta enviada a um nickbot. A resposta leva alguns minutos.</translation>
     </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>Miniaplicativo…</translation>
+    </message>
+    <message>
+        <source>Send a mini app</source>
+        <translation>Enviar um miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>Menu de miniaplicativos</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>De um arquivo…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>Abrir um miniaplicativo de uma pasta…</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>Atualizado</translation>
+    </message>
+    <message>
+        <source>Mini app updated</source>
+        <translation>Miniaplicativo atualizado</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>Excluir miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Requer uma versão mais recente do ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 · from %2</source>
+        <translation>%1 · de %2</translation>
+    </message>
+    <message>
+        <source>From someone not in your contacts</source>
+        <translation>De alguém que não está nos seus contatos</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>Abrir %1</translation>
+    </message>
+    <message>
+        <source>This app is full and accepts no more updates.</source>
+        <translation>Este aplicativo está cheio e não aceita mais atualizações.</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>
@@ -1565,6 +1621,42 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
     <message>
         <source>Public group</source>
         <translation>Grupo público</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>Excluir miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Delete this mini app, its updates, and its local storage?</source>
+        <translation>Excluir este miniaplicativo, suas atualizações e seu armazenamento local?</translation>
+    </message>
+    <message>
+        <source>Choose a mini app package</source>
+        <translation>Escolher um pacote de miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Mini app packages (*.ynapp *.zip)</source>
+        <translation>Pacotes de miniaplicativo (*.ynapp *.zip)</translation>
+    </message>
+    <message>
+        <source>Invalid mini app</source>
+        <translation>Miniaplicativo inválido</translation>
+    </message>
+    <message>
+        <source>Send mini app &quot;%1&quot; (%2, %3)?
+
+Estimated proof of work: about %4 seconds.</source>
+        <translation>Enviar o miniaplicativo &quot;%1&quot; (%2, %3)?
+
+Prova de trabalho estimada: cerca de %4 segundos.</translation>
+    </message>
+    <message>
+        <source>Send mini app</source>
+        <translation>Enviar miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Open a mini app folder</source>
+        <translation>Abrir uma pasta de miniaplicativo</translation>
     </message>
 </context>
 <context>
@@ -3212,6 +3304,45 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
     </message>
 </context>
 <context>
+    <name>bm::MiniAppDevDialog</name>
+    <message>
+        <source>Mini app developer preview</source>
+        <translation>Prévia de desenvolvedor de miniaplicativo</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Recarregar</translation>
+    </message>
+    <message>
+        <source>Console log (nothing is sent over the network)</source>
+        <translation>Registro do console (nada é enviado pela rede)</translation>
+    </message>
+    <message>
+        <source>Package error: %1</source>
+        <translation>Erro de pacote: %1</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Requer uma versão mais recente do ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 %2 · %3</source>
+        <translation>%1 %2 · %3</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Erro: %1</translation>
+    </message>
+    <message>
+        <source>[local] openChat() requested</source>
+        <translation>[local] openChat() solicitado</translation>
+    </message>
+    <message>
+        <source>[local send, not transmitted] %1 %2</source>
+        <translation>[envio local, não transmitido] %1 %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -4698,6 +4829,30 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
         <source>Invitation could not be opened</source>
         <translation>Não foi possível abrir o convite</translation>
     </message>
+    <message>
+        <source>Could not open package file.</source>
+        <translation>Não foi possível abrir o arquivo do pacote.</translation>
+    </message>
+    <message>
+        <source>Mini-app package exceeds 190 000 bytes.</source>
+        <translation>O pacote de miniaplicativo excede 190 000 bytes.</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Requer uma versão mais recente do ynotbit</translation>
+    </message>
+    <message>
+        <source>Mini-app package does not fit in a chat message.</source>
+        <translation>O pacote de miniaplicativo não cabe em uma mensagem de chat.</translation>
+    </message>
+    <message>
+        <source>Mini app not found</source>
+        <translation>Miniaplicativo não encontrado</translation>
+    </message>
+    <message>
+        <source>Mini app is not open</source>
+        <translation>O miniaplicativo não está aberto</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>
@@ -5036,6 +5191,18 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
     <message>
         <source>Sound themes (*.zip)</source>
         <translation>Temas de som (*.zip)</translation>
+    </message>
+    <message>
+        <source>Mini apps</source>
+        <translation>Miniaplicativos</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Modo desenvolvedor</translation>
+    </message>
+    <message>
+        <source>Adds &quot;Open a mini app from a folder…&quot; to the chat composer to test mini apps locally with console logs and without sending anything over the network.</source>
+        <translation>Adiciona &quot;Abrir um miniaplicativo de uma pasta…&quot; ao campo de chat para testar miniaplicativos localmente com registros de console e sem enviar nada pela rede.</translation>
     </message>
 </context>
 <context>

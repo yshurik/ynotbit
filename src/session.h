@@ -15,6 +15,7 @@
 #include <bmc/node_watch.h>
 #include <utility>
 namespace bm {
+class AppboxClient;
 class NickClient;
 // What is unread, by the rail's pages: the letters of Inbox, Channels and Subscriptions (the
 // Broadcasts folder), and the chat messages.
@@ -96,6 +97,11 @@ class Session : public QObject {
     void flushPendingGroupNames();
     void checkGroupEvents();
     int groupUnreadTotal() const;
+    int miniAppUnreadTotal() const;
+    QVariantMap miniAppBubbleData(const QString &messageId) const;
+    bool runMiniAppFullReplay(const std::string &instanceId, bool markUnread);
+    std::unique_ptr<AppboxClient> appbox_;
+    QHash<QString, QString> miniAppErrors_;
     QStringList ownedOpenGroups(const QString &address) const;
     void bindMailboxToCache();
     void startNode();
@@ -574,6 +580,20 @@ class Session : public QObject {
     QString groupNameMismatchWarning(const QString &address) const;
     void setGroupNameMismatchWarning(const QString &address, const QString &warning);
 
+    // Mini apps (docs/mini-apps.md).
+    AppboxClient &appbox();
+    void setAppboxProgram(const QString &program, const QStringList &args = {"--appbox"});
+    bool developerMode() const;
+    void setDeveloperMode(bool on);
+    QVariantMap inspectMiniAppFile(const QString &filePath);
+    bool sendMiniAppFile(const QString &from, const QString &peer, const QString &filePath,
+                         QString *instanceIdOut = nullptr);
+    bool openMiniApp(const QString &instanceId);
+    bool triggerMiniAppEvent(const QString &instanceId, const QVariantMap &event);
+    void processPendingMiniAppUpdates(bool markUnread = true);
+    QByteArray miniAppAsset(const QString &instanceId, const QString &assetPath) const;
+    bool deleteMiniAppMessage(const QString &messageId);
+
     Q_INVOKABLE void clearError() {
         error_.clear();
         emit changed();
@@ -587,6 +607,7 @@ class Session : public QObject {
     void incomingGroupRequest(QString group);
     void groupKeyLeaked(QString group, qint64 chanNumber);
     void groupsChanged();
+    void miniAppOpenChatRequested(QString local, QString peer);
     void messageRead(QString id);
     void locked();
     void aboutToCloseMailbox();

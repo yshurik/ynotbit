@@ -555,8 +555,29 @@ ChatsPane::ChatsPane(QWidget *parent) : QWidget(parent) {
     card_ = new QFrame;
     card_->setObjectName("chatCard");
     auto cardLayout = new QHBoxLayout(card_);
-    cardLayout->setContentsMargins(16, 6, 6, 6);
+    cardLayout->setContentsMargins(10, 6, 6, 6);
     cardLayout->setSpacing(8);
+    miniAppBtn_ = new QToolButton;
+    miniAppBtn_->setObjectName("chatMiniAppButton");
+    miniAppBtn_->setText(tr("Mini app…"));
+    miniAppBtn_->setToolTip(tr("Send a mini app"));
+    miniAppBtn_->setAccessibleName(tr("Mini app menu"));
+    miniAppBtn_->setPopupMode(QToolButton::InstantPopup);
+    miniAppBtn_->setAutoRaise(true);
+    miniAppBtn_->setCursor(Qt::PointingHandCursor);
+    miniAppMenu_ = new QMenu(miniAppBtn_);
+    miniAppMenu_->setObjectName("chatMiniAppMenu");
+    auto *fromFileAction = miniAppMenu_->addAction(tr("From a file…"));
+    connect(fromFileAction, &QAction::triggered, this, [this] {
+        if (!contact_.isEmpty() && !identity_.isEmpty())
+            emit sendMiniAppFileRequested(identity_);
+    });
+    openFolderAction_ = miniAppMenu_->addAction(tr("Open a mini app from a folder…"));
+    openFolderAction_->setVisible(false);
+    connect(openFolderAction_, &QAction::triggered, this,
+            [this] { emit openMiniAppFolderRequested(); });
+    miniAppBtn_->setMenu(miniAppMenu_);
+    cardLayout->addWidget(miniAppBtn_, 0, Qt::AlignBottom);
     input_ = new QPlainTextEdit;
     input_->setObjectName("chatComposer");
     input_->setFrameShape(QFrame::NoFrame);
@@ -726,9 +747,136 @@ ChatsPane::Row ChatsPane::makeRow(const QVariantMap &item) {
     bubbleLayout->setContentsMargins(12, 8, 12, 8);
     const auto bodyText = item.value("body").toString();
     const auto json = item.value("json").toString();
-    const auto card = (!outgoing && !json.isEmpty()) ? bmc::parseCardFromTrailer(json.toStdString())
-                                                     : std::nullopt;
-    if (!bodyText.trimmed().isEmpty() || !card) {
+    const auto miniApp = item.value("miniapp").toMap();
+    const bool hasMiniApp = !miniApp.isEmpty();
+    const auto card = (!outgoing && !hasMiniApp && !json.isEmpty())
+                          ? bmc::parseCardFromTrailer(json.toStdString())
+                          : std::nullopt;
+    if (hasMiniApp) {
+        const QString instId = miniApp.value("instanceId").toString();
+        const QString appName = miniApp.value("name").toString();
+        const QString appVer = miniApp.value("version").toString();
+        const bool needsNewer = miniApp.value("needsNewer").toBool();
+        const bool opened = miniApp.value("opened").toBool();
+        const bool unread = miniApp.value("unread").toBool();
+        const bool full = miniApp.value("full").toBool();
+        const QString appError = miniApp.value("error").toString();
+
+        auto *header = new QHBoxLayout;
+        header->setContentsMargins(0, 0, 0, 4);
+        header->setSpacing(6);
+        const QByteArray iconBytes = miniApp.value("iconBytes").toByteArray();
+        if (!iconBytes.isEmpty()) {
+            const QImage img = decodeCardImage(iconBytes);
+            if (!img.isNull()) {
+                auto *ico = new QLabel(bubble);
+                ico->setObjectName("miniAppIcon");
+                ico->setPixmap(QPixmap::fromImage(img).scaled(20, 20, Qt::KeepAspectRatio,
+                                                              Qt::SmoothTransformation));
+                header->addWidget(ico);
+            }
+        }
+        auto *title = new QLabel(appVer.isEmpty() ? appName : appName + " " + appVer, bubble);
+        title->setObjectName("miniAppTitle");
+        header->addWidget(title);
+        if (unread) {
+            auto *dot = new QLabel(QStringLiteral("●"), bubble);
+            dot->setObjectName("miniAppUnreadDot");
+            dot->setToolTip(tr("Updated"));
+            dot->setAccessibleName(tr("Mini app updated"));
+            header->addWidget(dot);
+        }
+        header->addStretch(1);
+        auto *delBtn = new QToolButton(bubble);
+        delBtn->setObjectName("miniAppDeleteButton");
+        delBtn->setText(QStringLiteral("×"));
+        delBtn->setToolTip(tr("Delete mini app"));
+        delBtn->setAccessibleName(tr("Delete mini app"));
+        delBtn->setAutoRaise(true);
+        delBtn->setCursor(Qt::PointingHandCursor);
+        const QString msgId = row.id;
+        connect(delBtn, &QToolButton::clicked, this,
+                [this, msgId] { emit deleteMiniAppRequested(msgId); });
+        header->addWidget(delBtn);
+        bubbleLayout->addLayout(header);
+
+        if (needsNewer) {
+            auto *newer = new QLabel(tr("Needs a newer ynotbit"), bubble);
+            newer->setObjectName("miniAppNeedsNewer");
+            newer->setWordWrap(true);
+            bubbleLayout->addWidget(newer);
+        } else if (!opened) {
+            auto *box = new QFrame(bubble);
+            box->setObjectName("miniAppPlaceholder");
+            auto *v = new QVBoxLayout(box);
+            v->setContentsMargins(10, 8, 10, 8);
+            v->setSpacing(6);
+            const QString meta =
+                tr("%1 · from %2")
+                    .arg(QLocale().formattedDataSize(miniApp.value("sizeBytes").toLongLong()),
+                         miniApp.value("sender").toString());
+            auto *metaLbl = new QLabel(meta, box);
+            metaLbl->setObjectName("miniAppMeta");
+            metaLbl->setWordWrap(true);
+            v->addWidget(metaLbl);
+            if (!miniApp.value("senderIsContact").toBool()) {
+                auto *warn = new QLabel(tr("From someone not in your contacts"), box);
+                warn->setObjectName("miniAppStrangerWarning");
+                warn->setWordWrap(true);
+                v->addWidget(warn);
+            }
+            auto *openBtn = new QPushButton(tr("Open"), box);
+            openBtn->setObjectName("miniAppOpenButton");
+            openBtn->setCursor(Qt::PointingHandCursor);
+            openBtn->setAccessibleName(tr("Open %1").arg(appName));
+            connect(openBtn, &QPushButton::clicked, this,
+                    [this, instId] { emit openMiniAppRequested(instId); });
+            v->addWidget(openBtn, 0, Qt::AlignLeft);
+            bubbleLayout->addWidget(box);
+        } else {
+            if (full) {
+                auto *fullLbl =
+                    new QLabel(tr("This app is full and accepts no more updates."), bubble);
+                fullLbl->setObjectName("miniAppFullNotice");
+                fullLbl->setWordWrap(true);
+                bubbleLayout->addWidget(fullLbl);
+            }
+            if (!appError.isEmpty()) {
+                auto *errLbl = new QLabel(appError, bubble);
+                errLbl->setObjectName("miniAppError");
+                errLbl->setWordWrap(true);
+                bubbleLayout->addWidget(errLbl);
+            }
+            const QString lastCard = miniApp.value("lastCard").toString();
+            if (const auto parsed = bmc::parseCard(lastCard.toStdString())) {
+                auto *cardView = new CardView(bubble);
+                cardView->setDark(dark_);
+                if (assetLoader_) {
+                    auto loader = assetLoader_;
+                    cardView->setAssetLoader([loader, instId](const QString &assetPath) {
+                        return loader(instId, assetPath);
+                    });
+                }
+                cardView->setCard(*parsed.card);
+                connect(cardView, &CardView::linkClicked, this, &ChatsPane::linkClicked);
+                connect(cardView, &CardView::buttonClicked, this,
+                        [this, instId](const QString &, const QString &buttonId, const QString &,
+                                       const QVariantMap &values) {
+                            emit miniAppEventRequested(
+                                instId, {{"type", "button"}, {"id", buttonId}, {"values", values}});
+                        });
+                connect(cardView, &CardView::boardClicked, this,
+                        [this, instId](const QString &, const QString &boardId, int cell,
+                                       const QString &, const QVariantMap &values) {
+                            emit miniAppEventRequested(instId, {{"type", "board"},
+                                                                {"id", boardId},
+                                                                {"cell", cell},
+                                                                {"values", values}});
+                        });
+                bubbleLayout->addWidget(cardView);
+            }
+        }
+    } else if (!bodyText.trimmed().isEmpty() || !card) {
         auto body = new BodyLabel(bodyText, bubble);
         // A stranger's link: the window asks before opening one, as for a letter.
         connect(body, &QLabel::linkActivated, this,
@@ -768,7 +916,7 @@ ChatsPane::Row ChatsPane::makeRow(const QVariantMap &item) {
     row.footer->setSpacing(4);
     row.footer->addStretch(1);
     // A bot's reply carries its JSON: one click copies it, with indents.
-    if (!json.isEmpty()) {
+    if (!json.isEmpty() && !hasMiniApp) {
         auto copy = new QToolButton(bubble);
         copy->setObjectName("chatJsonButton");
         copy->setText("{ }");
@@ -855,7 +1003,8 @@ void ChatsPane::setMessages(const QVariantList &messages, bool hasOlder) {
             if (item.value("id") != was.value("id") || item.value("body") != was.value("body") ||
                 item.value("outgoing") != was.value("outgoing") ||
                 item.value("received") != was.value("received") ||
-                item.value("json") != was.value("json"))
+                item.value("json") != was.value("json") ||
+                item.value("miniapp") != was.value("miniapp"))
                 start = -1;
         }
     }
@@ -949,9 +1098,20 @@ void ChatsPane::applyTheme() {
                 "QLabel#chatDetails{color:palette(placeholder-text);font-size:11px;} "
                 "QToolButton#chatJsonButton{color:palette(placeholder-text);font-size:11px;"
                 "border:0;padding:0 4px;} "
-                "QToolButton#chatJsonButton:hover{color:%3;}")
+                "QToolButton#chatJsonButton:hover{color:%3;} "
+                "QToolButton#chatMiniAppButton{color:%3;border:0;padding:4px 8px;"
+                "font-weight:600;} "
+                "QToolButton#chatMiniAppButton::menu-indicator{image:none;} "
+                "QLabel#miniAppTitle{font-weight:600;} "
+                "QLabel#miniAppUnreadDot{color:%3;font-size:12px;} "
+                "QFrame#miniAppPlaceholder{border:1px solid %2;border-radius:8px;} "
+                "QLabel#miniAppMeta,QLabel#miniAppNeedsNewer,QLabel#miniAppFullNotice{"
+                "color:palette(placeholder-text);font-size:12px;} "
+                "QLabel#miniAppStrangerWarning,QLabel#miniAppError{color:%7;font-size:12px;} "
+                "QPushButton#miniAppOpenButton{background:%3;color:%8;border:0;"
+                "border-radius:6px;padding:5px 14px;font-weight:600;}")
             .arg(t.surface, t.border, t.accent, t.accentHover, dark_ ? "#174944" : "#def4ef",
-                 dark_ ? "#30343c" : "#f2f3f5");
+                 dark_ ? "#30343c" : "#f2f3f5", dark_ ? "#ff8a80" : "#c62828", t.window);
     if (styleSheet() != sheet)
         setStyleSheet(sheet);
     const qreal ratio = devicePixelRatioF();
@@ -971,5 +1131,13 @@ void ChatsPane::setDark(bool dark) {
     applyTheme();
     if (changed)
         setMessages(shown_); // the bubbles' colours
+}
+void ChatsPane::setMiniAppAssetLoader(MiniAppAssetLoader loader) {
+    assetLoader_ = std::move(loader);
+}
+void ChatsPane::setDeveloperMode(bool on) {
+    developerMode_ = on;
+    if (openFolderAction_)
+        openFolderAction_->setVisible(on);
 }
 } // namespace bm

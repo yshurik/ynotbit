@@ -10,8 +10,8 @@
 set(BMC_AREA_basics bot_trailer card chat_format foundation json pow protocol qtstream text updates
     wire)
 set(BMC_AREA_mail cache client delivery golden mailbox mailbox_chat mailbox_delivery
-    mailbox_import mailbox_query mined_again nickbot path pybitmessage pybm_import scenario sqlite
-    vault vault_edit vault_import)
+    mailbox_import mailbox_query mined_again miniapp nickbot path pybitmessage pybm_import scenario
+    sqlite vault vault_edit vault_import)
 set(BMC_AREA_node node_config node_status node_supervisor node_watch)
 set(BMC_AREA_groups group_book group_chan group_keys group_lines group_message group_next
     group_order group_rules group_server group_state group_store group_title groups groups_asking

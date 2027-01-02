@@ -18,6 +18,7 @@
 #include "local_api.h"
 #include "mac_integration.h"
 #include "markdown_edit.h"
+#include "miniapp_dev_dialog.h"
 #include "new_chat_dialog.h"
 #include "new_vault_dialog.h"
 #include "nick_client.h"
@@ -2160,6 +2161,62 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
                 if (session_.sendChat(from, Session::chatPeer(activeChatKey_), body))
                     refreshChannels();
             });
+    chats_->setMiniAppAssetLoader([this](const QString &instId, const QString &assetPath) {
+        return session_.miniAppAsset(instId, assetPath);
+    });
+    chats_->setDeveloperMode(session_.developerMode());
+    connect(&session_, &Session::changed, this,
+            [this] { chats_->setDeveloperMode(session_.developerMode()); });
+    connect(&session_, &Session::miniAppOpenChatRequested, this,
+            [this](const QString &local, const QString &peer) { startChat(local, peer); });
+    connect(chats_, &ChatsPane::openMiniAppRequested, this, [this](const QString &instId) {
+        if (session_.openMiniApp(instId))
+            refreshChannels();
+    });
+    connect(chats_, &ChatsPane::miniAppEventRequested, this,
+            [this](const QString &instId, const QVariantMap &event) {
+                if (session_.triggerMiniAppEvent(instId, event))
+                    refreshChannels();
+            });
+    connect(chats_, &ChatsPane::deleteMiniAppRequested, this, [this](const QString &msgId) {
+        if (QMessageBox::question(
+                this, tr("Delete mini app"),
+                tr("Delete this mini app, its updates, and its local storage?")) ==
+            QMessageBox::Yes) {
+            if (session_.deleteMiniAppMessage(msgId))
+                refreshChannels();
+        }
+    });
+    connect(chats_, &ChatsPane::sendMiniAppFileRequested, this, [this](const QString &from) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Choose a mini app package"),
+                                                          Session::defaultFolder(),
+                                                          tr("Mini app packages (*.ynapp *.zip)"));
+        if (path.isEmpty())
+            return;
+        const QVariantMap info = session_.inspectMiniAppFile(path);
+        if (!info.value("ok").toBool()) {
+            QMessageBox::warning(this, tr("Invalid mini app"), info.value("error").toString());
+            return;
+        }
+        const int estSec = info.value("estimatedSeconds").toInt();
+        const QString confirmText =
+            tr("Send mini app \"%1\" (%2, %3)?\n\nEstimated proof of work: about %4 seconds.")
+                .arg(info.value("name").toString(), info.value("version").toString(),
+                     QLocale().formattedDataSize(info.value("sizeBytes").toLongLong()))
+                .arg(estSec);
+        if (QMessageBox::question(this, tr("Send mini app"), confirmText) == QMessageBox::Yes) {
+            if (session_.sendMiniAppFile(from, Session::chatPeer(activeChatKey_), path))
+                refreshChannels();
+        }
+    });
+    connect(chats_, &ChatsPane::openMiniAppFolderRequested, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Open a mini app folder"),
+                                                              Session::defaultFolder());
+        if (dir.isEmpty())
+            return;
+        MiniAppDevDialog dlg(session_, dir, appearance_.dark(), this);
+        dlg.exec();
+    });
     connect(chats_, &ChatsPane::linkClicked, this,
             [this](const QUrl &url) { openLinkAfterAsking(this, url); });
     connect(chats_, &ChatsPane::addContactRequested, this, [this](const QString &peer) {

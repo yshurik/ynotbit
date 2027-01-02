@@ -19,6 +19,7 @@ struct sqlite3;
 namespace bmc {
 class Transaction;
 class GroupStore;
+class MiniAppStore;
 
 // A letter brought in from another client's mailbox: with the date it was received then, whether it
 // was read, the folder it is in, and the network object it came from (if that is known).
@@ -57,7 +58,8 @@ std::string letterFingerprint(std::string_view sender, std::string_view recipien
                               std::string_view subject, std::string_view body);
 
 class Mailbox {
-    friend class GroupStore; // uses the connection for the tables of groups
+    friend class GroupStore;   // uses the connection for the tables of groups
+    friend class MiniAppStore; // uses the connection for mini-app instances, updates and storage
     sqlite3 *db_ = nullptr;
     uint64_t messageRevision_ = 0;
     // How many calls of create() and open() have succeeded. Never reset.
@@ -179,6 +181,8 @@ class Mailbox {
     std::vector<ChatMessage> unreadChats(int limit) const;
     // Marks one received chat as looked at, by its id: false if it is not there or already read.
     bool markChatMessageRead(const std::string &id);
+    // Deletes one chat message and any mini-app instance, updates and storage belonging to it.
+    bool deleteChatMessage(const std::string &id);
     // The delivery state of a chat, by its id; empty if there is none.
     std::string chatState(const std::string &id) const;
     // The network work of the chats past their expiry ends. The chats stay in the mailbox: an

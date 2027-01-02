@@ -359,6 +359,62 @@
         <source>Asked a nickbot. The answer takes a few minutes.</source>
         <translation>ニックボットに尋ねました。答えが届くまで数分かかります。</translation>
     </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>ミニアプリ…</translation>
+    </message>
+    <message>
+        <source>Send a mini app</source>
+        <translation>ミニアプリを送信</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>ミニアプリメニュー</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>ファイルから…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>フォルダーからミニアプリを開く…</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>更新済み</translation>
+    </message>
+    <message>
+        <source>Mini app updated</source>
+        <translation>ミニアプリが更新されました</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>ミニアプリを削除</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>新しいバージョンの ynotbit が必要です</translation>
+    </message>
+    <message>
+        <source>%1 · from %2</source>
+        <translation>%1 · 送信者: %2</translation>
+    </message>
+    <message>
+        <source>From someone not in your contacts</source>
+        <translation>連絡先に登録されていない相手からの送信です</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 を開く</translation>
+    </message>
+    <message>
+        <source>This app is full and accepts no more updates.</source>
+        <translation>このアプリは上限に達したため、これ以上更新を受け付けません。</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>
@@ -1565,6 +1621,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Public group</source>
         <translation>公開グループ</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>ミニアプリを削除</translation>
+    </message>
+    <message>
+        <source>Delete this mini app, its updates, and its local storage?</source>
+        <translation>このミニアプリ、その更新、およびローカルストレージを削除しますか？</translation>
+    </message>
+    <message>
+        <source>Choose a mini app package</source>
+        <translation>ミニアプリパッケージを選択</translation>
+    </message>
+    <message>
+        <source>Mini app packages (*.ynapp *.zip)</source>
+        <translation>ミニアプリパッケージ (*.ynapp *.zip)</translation>
+    </message>
+    <message>
+        <source>Invalid mini app</source>
+        <translation>無効なミニアプリ</translation>
+    </message>
+    <message>
+        <source>Send mini app &quot;%1&quot; (%2, %3)?
+
+Estimated proof of work: about %4 seconds.</source>
+        <translation>ミニアプリ「%1」(%2、%3) を送信しますか？
+
+推定プルーフオブワーク時間: 約 %4 秒。</translation>
+    </message>
+    <message>
+        <source>Send mini app</source>
+        <translation>ミニアプリを送信</translation>
+    </message>
+    <message>
+        <source>Open a mini app folder</source>
+        <translation>ミニアプリフォルダーを開く</translation>
     </message>
 </context>
 <context>
@@ -3212,6 +3304,45 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::MiniAppDevDialog</name>
+    <message>
+        <source>Mini app developer preview</source>
+        <translation>ミニアプリ開発者プレビュー</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>再読み込み</translation>
+    </message>
+    <message>
+        <source>Console log (nothing is sent over the network)</source>
+        <translation>コンソールログ（ネットワークには何も送信されません）</translation>
+    </message>
+    <message>
+        <source>Package error: %1</source>
+        <translation>パッケージエラー: %1</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>新しいバージョンの ynotbit が必要です</translation>
+    </message>
+    <message>
+        <source>%1 %2 · %3</source>
+        <translation>%1 %2 · %3</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>エラー: %1</translation>
+    </message>
+    <message>
+        <source>[local] openChat() requested</source>
+        <translation>[ローカル] openChat() が要求されました</translation>
+    </message>
+    <message>
+        <source>[local send, not transmitted] %1 %2</source>
+        <translation>[ローカル送信・未送信] %1 %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -4698,6 +4829,30 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Invitation could not be opened</source>
         <translation>招待を開けませんでした</translation>
     </message>
+    <message>
+        <source>Could not open package file.</source>
+        <translation>パッケージファイルを開けませんでした。</translation>
+    </message>
+    <message>
+        <source>Mini-app package exceeds 190 000 bytes.</source>
+        <translation>ミニアプリパッケージが 190 000 バイトを超えています。</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>新しいバージョンの ynotbit が必要です</translation>
+    </message>
+    <message>
+        <source>Mini-app package does not fit in a chat message.</source>
+        <translation>ミニアプリパッケージがチャットメッセージのサイズ制限に収まりません。</translation>
+    </message>
+    <message>
+        <source>Mini app not found</source>
+        <translation>ミニアプリが見つかりません</translation>
+    </message>
+    <message>
+        <source>Mini app is not open</source>
+        <translation>ミニアプリが開かれていません</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>
@@ -5036,6 +5191,18 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Sound themes (*.zip)</source>
         <translation>サウンドテーマ (*.zip)</translation>
+    </message>
+    <message>
+        <source>Mini apps</source>
+        <translation>ミニアプリ</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>開発者モード</translation>
+    </message>
+    <message>
+        <source>Adds &quot;Open a mini app from a folder…&quot; to the chat composer to test mini apps locally with console logs and without sending anything over the network.</source>
+        <translation>チャット入力欄に「フォルダーからミニアプリを開く…」を追加し、ネットワークに送信せずコンソールログを見ながらミニアプリをローカルでテストできるようにします。</translation>
     </message>
 </context>
 <context>

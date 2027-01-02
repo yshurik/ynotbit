@@ -359,6 +359,62 @@
         <source>Asked a nickbot. The answer takes a few minutes.</source>
         <translation>닉봇에 물었습니다. 답이 오기까지 몇 분이 걸립니다.</translation>
     </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>미니 앱…</translation>
+    </message>
+    <message>
+        <source>Send a mini app</source>
+        <translation>미니 앱 보내기</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>미니 앱 메뉴</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>파일에서…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>폴더에서 미니 앱 열기…</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>업데이트됨</translation>
+    </message>
+    <message>
+        <source>Mini app updated</source>
+        <translation>미니 앱 업데이트됨</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>미니 앱 삭제</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>최신 버전의 ynotbit이 필요합니다</translation>
+    </message>
+    <message>
+        <source>%1 · from %2</source>
+        <translation>%1 · 보낸 사람: %2</translation>
+    </message>
+    <message>
+        <source>From someone not in your contacts</source>
+        <translation>연락처에 없는 사람이 보냈습니다</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>%1 열기</translation>
+    </message>
+    <message>
+        <source>This app is full and accepts no more updates.</source>
+        <translation>이 앱은 가득 차서 더 이상 업데이트를 받을 수 없습니다.</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>
@@ -1565,6 +1621,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Public group</source>
         <translation>공개 그룹</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>미니 앱 삭제</translation>
+    </message>
+    <message>
+        <source>Delete this mini app, its updates, and its local storage?</source>
+        <translation>이 미니 앱과 업데이트, 로컬 저장소를 삭제하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Choose a mini app package</source>
+        <translation>미니 앱 패키지 선택</translation>
+    </message>
+    <message>
+        <source>Mini app packages (*.ynapp *.zip)</source>
+        <translation>미니 앱 패키지 (*.ynapp *.zip)</translation>
+    </message>
+    <message>
+        <source>Invalid mini app</source>
+        <translation>잘못된 미니 앱</translation>
+    </message>
+    <message>
+        <source>Send mini app &quot;%1&quot; (%2, %3)?
+
+Estimated proof of work: about %4 seconds.</source>
+        <translation>미니 앱 &quot;%1&quot;(%2, %3)을(를) 보내시겠습니까?
+
+예상 작업 증명 시간: 약 %4초.</translation>
+    </message>
+    <message>
+        <source>Send mini app</source>
+        <translation>미니 앱 보내기</translation>
+    </message>
+    <message>
+        <source>Open a mini app folder</source>
+        <translation>미니 앱 폴더 열기</translation>
     </message>
 </context>
 <context>
@@ -3212,6 +3304,45 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::MiniAppDevDialog</name>
+    <message>
+        <source>Mini app developer preview</source>
+        <translation>미니 앱 개발자 미리보기</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>새로 고침</translation>
+    </message>
+    <message>
+        <source>Console log (nothing is sent over the network)</source>
+        <translation>콘솔 로그(네트워크로 전송되지 않음)</translation>
+    </message>
+    <message>
+        <source>Package error: %1</source>
+        <translation>패키지 오류: %1</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>최신 버전의 ynotbit이 필요합니다</translation>
+    </message>
+    <message>
+        <source>%1 %2 · %3</source>
+        <translation>%1 %2 · %3</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>오류: %1</translation>
+    </message>
+    <message>
+        <source>[local] openChat() requested</source>
+        <translation>[로컬] openChat() 요청됨</translation>
+    </message>
+    <message>
+        <source>[local send, not transmitted] %1 %2</source>
+        <translation>[로컬 전송, 미전송] %1 %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -4698,6 +4829,30 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Invitation could not be opened</source>
         <translation>초대를 열 수 없습니다</translation>
     </message>
+    <message>
+        <source>Could not open package file.</source>
+        <translation>패키지 파일을 열 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Mini-app package exceeds 190 000 bytes.</source>
+        <translation>미니 앱 패키지가 190 000바이트를 초과합니다.</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>최신 버전의 ynotbit이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Mini-app package does not fit in a chat message.</source>
+        <translation>미니 앱 패키지가 채팅 메시지 크기를 초과합니다.</translation>
+    </message>
+    <message>
+        <source>Mini app not found</source>
+        <translation>미니 앱을 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Mini app is not open</source>
+        <translation>미니 앱이 열려 있지 않습니다</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>
@@ -5036,6 +5191,18 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Sound themes (*.zip)</source>
         <translation>사운드 테마 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Mini apps</source>
+        <translation>미니 앱</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>개발자 모드</translation>
+    </message>
+    <message>
+        <source>Adds &quot;Open a mini app from a folder…&quot; to the chat composer to test mini apps locally with console logs and without sending anything over the network.</source>
+        <translation>채팅 입력창에 &quot;폴더에서 미니 앱 열기…&quot;를 추가하여 네트워크로 전송하지 않고 콘솔 로그와 함께 로컬에서 미니 앱을 테스트할 수 있게 합니다.</translation>
     </message>
 </context>
 <context>

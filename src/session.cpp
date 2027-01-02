@@ -1,4 +1,5 @@
 #include "session.h"
+#include "appbox_client.h"
 #include "appearance.h"
 #include "chat_format.h"
 #include "coolname.h"
@@ -29,6 +30,7 @@
 #include <algorithm>
 #include <bmc/bot_trailer.h>
 #include <bmc/clock.h>
+#include <bmc/miniapp_store.h>
 #include <bmc/path.h>
 #include <bmc/pybitmessage.h>
 #include <stdexcept>
@@ -40,13 +42,16 @@ namespace bm {
 // everything else we sent is never changed.
 struct ShownChat {
     QString body, json;
+    bool hideJsonButton = false;
 };
 static ShownChat shownChat(const QString &body, bool outgoing) {
     if (const auto trailer = bmc::splitBotTrailer(bridge::toStd(body))) {
-        if (!outgoing || trailer->id == bmc::kCardTrailerId)
-            return {bridge::fromStd(trailer->words), bridge::fromStd(trailer->json)};
+        if (!outgoing || trailer->id == bmc::kCardTrailerId ||
+            trailer->id == bmc::kMiniAppTrailerId)
+            return {bridge::fromStd(trailer->words), bridge::fromStd(trailer->json),
+                    trailer->id == bmc::kMiniAppTrailerId};
     }
-    return {body, {}};
+    return {body, {}, false};
 }
 // Messages arrive already translated (tr() at each call site).
 static void check(bool b, const QString &m) {
@@ -992,6 +997,7 @@ void Session::tick() {
             reportRefusedChats(); // last: it is on screen for a minute, over the lines above
             flushPendingGroupNames();
             checkGroupEvents();
+            processPendingMiniAppUpdates();
             nicks_->tick();
         }
     } catch (const std::exception &e) {
@@ -1038,8 +1044,10 @@ QVariantList Session::chatMessages(QString local, QString peer, int limit, bool 
                          {"received", message.received},
                          {"expires", message.expires},
                          {"state", message.state}};
-        if (!shown.json.isEmpty())
+        if (!shown.json.isEmpty() && !shown.hideJsonButton)
             item["json"] = shown.json;
+        if (const auto miniApp = miniAppBubbleData(message.id); !miniApp.isEmpty())
+            item["miniapp"] = miniApp;
         result << item;
     }
     return result;
@@ -1050,7 +1058,12 @@ int Session::markChatRead(QString local, QString peer) {
     if (!mailboxOpen() || local.isEmpty() || peer.isEmpty())
         return 0;
     try {
-        return mailbox_.markChatRead(local, peer);
+        int changed = mailbox_.markChatRead(local, peer);
+        changed += bmc::MiniAppStore(*mailboxCore_)
+                       .clearChatUnread(bridge::toStd(local), bridge::toStd(peer));
+        if (changed > 0)
+            unreadAt_.reset();
+        return changed;
     } catch (const std::exception &) {
         return 0;
     }
@@ -1104,6 +1117,9 @@ QVariantList Session::chatConversations() const {
         // What the user calls the peer and what it calls itself, in one line.
         const auto shown = shownName(summary.peer, labels.value(summary.peer, summary.peer),
                                      nicks.value(summary.peer));
+        const int appUnread =
+            bmc::MiniAppStore(*mailboxCore_)
+                .unreadCount(bridge::toStd(summary.local), bridge::toStd(summary.peer));
         result << QVariantMap{{"key", chatKey(summary.local, summary.peer)},
                               {"address", summary.peer},
                               {"label", shown.empty() ? summary.peer : shown.plain()},
@@ -1113,7 +1129,7 @@ QVariantList Session::chatConversations() const {
                               {"received", summary.received},
                               {"outgoing", summary.outgoing},
                               {"state", summary.state},
-                              {"unread", summary.unread}};
+                              {"unread", summary.unread + appUnread}};
     }
     return result;
 }
@@ -1209,7 +1225,7 @@ UnreadCounts Session::unreadCounts() const {
             const auto letters = mailbox_.unreadByFolder();
             unreadCounts_ = {letters.value("Inbox"), letters.value("Channels"),
                              letters.value("Broadcasts"),
-                             mailbox_.chatUnread() + groupUnreadTotal()};
+                             mailbox_.chatUnread() + groupUnreadTotal() + miniAppUnreadTotal()};
             unreadAt_ = stamp;
         }
     } catch (const std::exception &) {

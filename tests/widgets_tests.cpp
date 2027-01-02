@@ -11413,8 +11413,12 @@ int main(int argc, char **argv) {
             auto send = pane.findChild<QPushButton *>("chatSendButton");
             expect(identity && card && composer && send,
                    "the header has an identity chip, the composer a card, a field, a send button");
-            expect(pane.findChildren<QComboBox *>().isEmpty() &&
-                       pane.findChildren<QMenu *>().isEmpty(),
+            const auto menus = pane.findChildren<QMenu *>();
+            const bool onlyMiniAppMenu =
+                std::all_of(menus.begin(), menus.end(),
+                            [](const QMenu *m) { return m->objectName() == "chatMiniAppMenu"; });
+            expect(pane.findChildren<QComboBox *>().isEmpty() && onlyMiniAppMenu &&
+                       identity->findChildren<QMenu *>().isEmpty(),
                    "no dropdown or menu to change the identity of a conversation");
             if (identity && card && composer && send) {
                 expect(!card->isVisible(), "with no conversation there is no composer");

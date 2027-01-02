@@ -8,6 +8,7 @@
 #include <bmc/group_store.h>
 #include <bmc/hash.h>
 #include <bmc/mailbox.h>
+#include <bmc/miniapp_store.h>
 #include <bmc/path.h>
 #include <bmc/random.h>
 #include <bmc/sqlite.h>
@@ -144,7 +145,9 @@ void Mailbox::connect(const std::string &path, const Secret &key, bool create) {
                     std::strcmp(table, "chat_messages") == 0 ||
                     std::strcmp(table, "chat_outbox") == 0 || std::strcmp(table, "settings") == 0 ||
                     std::strcmp(table, "delivery_events") == 0 ||
-                    std::strcmp(table, "starred") == 0)
+                    std::strcmp(table, "starred") == 0 ||
+                    std::strcmp(table, "miniapp_instances") == 0 ||
+                    std::strcmp(table, "miniapp_updates") == 0)
                     ++static_cast<Mailbox *>(context)->messageRevision_;
             },
             this);
@@ -621,6 +624,7 @@ void Mailbox::migrate() {
     // The chats still to be looked at, which a service reads again and again: its own small index.
     sql("CREATE INDEX IF NOT EXISTS chat_unread ON chat_messages(received) "
         "WHERE direction='in' AND unread=1");
+    MiniAppStore(*this).ensureSchema();
     // A reader's stars, by message. The row goes with its message when that is deleted for good,
     // in any version of the app (the foreign key is in the file), and an older version that does
     // not know the table leaves it be.

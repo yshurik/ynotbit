@@ -35,7 +35,8 @@ class SettingsPane : public QWidget {
     SoundNotifier &sounds_;
     QListWidget *sections_;
     QStackedWidget *pages_;
-    QCheckBox *networkEnabled_, *updateNotices_, *listen_, *upnp_, *soundEnabled_, *badgeEnabled_;
+    QCheckBox *networkEnabled_, *updateNotices_, *listen_, *upnp_, *soundEnabled_, *badgeEnabled_,
+        *developerMode_;
     QLabel *proxyNote_, *incoming_, *upnpStatus_;
     QCheckBox *detectTor_;
     QLabel *torStatus_, *peersSummary_;

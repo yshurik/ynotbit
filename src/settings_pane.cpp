@@ -423,6 +423,16 @@ QWidget *SettingsPane::securityPage() {
     changePassword_->setObjectName("changePasswordButton");
     connect(changePassword_, &QPushButton::clicked, &session_, &Session::changePassword);
     column->addWidget(changePassword_, 0, Qt::AlignLeft);
+    column->addSpacing(16);
+    column->addWidget(heading(tr("Mini apps")));
+    developerMode_ = new QCheckBox(tr("Developer mode"));
+    developerMode_->setObjectName("developerModeCheck");
+    connect(developerMode_, &QCheckBox::toggled, &session_, &Session::setDeveloperMode);
+    column->addWidget(developerMode_);
+    column->addWidget(
+        note(tr("Adds \"Open a mini app from a folder…\" to the chat composer to test mini apps "
+                "locally with console logs and without sending anything over the network.")));
+    column->addStretch(1);
     return page;
 }
 void SettingsPane::refresh() {
@@ -447,6 +457,10 @@ void SettingsPane::refresh() {
     }
     updateNotices_->setEnabled(session_.mailboxOpen() && !updates::publisherAddress().isEmpty());
     changePassword_->setEnabled(session_.unlocked());
+    {
+        QSignalBlocker block(developerMode_);
+        developerMode_->setChecked(session_.developerMode());
+    }
     const bool detecting = session_.detectTor();
     {
         QSignalBlocker block(detectTor_);

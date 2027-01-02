@@ -3,9 +3,12 @@
 #include <QUrl>
 #include <QVariant>
 #include <QWidget>
+#include <functional>
+class QAction;
 class QFrame;
 class QHBoxLayout;
 class QLabel;
+class QMenu;
 class QPlainTextEdit;
 class QVBoxLayout;
 class QScrollArea;
@@ -97,12 +100,22 @@ class ChatsPane : public QWidget {
     QString contact() const;  // the peer
     QString identity() const; // mine
     void setDark(bool dark);
+    using MiniAppAssetLoader =
+        std::function<QByteArray(const QString &instanceId, const QString &assetPath)>;
+    void setMiniAppAssetLoader(MiniAppAssetLoader loader);
+    void setDeveloperMode(bool on);
 
   signals:
     void sendRequested(const QString &from, const QString &body);
     // A button or board cell on a bot card was pressed: send this reply without clearing the
     // composer.
     void cardReplyRequested(const QString &from, const QString &body);
+    // Mini-app bubble and composer actions.
+    void openMiniAppRequested(const QString &instanceId);
+    void miniAppEventRequested(const QString &instanceId, const QVariantMap &event);
+    void deleteMiniAppRequested(const QString &messageId);
+    void sendMiniAppFileRequested(const QString &from);
+    void openMiniAppFolderRequested();
     // The reader is near the oldest message shown, and older ones are kept.
     void olderRequested();
     // A link in a message was clicked. The window decides whether it opens.
@@ -141,6 +154,11 @@ class ChatsPane : public QWidget {
     QScrollArea *scroll_;
     QVBoxLayout *messages_;
     QPushButton *send_;
+    QToolButton *miniAppBtn_ = nullptr;
+    QMenu *miniAppMenu_ = nullptr;
+    QAction *openFolderAction_ = nullptr;
+    MiniAppAssetLoader assetLoader_;
+    bool developerMode_ = false;
     QString contact_, identity_;
     bool dark_ = false;
     // What the bubbles show now: setMessages() changes only what differs from this.

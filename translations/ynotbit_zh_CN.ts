@@ -359,6 +359,62 @@
         <source>Asked a nickbot. The answer takes a few minutes.</source>
         <translation>已询问昵称机器人。回复需要几分钟。</translation>
     </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>小程序…</translation>
+    </message>
+    <message>
+        <source>Send a mini app</source>
+        <translation>发送小程序</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>小程序菜单</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>从文件…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>从文件夹打开小程序…</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>已更新</translation>
+    </message>
+    <message>
+        <source>Mini app updated</source>
+        <translation>小程序已更新</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>删除小程序</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>需要更新版本的 ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 · from %2</source>
+        <translation>%1 · 来自 %2</translation>
+    </message>
+    <message>
+        <source>From someone not in your contacts</source>
+        <translation>来自不在您联系人中的人</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>打开 %1</translation>
+    </message>
+    <message>
+        <source>This app is full and accepts no more updates.</source>
+        <translation>此应用已满，不再接受更多更新。</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>
@@ -1565,6 +1621,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Public group</source>
         <translation>公开群组</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>删除小程序</translation>
+    </message>
+    <message>
+        <source>Delete this mini app, its updates, and its local storage?</source>
+        <translation>确定删除此小程序、其更新和本地存储吗？</translation>
+    </message>
+    <message>
+        <source>Choose a mini app package</source>
+        <translation>选择小程序包</translation>
+    </message>
+    <message>
+        <source>Mini app packages (*.ynapp *.zip)</source>
+        <translation>小程序包 (*.ynapp *.zip)</translation>
+    </message>
+    <message>
+        <source>Invalid mini app</source>
+        <translation>无效的小程序</translation>
+    </message>
+    <message>
+        <source>Send mini app &quot;%1&quot; (%2, %3)?
+
+Estimated proof of work: about %4 seconds.</source>
+        <translation>发送小程序“%1”(%2，%3)？
+
+预计工作量证明耗时：约 %4 秒。</translation>
+    </message>
+    <message>
+        <source>Send mini app</source>
+        <translation>发送小程序</translation>
+    </message>
+    <message>
+        <source>Open a mini app folder</source>
+        <translation>打开小程序文件夹</translation>
     </message>
 </context>
 <context>
@@ -3212,6 +3304,45 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::MiniAppDevDialog</name>
+    <message>
+        <source>Mini app developer preview</source>
+        <translation>小程序开发者预览</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>重新加载</translation>
+    </message>
+    <message>
+        <source>Console log (nothing is sent over the network)</source>
+        <translation>控制台日志（不会通过网络发送任何内容）</translation>
+    </message>
+    <message>
+        <source>Package error: %1</source>
+        <translation>数据包错误：%1</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>需要更新版本的 ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 %2 · %3</source>
+        <translation>%1 %2 · %3</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>错误：%1</translation>
+    </message>
+    <message>
+        <source>[local] openChat() requested</source>
+        <translation>[本地] 请求了 openChat()</translation>
+    </message>
+    <message>
+        <source>[local send, not transmitted] %1 %2</source>
+        <translation>[本地发送，未传输] %1 %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -4698,6 +4829,30 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Invitation could not be opened</source>
         <translation>无法打开邀请</translation>
     </message>
+    <message>
+        <source>Could not open package file.</source>
+        <translation>无法打开数据包文件。</translation>
+    </message>
+    <message>
+        <source>Mini-app package exceeds 190 000 bytes.</source>
+        <translation>小程序包超过 190 000 字节。</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>需要更新版本的 ynotbit</translation>
+    </message>
+    <message>
+        <source>Mini-app package does not fit in a chat message.</source>
+        <translation>小程序包超出聊天消息大小限制。</translation>
+    </message>
+    <message>
+        <source>Mini app not found</source>
+        <translation>未找到小程序</translation>
+    </message>
+    <message>
+        <source>Mini app is not open</source>
+        <translation>小程序未打开</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>
@@ -5036,6 +5191,18 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Sound themes (*.zip)</source>
         <translation>声音主题 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Mini apps</source>
+        <translation>小程序</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>开发者模式</translation>
+    </message>
+    <message>
+        <source>Adds &quot;Open a mini app from a folder…&quot; to the chat composer to test mini apps locally with console logs and without sending anything over the network.</source>
+        <translation>在聊天输入框中添加“从文件夹打开小程序…”，以便在本地测试小程序并查看控制台日志，且不通过网络发送任何数据。</translation>
     </message>
 </context>
 <context>

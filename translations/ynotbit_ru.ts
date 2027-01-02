@@ -359,6 +359,62 @@
         <source>Asked a nickbot. The answer takes a few minutes.</source>
         <translation>Спросили у никбота. Ответ придёт через несколько минут.</translation>
     </message>
+    <message>
+        <source>Mini app…</source>
+        <translation>Мини-приложение…</translation>
+    </message>
+    <message>
+        <source>Send a mini app</source>
+        <translation>Отправить мини-приложение</translation>
+    </message>
+    <message>
+        <source>Mini app menu</source>
+        <translation>Меню мини-приложений</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>Из файла…</translation>
+    </message>
+    <message>
+        <source>Open a mini app from a folder…</source>
+        <translation>Открыть мини-приложение из папки…</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>Обновлено</translation>
+    </message>
+    <message>
+        <source>Mini app updated</source>
+        <translation>Мини-приложение обновлено</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>Удалить мини-приложение</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Требуется более новая версия ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 · from %2</source>
+        <translation>%1 · от %2</translation>
+    </message>
+    <message>
+        <source>From someone not in your contacts</source>
+        <translation>От отправителя не из ваших контактов</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>Open %1</source>
+        <translation>Открыть %1</translation>
+    </message>
+    <message>
+        <source>This app is full and accepts no more updates.</source>
+        <translation>Это приложение заполнено и больше не принимает обновления.</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>
@@ -1565,6 +1621,42 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Public group</source>
         <translation>Публичная группа</translation>
+    </message>
+    <message>
+        <source>Delete mini app</source>
+        <translation>Удалить мини-приложение</translation>
+    </message>
+    <message>
+        <source>Delete this mini app, its updates, and its local storage?</source>
+        <translation>Удалить это мини-приложение, его обновления и локальное хранилище?</translation>
+    </message>
+    <message>
+        <source>Choose a mini app package</source>
+        <translation>Выберите пакет мини-приложения</translation>
+    </message>
+    <message>
+        <source>Mini app packages (*.ynapp *.zip)</source>
+        <translation>Пакеты мини-приложений (*.ynapp *.zip)</translation>
+    </message>
+    <message>
+        <source>Invalid mini app</source>
+        <translation>Некорректное мини-приложение</translation>
+    </message>
+    <message>
+        <source>Send mini app &quot;%1&quot; (%2, %3)?
+
+Estimated proof of work: about %4 seconds.</source>
+        <translation>Отправить мини-приложение «%1» (%2, %3)?
+
+Ориентировочное время расчёта PoW: около %4 с.</translation>
+    </message>
+    <message>
+        <source>Send mini app</source>
+        <translation>Отправить мини-приложение</translation>
+    </message>
+    <message>
+        <source>Open a mini app folder</source>
+        <translation>Открыть папку мини-приложения</translation>
     </message>
 </context>
 <context>
@@ -3212,6 +3304,45 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     </message>
 </context>
 <context>
+    <name>bm::MiniAppDevDialog</name>
+    <message>
+        <source>Mini app developer preview</source>
+        <translation>Предпросмотр мини-приложения для разработчика</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Перезагрузить</translation>
+    </message>
+    <message>
+        <source>Console log (nothing is sent over the network)</source>
+        <translation>Журнал консоли (ничего не отправляется в сеть)</translation>
+    </message>
+    <message>
+        <source>Package error: %1</source>
+        <translation>Ошибка пакета: %1</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Требуется более новая версия ynotbit</translation>
+    </message>
+    <message>
+        <source>%1 %2 · %3</source>
+        <translation>%1 %2 · %3</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Ошибка: %1</translation>
+    </message>
+    <message>
+        <source>[local] openChat() requested</source>
+        <translation>[локально] запрошен openChat()</translation>
+    </message>
+    <message>
+        <source>[local send, not transmitted] %1 %2</source>
+        <translation>[локальная отправка, не передано] %1 %2</translation>
+    </message>
+</context>
+<context>
     <name>bm::NewChatDialog</name>
     <message>
         <source>Start chat</source>
@@ -4698,6 +4829,30 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Invitation could not be opened</source>
         <translation>Не удалось открыть приглашение</translation>
     </message>
+    <message>
+        <source>Could not open package file.</source>
+        <translation>Не удалось открыть файл пакета.</translation>
+    </message>
+    <message>
+        <source>Mini-app package exceeds 190 000 bytes.</source>
+        <translation>Размер пакета мини-приложения превышает 190 000 байт.</translation>
+    </message>
+    <message>
+        <source>Needs a newer ynotbit</source>
+        <translation>Требуется более новая версия ynotbit</translation>
+    </message>
+    <message>
+        <source>Mini-app package does not fit in a chat message.</source>
+        <translation>Пакет мини-приложения не помещается в сообщение чата.</translation>
+    </message>
+    <message>
+        <source>Mini app not found</source>
+        <translation>Мини-приложение не найдено</translation>
+    </message>
+    <message>
+        <source>Mini app is not open</source>
+        <translation>Мини-приложение не открыто</translation>
+    </message>
 </context>
 <context>
     <name>bm::SettingsPane</name>
@@ -5036,6 +5191,18 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>Sound themes (*.zip)</source>
         <translation>Звуковые темы (*.zip)</translation>
+    </message>
+    <message>
+        <source>Mini apps</source>
+        <translation>Мини-приложения</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Режим разработчика</translation>
+    </message>
+    <message>
+        <source>Adds &quot;Open a mini app from a folder…&quot; to the chat composer to test mini apps locally with console logs and without sending anything over the network.</source>
+        <translation>Добавляет пункт «Открыть мини-приложение из папки…» в строку ввода чата для локального тестирования мини-приложений с журналом консоли и без отправки данных в сеть.</translation>
     </message>
 </context>
 <context>
