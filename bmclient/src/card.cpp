@@ -4,6 +4,7 @@
 #include <bmc/text.h>
 #include <cmath>
 #include <cstdio>
+#include <set>
 
 namespace bmc {
 namespace {
@@ -178,22 +179,25 @@ bool isWholeNumber(const json::Value &v, int64_t &out) {
 
 struct ParseState {
     size_t blockCount = 0;
-    size_t imageCount = 0;
+    std::set<std::string> seenImages;
     bool hasUnknown = false;
     std::string error;
 };
 
 bool validateImageSrc(std::string_view src, ParseState &state) {
-    if (state.imageCount >= kCardMaxImages) {
+    const std::string key(src);
+    if (state.seenImages.find(key) != state.seenImages.end())
+        return true;
+    if (state.seenImages.size() >= kCardMaxImages) {
         state.error = "Card has too many images";
         return false;
     }
     if (isCardAssetSrc(src)) {
-        ++state.imageCount;
+        state.seenImages.insert(key);
         return true;
     }
     if (parseCardDataUri(src).has_value()) {
-        ++state.imageCount;
+        state.seenImages.insert(key);
         return true;
     }
     state.error = "Invalid card image source";

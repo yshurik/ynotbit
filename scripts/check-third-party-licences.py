@@ -26,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Where the licence of each vendored or fetched component ships from.
 SHIPPED = {
+    "chess.js": "licenses/chess.js.txt",
     "coolname": "licenses/coolname.txt",
     "miniupnp": "licenses/miniupnpc.txt",  # the submodule in third_party/
     "miniupnpc": "licenses/miniupnpc.txt",  # its FetchContent name
@@ -99,9 +100,11 @@ def main(argv):
             problems.append(f"{SHIPPED[name]}, the licence of {name}, is missing")
 
     qrcodegen = ROOT / "third_party" / "qrcodegen" / "qrcodegen.hpp"
+    chessjs = ROOT / "third_party" / "chess.js"
     quickjs = ROOT / "third_party" / "quickjs"
     utf8proc = ROOT / "third_party" / "utf8proc"
     for shipped, source, notice in (
+        ("licenses/chess.js.txt", chessjs / "LICENSE", read(chessjs / "LICENSE")),
         ("licenses/qrcodegen.txt", qrcodegen, comment_notice(qrcodegen)),
         ("licenses/quickjs.txt", quickjs / "LICENSE", read(quickjs / "LICENSE")),
         ("licenses/secp256k1.txt", secp256k1 / "COPYING", read(secp256k1 / "COPYING")),
@@ -139,6 +142,12 @@ def main(argv):
         names.append("quickjs-ng " + qjs_ver.group(1))
     else:
         problems.append("third_party/quickjs/README.md does not say which quickjs-ng is built")
+    chess_readme = read(chessjs / "README.md")
+    chess_ver = re.search(r"Version:\s*chess\.js\s+(\d+\.\d+\.\d+)", chess_readme)
+    if chess_ver:
+        names.append("chess.js " + chess_ver.group(1))
+    else:
+        problems.append("third_party/chess.js/README.md does not say which chess.js is built")
     third_party = read(ROOT / "THIRD_PARTY.md")
     problems += [f"THIRD_PARTY.md does not name {name}"
                  for name in names if name not in third_party]

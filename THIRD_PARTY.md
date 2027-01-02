@@ -69,6 +69,9 @@
   Core engine files vendored unchanged in `third_party/quickjs/`, whose README lists the
   checksums; it runs mini app JavaScript inside the isolated `--appbox` process without
   standard OS/filesystem modules.
+- chess.js 1.4.0: https://github.com/jhlywa/chess.js, BSD-2-Clause (`licenses/chess.js.txt`).
+  `dist/cjs/chess.js` is vendored unchanged in `third_party/chess.js/`, whose README lists
+  the checksums; it validates moves in the built-in Chess mini app.
 
 The built-in sound theme's clips are synthesized by `scripts/make-default-theme.py`,
 which is part of this project, so they carry no third party's rights and ship under

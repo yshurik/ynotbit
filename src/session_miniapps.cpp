@@ -2,6 +2,7 @@
 #include "i18n.h"
 #include "qt_bridge.h"
 #include "session.h"
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -91,6 +92,46 @@ int estimateChatPowSeconds(size_t messageBytes) {
     // At 190 KB ZIP (~255 KB base64) a 4-day chat takes roughly ~60 s on a typical laptop CPU.
     const double scaled = (double(messageBytes) / 260000.0) * 60.0;
     return std::max(1, int(std::ceil(scaled)));
+}
+
+bmc::AppPackageResult buildBuiltinMiniAppPackage(const QString &builtinId) {
+    if (builtinId != QStringLiteral("poll") && builtinId != QStringLiteral("chess"))
+        return {std::nullopt, "Unknown built-in mini app"};
+
+    const QString prefix = QStringLiteral(":/miniapps/") + builtinId + '/';
+    std::map<std::string, bmc::Bytes> files;
+    QDirIterator it(prefix, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString resPath = it.next();
+        const QString rel = resPath.mid(prefix.size());
+        if (rel == QStringLiteral("chess.js"))
+            continue; // bundled directly ahead of chess's app.js below
+        QFile f(resPath);
+        if (!f.open(QIODevice::ReadOnly))
+            return {std::nullopt, "Could not read built-in resource: " + rel.toStdString()};
+        const QByteArray data = f.readAll();
+        files.emplace(
+            rel.toStdString(),
+            bmc::Bytes(reinterpret_cast<const uint8_t *>(data.constData()),
+                       reinterpret_cast<const uint8_t *>(data.constData()) + data.size()));
+    }
+
+    if (builtinId == QStringLiteral("chess")) {
+        QFile libFile(QStringLiteral(":/miniapps/chess/chess.js"));
+        if (!libFile.open(QIODevice::ReadOnly))
+            return {std::nullopt, "Missing bundled chess.js"};
+        const QByteArray libBytes = libFile.readAll();
+        const auto appIt = files.find("app.js");
+        if (appIt == files.end())
+            return {std::nullopt, "Missing chess app.js"};
+        std::string combined = "var chessExports = {};\n(function(exports){\n";
+        combined.append(libBytes.constData(), size_t(libBytes.size()));
+        combined += "\n})(chessExports);\n";
+        combined.append(reinterpret_cast<const char *>(appIt->second.data()), appIt->second.size());
+        appIt->second = bmc::bytesOf(combined);
+    }
+
+    return bmc::packAppFiles(files);
 }
 } // namespace
 
@@ -244,6 +285,75 @@ QVariantMap Session::inspectMiniAppFile(const QString &filePath) {
     out["sizeBytes"] = qint64(parsed.package->zipBytes.size());
     out["estimatedSeconds"] = estimateChatPowSeconds(wireMsg.size());
     return out;
+}
+
+QVariantMap Session::inspectBuiltinMiniApp(const QString &builtinId) {
+    QVariantMap out{{"ok", false}};
+    const auto parsed = buildBuiltinMiniAppPackage(builtinId);
+    if (!parsed) {
+        out["error"] = bridge::fromStd(parsed.error);
+        return out;
+    }
+    const std::string wireMsg =
+        bmc::formatMiniAppPackageMessage(parsed.package->manifest.name, parsed.package->zipBytes);
+    if (!bmc::chatFits(wireMsg)) {
+        out["error"] = tr("Mini-app package does not fit in a chat message.");
+        return out;
+    }
+    const QString probeId = QStringLiteral("__probe__");
+    const auto probe = appbox().request(QJsonObject{
+        {"cmd", "load"},
+        {"id", probeId},
+        {"from", "BM-probe"},
+        {"time", qint64(bmc::now())},
+        {"me", "BM-probe"},
+        {"lang", currentUiLang()},
+        {"readOnly", true},
+        {"code", bridge::fromStd(parsed.package->appJs)},
+    });
+    appbox().request(QJsonObject{{"cmd", "unload"}, {"id", probeId}});
+    if (!probe.ok) {
+        out["error"] = probe.error;
+        return out;
+    }
+    out["ok"] = true;
+    out["id"] = bridge::fromStd(parsed.package->manifest.id);
+    out["name"] = bridge::fromStd(parsed.package->manifest.name);
+    out["version"] = bridge::fromStd(parsed.package->manifest.versionStr);
+    out["sizeBytes"] = qint64(parsed.package->zipBytes.size());
+    out["estimatedSeconds"] = estimateChatPowSeconds(wireMsg.size());
+    return out;
+}
+
+bool Session::sendBuiltinMiniApp(const QString &from, const QString &peer, const QString &builtinId,
+                                 QString *instanceIdOut) {
+    bool sent = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        const auto info = inspectBuiltinMiniApp(builtinId);
+        check(info.value("ok").toBool(), info.value("error").toString());
+        const auto parsed = buildBuiltinMiniAppPackage(builtinId);
+        check(parsed.package.has_value(), bridge::fromStd(parsed.error));
+
+        const std::string fromStd = bridge::toStd(from);
+        const std::string peerStd = bridge::toStd(peer);
+        const std::string body = bmc::formatMiniAppPackageMessage(parsed.package->manifest.name,
+                                                                  parsed.package->zipBytes);
+        const int64_t tNow = bmc::now();
+        const int64_t expires = tNow + bmc::kChatTtlSeconds;
+        const std::string msgId = client_->sendChat(fromStd, peerStd, body, tNow);
+        const std::string instId = bmc::miniAppContentHash(fromStd, peerStd, body, expires);
+
+        bmc::MiniAppStore store(*mailboxCore_);
+        store.registerPackage(fromStd, peerStd, msgId, instId, fromStd, tNow, true,
+                              *parsed.package);
+        runMiniAppFullReplay(instId, false);
+        if (instanceIdOut)
+            *instanceIdOut = bridge::fromStd(instId);
+        refresh();
+        sent = true;
+    });
+    return sent;
 }
 
 bool Session::runMiniAppFullReplay(const std::string &instanceId, bool markUnread) {

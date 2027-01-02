@@ -115,6 +115,7 @@ class ChatsPane : public QWidget {
     void miniAppEventRequested(const QString &instanceId, const QVariantMap &event);
     void deleteMiniAppRequested(const QString &messageId);
     void sendMiniAppFileRequested(const QString &from);
+    void sendBuiltinMiniAppRequested(const QString &from, const QString &builtinId);
     void openMiniAppFolderRequested();
     // The reader is near the oldest message shown, and older ones are kept.
     void olderRequested();

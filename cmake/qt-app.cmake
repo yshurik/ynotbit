@@ -50,6 +50,16 @@ function(add_coolname target)
  qt_add_resources(${target} "coolname_data" PREFIX "/coolname" BASE ${COOLNAME_DIR}
   FILES ${COOLNAME_DATA} ${COOLNAME_DIR}/excluded.txt)
 endfunction()
+# Built-in mini apps (Poll, Chess) packed from resources into ordinary .ynapp packages.
+set(MINIAPPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/miniapps)
+file(GLOB_RECURSE MINIAPPS_FILES CONFIGURE_DEPENDS ${MINIAPPS_DIR}/*)
+function(add_builtin_miniapps target)
+ qt_add_resources(${target} "builtin_miniapps" PREFIX "/miniapps" BASE ${MINIAPPS_DIR}
+  FILES ${MINIAPPS_FILES})
+ qt_add_resources(${target} "builtin_miniapps_chessjs" PREFIX "/miniapps/chess"
+  BASE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chess.js
+  FILES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/chess.js/chess.js)
+endfunction()
 # The API explorer (Settings > API & AI): Swagger UI, pinned in third_party/swagger-ui, with our
 # pages; the app serves them at /docs/.
 set(SWAGGER_UI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/swagger-ui)
@@ -70,6 +80,7 @@ target_include_directories(ynotbit PRIVATE third_party/qrcodegen)
 target_sources(ynotbit PRIVATE src/single_instance.cpp src/single_instance.h src/mcp_stdio.cpp src/mcp_stdio.h)
 add_api_explorer(ynotbit)
 add_coolname(ynotbit)
+add_builtin_miniapps(ynotbit)
 if(APPLE)
  set_source_files_properties(assets/ynotbit.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
  target_sources(ynotbit PRIVATE assets/ynotbit.icns)
@@ -162,6 +173,7 @@ qt_add_executable(desktop_tests tests/widgets_tests.cpp src/i18n.cpp src/quoting
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(desktop_tests PRIVATE third_party/qrcodegen)
 add_coolname(desktop_tests)
+add_builtin_miniapps(desktop_tests)
 target_link_libraries(desktop_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME desktop COMMAND desktop_tests)
 set_tests_properties(desktop PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 630)
@@ -170,6 +182,7 @@ qt_add_executable(groups_ui_tests tests/groups_ui_tests.cpp src/i18n.cpp src/quo
  third_party/qrcodegen/qrcodegen.cpp third_party/qrcodegen/qrcodegen.hpp)
 target_include_directories(groups_ui_tests PRIVATE third_party/qrcodegen)
 add_coolname(groups_ui_tests)
+add_builtin_miniapps(groups_ui_tests)
 target_link_libraries(groups_ui_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
 add_test(NAME groups-ui COMMAND groups_ui_tests)
 set_tests_properties(groups-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
@@ -318,6 +331,7 @@ set_tests_properties(appbox-client PROPERTIES TIMEOUT 60)
 qt_add_executable(miniapp_ui_tests tests/miniapp_ui_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session_miniapps.cpp src/session.h src/message_model.cpp src/message_model.h src/chats_pane.cpp src/chats_pane.h src/card_view.cpp src/card_view.h src/appbox_client.cpp src/appbox_client.h src/miniapp_dev_dialog.cpp src/miniapp_dev_dialog.h src/letter_render.cpp src/letter_render.h src/appearance.cpp src/appearance.h src/nick_client.cpp src/nick_client.h assets/icons.qrc)
 target_include_directories(miniapp_ui_tests PRIVATE src)
 add_coolname(miniapp_ui_tests)
+add_builtin_miniapps(miniapp_ui_tests)
 target_link_libraries(miniapp_ui_tests PRIVATE bmcore appbox Qt6::Widgets Qt6::Network Qt6::Test)
 add_dependencies(miniapp_ui_tests ynotbit)
 add_test(NAME miniapp-ui COMMAND miniapp_ui_tests $<TARGET_FILE:ynotbit>)

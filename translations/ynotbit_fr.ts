@@ -415,6 +415,14 @@
         <source>This app is full and accepts no more updates.</source>
         <translation>Cette application est pleine et n&apos;accepte plus de mises à jour.</translation>
     </message>
+    <message>
+        <source>Poll</source>
+        <translation>Sondage</translation>
+    </message>
+    <message>
+        <source>Chess</source>
+        <translation>Échecs</translation>
+    </message>
 </context>
 <context>
     <name>bm::CoordinatorDialog</name>

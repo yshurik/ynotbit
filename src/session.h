@@ -588,6 +588,9 @@ class Session : public QObject {
     QVariantMap inspectMiniAppFile(const QString &filePath);
     bool sendMiniAppFile(const QString &from, const QString &peer, const QString &filePath,
                          QString *instanceIdOut = nullptr);
+    QVariantMap inspectBuiltinMiniApp(const QString &builtinId);
+    bool sendBuiltinMiniApp(const QString &from, const QString &peer, const QString &builtinId,
+                            QString *instanceIdOut = nullptr);
     bool openMiniApp(const QString &instanceId);
     bool triggerMiniAppEvent(const QString &instanceId, const QVariantMap &event);
     void processPendingMiniAppUpdates(bool markUnread = true);

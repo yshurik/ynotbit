@@ -202,18 +202,18 @@ TEST(card_limits_enforced) {
                    .card.has_value());
     }
 
-    // Image count > 20 rejected
+    // Image count > 20 distinct images rejected (while reusing <= 20 assets across 32 board cells
+    // is allowed)
     {
-        const auto png = makePngDataUri(8, 8);
         std::string imgs;
         for (int i = 0; i < 20; ++i) {
             if (i > 0)
                 imgs += ',';
-            imgs += R"({"type":"image","src":")" + png + R"("})";
+            imgs += R"({"type":"image","src":")" + makePngDataUri(uint32_t(8 + i), 8) + R"("})";
         }
         CHECK(parseCard(R"({"v":1,"blocks":[)" + imgs + "]}").card.has_value());
-        CHECK(!parseCard(R"({"v":1,"blocks":[)" + imgs + R"(,{"type":"image","src":")" + png +
-                         R"("}]})")
+        CHECK(!parseCard(R"({"v":1,"blocks":[)" + imgs + R"(,{"type":"image","src":")" +
+                         makePngDataUri(40, 8) + R"("}]})")
                    .card.has_value());
     }
 

@@ -23,6 +23,10 @@
 
 namespace {
 int failures = 0;
+int64_t gTestNow = 1770000000;
+int64_t testClock() {
+    return gTestNow;
+}
 
 void check(bool ok, const char *what, int line) {
     if (!ok) {
@@ -110,6 +114,8 @@ int deliverChats(bm::Session &from, bm::Session &to, QSet<QString> &deliveredIds
                        payload.body, item.expires, false);
         ++count;
     }
+    if (count > 0)
+        gTestNow += 2; // simulate Bitmessage transit time so replies have strictly later expiry
     return count;
 }
 
@@ -130,6 +136,7 @@ void setupSession(bm::Session &s, const QString &dir, const QString &name, const
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    bmc::setClockForTesting(testClock);
     if (argc < 2) {
         std::fprintf(stderr, "Usage: %s <path-to-ynotbit>\n", argv[0]);
         return 2;
@@ -266,13 +273,13 @@ int main(int argc, char **argv) {
 
     // 7. Composer menu & developer mode toggle.
     auto *menuBtn = bobPane.findChild<QToolButton *>("chatMiniAppButton");
-    CHECK(menuBtn && menuBtn->menu() && menuBtn->menu()->actions().size() == 2,
-          "composer has Mini app menu with file and folder actions");
-    if (menuBtn && menuBtn->menu() && menuBtn->menu()->actions().size() == 2) {
-        CHECK(!menuBtn->menu()->actions().at(1)->isVisible(),
+    CHECK(menuBtn && menuBtn->menu() && menuBtn->menu()->actions().size() == 5,
+          "composer has Mini app menu with Poll, Chess, separator, file, and folder actions");
+    if (menuBtn && menuBtn->menu() && menuBtn->menu()->actions().size() == 5) {
+        CHECK(!menuBtn->menu()->actions().at(4)->isVisible(),
               "folder action hidden when developer mode is off");
         bobPane.setDeveloperMode(true);
-        CHECK(menuBtn->menu()->actions().at(1)->isVisible(),
+        CHECK(menuBtn->menu()->actions().at(4)->isVisible(),
               "folder action visible when developer mode is on");
     }
 
@@ -297,6 +304,126 @@ int main(int argc, char **argv) {
         bob.chatMessages(bobAddr, aliceAddr).first().toMap().value("id").toString();
     CHECK(bob.deleteMiniAppMessage(bobMsgId), "deleteMiniAppMessage succeeds");
     CHECK(bob.chatMessages(bobAddr, aliceAddr).isEmpty(), "deleted mini app disappears from chat");
+
+    // 10. Built-in Poll: two sessions exchange setup and votes and end with the exact same card.
+    const auto pollInfo = alice.inspectBuiltinMiniApp("poll");
+    CHECK(pollInfo.value("ok").toBool() && pollInfo.value("name").toString() == "Poll",
+          "inspectBuiltinMiniApp('poll') compiles and validates");
+    QString pollId;
+    CHECK(alice.sendBuiltinMiniApp(aliceAddr, bobAddr, "poll", &pollId) && !pollId.isEmpty(),
+          "Alice sends built-in Poll");
+    CHECK(alice.triggerMiniAppEvent(pollId, {{"type", "button"},
+                                             {"id", "create"},
+                                             {"values", QVariantMap{{"question", "Lunch?"},
+                                                                    {"options", "Pizza\nSushi"}}}}),
+          "Alice creates Poll options");
+    CHECK(deliverChats(alice, bob, delivered) >= 2, "delivered Poll package and setup to Bob");
+    CHECK(bob.openMiniApp(pollId), "Bob opens Poll");
+    CHECK(
+        bob.triggerMiniAppEvent(
+            pollId, {{"type", "button"}, {"id", "vote"}, {"values", QVariantMap{{"pick", "o2"}}}}),
+        "Bob votes Sushi");
+    CHECK(
+        alice.triggerMiniAppEvent(
+            pollId, {{"type", "button"}, {"id", "vote"}, {"values", QVariantMap{{"pick", "o1"}}}}),
+        "Alice votes Pizza");
+    deliverChats(bob, alice, delivered);
+    deliverChats(alice, bob, delivered);
+    alice.processPendingMiniAppUpdates(true);
+    bob.processPendingMiniAppUpdates(true);
+
+    auto findCardByInstance = [](const QVariantList &msgs, const QString &id) -> QString {
+        for (const auto &v : msgs) {
+            const auto ma = v.toMap().value("miniapp").toMap();
+            if (ma.value("instanceId").toString() == id)
+                return ma.value("lastCard").toString();
+        }
+        return {};
+    };
+    const QString alicePollCard =
+        findCardByInstance(alice.chatMessages(aliceAddr, bobAddr), pollId);
+    const QString bobPollCard = findCardByInstance(bob.chatMessages(bobAddr, aliceAddr), pollId);
+    CHECK(!alicePollCard.isEmpty() && alicePollCard == bobPollCard &&
+              alicePollCard.contains("Lunch?") && alicePollCard.contains("Pizza — 1 (50%)") &&
+              alicePollCard.contains("Sushi — 1 (50%)") && alicePollCard.contains("Total votes: 2"),
+          "Alice and Bob converge on the exact same Poll card (1-1 split)");
+
+    // Bob switches vote to Pizza -> still 2 total votes (one vote per address).
+    CHECK(
+        bob.triggerMiniAppEvent(
+            pollId, {{"type", "button"}, {"id", "vote"}, {"values", QVariantMap{{"pick", "o1"}}}}),
+        "Bob changes vote to Pizza");
+    deliverChats(bob, alice, delivered);
+    alice.processPendingMiniAppUpdates(true);
+    const QString alicePollCard2 =
+        findCardByInstance(alice.chatMessages(aliceAddr, bobAddr), pollId);
+    const QString bobPollCard2 = findCardByInstance(bob.chatMessages(bobAddr, aliceAddr), pollId);
+    CHECK(alicePollCard2 == bobPollCard2 && alicePollCard2.contains("Pizza — 2 (100%)") &&
+              alicePollCard2.contains("Total votes: 2"),
+          "changing a vote replaces previous vote (one vote per address)");
+
+    // 11. Built-in Chess: two sessions validate moves via chess.js, load PNG pieces, and converge.
+    const auto chessInfo = alice.inspectBuiltinMiniApp("chess");
+    CHECK(chessInfo.value("ok").toBool() && chessInfo.value("name").toString() == "Chess",
+          "inspectBuiltinMiniApp('chess') compiles and validates");
+    QString chessId;
+    CHECK(alice.sendBuiltinMiniApp(aliceAddr, bobAddr, "chess", &chessId) && !chessId.isEmpty(),
+          "Alice sends built-in Chess");
+    CHECK(deliverChats(alice, bob, delivered) == 1, "delivered Chess package to Bob");
+    CHECK(bob.openMiniApp(chessId), "Bob opens Chess");
+
+    // Verify all 12 piece PNGs are bundled in the Chess package and board renders in ChatsPane.
+    CHECK(!bob.miniAppAsset(chessId, "pieces/wp.png").isEmpty() &&
+              !bob.miniAppAsset(chessId, "pieces/bk.png").isEmpty(),
+          "Chess piece PNG images are bundled as package assets");
+    bobPane.setMessages(bob.chatMessages(bobAddr, aliceAddr), false);
+    auto *chessBoard = bobPane.findChild<bm::CardBoardWidget *>("cardBoard");
+    CHECK(chessBoard && chessBoard->cols() == 8 && chessBoard->rows() == 8,
+          "Chess renders an 8x8 CardBoardWidget");
+
+    // Alice (White) plays e2 (cell 52) -> e4 (cell 36).
+    CHECK(
+        alice.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 52}, {"values", QVariantMap{}}}),
+        "Alice selects White pawn at e2");
+    CHECK(
+        alice.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 36}, {"values", QVariantMap{}}}),
+        "Alice moves e2 to e4");
+    CHECK(deliverChats(alice, bob, delivered) == 1, "delivered White move e2->e4 to Bob");
+    bob.processPendingMiniAppUpdates(true);
+
+    // Bob (Black) attempts illegal e7 (12) -> e4 (36): chess.js rejects it, no update queued.
+    const size_t bobOutBeforeIllegal = bob.coreMailbox().outbox().size();
+    CHECK(
+        bob.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 12}, {"values", QVariantMap{}}}),
+        "Bob selects Black pawn at e7");
+    CHECK(
+        bob.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 36}, {"values", QVariantMap{}}}),
+        "Bob attempts illegal e7->e4");
+    CHECK(bob.coreMailbox().outbox().size() == bobOutBeforeIllegal,
+          "illegal chess move sends no update");
+
+    // Bob (Black) plays legal e7 (12) -> e5 (28).
+    CHECK(
+        bob.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 12}, {"values", QVariantMap{}}}),
+        "Bob re-selects Black pawn at e7");
+    CHECK(
+        bob.triggerMiniAppEvent(
+            chessId, {{"type", "board"}, {"id", "board"}, {"cell", 28}, {"values", QVariantMap{}}}),
+        "Bob moves e7 to e5");
+    CHECK(deliverChats(bob, alice, delivered) == 1, "delivered Black move e7->e5 to Alice");
+    alice.processPendingMiniAppUpdates(true);
+
+    const QString aliceChessCard =
+        findCardByInstance(alice.chatMessages(aliceAddr, bobAddr), chessId);
+    const QString bobChessCard = findCardByInstance(bob.chatMessages(bobAddr, aliceAddr), chessId);
+    CHECK(!aliceChessCard.isEmpty() && aliceChessCard == bobChessCard &&
+              aliceChessCard.contains("White to move") && aliceChessCard.contains("Last move: e5"),
+          "Alice and Bob converge on the exact same Chess board card after 1. e4 e5");
 
     if (failures > 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

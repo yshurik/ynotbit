@@ -2209,6 +2209,26 @@ DesktopWindow::DesktopWindow(Session &session, QString soundThemesDir) : session
                 refreshChannels();
         }
     });
+    connect(
+        chats_, &ChatsPane::sendBuiltinMiniAppRequested, this,
+        [this](const QString &from, const QString &builtinId) {
+            const QVariantMap info = session_.inspectBuiltinMiniApp(builtinId);
+            if (!info.value("ok").toBool()) {
+                QMessageBox::warning(this, tr("Invalid mini app"), info.value("error").toString());
+                return;
+            }
+            const int estSec = info.value("estimatedSeconds").toInt();
+            const QString confirmText =
+                tr("Send mini app \"%1\" (%2, %3)?\n\nEstimated proof of work: about %4 "
+                   "seconds.")
+                    .arg(info.value("name").toString(), info.value("version").toString(),
+                         QLocale().formattedDataSize(info.value("sizeBytes").toLongLong()))
+                    .arg(estSec);
+            if (QMessageBox::question(this, tr("Send mini app"), confirmText) == QMessageBox::Yes) {
+                if (session_.sendBuiltinMiniApp(from, Session::chatPeer(activeChatKey_), builtinId))
+                    refreshChannels();
+            }
+        });
     connect(chats_, &ChatsPane::openMiniAppFolderRequested, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(this, tr("Open a mini app folder"),
                                                               Session::defaultFolder());

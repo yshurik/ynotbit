@@ -567,6 +567,17 @@ ChatsPane::ChatsPane(QWidget *parent) : QWidget(parent) {
     miniAppBtn_->setCursor(Qt::PointingHandCursor);
     miniAppMenu_ = new QMenu(miniAppBtn_);
     miniAppMenu_->setObjectName("chatMiniAppMenu");
+    auto *pollAction = miniAppMenu_->addAction(tr("Poll"));
+    connect(pollAction, &QAction::triggered, this, [this] {
+        if (!contact_.isEmpty() && !identity_.isEmpty())
+            emit sendBuiltinMiniAppRequested(identity_, QStringLiteral("poll"));
+    });
+    auto *chessAction = miniAppMenu_->addAction(tr("Chess"));
+    connect(chessAction, &QAction::triggered, this, [this] {
+        if (!contact_.isEmpty() && !identity_.isEmpty())
+            emit sendBuiltinMiniAppRequested(identity_, QStringLiteral("chess"));
+    });
+    miniAppMenu_->addSeparator();
     auto *fromFileAction = miniAppMenu_->addAction(tr("From a file…"));
     connect(fromFileAction, &QAction::triggered, this, [this] {
         if (!contact_.isEmpty() && !identity_.isEmpty())
