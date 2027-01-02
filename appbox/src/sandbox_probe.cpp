@@ -42,8 +42,6 @@ bool isPermDenied(int err) {
 
 NetworkProbeResult probeNetworkBlocked() {
     NetworkProbeResult res;
-    bool tcpBlocked = false;
-    bool udpBlocked = false;
     std::string detail;
 
 #ifdef _WIN32
@@ -56,59 +54,64 @@ NetworkProbeResult probeNetworkBlocked() {
         return res;
     }
 
-    // 1. TCP socket / bind / connect
-    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) {
-        const int err = WSAGetLastError();
-        tcpBlocked = isPermDenied(err);
-        detail += "tcp_socket_err=" + std::to_string(err);
-    } else {
+    // On Windows AppContainer with zero capabilities, WFP synchronously rejects outbound TCP
+    // connect() to both internet and private-network destinations with WSAEACCES (10013).
+    // Connectionless UDP sendto() queues asynchronously in Winsock before WFP drops it at the
+    // kernel ALE layer, so it cannot be used as a synchronous error check.
+    const auto probeTcpConnect = [&](const char *ip, const char *label) -> bool {
+        SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (s == INVALID_SOCKET) {
+            const int err = WSAGetLastError();
+            if (!detail.empty())
+                detail += ',';
+            detail += std::string(label) + "_socket_err=" + std::to_string(err);
+            return isPermDenied(err);
+        }
         sockaddr_in dst{};
         dst.sin_family = AF_INET;
         dst.sin_port = htons(80);
-        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
+        inet_pton(AF_INET, ip, &dst.sin_addr);
         const int cRc = ::connect(s, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
         const int cErr = (cRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
+        closesocket(s);
+        if (!detail.empty())
+            detail += ',';
+        detail += std::string(label) + "_connect_err=" + std::to_string(cErr);
+        return cRc == SOCKET_ERROR && isPermDenied(cErr);
+    };
 
+    const bool internetBlocked = probeTcpConnect("192.0.2.1", "tcp_internet");
+    const bool privateBlocked = probeTcpConnect("10.255.255.1", "tcp_private");
+
+    // Also record a fresh-socket bind/listen attempt for diagnostics.
+    SOCKET sBind = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sBind == INVALID_SOCKET) {
+        detail += ",tcp_bind_socket_err=" + std::to_string(WSAGetLastError());
+    } else {
         sockaddr_in local{};
         local.sin_family = AF_INET;
         local.sin_port = htons(0);
-        inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
-        const int bRc = ::bind(s, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
+        local.sin_addr.s_addr = htonl(INADDR_ANY);
+        const int bRc = ::bind(sBind, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
         const int bErr = (bRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
-
-        closesocket(s);
-        tcpBlocked = (cRc == SOCKET_ERROR && isPermDenied(cErr)) &&
-                     (bRc == SOCKET_ERROR && isPermDenied(bErr));
+        int lErr = 0;
+        if (bRc == 0) {
+            const int lRc = ::listen(sBind, 1);
+            lErr = (lRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
+        }
+        closesocket(sBind);
         detail +=
-            "tcp_connect_err=" + std::to_string(cErr) + ",tcp_bind_err=" + std::to_string(bErr);
-    }
-
-    // 2. UDP socket / sendto
-    SOCKET u = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (u == INVALID_SOCKET) {
-        const int err = WSAGetLastError();
-        udpBlocked = isPermDenied(err);
-        detail += ",udp_socket_err=" + std::to_string(err);
-    } else {
-        sockaddr_in dst{};
-        dst.sin_family = AF_INET;
-        dst.sin_port = htons(80);
-        inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
-        const int sRc =
-            ::sendto(u, "x", 1, 0, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
-        const int sErr = (sRc == SOCKET_ERROR) ? WSAGetLastError() : 0;
-        closesocket(u);
-        udpBlocked = (sRc == SOCKET_ERROR && isPermDenied(sErr));
-        detail += ",udp_sendto_err=" + std::to_string(sErr);
+            ",tcp_bind_err=" + std::to_string(bErr) + ",tcp_listen_err=" + std::to_string(lErr);
     }
 
     WSACleanup();
-    res.blocked = tcpBlocked && udpBlocked;
+    res.blocked = internetBlocked && privateBlocked;
     res.details = detail;
     return res;
 #else
-    // 1. TCP socket / connect / bind
+    bool tcpBlocked = false;
+    bool udpBlocked = false;
+    // 1. TCP socket / connect / bind (separate sockets so failed connect cannot taint bind)
     int s = ::socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
         const int err = errno;
@@ -121,15 +124,23 @@ NetworkProbeResult probeNetworkBlocked() {
         inet_pton(AF_INET, "192.0.2.1", &dst.sin_addr);
         const int cRc = ::connect(s, reinterpret_cast<const sockaddr *>(&dst), sizeof(dst));
         const int cErr = (cRc < 0) ? errno : 0;
-
-        sockaddr_in local{};
-        local.sin_family = AF_INET;
-        local.sin_port = htons(0);
-        inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
-        const int bRc = ::bind(s, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
-        const int bErr = (bRc < 0) ? errno : 0;
-
         ::close(s);
+
+        int bRc = -1;
+        int bErr = 0;
+        int sBind = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (sBind < 0) {
+            bErr = errno;
+        } else {
+            sockaddr_in local{};
+            local.sin_family = AF_INET;
+            local.sin_port = htons(0);
+            inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
+            bRc = ::bind(sBind, reinterpret_cast<const sockaddr *>(&local), sizeof(local));
+            bErr = (bRc < 0) ? errno : 0;
+            ::close(sBind);
+        }
+
         tcpBlocked = (cRc < 0 && isPermDenied(cErr)) && (bRc < 0 && isPermDenied(bErr));
         detail +=
             "tcp_connect_errno=" + std::to_string(cErr) + ",tcp_bind_errno=" + std::to_string(bErr);
