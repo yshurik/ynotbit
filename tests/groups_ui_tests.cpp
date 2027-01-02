@@ -1,3 +1,4 @@
+#include "card_view.h"
 #include "chats_pane.h"
 #include "desktop_window.h"
 #include "group_about_dialog.h"
@@ -97,7 +98,8 @@ static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QS
                             const std::vector<std::string> &admins = {}, int rev = 1,
                             int number = 1, bool requests = true, bool omitMemberKeys = false,
                             const std::vector<int> &memberDays = {},
-                            const bmc::Bytes &serverId = {}, int64_t publishedOffsetSec = 0) {
+                            const bmc::Bytes &serverId = {}, int64_t publishedOffsetSec = 0,
+                            const std::string &doorCard = {}, const std::string &doorChecker = {}) {
     const auto now = bmc::now();
     const auto pub = now + publishedOffsetSec;
     const auto coord = bmc::group::coordinatorOf(ownerId, bridge::toStd(title));
@@ -108,6 +110,8 @@ static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QS
     st.name = bridge::toStd(name);
     st.about = kind == bmc::group::Kind::Public ? "Public discussion" : "Private team chat";
     st.requests = requests;
+    st.doorCard = doorCard;
+    st.doorChecker = doorChecker;
     st.list.history = kind == bmc::group::Kind::Private;
     st.list.admins = admins;
     st.server = serverId;
@@ -903,12 +907,236 @@ static void testCoordinatorOnServer() {
     }
 }
 
+static QString gAppboxBin;
+
+static void testGroupDoor() {
+    TestEnv env;
+    auto &s = *env.session;
+    if (!gAppboxBin.isEmpty())
+        s.setAppboxProgram(gAppboxBin);
+
+    const bmc::Identity *ownerId = nullptr;
+    for (const auto &i : s.coreVault().identities())
+        if (bridge::fromStd(i.address) == env.owner)
+            ownerId = &i;
+    CHECK(ownerId != nullptr);
+
+    const auto groupAddr = s.groupCreate(env.owner, "Door Guild", {}, "Gated club", true, true);
+    CHECK(!groupAddr.isEmpty());
+    publishState(env, *ownerId, "Door Guild", {}, bmc::group::Kind::Private);
+
+    // 1. Settings tab exposes Door… button; owner edits rules, questions, and JS checker, tests it
+    // via real sandboxed --appbox, and saves an Order containing doorCard + doorChecker.
+    {
+        GroupAboutDialog about(s, groupAddr, false, 3);
+        auto *doorBtn = about.findChild<QPushButton *>("settingsDoorButton");
+        CHECK(doorBtn != nullptr && doorBtn->isEnabled());
+    }
+    const QString checkerJs = QStringLiteral(
+        "function check(req) {\n"
+        "  if (req.values.q1 === 'boom') throw new Error('boom');\n"
+        "  if (req.values.q1 === 'open-sesame') return { show: true, note: 'Passphrase ok' };\n"
+        "  return { show: false, note: 'Missing passphrase' };\n"
+        "}");
+    {
+        GroupDoorDialog dlg(s, groupAddr, true);
+        auto *rules = dlg.findChild<QPlainTextEdit *>("doorRulesEdit");
+        auto *addQ = dlg.findChild<QPushButton *>("doorAddQuestionButton");
+        auto *checker = dlg.findChild<QPlainTextEdit *>("doorCheckerEdit");
+        auto *testBtn = dlg.findChild<QPushButton *>("doorTestCheckerButton");
+        auto *testLbl = dlg.findChild<QLabel *>("doorTestResultLabel");
+        auto *saveBtn = dlg.findChild<QPushButton *>("doorSaveButton");
+        CHECK(rules && addQ && checker && testBtn && testLbl && saveBtn);
+
+        rules->setPlainText("Welcome! Please answer below.");
+        addQ->click();
+        auto *q0Label = dlg.findChild<QLineEdit *>("doorQuestionLabel_0");
+        CHECK(q0Label != nullptr);
+        q0Label->setText("Passphrase");
+        addQ->click();
+        auto *q1Type = dlg.findChild<QComboBox *>("doorQuestionType_1");
+        auto *q1Label = dlg.findChild<QLineEdit *>("doorQuestionLabel_1");
+        auto *q1Opts = dlg.findChild<QLineEdit *>("doorQuestionOptions_1");
+        CHECK(q1Type && q1Label && q1Opts);
+        q1Type->setCurrentIndex(1); // Single choice
+        q1Label->setText("Role");
+        q1Opts->setText("Reader, Builder");
+
+        checker->setPlainText(checkerJs);
+        testBtn->click();
+        CHECK(!testLbl->isHidden());
+        CHECK(testLbl->text().contains("Missing passphrase"));
+
+        CHECK(saveBtn->isEnabled());
+        saveBtn->click();
+    }
+
+    // Grab the queued Order's doorCard and doorChecker and publish state rev 2 with them.
+    std::string doorCardJson, doorCheckerStr;
+    {
+        bmc::GroupStore store(s.coreMailbox());
+        for (const auto &row : store.outs(bridge::toStd(groupAddr))) {
+            if (row.cmd == bmc::group::Cmd::Order) {
+                const auto msg = bmc::group::readMessage(row.body);
+                if (msg && msg->order.doorCard) {
+                    doorCardJson = *msg->order.doorCard;
+                    if (msg->order.doorChecker)
+                        doorCheckerStr = *msg->order.doorChecker;
+                }
+            }
+        }
+    }
+    CHECK(!doorCardJson.empty());
+    CHECK(!doorCheckerStr.empty());
+    publishState(env, *ownerId, "Door Guild", {}, bmc::group::Kind::Private, {}, {}, 2, 1, true,
+                 false, {}, {}, 10, doorCardJson, doorCheckerStr);
+
+    // 2. Deliver three signed join requests to the coordinator: good (show:true), spam
+    // (show:false), and broken (throws -> shown with "The check failed").
+    const auto coord = bmc::group::coordinatorOf(*ownerId, "Door Guild");
+    const auto goodId = makeTestIdentity("DoorGood");
+    const auto spamId = makeTestIdentity("DoorSpam");
+    const auto failId = makeTestIdentity("DoorFail");
+    const auto now = bmc::now();
+    const auto deliverReq = [&](const bmc::Identity &who, const std::string &vals) {
+        bmc::group::Message req;
+        req.cmd = bmc::group::Cmd::Request;
+        req.group = coord.address;
+        req.values = vals;
+        const auto obj = bmc::Wire::encodeMessage(who, bmc::Wire::publicIdentity(coord), "",
+                                                  bmc::group::writeMessage(req), now + 7 * 86400);
+        putCacheObject(s.dataRoot(), obj, now);
+    };
+    deliverReq(goodId, R"({"q1":"open-sesame","q2":"o2"})");
+    deliverReq(spamId, R"({"q1":"buy-coins","q2":"o1"})");
+    deliverReq(failId, R"({"q1":"boom","q2":"o1"})");
+    s.coreClient().step(now, false, false);
+
+    // Verify Waiting tab shows good + broken with notes, and puts spam into folded Set aside by
+    // the check where Allow still works!
+    const auto reqs = s.groupRequests(groupAddr);
+    CHECK(reqs.size() == 3);
+    int visible = 0, aside = 0;
+    bool sawGoodNote = false, sawFailNote = false, sawAnswers = false;
+    for (const auto &v : reqs) {
+        const auto m = v.toMap();
+        if (m["setAside"].toBool())
+            ++aside;
+        else
+            ++visible;
+        if (m["person"].toString() == bridge::fromStd(goodId.address)) {
+            sawGoodNote = m["note"].toString() == "Passphrase ok";
+            sawAnswers = m["answersText"].toString().contains("Passphrase: open-sesame") &&
+                         m["answersText"].toString().contains("Role: Builder");
+        }
+        if (m["person"].toString() == bridge::fromStd(failId.address))
+            sawFailNote = m["note"].toString() == "The check failed";
+    }
+    CHECK(visible == 2);
+    CHECK(aside == 1);
+    CHECK(sawGoodNote);
+    CHECK(sawFailNote);
+    CHECK(sawAnswers);
+
+    {
+        GroupAboutDialog about(s, groupAddr, false, 2); // Waiting tab
+        auto *toggle = about.findChild<QToolButton *>("setAsideToggleButton");
+        auto *asideBox = about.findChild<QWidget *>("setAsideContainer");
+        CHECK(toggle != nullptr && asideBox != nullptr);
+        CHECK(toggle->text().contains("(1)"));
+        CHECK(asideBox->isHidden());
+        toggle->click();
+        CHECK(!asideBox->isHidden());
+        auto *allowAside = asideBox->findChild<QPushButton *>("setAsideAllowRequestButton");
+        CHECK(allowAside != nullptr);
+        allowAside->click();
+    }
+    // After clicking Allow on the set-aside applicant, they are no longer in set-aside!
+    int asideAfter = 0;
+    for (const auto &v : s.groupRequests(groupAddr))
+        if (v.toMap()["setAside"].toBool())
+            ++asideAfter;
+    CHECK(asideAfter == 0);
+
+    // 3. Outsider opens a second session, sees the open door card of the private group (box
+    // closed!) rendered in OpenGroupDialog via CardView without running any JS, fills q1, and
+    // submits via the door card's button!
+    TestEnv outsider;
+    auto &os = *outsider.session;
+    // Copy the private state broadcast into the outsider's cache.
+    const auto stateObjs = s.coreClient().cache().after(0, 500);
+    for (const auto &o : stateObjs) {
+        if (const auto h = bmc::Wire::header(o.payload); h && h->type == 3)
+            putCacheObject(os.dataRoot(), o.payload, o.received);
+    }
+    {
+        OpenGroupDialog dlg(os, false);
+        auto *target = dlg.findChild<QLineEdit *>("openGroupTarget");
+        auto *findBtn = dlg.findChild<QPushButton *>("openGroupFindButton");
+        auto *doorCard = dlg.findChild<CardView *>("openGroupDoorCard");
+        auto *doorScroll = dlg.findChild<QWidget *>("openGroupDoorScroll");
+        CHECK(target && findBtn && doorCard && doorScroll);
+        target->setText(groupAddr);
+        findBtn->click();
+        os.coreClient().step(now, false, false);
+        // Trigger refreshPreview after scan reads the open state header.
+        QMetaObject::invokeMethod(&os, "groupsChanged");
+        QCoreApplication::processEvents();
+        CHECK(!doorScroll->isHidden());
+        // Fill the text field inside CardView and click the door's Ask to join button.
+        auto *field = doorCard->findChild<QLineEdit *>();
+        auto *submit = doorCard->findChild<QPushButton *>();
+        CHECK(field != nullptr && submit != nullptr);
+        field->setText("open-sesame");
+        submit->click();
+    }
+    // Verify outsider queued a Cmd::Request with JSON values!
+    bool queuedDoorReq = false;
+    {
+        bmc::GroupStore store(os.coreMailbox());
+        for (const auto &row : store.outs(bridge::toStd(groupAddr))) {
+            if (row.cmd == bmc::group::Cmd::Request) {
+                const auto msg = bmc::group::readMessage(row.body);
+                if (msg && msg->values.find("open-sesame") != std::string::npos)
+                    queuedDoorReq = true;
+            }
+        }
+    }
+    CHECK(queuedDoorReq);
+
+    // 4. Public group door displays the public-group visibility warning in OpenGroupDialog.
+    const auto pubAddr =
+        s.groupCreate(env.owner, "Public Door", {}, "Open club", true, false, true);
+    publishState(env, *ownerId, "Public Door", {}, bmc::group::Kind::Public, {}, {}, 1, 1, true,
+                 false, {}, {}, 20, doorCardJson, {});
+    for (const auto &o : s.coreClient().cache().after(0, 500)) {
+        if (const auto h = bmc::Wire::header(o.payload); h && h->type == 3)
+            putCacheObject(os.dataRoot(), o.payload, o.received);
+    }
+    {
+        OpenGroupDialog dlg(os, false);
+        auto *target = dlg.findChild<QLineEdit *>("openGroupTarget");
+        auto *findBtn = dlg.findChild<QPushButton *>("openGroupFindButton");
+        auto *privacy = dlg.findChild<QLabel *>("openGroupPrivacy");
+        CHECK(target && findBtn && privacy);
+        target->setText(pubAddr);
+        findBtn->click();
+        os.coreClient().step(now, false, false);
+        QMetaObject::invokeMethod(&os, "groupsChanged");
+        QCoreApplication::processEvents();
+        CHECK(privacy->text().contains("In a public group, everybody can read your answers."));
+    }
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    if (argc > 1)
+        gAppboxBin = QString::fromLocal8Bit(argv[1]);
     testSessionAndCoreHooks();
     testDialogsAndPane();
     testPublicGroupsAndSwitching();
     testCoordinatorOnServer();
+    testGroupDoor();
     if (gFailures == 0)
         std::cout << "PASS: groups_ui_tests\n";
     return gFailures ? 1 : 0;

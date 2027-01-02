@@ -33,9 +33,23 @@ std::shared_ptr<const group::State> stateOf(const std::string &coordinator,
         return {};
     return std::make_shared<const group::State>(std::move(*state));
 }
+
+// Reads only the open part of a state broadcast (works for private groups whose box stays closed).
+std::optional<group::State> openStateOf(const std::string &coordinator, const Bytes &object) {
+    if (object.empty())
+        return {};
+    const auto read = Wire::decodeBroadcast(object, coordinator);
+    if (!read)
+        return {};
+    return group::readState(read->message.body, coordinator);
+}
 } // namespace
 
 Groups::Groups(std::string root) : root_(std::move(root)) {}
+
+void Groups::setDoorChecker(DoorChecker checker) {
+    doorChecker_ = std::move(checker);
+}
 
 bool Groups::open(Mailbox &mailbox, const std::string &address, const std::string &me,
                   int64_t now) {
@@ -273,6 +287,13 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     shown.receives = false;
     shown.book = {};
     shown.settled = {};
+    shown.hasNewest = false;
+    shown.newestClosed = false;
+    shown.newestRequests = false;
+    shown.newestKind = group::Kind::Private;
+    shown.newestName.clear();
+    shown.newestAbout.clear();
+    shown.doorCard.clear();
     entry.newest.reset();
     entry.added.clear();
     entry.back.clear();
@@ -282,10 +303,25 @@ void Groups::remake(const GroupStore &store, Entry &entry) {
     if (listed)
         shown.state = stateOf(shown.address, *listed, store.stateObject(listed->id));
     // A request goes by the newest state, also by one that stays closed here.
-    if (newest)
+    if (newest) {
         entry.newest = Newest{newest->seen.closed, newest->requests,
                               newest->seen.listed && shown.state ? shown.state->list.kind
                                                                  : group::Kind::Private};
+        shown.hasNewest = true;
+        shown.newestClosed = newest->seen.closed;
+        shown.newestRequests = newest->requests;
+        shown.newestKind = entry.newest->kind;
+        if (shown.state && listed && newest->id == listed->id) {
+            shown.newestName = shown.state->name;
+            shown.newestAbout = shown.state->about;
+            shown.doorCard = shown.state->doorCard;
+        } else if (const auto open = openStateOf(shown.address, store.stateObject(newest->id))) {
+            shown.newestKind = open->list.kind;
+            shown.newestName = open->name;
+            shown.newestAbout = open->about;
+            shown.doorCard = open->doorCard;
+        }
+    }
     if (shown.state) {
         shown.receives = newest->seen.listed;
         shown.book.coordinator = shown.address;
@@ -372,8 +408,9 @@ bool Groups::may(const Entry &entry, const std::string &sender, group::Cmd cmd) 
         return list.kind == group::Kind::Private &&
                (sender == list.owner || sender == shown.address);
     case Cmd::Request:
-        // Anybody may ask. Only the programs of the owner and the admins take it.
-        return isBoss(shown);
+        // Anybody may ask. Only the programs of the owner, the admins and a server coordinator
+        // take it.
+        return isBoss(shown) || entry.serverMode;
     default:
         return false;
     }

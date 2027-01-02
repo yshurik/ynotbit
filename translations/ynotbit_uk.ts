@@ -2672,6 +2672,153 @@ Later posts of this app from this author will show only their words.</source>
         <source>Coordinator…</source>
         <translation>Координатор…</translation>
     </message>
+    <message>
+        <source>The check failed</source>
+        <translation>Перевірка не вдалася</translation>
+    </message>
+    <message>
+        <source>Set aside by the check (%1)</source>
+        <translation>Відкладено перевіркою (%1)</translation>
+    </message>
+    <message>
+        <source>Door…</source>
+        <translation>Вхід…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupDoorDialog</name>
+    <message>
+        <source>Door of %1</source>
+        <translation>Вхід до %1</translation>
+    </message>
+    <message>
+        <source>Set the rules and up to 5 questions that people answer when asking to join. No code runs at the outsider.</source>
+        <translation>Встановіть правила та до 5 запитань для тих, хто просить приєднатися. У стороннього жоден код не виконується.</translation>
+    </message>
+    <message>
+        <source>Rules (Markdown)</source>
+        <translation>Правила (Markdown)</translation>
+    </message>
+    <message>
+        <source>Describe your group and what applicants should know before asking to join.</source>
+        <translation>Опишіть вашу групу та те, що мають знати охочі приєднатися.</translation>
+    </message>
+    <message>
+        <source>Questions (up to 5)</source>
+        <translation>Запитання (до 5)</translation>
+    </message>
+    <message>
+        <source>Add question</source>
+        <translation>Додати запитання</translation>
+    </message>
+    <message>
+        <source>Checker (JavaScript, optional)</source>
+        <translation>Перевірка (JavaScript, необов&apos;язково)</translation>
+    </message>
+    <message>
+        <source>Test checker</source>
+        <translation>Перевірити скрипт</translation>
+    </message>
+    <message>
+        <source>Kept encrypted inside the group&apos;s state. Define function check(req) returning {show: true|false, note: &quot;...&quot;}. The checker never lets anybody in by itself.</source>
+        <translation>Зберігається зашифрованим у стані групи. Визначте function check(req), що повертає {show: true|false, note: &quot;...&quot;}. Перевірка ніколи нікого не приймає сама.</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change the door.</source>
+        <translation>Змінювати вхід може лише власник групи.</translation>
+    </message>
+    <message>
+        <source>Clear door</source>
+        <translation>Очистити вхід</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Зберегти</translation>
+    </message>
+    <message>
+        <source>Text field</source>
+        <translation>Текстове поле</translation>
+    </message>
+    <message>
+        <source>Single choice</source>
+        <translation>Один варіант</translation>
+    </message>
+    <message>
+        <source>Multiple choice</source>
+        <translation>Кілька варіантів</translation>
+    </message>
+    <message>
+        <source>Checkbox</source>
+        <translation>Прапорець</translation>
+    </message>
+    <message>
+        <source>Question text</source>
+        <translation>Текст запитання</translation>
+    </message>
+    <message>
+        <source>Remove question</source>
+        <translation>Видалити запитання</translation>
+    </message>
+    <message>
+        <source>Options, separated by commas (e.g. Yes, No, Maybe)</source>
+        <translation>Варіанти через кому (напр.: Так, Ні, Можливо)</translation>
+    </message>
+    <message>
+        <source>Option 1</source>
+        <translation>Варіант 1</translation>
+    </message>
+    <message>
+        <source>Option 2</source>
+        <translation>Варіант 2</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Попросити право писати</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Попросити приєднатися</translation>
+    </message>
+    <message>
+        <source>Door form size: %1 / %2 bytes</source>
+        <translation>Розмір форми входу: %1 / %2 байт</translation>
+    </message>
+    <message>
+        <source>Checker size: %1 / %2 bytes</source>
+        <translation>Розмір скрипта перевірки: %1 / %2 байт</translation>
+    </message>
+    <message>
+        <source>Checker error: %1</source>
+        <translation>Помилка перевірки: %1</translation>
+    </message>
+    <message>
+        <source>Result: show in Waiting</source>
+        <translation>Результат: показати в «Очікують»</translation>
+    </message>
+    <message>
+        <source>Result: set aside by the check</source>
+        <translation>Результат: відкладено перевіркою</translation>
+    </message>
+    <message>
+        <source> — note: “%1”</source>
+        <translation> — примітка: «%1»</translation>
+    </message>
+    <message>
+        <source>The door form is not valid or exceeds 8 KiB.</source>
+        <translation>Форма входу некоректна або перевищує 8 КіБ.</translation>
+    </message>
+    <message>
+        <source>The checker exceeds 16 KiB.</source>
+        <translation>Скрипт перевірки перевищує 16 КіБ.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -3258,10 +3405,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>Коротке повідомлення власнику або адміністраторам (необов&apos;язково)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>Повідомлення</translation>
-    </message>
-    <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>Усі зможуть прочитати ваш запит. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
     </message>
@@ -3276,6 +3419,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>The server running this group has been silent for %1 days.</source>
         <translation>Сервер, що веде цю групу, мовчить уже %1 дн.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>Кілька слів про себе</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>У публічній групі ваші відповіді зможе прочитати кожен. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
     </message>
 </context>
 <context>
@@ -3983,10 +4134,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>Коротка нотатка для власника або адміністраторів (необов&apos;язково)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>Повідомлення</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Скасувати</translation>
     </message>
@@ -4073,6 +4220,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>Усі зможуть прочитати ваш запит. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>Кілька слів про себе</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>У публічній групі ваші відповіді зможе прочитати кожен. Якщо вам дозволять писати, ваша адреса з&apos;явиться у відкритому списку учасників.</translation>
     </message>
 </context>
 <context>
@@ -4988,6 +5143,18 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Mini app is not open</source>
         <translation>Мінізастосунок не відкрито</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Так</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Ні</translation>
+    </message>
+    <message>
+        <source>Your answers exceed the 2000-byte limit.</source>
+        <translation>Ваші відповіді перевищують обмеження в 2000 байт.</translation>
     </message>
 </context>
 <context>

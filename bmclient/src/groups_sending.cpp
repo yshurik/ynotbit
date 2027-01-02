@@ -232,7 +232,8 @@ int64_t Groups::again(Mailbox &mailbox, const Vault &vault, int64_t row, int64_t
     // takes part now.
     if (failed->cmd == group::Cmd::Request) {
         const auto said = group::readMessage(failed->body);
-        return said ? ask(mailbox, vault, failed->group, std::string(shown->me), said->words, nowMs)
+        return said ? ask(mailbox, vault, failed->group, std::string(shown->me), said->words, nowMs,
+                          said->values)
                     : 0;
     }
     // The user says the same text now, to the group as it is now: in a row of its own, so that its

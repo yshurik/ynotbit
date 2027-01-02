@@ -4,8 +4,10 @@
 #include <bmc/group_keys.h>
 #include <bmc/group_title.h>
 #include <bmc/nickbot.h>
+#include <bmc/text.h>
 #include <bmc/wire.h>
 #include <cmath>
+#include <cstdio>
 
 namespace bmc::group {
 namespace {
@@ -31,6 +33,85 @@ size_t codePoints(std::string_view utf8) {
     // Every byte but those that go on with a character.
     return size_t(std::count_if(utf8.begin(), utf8.end(),
                                 [](char c) { return (uint8_t(c) & 0xc0) != 0x80; }));
+}
+
+std::string truncateCodePoints(std::string_view utf8, size_t maxPoints) {
+    size_t pos = 0, count = 0;
+    while (pos < utf8.size() && count < maxPoints) {
+        const size_t len = text::sequenceLength(utf8.substr(pos));
+        pos += len ? len : 1;
+        ++count;
+    }
+    return std::string(utf8.substr(0, pos));
+}
+
+std::string compactJson(const json::Value &value) {
+    switch (value.type()) {
+    case json::Value::Type::Undefined:
+    case json::Value::Type::Null:
+        return "null";
+    case json::Value::Type::Bool:
+        return value.toBool() ? "true" : "false";
+    case json::Value::Type::Number: {
+        const double d = value.toDouble();
+        if (!std::isfinite(d))
+            return "null";
+        const int64_t i = value.toInteger(INT64_MIN);
+        if (i != INT64_MIN && double(i) == d)
+            return std::to_string(i);
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.17g", d);
+        return buf;
+    }
+    case json::Value::Type::String:
+        return json::quote(value.toString());
+    case json::Value::Type::Array: {
+        std::string out = "[";
+        for (size_t i = 0; i < value.items().size(); ++i) {
+            if (i > 0)
+                out += ',';
+            out += compactJson(value.items()[i]);
+        }
+        out += ']';
+        return out;
+    }
+    case json::Value::Type::Object: {
+        std::string out = "{";
+        for (size_t i = 0; i < value.keys().size(); ++i) {
+            if (i > 0)
+                out += ',';
+            out += json::quote(value.keys()[i]);
+            out += ':';
+            out += compactJson(value.values()[i]);
+        }
+        out += '}';
+        return out;
+    }
+    }
+    return "null";
+}
+
+std::string doorJson(std::string_view cardJson) {
+    const auto parsed = json::parse(cardJson);
+    refuseUnless(parsed && parsed->isObject(), "door card must be a JSON object");
+    const std::string canonical = compactJson(*parsed);
+    refuseUnless(validDoorCard(canonical), "invalid door card");
+    ObjectWriter obj;
+    obj.number("v", 1);
+    obj.raw("card", canonical);
+    return obj.take();
+}
+
+std::optional<std::string> readDoorObject(const json::Value &value) {
+    if (!value.isObject() || !value.at("v").equalsNumber(1))
+        return {};
+    const auto &cardVal = value.at("card");
+    if (!cardVal.isObject())
+        return {};
+    std::string cardJson = compactJson(cardVal);
+    if (!validDoorCard(cardJson))
+        return {};
+    return cardJson;
 }
 
 ObjectWriter::~ObjectWriter() {

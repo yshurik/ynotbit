@@ -41,6 +41,9 @@ struct Undo {
     int64_t since = 0; // seconds
     std::vector<std::string> except;
 };
+constexpr size_t kMaxDoorValuesBytes = 2000;
+constexpr size_t kMaxCheckNote = 500; // code points
+
 // What the owner asks of a coordinator on a server. What is not set is not asked for.
 struct Order {
     std::optional<std::vector<std::string>> admins;
@@ -52,6 +55,8 @@ struct Order {
     std::optional<Undo> undo;
     Bytes takeOver; // 32 bytes, or nothing
     bool changeKey = false, close = false;
+    std::optional<std::string> doorCard;    // "": clear door; else compact door card JSON
+    std::optional<std::string> doorChecker; // "": clear checker; else JS source (<= 16 KiB)
 };
 // One message of a group. Only what its command has is set (the table in docs/groups.md).
 struct Message {
@@ -64,7 +69,9 @@ struct Message {
     PublicKeys keys;             // of `address`
     std::vector<Bytes> messages; // 32 bytes each
     std::string words;
-    int64_t until = 0; // seconds
+    std::string values; // compact JSON object <= 2000 bytes (door form answers)
+    std::string note;   // optional checker note on `asks` (<= 500 code points)
+    int64_t until = 0;  // seconds
     Bytes token, state, object;
     Secret key{0}; // the content key of `state`: 32 bytes, or none
     std::string title;

@@ -254,6 +254,8 @@ class GroupStore {
         std::string object; // the hash of the object it came in
         int64_t until = 0;  // seconds
         bool refused = false;
+        bool setAside = false; // hidden by the door checker; Allow still works
+        std::string note;      // note from the door checker or forwarded in `asks`
     };
     // Adds the row, or puts it in place of its person's row with an earlier `until`, and it is then
     // not refused. A row with the same or a later `until` stays as it is. Whether anything changed.

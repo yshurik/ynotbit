@@ -1,4 +1,5 @@
 #include "group_dialogs.h"
+#include "card_view.h"
 #include "nick_client.h"
 #include "qt_bridge.h"
 #include "session.h"
@@ -6,6 +7,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -14,7 +16,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
+#include <bmc/card.h>
 #include <bmc/group_title.h>
 #include <bmc/nickbot.h>
 #include <bmc/wire.h>
@@ -207,11 +211,11 @@ void NewGroupDialog::create() {
 
 // --- OpenGroupDialog -----------------------------------------------------------------------------
 
-OpenGroupDialog::OpenGroupDialog(Session &session, bool /*dark*/, QWidget *parent)
-    : QDialog(parent), session_(session) {
+OpenGroupDialog::OpenGroupDialog(Session &session, bool dark, QWidget *parent)
+    : QDialog(parent), session_(session), dark_(dark) {
     setObjectName("openGroupDialog");
     setWindowTitle(tr("Open a group"));
-    resize(480, 360);
+    resize(500, 420);
 
     auto outer = new QVBoxLayout(this);
     outer->setSpacing(10);
@@ -246,12 +250,29 @@ OpenGroupDialog::OpenGroupDialog(Session &session, bool /*dark*/, QWidget *paren
     fillOwnIdentities(session_, identity_);
     form->addRow(tr("Join as"), identity_);
 
+    wordsLabel_ = new QLabel(tr("A few words about you"));
     words_ = new QPlainTextEdit;
     words_->setObjectName("openGroupWords");
     words_->setPlaceholderText(tr("Short note for the owner or admins (optional)"));
     words_->setFixedHeight(72);
-    form->addRow(tr("Message"), words_);
+    form->addRow(wordsLabel_, words_);
     outer->addLayout(form);
+
+    doorCardView_ = new CardView;
+    doorCardView_->setObjectName("openGroupDoorCard");
+    doorCardView_->setDark(dark_);
+    connect(doorCardView_, &CardView::buttonClicked, this,
+            [this](const QString &, const QString &, const QString &, const QVariantMap &values) {
+                askWithDoorValues(values);
+            });
+    doorScroll_ = new QScrollArea;
+    doorScroll_->setObjectName("openGroupDoorScroll");
+    doorScroll_->setWidgetResizable(true);
+    doorScroll_->setFrameShape(QFrame::StyledPanel);
+    doorScroll_->setWidget(doorCardView_);
+    doorScroll_->setMinimumHeight(140);
+    doorScroll_->hide();
+    outer->addWidget(doorScroll_, 1);
 
     privacy_ = new QLabel(
         tr("All members can read your request. The members will see your address. If the owner "
@@ -348,6 +369,7 @@ void OpenGroupDialog::refreshPreview() {
     if (info.isEmpty())
         return;
     const bool hasState = info["hasState"].toBool();
+    const bool hasNewest = info["hasNewest"].toBool();
     const bool receives = info["receives"].toBool();
     const bool catchingUp = info["catchingUp"].toBool();
     const bool closed = info["closed"].toBool();
@@ -355,8 +377,9 @@ void OpenGroupDialog::refreshPreview() {
     const auto title = info["title"].toString();
     const auto gName = info["name"].toString();
     const auto about = info["about"].toString();
+    const auto doorJson = info["doorCard"].toString();
 
-    if (!hasState) {
+    if (!hasState && !hasNewest) {
         preview_->setText(
             catchingUp
                 ? tr("Looking for the group's state in cached objects…")
@@ -365,7 +388,11 @@ void OpenGroupDialog::refreshPreview() {
                             "without a public name, you can still wait or ask if a state arrives.")
                        : tr("Waiting to catch up with the network to find this group's state…")));
         preview_->show();
+        doorScroll_->hide();
+        wordsLabel_->show();
+        words_->show();
         openButton_->setEnabled(true);
+        askButton_->setVisible(true);
         askButton_->setEnabled(false);
         return;
     }
@@ -401,21 +428,68 @@ void OpenGroupDialog::refreshPreview() {
 
     openButton_->setText(isPublic && !isMember ? tr("Read") : tr("Open"));
     askButton_->setText(isPublic ? tr("Ask to write") : tr("Ask to join"));
+    const bool canAsk = !closed && requests && !(receives && isMember) && identity_->count() > 0;
+
+    bool showingDoor = false;
+    if (!doorJson.isEmpty() && canAsk) {
+        if (const auto parsed = bmc::parseCard(bridge::toStd(doorJson)); parsed) {
+            showingDoor = true;
+            if (renderedDoorJson_ != doorJson) {
+                renderedDoorJson_ = doorJson;
+                doorHasButton_ = false;
+                const auto hasBtn = [&](const auto &self,
+                                        const std::vector<bmc::CardBlock> &blocks) -> bool {
+                    for (const auto &b : blocks) {
+                        if (b.type == bmc::CardBlockType::Button)
+                            return true;
+                        if (b.type == bmc::CardBlockType::Row && self(self, b.children))
+                            return true;
+                    }
+                    return false;
+                };
+                doorHasButton_ = hasBtn(hasBtn, parsed.card->blocks);
+                doorCardView_->setCard(*parsed.card);
+            }
+        }
+    }
+    doorScroll_->setVisible(showingDoor);
+    wordsLabel_->setVisible(!showingDoor);
+    words_->setVisible(!showingDoor);
+
     privacy_->setText(
         isPublic
-            ? tr("Everybody can read your request. If allowed to write, your address will appear "
-                 "in the open member list.")
+            ? (showingDoor
+                   ? tr("In a public group, everybody can read your answers. If allowed to write, "
+                        "your address will appear in the open member list.")
+                   : tr("Everybody can read your request. If allowed to write, your address will "
+                        "appear in the open member list."))
             : tr("All members can read your request. The members will see your address. If the "
                  "owner makes the group public, everybody will see it."));
 
     openButton_->setEnabled(true);
-    askButton_->setEnabled(!closed && requests && !(receives && isMember) &&
-                           identity_->count() > 0);
+    askButton_->setVisible(!showingDoor || !doorHasButton_);
+    askButton_->setEnabled(canAsk);
+}
+
+void OpenGroupDialog::askWithDoorValues(const QVariantMap &values) {
+    if (resolvedAddress_.isEmpty())
+        return;
+    const auto me = identity_->currentData().toString();
+    if (session_.groupAskToJoinDoor(resolvedAddress_, me, values) > 0) {
+        opened_ = resolvedAddress_;
+        accept();
+    } else if (!session_.error().isEmpty()) {
+        status_->setText(session_.error());
+    }
 }
 
 void OpenGroupDialog::askToJoin() {
     if (resolvedAddress_.isEmpty())
         return;
+    if (doorScroll_->isVisible()) {
+        askWithDoorValues(doorCardView_->values());
+        return;
+    }
     const auto me = identity_->currentData().toString();
     if (session_.groupAskToJoin(resolvedAddress_, me, words_->toPlainText().trimmed()) > 0) {
         opened_ = resolvedAddress_;

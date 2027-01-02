@@ -177,7 +177,8 @@ void GroupStore::migrate(sqlite3 *db) {
           // Who has asked to get in: one row for each person.
           "CREATE TABLE IF NOT EXISTS group_requests(group_address TEXT NOT NULL REFERENCES "
           "group_list(address) ON DELETE CASCADE,person TEXT NOT NULL,object TEXT NOT NULL,until "
-          "INTEGER NOT NULL,refused INTEGER NOT NULL,PRIMARY KEY(group_address,person))",
+          "INTEGER NOT NULL,refused INTEGER NOT NULL,set_aside INTEGER NOT NULL DEFAULT 0,"
+          "check_note TEXT NOT NULL DEFAULT '',PRIMARY KEY(group_address,person))",
           // One row for each object. The first index finds those of one sender and command, the
           // second the oldest.
           "CREATE TABLE IF NOT EXISTS group_dropped(id INTEGER PRIMARY KEY,group_address TEXT "
@@ -288,7 +289,12 @@ void GroupStore::migrate(sqlite3 *db) {
           std::tuple{"group_list", "gave",
                      "ALTER TABLE group_list ADD COLUMN gave INTEGER NOT NULL DEFAULT 0"},
           std::tuple{"group_states", "sent_by",
-                     "ALTER TABLE group_states ADD COLUMN sent_by TEXT NOT NULL DEFAULT ''"}}) {
+                     "ALTER TABLE group_states ADD COLUMN sent_by TEXT NOT NULL DEFAULT ''"},
+          std::tuple{"group_requests", "set_aside",
+                     "ALTER TABLE group_requests ADD COLUMN set_aside INTEGER NOT NULL DEFAULT 0"},
+          std::tuple{
+              "group_requests", "check_note",
+              "ALTER TABLE group_requests ADD COLUMN check_note TEXT NOT NULL DEFAULT ''"}}) {
         Statement has(db, "SELECT 1 FROM pragma_table_info(?) WHERE name=?");
         has.text(1, table);
         has.text(2, column);

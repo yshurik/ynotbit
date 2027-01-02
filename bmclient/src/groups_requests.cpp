@@ -3,6 +3,7 @@
 // docs/superpowers/specs/2026-12-18-group-chats-design.md). Here is what a program does that asks,
 // what the owner's program passes on to the admins, how somebody is let in, and what the rows of
 // those who wait mean. GroupStore keeps the rows.
+#include "group_json.h"
 #include "groups_sending.h"
 #include <algorithm>
 #include <bmc/delivery.h>
@@ -13,6 +14,7 @@
 #include <bmc/group_message.h>
 #include <bmc/mailbox.h>
 #include <bmc/vault.h>
+#include <exception>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -21,12 +23,21 @@ namespace bmc {
 namespace {
 // While this many wait to get into a group, nobody else is taken.
 constexpr size_t kMostWaiting = 200;
+// Safety cap on requests set aside by the door checker (never eats into kMostWaiting).
+constexpr size_t kMostSetAside = 1000;
 // So many `asks` a program makes on one day at the most, however many strangers ask.
 constexpr int kAsksADay = 20;
 
 // Who is in the group, or known to be banned from it, has nothing to ask for.
 bool memberOrBanned(const group::List &list, const std::string &person) {
     return list.members.count(person) || (list.banned && list.banned->count(person));
+}
+
+bool inAddressBook(const Mailbox &mailbox, const std::string &person) {
+    for (const auto &c : mailbox.contacts())
+        if (c.address == person)
+            return true;
+    return false;
 }
 } // namespace
 
@@ -45,28 +56,79 @@ void Groups::Reading::keepRequest(GroupStore &store, const Entry &entry, const H
     // An `asks` names who asks and until when. A `request` is its sender's own, and runs out with
     // its object.
     const bool passedOn = heard.message.cmd == group::Cmd::Asks;
-    const GroupStore::RequestRow row{passedOn ? heard.message.address : heard.sender, heard.object,
-                                     passedOn ? heard.message.until : heard.expires};
+    GroupStore::RequestRow row{passedOn ? heard.message.address : heard.sender, heard.object,
+                               passedOn ? heard.message.until : heard.expires};
     // judge() drops the request of who needs none, but not what is passed on about them.
     if (memberOrBanned(shown.settled.list, row.person))
         return;
     const auto before = store.request(heard.group, row.person);
-    const bool waited = before && stillWaits(shown, *before, now_);
-    if (!waited) {
-        // This would be one more who waits. Counting them looks at every row, so it is done once
-        // for a group and then kept up to date.
+    // Avoid re-running the checker for duplicate or older copies of a request we already have.
+    if (before && before->until >= row.until)
+        return;
+    if (passedOn) {
+        row.setAside = false;
+        row.note = group::truncateCodePoints(heard.message.note, group::kMaxCheckNote);
+    } else if (shown.state && !shown.state->doorChecker.empty()) {
+        DoorCheckInput input;
+        input.from = row.person;
+        input.time = row.until - group::lifeOf(group::Cmd::Request);
+        input.contact = inAddressBook(mailbox_, row.person);
+        if (!heard.message.values.empty()) {
+            input.valuesJson = heard.message.values;
+        } else if (!heard.message.words.empty()) {
+            group::ObjectWriter obj;
+            obj.text("words", heard.message.words);
+            input.valuesJson = obj.take();
+        } else {
+            input.valuesJson = "{}";
+        }
+        DoorCheckResult res;
+        if (groups_.doorChecker_) {
+            try {
+                res = groups_.doorChecker_(shown.state->doorChecker, input);
+            } catch (const std::exception &) {
+                res.ok = false;
+            }
+        }
+        if (res.ok) {
+            row.setAside = !res.show;
+            row.note = group::truncateCodePoints(res.note, group::kMaxCheckNote);
+        } else {
+            // Checker failure or timeout never hides a request.
+            row.setAside = false;
+            row.note = "The check failed";
+        }
+    }
+    const bool waitedVisible = before && !before->setAside && stillWaits(shown, *before, now_);
+    if (!row.setAside && !waitedVisible) {
+        // This would be one more who waits visibly. Requests set aside by the check take no place
+        // among the 200 that may wait.
         const auto [count, fresh] = counted.try_emplace(heard.group, 0);
         if (fresh)
             for (const auto &other : store.requests(heard.group))
-                count->second += stillWaits(shown, other, now_);
+                count->second += !other.setAside && stillWaits(shown, other, now_);
         if (count->second >= kMostWaiting)
+            return;
+    } else if (row.setAside && (!before || !before->setAside)) {
+        size_t asideCount = 0;
+        for (const auto &other : store.requests(heard.group))
+            asideCount += other.setAside && stillWaits(shown, other, now_);
+        if (asideCount >= kMostSetAside)
             return;
     }
     if (!store.addRequest(heard.group, row))
         return;
     store.forgetRequests(heard.group, now_);
-    if (!waited && stillWaits(shown, row, now_))
-        ++counted[heard.group];
+    const bool nowVisible = !row.setAside && stillWaits(shown, row, now_);
+    if (!waitedVisible && nowVisible) {
+        const auto it = counted.find(heard.group);
+        if (it != counted.end())
+            ++it->second;
+    } else if (waitedVisible && !nowVisible) {
+        const auto it = counted.find(heard.group);
+        if (it != counted.end() && it->second > 0)
+            --it->second;
+    }
 }
 
 std::vector<GroupRequest> Groups::waiting(Mailbox &mailbox, const Vault &vault,
@@ -77,7 +139,8 @@ std::vector<GroupRequest> Groups::waiting(Mailbox &mailbox, const Vault &vault,
     std::vector<GroupRequest> found;
     for (auto &row : GroupStore(mailbox).requests(group))
         if (stillWaits(*shown, row, now))
-            found.push_back({std::move(row.person), row.until, std::move(row.object)});
+            found.push_back({std::move(row.person), row.until, std::move(row.object), row.setAside,
+                             std::move(row.note)});
     return found;
 }
 
@@ -98,10 +161,11 @@ std::optional<Groups::Asked> Groups::asked(Cache &cache, Entry &entry, const Vau
         if (said->cmd == group::Cmd::Request && opened->sender.address == request.person) {
             const group::PublicKeys keys{group::compressed(opened->sender.signingKey),
                                          group::compressed(opened->sender.encryptionKey)};
-            return Asked{std::move(said->words), keys, std::move(opened->sender)};
+            return Asked{std::move(said->words), std::move(said->values), keys,
+                         std::move(opened->sender)};
         }
         if (said->cmd == group::Cmd::Asks && said->address == request.person)
-            return Asked{std::move(said->words), said->keys, std::nullopt};
+            return Asked{std::move(said->words), std::move(said->values), said->keys, std::nullopt};
         return {};
     };
     // The coordinator's keys first, in the owner's program: a request to a private group is sent
@@ -123,8 +187,17 @@ std::string Groups::words(Cache &cache, Mailbox &mailbox, const Vault &vault,
     return said ? std::move(said->words) : std::string();
 }
 
+std::string Groups::requestValues(Cache &cache, Mailbox &mailbox, const Vault &vault,
+                                  const std::string &group, const GroupRequest &request) {
+    if (!find(mailbox, vault, group))
+        return {};
+    auto said = asked(cache, entries_.at(group), vault, request);
+    return said ? std::move(said->values) : std::string();
+}
+
 int64_t Groups::ask(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                    const std::string &me, const std::string &words, int64_t nowMs) {
+                    const std::string &me, const std::string &words, int64_t nowMs,
+                    const std::string &valuesJson) {
     const Group *shown = find(mailbox, vault, group);
     if (!shown)
         throw Error(Code::State, "the group is not open here");
@@ -135,7 +208,9 @@ int64_t Groups::ask(Mailbox &mailbox, const Vault &vault, const std::string &gro
     request.cmd = group::Cmd::Request;
     request.group = group;
     request.words = words;
-    const std::string body = group::writeMessage(request); // throws for words no program takes
+    request.values = valuesJson;
+    const std::string body =
+        group::writeMessage(request); // throws for words/values no program takes
     // What the newest state says, which a stranger of a private group cannot open.
     const std::optional<Newest> newest = entries_.at(group).newest;
     if (!newest)
@@ -289,7 +364,8 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
         // their old words and their old end. The same look makes it anew below.
         const auto told = row.state != State::Out ? group::readMessage(row.body) : std::nullopt;
         if (!wanted || row.state == State::Failed || heard.count(row.person) || !request ||
-            !stillWaits(shown, *request, now_) || (told && told->until != request->until)) {
+            request->setAside || !stillWaits(shown, *request, now_) ||
+            (told && told->until != request->until)) {
             remove(store, row);
             continue;
         }
@@ -313,7 +389,8 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
     const int64_t day = now_ / kDay;
     int made = store.asksMade(address, day);
     for (const auto &request : store.requests(address)) { // the ones that run out first in front
-        if (kept.count(request.person) || request.refused || request.until <= now_)
+        if (kept.count(request.person) || request.refused || request.setAside ||
+            request.until <= now_)
             continue;
         if (const auto found = heard.find(request.person); found != heard.end()) {
             wake(entry, found->second); // then they can be told of again
@@ -335,6 +412,8 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
         asks.address = request.person;
         asks.keys = said->keys;
         asks.words = said->words;
+        asks.values = said->values;
+        asks.note = request.note;
         asks.until = request.until;
         GroupOut row;
         row.group = address;

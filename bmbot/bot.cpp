@@ -1,5 +1,6 @@
 #include "bot.h"
 #include <algorithm>
+#include <appbox/appbox.h>
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
 #include <bmc/error.h>
@@ -414,6 +415,33 @@ void Bot::openStorage() {
         }
         client_ = std::make_unique<bmc::Client>(vault_, mailbox_, root_);
         client_->bindMailboxToCache();
+        client_->groups().setDoorChecker(
+            [](const std::string &code, const bmc::DoorCheckInput &input) -> bmc::DoorCheckResult {
+                bmc::DoorCheckResult out;
+                try {
+                    appbox::Engine engine;
+                    std::string req = "{\"cmd\":\"check\",\"code\":";
+                    req += bmc::json::quote(code);
+                    req += ",\"req\":{\"from\":";
+                    req += bmc::json::quote(input.from);
+                    req += ",\"values\":";
+                    req += input.valuesJson.empty() ? "{}" : input.valuesJson;
+                    req += ",\"time\":";
+                    req += std::to_string(input.time);
+                    req += ",\"contact\":";
+                    req += input.contact ? "true" : "false";
+                    req += "}}";
+                    const auto reply = bmc::json::parse(engine.handleRequest(req));
+                    if (reply && reply->isObject() && reply->at("ok").toBool()) {
+                        out.ok = true;
+                        out.show = reply->at("show").toBool(true);
+                        out.note = reply->at("note").toString();
+                    }
+                } catch (...) {
+                    out.ok = false;
+                }
+                return out;
+            });
         client_->groups().attachServer(*mailbox_, *coordinator_, bmc::now());
         serverState_ = client_->groups().serverState(*mailbox_, *vault_, coordinator_->group);
         return;

@@ -50,6 +50,19 @@ std::optional<std::string> readNameOrNone(const json::Value &value) {
         return std::string();
     return readGroupName(value);
 }
+std::optional<std::string> readDoorOrNone(const json::Value &value) {
+    if (value.equalsString(""))
+        return std::string();
+    return readDoorObject(value);
+}
+std::optional<std::string> readDoorCheckerOrNone(const json::Value &value) {
+    if (!value.isString())
+        return {};
+    auto code = value.toString();
+    if (code.size() > kMaxDoorCheckerBytes)
+        return {};
+    return code;
+}
 std::optional<std::vector<std::string>> readAddresses(const json::Value &value) {
     if (!value.isArray())
         return {};
@@ -107,6 +120,30 @@ bool readWords(const json::Value &doc, Message &message) {
     return take(readString(doc.at("words")), message.words) && !text::isBlank(message.words) &&
            codePoints(message.words) <= kMaxWords;
 }
+// A request or `asks` carries either non-blank `words` (without a door) or a `values` JSON object
+// (at most 2000 bytes, with optional `words`).
+bool readRequestContent(const json::Value &doc, Message &message) {
+    const auto &vals = doc.at("values");
+    if (vals.isUndefined())
+        return readWords(doc, message);
+    if (!vals.isObject())
+        return false;
+    std::string compact = compactJson(vals);
+    if (compact.size() > kMaxDoorValuesBytes)
+        return false;
+    message.values = std::move(compact);
+    if (const auto &w = doc.at("words"); !w.isUndefined()) {
+        if (!take(readString(w), message.words) || codePoints(message.words) > kMaxWords)
+            return false;
+    }
+    return true;
+}
+bool readOptionalNote(const json::Value &doc, Message &message) {
+    const auto &n = doc.at("note");
+    if (n.isUndefined())
+        return true;
+    return take(readString(n), message.note) && codePoints(message.note) <= kMaxCheckNote;
+}
 // Into memory that is wiped when it goes. json::parse keeps a copy that cannot be wiped, as it does
 // of a state's keys.
 bool readContentKey(const json::Value &value, Secret &to) {
@@ -150,11 +187,15 @@ bool readOrder(const json::Value &doc, Order &order) {
         asked(doc.at("kind"), order.kind, readKind) && askedTags(doc.at("allow"), order.allow) &&
         askedTags(doc.at("refuse"), order.refuse) && asked(doc.at("undo"), order.undo, readUndo) &&
         (takeOver.isUndefined() || take(readBytes(takeOver, kSha256), order.takeOver)) &&
-        askedTrue(doc.at("changeKey"), order.changeKey) && askedTrue(doc.at("close"), order.close);
+        askedTrue(doc.at("changeKey"), order.changeKey) &&
+        askedTrue(doc.at("close"), order.close) &&
+        asked(doc.at("door"), order.doorCard, readDoorOrNone) &&
+        asked(doc.at("doorChecker"), order.doorChecker, readDoorCheckerOrNone);
     // An order asks for something.
     return whole && (order.admins || order.name || order.about || order.requests || order.history ||
                      order.limits || order.kind || !order.allow.empty() || !order.refuse.empty() ||
-                     order.undo || !order.takeOver.empty() || order.changeKey || order.close);
+                     order.undo || !order.takeOver.empty() || order.changeKey || order.close ||
+                     order.doorCard || order.doorChecker);
 }
 
 // The members of the message's command.
@@ -178,10 +219,10 @@ bool readMembers(const json::Value &doc, Message &message) {
         return readIdAndTime(doc, message) &&
                readIds(doc.at("messages"), kMaxShown, message.messages);
     case Cmd::Asks:
-        return readPerson(doc, message) && readWords(doc, message) &&
-               take(readTime(doc.at("until")), message.until);
+        return readPerson(doc, message) && readRequestContent(doc, message) &&
+               take(readTime(doc.at("until")), message.until) && readOptionalNote(doc, message);
     case Cmd::Request:
-        return readWords(doc, message);
+        return readRequestContent(doc, message);
     case Cmd::Accept:
         return take(readBytes(doc.at("token"), kToken), message.token);
     case Cmd::Key:
@@ -235,6 +276,17 @@ void writeOrder(ObjectWriter &to, const Order &order) {
         to.boolean("changeKey", true);
     if (order.close)
         to.boolean("close", true);
+    if (order.doorCard) {
+        if (order.doorCard->empty())
+            to.text("door", "");
+        else
+            to.raw("door", doorJson(*order.doorCard));
+    }
+    if (order.doorChecker) {
+        refuseUnless(order.doorChecker->size() <= kMaxDoorCheckerBytes,
+                     "door checker of more than 16,384 bytes");
+        to.text("doorChecker", *order.doorChecker);
+    }
 }
 
 // The members of the message's command, in the order of the table in docs/groups.md.
@@ -284,11 +336,35 @@ void writeMembers(ObjectWriter &to, const Message &message) {
     }
     case Cmd::Asks:
         person();
-        to.text("words", message.words);
+        if (message.values.empty()) {
+            to.text("words", message.words);
+        } else {
+            const auto parsed = json::parse(message.values);
+            refuseUnless(parsed && parsed->isObject(), "request values must be a JSON object");
+            const std::string canonical = compactJson(*parsed);
+            refuseUnless(canonical.size() <= kMaxDoorValuesBytes,
+                         "request values exceed 2000 bytes");
+            if (!message.words.empty())
+                to.text("words", message.words);
+            to.raw("values", canonical);
+        }
         to.number("until", message.until);
+        if (!message.note.empty())
+            to.text("note", message.note);
         break;
     case Cmd::Request:
-        to.text("words", message.words);
+        if (message.values.empty()) {
+            to.text("words", message.words);
+        } else {
+            const auto parsed = json::parse(message.values);
+            refuseUnless(parsed && parsed->isObject(), "request values must be a JSON object");
+            const std::string canonical = compactJson(*parsed);
+            refuseUnless(canonical.size() <= kMaxDoorValuesBytes,
+                         "request values exceed 2000 bytes");
+            if (!message.words.empty())
+                to.text("words", message.words);
+            to.raw("values", canonical);
+        }
         break;
     case Cmd::Accept:
         to.bytes("token", message.token);

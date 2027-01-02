@@ -1,14 +1,18 @@
 // Group methods of Session: thin Qt bridge over bmc::Groups and bmc::GroupStore, keeping mutes,
 // unread counts, duplicate-name disambiguation, pending +name registration from the coordinator
 // address, and event notifications.
+#include "appbox_client.h"
 #include "coolname.h"
 #include "nick_client.h"
 #include "qt_bridge.h"
 #include "session.h"
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <algorithm>
 #include <bmc/bot_trailer.h>
+#include <bmc/card.h>
 #include <bmc/clock.h>
 #include <bmc/group_keys.h>
 #include <bmc/group_next.h>
@@ -314,7 +318,9 @@ void Session::checkGroupEvents() {
             }
             const auto reqs =
                 client_->groups().waiting(*mailboxCore_, *vaultCore_, row.address, now);
-            if (reqs.empty()) {
+            const bool hasVisibleReq = std::any_of(
+                reqs.begin(), reqs.end(), [](const bmc::GroupRequest &r) { return !r.setAside; });
+            if (!hasVisibleReq) {
                 groupReqNotified_.remove(addr);
             } else if (arrivalsPrimed_ && !groupReqNotified_.contains(addr)) {
                 groupReqNotified_.insert(addr);
@@ -399,13 +405,20 @@ QVariantList Session::groups() const {
             const bool isPublic =
                 hasState && g->settled.list.kind == bmc::group::Kind::Public && g->receives;
             const bool isFollower = hasState && isPublic && !isMember;
-            const QString gName = hasState ? q(g->state->name) : QString();
+            const QString gName = hasState ? q(g->state->name) : q(g->newestName);
             const qint64 published =
                 hasState && !g->book.states.empty() ? bmc::group::currentOf(g->book).last : 0;
             const int silentDays =
                 published > 0 && now > published ? int((now - published) / 86400) : 0;
             const auto reqs =
                 client_->groups().waiting(*mailboxCore_, *vaultCore_, row.address, now);
+            int visibleReqCount = 0;
+            int setAsideCount = 0;
+            for (const auto &r : reqs)
+                if (r.setAside)
+                    ++setAsideCount;
+                else
+                    ++visibleReqCount;
             const auto invitedList =
                 client_->groups().invited(*mailboxCore_, *vaultCore_, row.address, now);
             const auto sent = client_->groups().sentBack(*mailboxCore_, *vaultCore_, row.address);
@@ -420,8 +433,7 @@ QVariantList Session::groups() const {
                     waitTags.insert(q(s.author) + ":" + QString::number(qulonglong(s.tag)));
                 }
             }
-            const int waitingCount =
-                int(reqs.size()) + waitTags.size() + (sent.has_value() ? 1 : 0);
+            const int waitingCount = visibleReqCount + waitTags.size() + (sent.has_value() ? 1 : 0);
 
             QString displayAuthor;
             if (!lastAuthor.isEmpty())
@@ -438,7 +450,7 @@ QVariantList Session::groups() const {
                 {"title", q(g->title)},
                 {"name", gName},
                 {"nameConfirmed", !gName.isEmpty() && nicks_->isGroupNameConfirmed(addr, gName)},
-                {"about", hasState ? q(g->state->about) : QString()},
+                {"about", hasState ? q(g->state->about) : q(g->newestAbout)},
                 {"me", q(g->me)},
                 {"meLabel", baseNameFor(q(g->me), localNames, nickMap)},
                 {"owner", hasState ? q(g->state->list.owner) : QString()},
@@ -452,10 +464,14 @@ QVariantList Session::groups() const {
                 {"isFollower", isFollower},
                 {"receives", g->receives},
                 {"catchingUp", g->catchingUp},
-                {"closed", g->settled.closed || (hasState && g->state->closed)},
-                {"requests", hasState ? g->book.requests : false},
+                {"closed", g->settled.closed || (hasState ? g->state->closed : g->newestClosed)},
+                {"requests", hasState ? g->book.requests : g->newestRequests},
                 {"history", hasState ? g->settled.list.history : false},
                 {"hasState", hasState},
+                {"hasNewest", g->hasNewest},
+                {"doorCard", q(g->doorCard)},
+                {"doorChecker", hasState ? q(g->state->doorChecker) : QString()},
+                {"setAsideCount", setAsideCount},
                 {"rev", hasState ? qint64(g->state->rev) : qint64(0)},
                 {"number", hasState ? qint64(g->state->number) : qint64(0)},
                 {"published", published},
@@ -969,17 +985,84 @@ QVariantList Session::groupRequests(const QString &address) const {
     try {
         const auto localNames = names();
         const auto nickMap = nicks_->nicknames();
+        // Map question IDs to readable labels (and option labels) from the group's door card.
+        QHash<QString, QString> qLabels;
+        QHash<QString, QHash<QString, QString>> qOptions;
+        QStringList qOrder;
+        if (const auto *g = client_->groups().find(*mailboxCore_, *vaultCore_, st(address));
+            g && !g->doorCard.empty()) {
+            if (const auto parsed = bmc::parseCard(g->doorCard); parsed) {
+                const auto collect = [&](const auto &self,
+                                         const std::vector<bmc::CardBlock> &blocks) -> void {
+                    for (const auto &b : blocks) {
+                        if (b.type == bmc::CardBlockType::Row) {
+                            self(self, b.children);
+                        } else if (b.type == bmc::CardBlockType::Field ||
+                                   b.type == bmc::CardBlockType::Choice ||
+                                   b.type == bmc::CardBlockType::Check) {
+                            const QString id = q(b.id);
+                            qOrder << id;
+                            qLabels[id] = q(b.label.empty() ? b.id : b.label);
+                            for (const auto &opt : b.options)
+                                qOptions[id][q(opt.id)] = q(opt.text);
+                        }
+                    }
+                };
+                collect(collect, parsed.card->blocks);
+            }
+        }
+        const auto formatValue = [&](const QString &key, const QVariant &val) -> QString {
+            const auto &opts = qOptions.value(key);
+            if (val.typeId() == QMetaType::Bool)
+                return val.toBool() ? tr("Yes") : tr("No");
+            if (val.typeId() == QMetaType::QVariantList || val.typeId() == QMetaType::QStringList) {
+                QStringList parts;
+                for (const auto &v : val.toList()) {
+                    const QString s = v.toString();
+                    parts << opts.value(s, s);
+                }
+                return parts.join(QStringLiteral(", "));
+            }
+            const QString s = val.toString();
+            return opts.value(s, s);
+        };
         for (const auto &req :
              client_->groups().waiting(*mailboxCore_, *vaultCore_, st(address), bmc::now())) {
             const auto person = q(req.person);
             const auto words = client_->groups().words(client_->cache(), *mailboxCore_, *vaultCore_,
                                                        st(address), req);
+            const auto valuesJson = client_->groups().requestValues(client_->cache(), *mailboxCore_,
+                                                                    *vaultCore_, st(address), req);
+            QVariantMap valuesMap;
+            QStringList answerLines;
+            if (!valuesJson.empty()) {
+                const auto doc = QJsonDocument::fromJson(QByteArray::fromStdString(valuesJson));
+                if (doc.isObject()) {
+                    valuesMap = doc.object().toVariantMap();
+                    QStringList keys = qOrder;
+                    for (auto it = valuesMap.cbegin(); it != valuesMap.cend(); ++it)
+                        if (!keys.contains(it.key()))
+                            keys << it.key();
+                    for (const auto &k : keys) {
+                        if (!valuesMap.contains(k))
+                            continue;
+                        const QString ans = formatValue(k, valuesMap.value(k));
+                        if (ans.isEmpty())
+                            continue;
+                        answerLines << QStringLiteral("%1: %2").arg(qLabels.value(k, k), ans);
+                    }
+                }
+            }
             result << QVariantMap{
                 {"person", person},
                 {"personName", baseNameFor(person, localNames, nickMap)},
                 {"until", qint64(req.until)},
                 {"object", q(req.object)},
                 {"words", q(words)},
+                {"values", valuesMap},
+                {"answersText", answerLines.join('\n')},
+                {"setAside", req.setAside},
+                {"note", q(req.note)},
             };
         }
     } catch (...) {
@@ -1540,6 +1623,49 @@ qint64 Session::groupAskToJoin(const QString &address, const QString &me, const 
         emit groupsChanged();
     });
     return row;
+}
+
+qint64 Session::groupAskToJoinDoor(const QString &address, const QString &me,
+                                   const QVariantMap &values) {
+    qint64 row = 0;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        check(unlocked(), tr("Unlock a vault first"));
+        const QByteArray compact =
+            QJsonDocument(QJsonObject::fromVariantMap(values)).toJson(QJsonDocument::Compact);
+        check(size_t(compact.size()) <= bmc::group::kMaxDoorValuesBytes,
+              tr("Your answers exceed the 2000-byte limit."));
+        row = qint64(client_->groups().ask(*mailboxCore_, *vaultCore_, st(address.trimmed()),
+                                           st(me.trimmed()), "", bmc::now() * 1000,
+                                           compact.toStdString()));
+        unreadAt_.reset();
+        emit groupsChanged();
+    });
+    return row;
+}
+
+QVariantMap Session::testGroupDoorChecker(const QString &code, const QVariantMap &sampleValues) {
+    QJsonObject reqObj;
+    reqObj["from"] = QStringLiteral("BM-2cTestApplicantAddress");
+    reqObj["values"] = QJsonObject::fromVariantMap(sampleValues);
+    reqObj["time"] = qint64(bmc::now());
+    reqObj["contact"] = false;
+
+    QJsonObject cmd;
+    cmd["cmd"] = QStringLiteral("check");
+    cmd["code"] = code;
+    cmd["req"] = reqObj;
+
+    const auto reply = appbox().request(cmd);
+    if (!reply.ok)
+        return {{"ok", false}, {"error", reply.error}};
+    if (!reply.body.value("ok").toBool())
+        return {{"ok", false}, {"error", reply.body.value("error").toString()}};
+    return {
+        {"ok", true},
+        {"show", reply.body.value("show").toBool(true)},
+        {"note", reply.body.value("note").toString()},
+    };
 }
 
 bool Session::groupAllowRequest(const QString &address, const QString &person) {

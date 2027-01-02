@@ -184,7 +184,8 @@ target_include_directories(groups_ui_tests PRIVATE third_party/qrcodegen)
 add_coolname(groups_ui_tests)
 add_builtin_miniapps(groups_ui_tests)
 target_link_libraries(groups_ui_tests PRIVATE bmcore Qt6::Widgets Qt6::Network Qt6::Test)
-add_test(NAME groups-ui COMMAND groups_ui_tests)
+add_dependencies(groups_ui_tests ynotbit)
+add_test(NAME groups-ui COMMAND groups_ui_tests $<TARGET_FILE:ynotbit>)
 set_tests_properties(groups-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 qt_add_executable(miniapp_feed_tests tests/miniapp_feed_tests.cpp src/i18n.cpp src/quoting.cpp src/letter_document.cpp src/session.cpp src/session_groups.cpp src/session_miniapps.cpp src/session.h src/message_model.cpp src/message_model.h src/desktop_window.cpp src/desktop_window.h src/settings_pane.cpp src/settings_pane.h src/new_vault_dialog.cpp src/new_vault_dialog.h src/letter_render.cpp src/letter_render.h src/feed_view.cpp src/feed_view.h src/feed_card.cpp src/feed_card.h src/markdown_edit.cpp src/markdown_edit.h src/post_box.cpp src/post_box.h src/appearance.cpp src/appearance.h
  assets/icons.qrc

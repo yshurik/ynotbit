@@ -240,7 +240,7 @@
     </message>
     <message>
         <source>App sandbox could not be set up: %1</source>
-        <translation>Impossible de configurer le bac à sable de l'application : %1</translation>
+        <translation>Impossible de configurer le bac à sable de l&apos;application : %1</translation>
     </message>
 </context>
 <context>
@@ -2672,6 +2672,153 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
         <source>Coordinator…</source>
         <translation>Coordinateur…</translation>
     </message>
+    <message>
+        <source>The check failed</source>
+        <translation>La vérification a échoué</translation>
+    </message>
+    <message>
+        <source>Set aside by the check (%1)</source>
+        <translation>Mises de côté par la vérification (%1)</translation>
+    </message>
+    <message>
+        <source>Door…</source>
+        <translation>Porte…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupDoorDialog</name>
+    <message>
+        <source>Door of %1</source>
+        <translation>Porte de %1</translation>
+    </message>
+    <message>
+        <source>Set the rules and up to 5 questions that people answer when asking to join. No code runs at the outsider.</source>
+        <translation>Définissez les règles et jusqu&apos;à 5 questions auxquelles répondent les candidats. Aucun code ne s&apos;exécute chez la personne extérieure.</translation>
+    </message>
+    <message>
+        <source>Rules (Markdown)</source>
+        <translation>Règles (Markdown)</translation>
+    </message>
+    <message>
+        <source>Describe your group and what applicants should know before asking to join.</source>
+        <translation>Décrivez votre groupe et ce que les candidats doivent savoir avant de demander à rejoindre.</translation>
+    </message>
+    <message>
+        <source>Questions (up to 5)</source>
+        <translation>Questions (jusqu&apos;à 5)</translation>
+    </message>
+    <message>
+        <source>Add question</source>
+        <translation>Ajouter une question</translation>
+    </message>
+    <message>
+        <source>Checker (JavaScript, optional)</source>
+        <translation>Vérificateur (JavaScript, facultatif)</translation>
+    </message>
+    <message>
+        <source>Test checker</source>
+        <translation>Tester le vérificateur</translation>
+    </message>
+    <message>
+        <source>Kept encrypted inside the group&apos;s state. Define function check(req) returning {show: true|false, note: &quot;...&quot;}. The checker never lets anybody in by itself.</source>
+        <translation>Conservé chiffré dans l&apos;état du groupe. Définissez function check(req) renvoyant {show: true|false, note: &quot;...&quot;}. Le vérificateur n&apos;admet jamais personne tout seul.</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change the door.</source>
+        <translation>Seul le propriétaire du groupe peut modifier la porte.</translation>
+    </message>
+    <message>
+        <source>Clear door</source>
+        <translation>Effacer la porte</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>Text field</source>
+        <translation>Champ de texte</translation>
+    </message>
+    <message>
+        <source>Single choice</source>
+        <translation>Choix unique</translation>
+    </message>
+    <message>
+        <source>Multiple choice</source>
+        <translation>Choix multiple</translation>
+    </message>
+    <message>
+        <source>Checkbox</source>
+        <translation>Case à cocher</translation>
+    </message>
+    <message>
+        <source>Question text</source>
+        <translation>Texte de la question</translation>
+    </message>
+    <message>
+        <source>Remove question</source>
+        <translation>Supprimer la question</translation>
+    </message>
+    <message>
+        <source>Options, separated by commas (e.g. Yes, No, Maybe)</source>
+        <translation>Options, séparées par des virgules (ex. Oui, Non, Peut-être)</translation>
+    </message>
+    <message>
+        <source>Option 1</source>
+        <translation>Option 1</translation>
+    </message>
+    <message>
+        <source>Option 2</source>
+        <translation>Option 2</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>Demander à écrire</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>Demander à rejoindre</translation>
+    </message>
+    <message>
+        <source>Door form size: %1 / %2 bytes</source>
+        <translation>Taille du formulaire d&apos;entrée : %1 / %2 octets</translation>
+    </message>
+    <message>
+        <source>Checker size: %1 / %2 bytes</source>
+        <translation>Taille du vérificateur : %1 / %2 octets</translation>
+    </message>
+    <message>
+        <source>Checker error: %1</source>
+        <translation>Erreur du vérificateur : %1</translation>
+    </message>
+    <message>
+        <source>Result: show in Waiting</source>
+        <translation>Résultat : afficher dans En attente</translation>
+    </message>
+    <message>
+        <source>Result: set aside by the check</source>
+        <translation>Résultat : mis de côté par la vérification</translation>
+    </message>
+    <message>
+        <source> — note: “%1”</source>
+        <translation> — note : « %1 »</translation>
+    </message>
+    <message>
+        <source>The door form is not valid or exceeds 8 KiB.</source>
+        <translation>Le formulaire d&apos;entrée n&apos;est pas valide ou dépasse 8 Kio.</translation>
+    </message>
+    <message>
+        <source>The checker exceeds 16 KiB.</source>
+        <translation>Le vérificateur dépasse 16 Kio.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -3258,10 +3405,6 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
         <translation>Court message pour le propriétaire ou les admins (facultatif)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>Message</translation>
-    </message>
-    <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>Tout le monde peut lire votre demande. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste publique des membres.</translation>
     </message>
@@ -3276,6 +3419,14 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
     <message>
         <source>The server running this group has been silent for %1 days.</source>
         <translation>Le serveur exécutant ce groupe est silencieux depuis %1 jours.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>Quelques mots sur vous</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Dans un groupe public, tout le monde peut lire vos réponses. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste ouverte des membres.</translation>
     </message>
 </context>
 <context>
@@ -3983,10 +4134,6 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
         <translation>Courte note pour le propriétaire ou les administrateurs (facultatif)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>Message</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
@@ -4073,6 +4220,14 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
     <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>Tout le monde peut lire votre demande. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste publique des membres.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>Quelques mots sur vous</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>Dans un groupe public, tout le monde peut lire vos réponses. Si vous êtes autorisé à écrire, votre adresse apparaîtra dans la liste ouverte des membres.</translation>
     </message>
 </context>
 <context>
@@ -4988,6 +5143,18 @@ Les publications ultérieures de cette app par cet auteur n&apos;afficheront que
     <message>
         <source>Mini app is not open</source>
         <translation>La mini-app n&apos;est pas ouverte</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Oui</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Non</translation>
+    </message>
+    <message>
+        <source>Your answers exceed the 2000-byte limit.</source>
+        <translation>Vos réponses dépassent la limite de 2000 octets.</translation>
     </message>
 </context>
 <context>

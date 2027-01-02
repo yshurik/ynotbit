@@ -20,6 +20,10 @@ constexpr int64_t kMaxNumber = (int64_t(1) << 53) - 1; // of `created`, `rev`, `
 // For whoever writes the caller, so it is not translated.
 void refuseUnless(bool ok, const char *what);
 size_t codePoints(std::string_view utf8);
+std::string truncateCodePoints(std::string_view utf8, size_t maxPoints);
+std::string compactJson(const json::Value &value);
+std::string doorJson(std::string_view cardJson);
+std::optional<std::string> readDoorObject(const json::Value &value);
 
 // What may hold the chan's key: wiped when it goes, also when something returns early or throws.
 template <class T> struct Wiped {

@@ -17,6 +17,7 @@
 #include <bmc/wire.h>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -31,12 +32,29 @@ namespace bmc {
 class Mailbox;
 class Vault;
 
-// Somebody who asks to get in. Their words stay in the node's store.
+// Somebody who asks to get in. Their words or door answers stay in the node's store.
 struct GroupRequest {
     std::string person;
     int64_t until = 0;  // seconds: then it runs out
     std::string object; // the hash of the object it came in
+    bool setAside = false;
+    std::string note;
 };
+
+// Input and result for running a group's optional JavaScript door checker (docs/mini-apps.md).
+struct DoorCheckInput {
+    std::string from;
+    std::string valuesJson; // compact JSON object ("{}" or {"words":...} when no door form)
+    int64_t time = 0;       // seconds when the request was sent
+    bool contact = false;   // whether `from` is in this computer's address book
+};
+struct DoorCheckResult {
+    bool ok = false;  // false -> checker failed; request is still shown with "The check failed"
+    bool show = true; // false -> set aside by the check
+    std::string note;
+};
+using DoorChecker =
+    std::function<DoorCheckResult(const std::string &code, const DoorCheckInput &input)>;
 
 // Somebody who was invited from this program and has not answered yet.
 struct GroupInvited {
@@ -93,9 +111,19 @@ class Groups {
         bool full = false;
         std::optional<int64_t> asked;
         std::string sentBy; // who has given the newest state back; empty: it came as a broadcast
+        // Open information from the newest state (also when a private group's box stays closed).
+        bool hasNewest = false;
+        bool newestClosed = false;
+        bool newestRequests = false;
+        group::Kind newestKind = group::Kind::Private;
+        std::string newestName, newestAbout;
+        std::string doorCard;
     };
 
     explicit Groups(std::string root);
+    // Installs the sandboxed JavaScript checker used when join requests arrive for a group with a
+    // door checker. Pass an empty callback to clear it.
+    void setDoorChecker(DoorChecker checker);
     // Starts to read a group; what the node has kept is looked through too. false: it is open
     // already. Throws Error(Argument) for what is no address.
     bool open(Mailbox &mailbox, const std::string &address, const std::string &me, int64_t now);
@@ -141,6 +169,10 @@ class Groups {
     // what is neither their own request nor what is passed on about them.
     std::string words(Cache &cache, Mailbox &mailbox, const Vault &vault, const std::string &group,
                       const GroupRequest &request);
+    // The JSON object of door form answers submitted by somebody who waits; empty if they sent
+    // bare words or the object is gone.
+    std::string requestValues(Cache &cache, Mailbox &mailbox, const Vault &vault,
+                              const std::string &group, const GroupRequest &request);
     // They wait no more, until they ask again.
     void refuse(Mailbox &mailbox, const std::string &group, const std::string &person);
     void refuseAll(Mailbox &mailbox, const std::string &group);
@@ -148,9 +180,10 @@ class Groups {
     // Gives the row of the outbox. Throws Error(State) while no state is here, when the newest one
     // is closed or takes no requests, when an identity of this vault is on the list, and while a
     // request is on its way; Error(Argument) for an identity that the vault does not have or that
-    // is a chan, and for words that no program takes.
+    // is a chan, and for words/values that no program takes.
     int64_t ask(Mailbox &mailbox, const Vault &vault, const std::string &group,
-                const std::string &me, const std::string &words, int64_t nowMs);
+                const std::string &me, const std::string &words, int64_t nowMs,
+                const std::string &valuesJson = {});
     // Lets in somebody who waits (waiting()). They wait no more. Throws Error(State) when they do
     // not wait, when the node has their words no more, and when the list does not let it be done.
     void allow(Cache &cache, Mailbox &mailbox, const Vault &vault, const std::string &group,
@@ -288,10 +321,11 @@ class Groups {
         int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
         Turn turn;
     };
-    // What the object of a request says for the person who waits: their words and public keys, and
-    // for their own request its sender, with the work that they ask for.
+    // What the object of a request says for the person who waits: their words, door form values
+    // and public keys, and for their own request its sender, with the work that they ask for.
     struct Asked {
         std::string words;
+        std::string values;
         group::PublicKeys keys;
         std::optional<PublicIdentity> sender; // nullopt for an `asks` about them
     };
@@ -328,6 +362,7 @@ class Groups {
     };
 
     std::string root_;
+    DoorChecker doorChecker_;
     bool takesLetters_ = false;            // takeLetters()
     std::map<std::string, Entry> entries_; // by address
     std::map<std::string, ServerConfig> servers_; // by group address; survives forget()

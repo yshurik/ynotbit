@@ -9,7 +9,9 @@ class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QRadioButton;
+class QScrollArea;
 namespace bm {
+class CardView;
 class Session;
 
 class NewGroupDialog : public QDialog {
@@ -53,13 +55,20 @@ class OpenGroupDialog : public QDialog {
     void lookupOrInspect();
     void refreshPreview();
     void askToJoin();
+    void askWithDoorValues(const QVariantMap &values);
     Session &session_;
+    bool dark_ = false;
     QLineEdit *target_ = nullptr;
     QPushButton *lookupButton_ = nullptr;
     QLabel *status_ = nullptr;
     QLabel *preview_ = nullptr;
     QComboBox *identity_ = nullptr;
+    QLabel *wordsLabel_ = nullptr;
     QPlainTextEdit *words_ = nullptr;
+    QScrollArea *doorScroll_ = nullptr;
+    CardView *doorCardView_ = nullptr;
+    QString renderedDoorJson_;
+    bool doorHasButton_ = false;
     QLabel *privacy_ = nullptr;
     QPushButton *askButton_ = nullptr;
     QPushButton *openButton_ = nullptr;

@@ -179,6 +179,23 @@ If the sandbox cannot be set up, `--appbox` fails closed without starting QuickJ
 - **Remove the app** in a Feed card's menu deletes the instance, updates, and storage and makes
   later posts of that app from that author render only their fallback words.
 
+### Group doors
+
+- A group's state may carry an optional open `door` (`{"v":1,"card":{...}}`) visible to outsiders,
+  limited to **8 KiB**, plain blocks only (no `board`, `picture`, or `image`), and at most **5**
+  question inputs (`field`, `choice`, `check`). No code runs at the outsider.
+- Submitting the door form sends a `request` carrying compact JSON `values` (at most **2000 bytes**)
+  in place of bare `words`. In a public group the form warns that everybody can read the answers.
+- The state's encrypted `box` may carry an optional JavaScript `doorChecker` (at most **16 KiB**)
+  defining `function check(req)` where `req` is `{from, values, time, contact}` and the return value
+  is `{show: true|false, note: "..."}`.
+- The checker runs inside `--appbox` (with the same memory, stack, time, and OS network sandbox
+  limits, and cannot send anything). Requests with `show: true` appear under **Waiting** with their
+  note; requests with `show: false` go to the folded **Set aside by the check** list where **Allow**
+  still works and do not count against the 200-request cap or the 20/day `asks` forwarding budget.
+- If the checker fails or times out, the request stays visible in **Waiting** with the note
+  *"The check failed"*. The checker never admits anybody on its own.
+
 ## Implementation
 
 - `bmclient/include/bmc/card.h` and `bmclient/src/card.cpp`: Qt-free parser, validator, data-URI checks, and reply formatting.

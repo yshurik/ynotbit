@@ -2672,6 +2672,153 @@ Later posts of this app from this author will show only their words.</source>
         <source>Coordinator…</source>
         <translation>協調器…</translation>
     </message>
+    <message>
+        <source>The check failed</source>
+        <translation>檢查失敗</translation>
+    </message>
+    <message>
+        <source>Set aside by the check (%1)</source>
+        <translation>由檢查擱置（%1）</translation>
+    </message>
+    <message>
+        <source>Door…</source>
+        <translation>入群表單…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupDoorDialog</name>
+    <message>
+        <source>Door of %1</source>
+        <translation>%1 的入群表單</translation>
+    </message>
+    <message>
+        <source>Set the rules and up to 5 questions that people answer when asking to join. No code runs at the outsider.</source>
+        <translation>設定群規與最多 5 個問題，供申請加入者填寫。外部申請者端不會執行任何程式碼。</translation>
+    </message>
+    <message>
+        <source>Rules (Markdown)</source>
+        <translation>規則（Markdown）</translation>
+    </message>
+    <message>
+        <source>Describe your group and what applicants should know before asking to join.</source>
+        <translation>介紹您的群組，以及申請者在請求加入前需要了解的事項。</translation>
+    </message>
+    <message>
+        <source>Questions (up to 5)</source>
+        <translation>問題（最多 5 個）</translation>
+    </message>
+    <message>
+        <source>Add question</source>
+        <translation>新增問題</translation>
+    </message>
+    <message>
+        <source>Checker (JavaScript, optional)</source>
+        <translation>檢查腳本（JavaScript，選填）</translation>
+    </message>
+    <message>
+        <source>Test checker</source>
+        <translation>測試檢查腳本</translation>
+    </message>
+    <message>
+        <source>Kept encrypted inside the group&apos;s state. Define function check(req) returning {show: true|false, note: &quot;...&quot;}. The checker never lets anybody in by itself.</source>
+        <translation>加密保存在群組狀態中。定義 function check(req) 回傳 {show: true|false, note: &quot;...&quot;}。檢查腳本不會自行核准任何人加入。</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change the door.</source>
+        <translation>只有群主可以變更入群表單。</translation>
+    </message>
+    <message>
+        <source>Clear door</source>
+        <translation>清除入群表單</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>儲存</translation>
+    </message>
+    <message>
+        <source>Text field</source>
+        <translation>文字欄位</translation>
+    </message>
+    <message>
+        <source>Single choice</source>
+        <translation>單選</translation>
+    </message>
+    <message>
+        <source>Multiple choice</source>
+        <translation>複選</translation>
+    </message>
+    <message>
+        <source>Checkbox</source>
+        <translation>核取方塊</translation>
+    </message>
+    <message>
+        <source>Question text</source>
+        <translation>問題內容</translation>
+    </message>
+    <message>
+        <source>Remove question</source>
+        <translation>移除問題</translation>
+    </message>
+    <message>
+        <source>Options, separated by commas (e.g. Yes, No, Maybe)</source>
+        <translation>選項，以逗號分隔（例如：是, 否, 也許）</translation>
+    </message>
+    <message>
+        <source>Option 1</source>
+        <translation>選項 1</translation>
+    </message>
+    <message>
+        <source>Option 2</source>
+        <translation>選項 2</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>申請發言</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>申請加入</translation>
+    </message>
+    <message>
+        <source>Door form size: %1 / %2 bytes</source>
+        <translation>表單大小：%1 / %2 位元組</translation>
+    </message>
+    <message>
+        <source>Checker size: %1 / %2 bytes</source>
+        <translation>檢查腳本大小：%1 / %2 位元組</translation>
+    </message>
+    <message>
+        <source>Checker error: %1</source>
+        <translation>檢查腳本錯誤：%1</translation>
+    </message>
+    <message>
+        <source>Result: show in Waiting</source>
+        <translation>結果：顯示於待審核</translation>
+    </message>
+    <message>
+        <source>Result: set aside by the check</source>
+        <translation>結果：由檢查擱置</translation>
+    </message>
+    <message>
+        <source> — note: “%1”</source>
+        <translation> — 備註：「%1」</translation>
+    </message>
+    <message>
+        <source>The door form is not valid or exceeds 8 KiB.</source>
+        <translation>入群表單無效或超過 8 KiB。</translation>
+    </message>
+    <message>
+        <source>The checker exceeds 16 KiB.</source>
+        <translation>檢查腳本超過 16 KiB。</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -3258,10 +3405,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>給群主或管理員的簡短附言（選填）</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>附言</translation>
-    </message>
-    <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>所有人都可以閱讀你的申請。若獲准發言，你的位址將出現在公開成員清單中。</translation>
     </message>
@@ -3276,6 +3419,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>The server running this group has been silent for %1 days.</source>
         <translation>執行此群組的伺服器已靜默 %1 天。</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>簡單介紹一下自己</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>在公開群組中，所有人都能閱讀你的回答。若獲准發言，你的地址將出現在公開成員名單中。</translation>
     </message>
 </context>
 <context>
@@ -3983,10 +4134,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>給群主或管理員的簡短附言（選填）</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>附言</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -4073,6 +4220,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>所有人都可以閱讀你的申請。若獲准發言，你的位址將出現在公開成員清單中。</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>簡單介紹一下自己</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>在公開群組中，所有人都能閱讀你的回答。若獲准發言，你的地址將出現在公開成員名單中。</translation>
     </message>
 </context>
 <context>
@@ -4988,6 +5143,18 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Mini app is not open</source>
         <translation>小程式尚未開啟</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <source>Your answers exceed the 2000-byte limit.</source>
+        <translation>您的回答超過 2000 位元組的限制。</translation>
     </message>
 </context>
 <context>

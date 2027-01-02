@@ -28,6 +28,7 @@ struct Draft {
     List list;
     std::vector<Fate> fates; // of the statements of the book
     std::string name, about;
+    std::string doorCard, doorChecker;
     bool requests = false, closed = false, changeKey = false;
     bool ordered = false;            // an order is carried out
     std::optional<size_t> kindPlace; // of the last order that says the kind
@@ -56,6 +57,10 @@ void carryOut(const Order &order, Draft &draft) {
         draft.list.history = *order.history;
     if (order.limits)
         draft.list.limits = *order.limits;
+    if (order.doorCard)
+        draft.doorCard = *order.doorCard;
+    if (order.doorChecker)
+        draft.doorChecker = *order.doorChecker;
     draft.closed |= order.close;
     draft.changeKey |= order.changeKey;
 }
@@ -89,6 +94,8 @@ Draft draftOf(const State &current, const Book &book, const std::vector<Given> &
                 .fates = settled.fates,
                 .name = current.name,
                 .about = current.about,
+                .doorCard = current.doorCard,
+                .doorChecker = current.doorChecker,
                 .requests = current.requests,
                 .closed = current.closed};
     for (size_t i = 0; i < orders.size(); ++i) {
@@ -369,6 +376,8 @@ Planned planNext(const State &current, const Book &book, const std::vector<Given
     planned.list.held = next.held;
     planned.name = draft.name;
     planned.about = draft.about;
+    planned.doorCard = draft.doorCard;
+    planned.doorChecker = draft.doorChecker;
     planned.requests = draft.requests;
     planned.closed = draft.closed;
     planned.moves = next.moves || (draft.changeKey && draft.list.kind == Kind::Private);
@@ -404,6 +413,8 @@ State stateFrom(const State &current, const Planned &planned, IdentityRef coordi
     state.owner = current.owner;
     state.list = planned.list;
     state.server = current.server;
+    state.doorCard = planned.doorCard;
+    state.doorChecker = planned.doorChecker;
     if (state.list.kind == Kind::Public)
         return state;
     // The chan's key stays as long as its number does.
@@ -440,6 +451,8 @@ State takenOver(const State &sent, const State &base, const State &current) {
     made.server = current.server;
     made.name = taken(sent.name, base.name, current.name);
     made.about = taken(sent.about, base.about, current.about);
+    made.doorCard = taken(sent.doorCard, base.doorCard, current.doorCard);
+    made.doorChecker = taken(sent.doorChecker, base.doorChecker, current.doorChecker);
     made.requests = taken(sent.requests, base.requests, current.requests);
     made.closed = taken(sent.closed, base.closed, current.closed);
     List &list = made.list;
@@ -473,7 +486,8 @@ bool sayTheSame(const State &a, const State &b) {
     };
     const List &x = a.list, &y = b.list;
     return x.kind == y.kind && x.history == y.history && x.limits == y.limits && a.name == b.name &&
-           a.about == b.about && a.requests == b.requests && a.closed == b.closed &&
+           a.about == b.about && a.doorCard == b.doorCard && a.doorChecker == b.doorChecker &&
+           a.requests == b.requests && a.closed == b.closed &&
            names(x.members) == names(y.members) && admins(x) == admins(y) && banned(x) == banned(y);
 }
 

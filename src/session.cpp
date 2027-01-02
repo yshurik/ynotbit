@@ -20,6 +20,8 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMessageBox>
@@ -149,6 +151,30 @@ Session::Session(QString root, bool offline, QObject *parent)
     check(nodeLock_->tryLock(), tr("Another app instance is using this node folder"));
     client_ = std::make_shared<bmc::Client>(vaultCore_, mailboxCore_, bridge::toStd(root_));
     client_->groups().takeLetters(true);
+    client_->groups().setDoorChecker(
+        [this](const std::string &code, const bmc::DoorCheckInput &input) -> bmc::DoorCheckResult {
+            bmc::DoorCheckResult out;
+            QJsonObject reqObj;
+            reqObj["from"] = bridge::fromStd(input.from);
+            const auto valsDoc = QJsonDocument::fromJson(
+                QByteArray::fromStdString(input.valuesJson.empty() ? "{}" : input.valuesJson));
+            reqObj["values"] = valsDoc.isObject() ? valsDoc.object() : QJsonObject{};
+            reqObj["time"] = qint64(input.time);
+            reqObj["contact"] = input.contact;
+
+            QJsonObject cmd;
+            cmd["cmd"] = QStringLiteral("check");
+            cmd["code"] = bridge::fromStd(code);
+            cmd["req"] = reqObj;
+
+            const auto reply = appbox().request(cmd);
+            if (reply.ok && reply.body.value("ok").toBool()) {
+                out.ok = true;
+                out.show = reply.body.value("show").toBool(true);
+                out.note = bridge::toStd(reply.body.value("note").toString());
+            }
+            return out;
+        });
     nicks_ = new NickClient(*this);
     connect(this, &Session::aboutToCloseMailbox, nicks_, &NickClient::mailboxClosing);
     // A nickname that came in, or a nickbot that moved (and its colour with it), changes what the

@@ -93,6 +93,10 @@ std::string Groups::create(Mailbox &mailbox, const Vault &vault, const std::stri
         throw Error(Code::Argument, "a new group has nobody to appoint and nothing to take back");
     if (wishes.about && group::codePoints(*wishes.about) > group::kMaxAbout)
         throw Error(Code::Argument, "the text about a group is longer than it may be");
+    if (wishes.doorCard && !wishes.doorCard->empty() && !group::validDoorCard(*wishes.doorCard))
+        throw Error(Code::Argument, "invalid door card");
+    if (wishes.doorChecker && wishes.doorChecker->size() > group::kMaxDoorCheckerBytes)
+        throw Error(Code::Argument, "door checker of more than 16,384 bytes");
     wishes.kind = wishes.kind.value_or(group::Kind::Private);
     group::Message message;
     message.cmd = group::Cmd::Order;
@@ -217,6 +221,10 @@ int64_t Groups::order(Mailbox &mailbox, const Vault &vault, Entry &entry, group:
     }
     if (asked.about && group::codePoints(*asked.about) > group::kMaxAbout)
         throw Error(Code::Argument, "the text about a group is longer than it may be");
+    if (asked.doorCard && !asked.doorCard->empty() && !group::validDoorCard(*asked.doorCard))
+        throw Error(Code::Argument, "invalid door card");
+    if (asked.doorChecker && asked.doorChecker->size() > group::kMaxDoorCheckerBytes)
+        throw Error(Code::Argument, "door checker of more than 16,384 bytes");
     if (asked.undo && asked.undo->admin == list.owner)
         throw Error(Code::Argument, "the owner does not undo themselves");
     // The owner's word to go on from a state is an order of its own: with another wish beside it,
@@ -224,7 +232,7 @@ int64_t Groups::order(Mailbox &mailbox, const Vault &vault, Entry &entry, group:
     if (!asked.takeOver.empty() &&
         (asked.admins || asked.name || asked.about || asked.requests || asked.history ||
          asked.limits || asked.kind || !asked.allow.empty() || !asked.refuse.empty() ||
-         asked.undo || asked.changeKey || asked.close))
+         asked.undo || asked.changeKey || asked.close || asked.doorCard || asked.doorChecker))
         throw Error(Code::Argument, "an order to go on from a state asks for nothing else");
     giveId(message);
     GroupStore store(mailbox);

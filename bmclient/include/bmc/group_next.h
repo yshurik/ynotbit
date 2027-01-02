@@ -40,6 +40,7 @@ struct Known {
 struct Planned {
     List list; // with `applied` and `held`
     std::string name, about;
+    std::string doorCard, doorChecker;
     bool requests = false, closed = false;
     bool moves = false;          // the chan takes a new number
     bool full = false;           // `applied` has no room for all that was said (Next::full)

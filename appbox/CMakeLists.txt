@@ -7,7 +7,8 @@ add_library(qjs STATIC
  ${QJS_DIR}/libunicode.c
  ${QJS_DIR}/quickjs.c)
 target_include_directories(qjs PUBLIC ${QJS_DIR})
-set_target_properties(qjs PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS ON)
+set_target_properties(qjs PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS ON
+ POSITION_INDEPENDENT_CODE ON)
 target_compile_definitions(qjs PRIVATE QUICKJS_NG_BUILD _GNU_SOURCE)
 if(WIN32)
  target_compile_definitions(qjs PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
@@ -38,6 +39,7 @@ else()
 endif()
 target_include_directories(appbox PUBLIC include)
 target_compile_features(appbox PUBLIC cxx_std_20)
+set_target_properties(appbox PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(appbox PUBLIC qjs bmclient)
 if(MSVC)
  target_compile_options(appbox PRIVATE /utf-8 /FI "${CMAKE_SOURCE_DIR}/src/msvc_ssize_t.h")

@@ -2672,6 +2672,153 @@ Later posts of this app from this author will show only their words.</source>
         <source>Coordinator…</source>
         <translation>コーディネーター…</translation>
     </message>
+    <message>
+        <source>The check failed</source>
+        <translation>チェックに失敗しました</translation>
+    </message>
+    <message>
+        <source>Set aside by the check (%1)</source>
+        <translation>チェックにより保留（%1）</translation>
+    </message>
+    <message>
+        <source>Door…</source>
+        <translation>入口フォーム…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupDoorDialog</name>
+    <message>
+        <source>Door of %1</source>
+        <translation>%1 の入口フォーム</translation>
+    </message>
+    <message>
+        <source>Set the rules and up to 5 questions that people answer when asking to join. No code runs at the outsider.</source>
+        <translation>参加申請時に回答してもらうルールと最大5つの質問を設定します。外部の申請者側ではコードは実行されません。</translation>
+    </message>
+    <message>
+        <source>Rules (Markdown)</source>
+        <translation>ルール（Markdown）</translation>
+    </message>
+    <message>
+        <source>Describe your group and what applicants should know before asking to join.</source>
+        <translation>グループの説明と、参加申請前に知っておいてほしいことを入力してください。</translation>
+    </message>
+    <message>
+        <source>Questions (up to 5)</source>
+        <translation>質問（最大5つ）</translation>
+    </message>
+    <message>
+        <source>Add question</source>
+        <translation>質問を追加</translation>
+    </message>
+    <message>
+        <source>Checker (JavaScript, optional)</source>
+        <translation>チェッカー（JavaScript・任意）</translation>
+    </message>
+    <message>
+        <source>Test checker</source>
+        <translation>チェッカーをテスト</translation>
+    </message>
+    <message>
+        <source>Kept encrypted inside the group&apos;s state. Define function check(req) returning {show: true|false, note: &quot;...&quot;}. The checker never lets anybody in by itself.</source>
+        <translation>グループの状態内に暗号化して保存されます。{show: true|false, note: &quot;...&quot;} を返す function check(req) を定義してください。チェッカーが自動で参加を許可することはありません。</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change the door.</source>
+        <translation>入口フォームを変更できるのはグループ所有者のみです。</translation>
+    </message>
+    <message>
+        <source>Clear door</source>
+        <translation>入口フォームをクリア</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Text field</source>
+        <translation>テキスト入力</translation>
+    </message>
+    <message>
+        <source>Single choice</source>
+        <translation>単一選択</translation>
+    </message>
+    <message>
+        <source>Multiple choice</source>
+        <translation>複数選択</translation>
+    </message>
+    <message>
+        <source>Checkbox</source>
+        <translation>チェックボックス</translation>
+    </message>
+    <message>
+        <source>Question text</source>
+        <translation>質問文</translation>
+    </message>
+    <message>
+        <source>Remove question</source>
+        <translation>質問を削除</translation>
+    </message>
+    <message>
+        <source>Options, separated by commas (e.g. Yes, No, Maybe)</source>
+        <translation>選択肢をカンマ区切りで入力（例: はい, いいえ, 未定）</translation>
+    </message>
+    <message>
+        <source>Option 1</source>
+        <translation>選択肢 1</translation>
+    </message>
+    <message>
+        <source>Option 2</source>
+        <translation>選択肢 2</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>投稿許可を申請</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>参加を申請</translation>
+    </message>
+    <message>
+        <source>Door form size: %1 / %2 bytes</source>
+        <translation>入口フォームのサイズ: %1 / %2 バイト</translation>
+    </message>
+    <message>
+        <source>Checker size: %1 / %2 bytes</source>
+        <translation>チェッカーのサイズ: %1 / %2 バイト</translation>
+    </message>
+    <message>
+        <source>Checker error: %1</source>
+        <translation>チェッカーエラー: %1</translation>
+    </message>
+    <message>
+        <source>Result: show in Waiting</source>
+        <translation>結果: 承認待ちに表示</translation>
+    </message>
+    <message>
+        <source>Result: set aside by the check</source>
+        <translation>結果: チェックにより保留</translation>
+    </message>
+    <message>
+        <source> — note: “%1”</source>
+        <translation> — メモ: 「%1」</translation>
+    </message>
+    <message>
+        <source>The door form is not valid or exceeds 8 KiB.</source>
+        <translation>入口フォームが無効か、8 KiB を超えています。</translation>
+    </message>
+    <message>
+        <source>The checker exceeds 16 KiB.</source>
+        <translation>チェッカーが 16 KiB を超えています。</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -3258,10 +3405,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>オーナーまたは管理者への短いメッセージ（任意）</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>メッセージ</translation>
-    </message>
-    <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>リクエストは誰でも読めます。書き込みが許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
     </message>
@@ -3276,6 +3419,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>The server running this group has been silent for %1 days.</source>
         <translation>このグループを実行しているサーバーは %1 日間応答していません。</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>自己紹介</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>公開グループでは、誰でもあなたの回答を読むことができます。投稿が許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
     </message>
 </context>
 <context>
@@ -3983,10 +4134,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>オーナーまたは管理者への短いメモ（任意）</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>メッセージ</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
@@ -4073,6 +4220,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>リクエストは誰でも読めます。書き込みが許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>自己紹介</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>公開グループでは、誰でもあなたの回答を読むことができます。投稿が許可されると、あなたのアドレスが公開メンバー一覧に表示されます。</translation>
     </message>
 </context>
 <context>
@@ -4988,6 +5143,18 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Mini app is not open</source>
         <translation>ミニアプリが開かれていません</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>はい</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>いいえ</translation>
+    </message>
+    <message>
+        <source>Your answers exceed the 2000-byte limit.</source>
+        <translation>回答が 2000 バイトの上限を超えています。</translation>
     </message>
 </context>
 <context>

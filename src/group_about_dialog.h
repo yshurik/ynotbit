@@ -124,4 +124,49 @@ class CoordinatorDialog : public QDialog {
     QPushButton *runHereButton_ = nullptr;
     QLabel *errorLabel_ = nullptr;
 };
+
+class GroupDoorDialog : public QDialog {
+    Q_OBJECT
+  public:
+    GroupDoorDialog(Session &session, const QString &group, bool editable,
+                    QWidget *parent = nullptr);
+
+  private:
+    struct QuestionRow {
+        QWidget *container = nullptr;
+        QComboBox *typeCombo = nullptr;
+        QLineEdit *labelEdit = nullptr;
+        QLineEdit *optionsEdit = nullptr;
+        QPushButton *removeBtn = nullptr;
+    };
+
+    void addQuestionRow(const QString &type = "field", const QString &label = {},
+                        const QString &options = {});
+    void removeQuestionRow(QWidget *container);
+    QString buildDoorCardJson() const;
+    QVariantMap sampleValues() const;
+    void updateCounts();
+    void testChecker();
+    void clearDoor();
+    void save();
+
+    Session &session_;
+    QString group_;
+    bool editable_ = false;
+    bool isPublic_ = false;
+    QString initialCard_;
+    QString initialChecker_;
+    QPlainTextEdit *rulesEdit_ = nullptr;
+    QVBoxLayout *questionsLayout_ = nullptr;
+    QPushButton *addQuestionButton_ = nullptr;
+    QList<QuestionRow> questions_;
+    QPlainTextEdit *checkerEdit_ = nullptr;
+    QLabel *cardSizeLabel_ = nullptr;
+    QLabel *checkerSizeLabel_ = nullptr;
+    QLabel *testResultLabel_ = nullptr;
+    QLabel *errorLabel_ = nullptr;
+    QPushButton *testCheckerButton_ = nullptr;
+    QPushButton *clearButton_ = nullptr;
+    QPushButton *saveButton_ = nullptr;
+};
 } // namespace bm

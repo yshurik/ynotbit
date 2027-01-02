@@ -2672,6 +2672,153 @@ Later posts of this app from this author will show only their words.</source>
         <source>Coordinator…</source>
         <translation>코디네이터…</translation>
     </message>
+    <message>
+        <source>The check failed</source>
+        <translation>검사에 실패했습니다</translation>
+    </message>
+    <message>
+        <source>Set aside by the check (%1)</source>
+        <translation>검사에서 보류됨 (%1)</translation>
+    </message>
+    <message>
+        <source>Door…</source>
+        <translation>입장 양식…</translation>
+    </message>
+</context>
+<context>
+    <name>bm::GroupDoorDialog</name>
+    <message>
+        <source>Door of %1</source>
+        <translation>%1의 입장 양식</translation>
+    </message>
+    <message>
+        <source>Set the rules and up to 5 questions that people answer when asking to join. No code runs at the outsider.</source>
+        <translation>가입을 요청할 때 답할 규칙과 최대 5개의 질문을 설정하세요. 외부 신청자 측에서는 어떤 코드도 실행되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Rules (Markdown)</source>
+        <translation>규칙 (Markdown)</translation>
+    </message>
+    <message>
+        <source>Describe your group and what applicants should know before asking to join.</source>
+        <translation>그룹에 대한 설명과 신청자가 가입을 요청하기 전에 알아야 할 내용을 적어주세요.</translation>
+    </message>
+    <message>
+        <source>Questions (up to 5)</source>
+        <translation>질문 (최대 5개)</translation>
+    </message>
+    <message>
+        <source>Add question</source>
+        <translation>질문 추가</translation>
+    </message>
+    <message>
+        <source>Checker (JavaScript, optional)</source>
+        <translation>검사기 (JavaScript, 선택 사항)</translation>
+    </message>
+    <message>
+        <source>Test checker</source>
+        <translation>검사기 테스트</translation>
+    </message>
+    <message>
+        <source>Kept encrypted inside the group&apos;s state. Define function check(req) returning {show: true|false, note: &quot;...&quot;}. The checker never lets anybody in by itself.</source>
+        <translation>그룹 상태 내부에 암호화되어 저장됩니다. {show: true|false, note: &quot;...&quot;}를 반환하는 function check(req)를 정의하세요. 검사기는 혼자서 누구도 가입시키지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Only the group owner can change the door.</source>
+        <translation>그룹 소유자만 입장 양식을 변경할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Clear door</source>
+        <translation>입장 양식 지우기</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Text field</source>
+        <translation>텍스트 입력</translation>
+    </message>
+    <message>
+        <source>Single choice</source>
+        <translation>단일 선택</translation>
+    </message>
+    <message>
+        <source>Multiple choice</source>
+        <translation>복수 선택</translation>
+    </message>
+    <message>
+        <source>Checkbox</source>
+        <translation>체크박스</translation>
+    </message>
+    <message>
+        <source>Question text</source>
+        <translation>질문 내용</translation>
+    </message>
+    <message>
+        <source>Remove question</source>
+        <translation>질문 삭제</translation>
+    </message>
+    <message>
+        <source>Options, separated by commas (e.g. Yes, No, Maybe)</source>
+        <translation>쉼표로 구분된 옵션 (예: 예, 아니요, 미정)</translation>
+    </message>
+    <message>
+        <source>Option 1</source>
+        <translation>옵션 1</translation>
+    </message>
+    <message>
+        <source>Option 2</source>
+        <translation>옵션 2</translation>
+    </message>
+    <message>
+        <source>Ask to write</source>
+        <translation>작성 권한 요청</translation>
+    </message>
+    <message>
+        <source>Ask to join</source>
+        <translation>가입 요청</translation>
+    </message>
+    <message>
+        <source>Door form size: %1 / %2 bytes</source>
+        <translation>입장 양식 크기: %1 / %2바이트</translation>
+    </message>
+    <message>
+        <source>Checker size: %1 / %2 bytes</source>
+        <translation>검사기 크기: %1 / %2바이트</translation>
+    </message>
+    <message>
+        <source>Checker error: %1</source>
+        <translation>검사기 오류: %1</translation>
+    </message>
+    <message>
+        <source>Result: show in Waiting</source>
+        <translation>결과: 대기 목록에 표시</translation>
+    </message>
+    <message>
+        <source>Result: set aside by the check</source>
+        <translation>결과: 검사에서 보류됨</translation>
+    </message>
+    <message>
+        <source> — note: “%1”</source>
+        <translation> — 메모: “%1”</translation>
+    </message>
+    <message>
+        <source>The door form is not valid or exceeds 8 KiB.</source>
+        <translation>입장 양식이 유효하지 않거나 8 KiB를 초과합니다.</translation>
+    </message>
+    <message>
+        <source>The checker exceeds 16 KiB.</source>
+        <translation>검사기가 16 KiB를 초과합니다.</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -3258,10 +3405,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>소유자 또는 관리자에게 남길 짧은 메모(선택)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>메시지</translation>
-    </message>
-    <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>누구나 요청을 읽을 수 있습니다. 쓰기가 허용되면 회원님의 주소가 공개 구성원 목록에 표시됩니다.</translation>
     </message>
@@ -3276,6 +3419,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>The server running this group has been silent for %1 days.</source>
         <translation>이 그룹을 실행 중인 서버가 %1일 동안 응답이 없습니다.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>간단한 자기소개</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>공개 그룹에서는 누구나 귀하의 답변을 읽을 수 있습니다. 작성이 허용되면 귀하의 주소가 공개 멤버 목록에 표시됩니다.</translation>
     </message>
 </context>
 <context>
@@ -3983,10 +4134,6 @@ Later posts of this app from this author will show only their words.</source>
         <translation>소유자나 관리자에게 남길 짧은 메모 (선택 사항)</translation>
     </message>
     <message>
-        <source>Message</source>
-        <translation>메시지</translation>
-    </message>
-    <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -4073,6 +4220,14 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Everybody can read your request. If allowed to write, your address will appear in the open member list.</source>
         <translation>누구나 요청을 읽을 수 있습니다. 쓰기가 허용되면 회원님의 주소가 공개 구성원 목록에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>A few words about you</source>
+        <translation>간단한 자기소개</translation>
+    </message>
+    <message>
+        <source>In a public group, everybody can read your answers. If allowed to write, your address will appear in the open member list.</source>
+        <translation>공개 그룹에서는 누구나 귀하의 답변을 읽을 수 있습니다. 작성이 허용되면 귀하의 주소가 공개 멤버 목록에 표시됩니다.</translation>
     </message>
 </context>
 <context>
@@ -4988,6 +5143,18 @@ Later posts of this app from this author will show only their words.</source>
     <message>
         <source>Mini app is not open</source>
         <translation>미니 앱이 열려 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Your answers exceed the 2000-byte limit.</source>
+        <translation>답변이 2000바이트 제한을 초과했습니다.</translation>
     </message>
 </context>
 <context>

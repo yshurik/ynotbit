@@ -8,10 +8,14 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -26,6 +30,7 @@
 #include <QTimeZone>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <bmc/card.h>
 #include <bmc/group_state.h>
 #include <bmc/nickbot.h>
 #include <bmc/wire.h>
@@ -845,9 +850,56 @@ void GroupAboutDialog::rebuildWaiting(const QVariantMap &info) {
         return;
     }
 
-    if (!reqs.isEmpty()) {
+    QVariantList shownReqs, asideReqs;
+    for (const auto &v : reqs) {
+        if (v.toMap()["setAside"].toBool())
+            asideReqs << v;
+        else
+            shownReqs << v;
+    }
+
+    const auto addRequestRow = [this](QVBoxLayout *target, const QVariantMap &r, bool isAside) {
+        const auto person = r["person"].toString();
+        const auto words = r["words"].toString();
+        const auto answers = r["answersText"].toString();
+        const auto rawNote = r["note"].toString();
+        auto row = new QHBoxLayout;
+        QString text = "<b>" + r["personName"].toString().toHtmlEscaped() + "</b>";
+        if (!answers.isEmpty())
+            text += "<br>" + answers.toHtmlEscaped().replace('\n', "<br>");
+        else if (!words.isEmpty())
+            text += "<br>“" + words.toHtmlEscaped() + "”";
+        if (!rawNote.isEmpty()) {
+            const bool failed = rawNote == QStringLiteral("The check failed");
+            const QString displayNote = failed ? tr("The check failed") : rawNote;
+            const QString color = failed ? QStringLiteral("#c98a1e") : QStringLiteral("#7a7a7a");
+            text += QStringLiteral("<br><span style=\"color:%1;font-size:12px;\">%2</span>")
+                        .arg(color, displayNote.toHtmlEscaped());
+        }
+        auto lbl = new QLabel(text);
+        lbl->setObjectName(isAside ? "setAsideRequestLabel" : "waitingRequestLabel");
+        lbl->setToolTip(person);
+        lbl->setWordWrap(true);
+        auto allowBtn = new QPushButton(tr("Allow"));
+        allowBtn->setObjectName(isAside ? "setAsideAllowRequestButton"
+                                        : "waitingAllowRequestButton");
+        connect(allowBtn, &QPushButton::clicked, this,
+                [this, person] { session_.groupAllowRequest(group_, person); });
+        auto refuseBtn = new QPushButton(tr("Refuse"));
+        refuseBtn->setObjectName(isAside ? "setAsideRefuseRequestButton"
+                                         : "waitingRefuseRequestButton");
+        connect(refuseBtn, &QPushButton::clicked, this,
+                [this, person] { session_.groupRefuseRequest(group_, person); });
+        row->addWidget(lbl, 1);
+        row->addWidget(allowBtn);
+        row->addWidget(refuseBtn);
+        target->addLayout(row);
+    };
+
+    if (!shownReqs.isEmpty()) {
         auto hdrRow = new QHBoxLayout;
-        hdrRow->addWidget(new QLabel("<b>" + tr("Join requests (%1)").arg(reqs.size()) + "</b>"));
+        hdrRow->addWidget(
+            new QLabel("<b>" + tr("Join requests (%1)").arg(shownReqs.size()) + "</b>"));
         hdrRow->addStretch();
         auto refuseAll = new QPushButton(tr("Refuse all requests"));
         refuseAll->setObjectName("refuseAllRequestsButton");
@@ -856,30 +908,35 @@ void GroupAboutDialog::rebuildWaiting(const QVariantMap &info) {
         hdrRow->addWidget(refuseAll);
         waitingLayout_->addLayout(hdrRow);
 
-        for (const auto &v : reqs) {
-            const auto r = v.toMap();
-            const auto person = r["person"].toString();
-            const auto words = r["words"].toString();
-            auto row = new QHBoxLayout;
-            QString text = "<b>" + r["personName"].toString().toHtmlEscaped() + "</b>";
-            if (!words.isEmpty())
-                text += "<br>“" + words.toHtmlEscaped() + "”";
-            auto lbl = new QLabel(text);
-            lbl->setToolTip(person);
-            lbl->setWordWrap(true);
-            auto allowBtn = new QPushButton(tr("Allow"));
-            allowBtn->setObjectName("waitingAllowRequestButton");
-            connect(allowBtn, &QPushButton::clicked, this,
-                    [this, person] { session_.groupAllowRequest(group_, person); });
-            auto refuseBtn = new QPushButton(tr("Refuse"));
-            refuseBtn->setObjectName("waitingRefuseRequestButton");
-            connect(refuseBtn, &QPushButton::clicked, this,
-                    [this, person] { session_.groupRefuseRequest(group_, person); });
-            row->addWidget(lbl, 1);
-            row->addWidget(allowBtn);
-            row->addWidget(refuseBtn);
-            waitingLayout_->addLayout(row);
-        }
+        for (const auto &v : shownReqs)
+            addRequestRow(waitingLayout_, v.toMap(), false);
+    }
+
+    if (!asideReqs.isEmpty()) {
+        auto toggle = new QToolButton;
+        toggle->setObjectName("setAsideToggleButton");
+        toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        toggle->setArrowType(Qt::RightArrow);
+        toggle->setAutoRaise(true);
+        toggle->setCheckable(true);
+        toggle->setChecked(false);
+        toggle->setText(tr("Set aside by the check (%1)").arg(asideReqs.size()));
+        waitingLayout_->addWidget(toggle);
+
+        auto asideBox = new QWidget;
+        asideBox->setObjectName("setAsideContainer");
+        auto asideLayout = new QVBoxLayout(asideBox);
+        asideLayout->setContentsMargins(16, 4, 0, 4);
+        asideLayout->setSpacing(6);
+        for (const auto &v : asideReqs)
+            addRequestRow(asideLayout, v.toMap(), true);
+        asideBox->hide();
+        waitingLayout_->addWidget(asideBox);
+
+        connect(toggle, &QToolButton::toggled, asideBox, [toggle, asideBox](bool expanded) {
+            toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+            asideBox->setVisible(expanded);
+        });
     }
 
     if (isOwner && !waitStmts.isEmpty()) {
@@ -1121,6 +1178,15 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
         dlg.exec();
     });
     actionsRow->addWidget(limitsBtn);
+
+    auto doorBtn = new QPushButton(tr("Door…"));
+    doorBtn->setObjectName("settingsDoorButton");
+    doorBtn->setEnabled(hasState);
+    connect(doorBtn, &QPushButton::clicked, this, [this, canOrder] {
+        GroupDoorDialog dlg(session_, group_, canOrder, this);
+        dlg.exec();
+    });
+    actionsRow->addWidget(doorBtn);
 
     if (isOwner) {
         auto switchBtn =
@@ -1517,6 +1583,441 @@ void CoordinatorDialog::runHere() {
     if (session_.groupRunCoordinatorHere(group_))
         accept();
     else {
+        errorLabel_->setText(session_.error());
+        errorLabel_->show();
+    }
+}
+
+// --- GroupDoorDialog -----------------------------------------------------------------------------
+
+GroupDoorDialog::GroupDoorDialog(Session &session, const QString &group, bool editable,
+                                 QWidget *parent)
+    : QDialog(parent), session_(session), group_(group), editable_(editable) {
+    setObjectName("groupDoorDialog");
+    const auto info = session_.groupInfo(group_);
+    isPublic_ = info["isPublic"].toBool();
+    initialCard_ = info["doorCard"].toString();
+    initialChecker_ = info["doorChecker"].toString();
+    const auto label =
+        info["name"].toString().isEmpty() ? info["title"].toString() : info["name"].toString();
+    setWindowTitle(tr("Door of %1").arg(label));
+    resize(600, 620);
+
+    auto outer = new QVBoxLayout(this);
+    outer->setSpacing(10);
+
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto body = new QWidget;
+    auto layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 6, 0);
+    layout->setSpacing(10);
+
+    auto intro =
+        new QLabel(tr("Set the rules and up to 5 questions that people answer when asking to join. "
+                      "No code runs at the outsider."));
+    intro->setWordWrap(true);
+    intro->setStyleSheet("color:palette(mid);font-size:12px;");
+    layout->addWidget(intro);
+
+    layout->addWidget(new QLabel("<b>" + tr("Rules (Markdown)").toHtmlEscaped() + "</b>"));
+    rulesEdit_ = new QPlainTextEdit;
+    rulesEdit_->setObjectName("doorRulesEdit");
+    rulesEdit_->setPlaceholderText(
+        tr("Describe your group and what applicants should know before asking to join."));
+    rulesEdit_->setFixedHeight(88);
+    rulesEdit_->setReadOnly(!editable_);
+    layout->addWidget(rulesEdit_);
+
+    auto qHdr = new QHBoxLayout;
+    qHdr->addWidget(new QLabel("<b>" + tr("Questions (up to 5)").toHtmlEscaped() + "</b>"));
+    qHdr->addStretch();
+    if (editable_) {
+        addQuestionButton_ = new QPushButton(tr("Add question"));
+        addQuestionButton_->setObjectName("doorAddQuestionButton");
+        connect(addQuestionButton_, &QPushButton::clicked, this, [this] { addQuestionRow(); });
+        qHdr->addWidget(addQuestionButton_);
+    }
+    layout->addLayout(qHdr);
+
+    questionsLayout_ = new QVBoxLayout;
+    questionsLayout_->setSpacing(6);
+    layout->addLayout(questionsLayout_);
+
+    cardSizeLabel_ = new QLabel;
+    cardSizeLabel_->setObjectName("doorCardSizeLabel");
+    cardSizeLabel_->setStyleSheet("color:palette(mid);font-size:11px;");
+    layout->addWidget(cardSizeLabel_);
+
+    auto checkerHdr = new QHBoxLayout;
+    checkerHdr->addWidget(
+        new QLabel("<b>" + tr("Checker (JavaScript, optional)").toHtmlEscaped() + "</b>"));
+    checkerHdr->addStretch();
+    testCheckerButton_ = new QPushButton(tr("Test checker"));
+    testCheckerButton_->setObjectName("doorTestCheckerButton");
+    connect(testCheckerButton_, &QPushButton::clicked, this, &GroupDoorDialog::testChecker);
+    checkerHdr->addWidget(testCheckerButton_);
+    layout->addLayout(checkerHdr);
+
+    auto checkerHint = new QLabel(
+        tr("Kept encrypted inside the group's state. Define function check(req) returning "
+           "{show: true|false, note: \"...\"}. The checker never lets anybody in by itself."));
+    checkerHint->setWordWrap(true);
+    checkerHint->setStyleSheet("color:palette(mid);font-size:11px;");
+    layout->addWidget(checkerHint);
+
+    checkerEdit_ = new QPlainTextEdit;
+    checkerEdit_->setObjectName("doorCheckerEdit");
+    checkerEdit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    checkerEdit_->setPlaceholderText(
+        QStringLiteral("function check(req) {\n  return { show: true, note: \"\" };\n}"));
+    checkerEdit_->setFixedHeight(120);
+    checkerEdit_->setReadOnly(!editable_);
+    layout->addWidget(checkerEdit_);
+
+    checkerSizeLabel_ = new QLabel;
+    checkerSizeLabel_->setObjectName("doorCheckerSizeLabel");
+    checkerSizeLabel_->setStyleSheet("color:palette(mid);font-size:11px;");
+    layout->addWidget(checkerSizeLabel_);
+
+    testResultLabel_ = new QLabel;
+    testResultLabel_->setObjectName("doorTestResultLabel");
+    testResultLabel_->setWordWrap(true);
+    testResultLabel_->hide();
+    layout->addWidget(testResultLabel_);
+
+    if (!editable_) {
+        auto note = new QLabel(tr("Only the group owner can change the door."));
+        note->setStyleSheet("color:palette(mid);font-size:12px;");
+        layout->addWidget(note);
+    }
+    layout->addStretch();
+
+    scroll->setWidget(body);
+    outer->addWidget(scroll, 1);
+
+    errorLabel_ = new QLabel;
+    errorLabel_->setObjectName("doorErrorLabel");
+    errorLabel_->setStyleSheet("color:#c62828;font-size:12px;");
+    errorLabel_->setWordWrap(true);
+    errorLabel_->hide();
+    outer->addWidget(errorLabel_);
+
+    auto buttons = new QHBoxLayout;
+    if (editable_) {
+        clearButton_ = new QPushButton(tr("Clear door"));
+        clearButton_->setObjectName("doorClearButton");
+        connect(clearButton_, &QPushButton::clicked, this, &GroupDoorDialog::clearDoor);
+        buttons->addWidget(clearButton_);
+    }
+    buttons->addStretch();
+    auto closeBtn = new QPushButton(editable_ ? tr("Cancel") : tr("Close"));
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
+    buttons->addWidget(closeBtn);
+    if (editable_) {
+        saveButton_ = new QPushButton(tr("Save"));
+        saveButton_->setObjectName("doorSaveButton");
+        saveButton_->setDefault(true);
+        connect(saveButton_, &QPushButton::clicked, this, &GroupDoorDialog::save);
+        buttons->addWidget(saveButton_);
+    }
+    outer->addLayout(buttons);
+
+    // Populate existing door card and checker.
+    if (!initialCard_.isEmpty()) {
+        if (const auto parsed = bmc::parseCard(bridge::toStd(initialCard_)); parsed) {
+            bool rulesLoaded = false;
+            const auto loadBlocks = [&](const auto &self,
+                                        const std::vector<bmc::CardBlock> &blocks) -> void {
+                for (const auto &b : blocks) {
+                    if (b.type == bmc::CardBlockType::Row) {
+                        self(self, b.children);
+                    } else if (b.type == bmc::CardBlockType::Text && !rulesLoaded) {
+                        rulesEdit_->setPlainText(bridge::fromStd(b.text));
+                        rulesLoaded = true;
+                    } else if (b.type == bmc::CardBlockType::Field) {
+                        addQuestionRow("field", bridge::fromStd(b.label));
+                    } else if (b.type == bmc::CardBlockType::Choice) {
+                        QStringList opts;
+                        for (const auto &o : b.options)
+                            opts << bridge::fromStd(o.text);
+                        addQuestionRow(b.multi ? "multi" : "choice", bridge::fromStd(b.label),
+                                       opts.join(", "));
+                    } else if (b.type == bmc::CardBlockType::Check) {
+                        addQuestionRow("check", bridge::fromStd(b.label));
+                    }
+                }
+            };
+            loadBlocks(loadBlocks, parsed.card->blocks);
+        }
+    }
+    checkerEdit_->setPlainText(initialChecker_);
+    if (!initialCard_.isEmpty())
+        initialCard_ = buildDoorCardJson();
+
+    connect(rulesEdit_, &QPlainTextEdit::textChanged, this, &GroupDoorDialog::updateCounts);
+    connect(checkerEdit_, &QPlainTextEdit::textChanged, this, &GroupDoorDialog::updateCounts);
+    updateCounts();
+}
+
+void GroupDoorDialog::addQuestionRow(const QString &type, const QString &label,
+                                     const QString &options) {
+    if (questions_.size() >= int(bmc::group::kMaxDoorQuestions))
+        return;
+    auto container = new QFrame;
+    container->setFrameShape(QFrame::StyledPanel);
+    auto rowLayout = new QVBoxLayout(container);
+    rowLayout->setContentsMargins(6, 6, 6, 6);
+    rowLayout->setSpacing(4);
+
+    auto top = new QHBoxLayout;
+    auto typeCombo = new QComboBox;
+    typeCombo->setObjectName(QStringLiteral("doorQuestionType_%1").arg(questions_.size()));
+    typeCombo->addItem(tr("Text field"), "field");
+    typeCombo->addItem(tr("Single choice"), "choice");
+    typeCombo->addItem(tr("Multiple choice"), "multi");
+    typeCombo->addItem(tr("Checkbox"), "check");
+    if (const int idx = typeCombo->findData(type); idx >= 0)
+        typeCombo->setCurrentIndex(idx);
+    typeCombo->setEnabled(editable_);
+
+    auto labelEdit = new QLineEdit(label);
+    labelEdit->setObjectName(QStringLiteral("doorQuestionLabel_%1").arg(questions_.size()));
+    labelEdit->setPlaceholderText(tr("Question text"));
+    labelEdit->setReadOnly(!editable_);
+
+    QPushButton *removeBtn = nullptr;
+    top->addWidget(typeCombo);
+    top->addWidget(labelEdit, 1);
+    if (editable_) {
+        removeBtn = new QPushButton(QStringLiteral("×"));
+        removeBtn->setFixedWidth(28);
+        removeBtn->setToolTip(tr("Remove question"));
+        connect(removeBtn, &QPushButton::clicked, this,
+                [this, container] { removeQuestionRow(container); });
+        top->addWidget(removeBtn);
+    }
+    rowLayout->addLayout(top);
+
+    auto optionsEdit = new QLineEdit(options);
+    optionsEdit->setObjectName(QStringLiteral("doorQuestionOptions_%1").arg(questions_.size()));
+    optionsEdit->setPlaceholderText(tr("Options, separated by commas (e.g. Yes, No, Maybe)"));
+    optionsEdit->setReadOnly(!editable_);
+    const auto updateOptsVisible = [typeCombo, optionsEdit] {
+        const auto t = typeCombo->currentData().toString();
+        optionsEdit->setVisible(t == "choice" || t == "multi");
+    };
+    updateOptsVisible();
+    rowLayout->addWidget(optionsEdit);
+
+    connect(typeCombo, &QComboBox::currentIndexChanged, this, [this, updateOptsVisible] {
+        updateOptsVisible();
+        updateCounts();
+    });
+    connect(labelEdit, &QLineEdit::textChanged, this, &GroupDoorDialog::updateCounts);
+    connect(optionsEdit, &QLineEdit::textChanged, this, &GroupDoorDialog::updateCounts);
+
+    questionsLayout_->addWidget(container);
+    questions_.push_back({container, typeCombo, labelEdit, optionsEdit, removeBtn});
+    updateCounts();
+}
+
+void GroupDoorDialog::removeQuestionRow(QWidget *container) {
+    for (int i = 0; i < questions_.size(); ++i) {
+        if (questions_[i].container == container) {
+            questions_.removeAt(i);
+            questionsLayout_->removeWidget(container);
+            container->deleteLater();
+            break;
+        }
+    }
+    updateCounts();
+}
+
+QString GroupDoorDialog::buildDoorCardJson() const {
+    const QString rules = rulesEdit_->toPlainText().trimmed();
+    QJsonArray blocks;
+    if (!rules.isEmpty()) {
+        blocks.append(QJsonObject{
+            {"type", "text"},
+            {"text", rules},
+        });
+    }
+    int qIndex = 0;
+    for (const auto &q : questions_) {
+        const QString lbl = q.labelEdit->text().trimmed();
+        if (lbl.isEmpty())
+            continue;
+        ++qIndex;
+        const QString id = QStringLiteral("q%1").arg(qIndex);
+        const QString t = q.typeCombo->currentData().toString();
+        if (t == "field") {
+            blocks.append(QJsonObject{
+                {"type", "field"},
+                {"id", id},
+                {"label", lbl},
+                {"max", 400},
+            });
+        } else if (t == "check") {
+            blocks.append(QJsonObject{
+                {"type", "check"},
+                {"id", id},
+                {"label", lbl},
+            });
+        } else if (t == "choice" || t == "multi") {
+            QJsonArray opts;
+            int optIdx = 0;
+            for (const QString &part : q.optionsEdit->text().split(',', Qt::SkipEmptyParts)) {
+                const QString text = part.trimmed();
+                if (text.isEmpty())
+                    continue;
+                ++optIdx;
+                opts.append(QJsonObject{
+                    {"id", QStringLiteral("o%1").arg(optIdx)},
+                    {"text", text},
+                });
+            }
+            if (opts.isEmpty()) {
+                opts.append(QJsonObject{{"id", "o1"}, {"text", tr("Option 1")}});
+                opts.append(QJsonObject{{"id", "o2"}, {"text", tr("Option 2")}});
+            }
+            QJsonObject blk{
+                {"type", "choice"},
+                {"id", id},
+                {"label", lbl},
+                {"options", opts},
+            };
+            if (t == "multi")
+                blk["multi"] = true;
+            blocks.append(blk);
+        }
+    }
+    if (blocks.isEmpty())
+        return {};
+    blocks.append(QJsonObject{
+        {"type", "button"},
+        {"id", "ask"},
+        {"text", isPublic_ ? tr("Ask to write") : tr("Ask to join")},
+        {"style", "primary"},
+    });
+    const QJsonObject card{
+        {"v", 1},
+        {"id", "door"},
+        {"blocks", blocks},
+    };
+    return QString::fromUtf8(QJsonDocument(card).toJson(QJsonDocument::Compact));
+}
+
+QVariantMap GroupDoorDialog::sampleValues() const {
+    QVariantMap values;
+    int qIndex = 0;
+    for (const auto &q : questions_) {
+        const QString lbl = q.labelEdit->text().trimmed();
+        if (lbl.isEmpty())
+            continue;
+        ++qIndex;
+        const QString id = QStringLiteral("q%1").arg(qIndex);
+        const QString t = q.typeCombo->currentData().toString();
+        if (t == "field")
+            values[id] = QStringLiteral("Sample answer");
+        else if (t == "check")
+            values[id] = true;
+        else if (t == "choice")
+            values[id] = QStringLiteral("o1");
+        else if (t == "multi")
+            values[id] = QStringList{QStringLiteral("o1")};
+    }
+    return values;
+}
+
+void GroupDoorDialog::updateCounts() {
+    if (addQuestionButton_)
+        addQuestionButton_->setEnabled(questions_.size() < int(bmc::group::kMaxDoorQuestions));
+    const QString cardJson = buildDoorCardJson();
+    const qsizetype cardBytes = cardJson.toUtf8().size();
+    const bool cardOver = cardBytes > qsizetype(bmc::group::kMaxDoorCardBytes);
+    cardSizeLabel_->setText(
+        tr("Door form size: %1 / %2 bytes").arg(cardBytes).arg(bmc::group::kMaxDoorCardBytes));
+    cardSizeLabel_->setStyleSheet(cardOver ? "color:#c62828;font-size:11px;"
+                                           : "color:palette(mid);font-size:11px;");
+
+    const QString checker = checkerEdit_->toPlainText();
+    const qsizetype checkerBytes = checker.toUtf8().size();
+    const bool checkerOver = checkerBytes > qsizetype(bmc::group::kMaxDoorCheckerBytes);
+    checkerSizeLabel_->setText(
+        tr("Checker size: %1 / %2 bytes").arg(checkerBytes).arg(bmc::group::kMaxDoorCheckerBytes));
+    checkerSizeLabel_->setStyleSheet(checkerOver ? "color:#c62828;font-size:11px;"
+                                                 : "color:palette(mid);font-size:11px;");
+    testCheckerButton_->setEnabled(!checker.trimmed().isEmpty() && !checkerOver);
+    if (saveButton_) {
+        const bool dirty = cardJson != initialCard_ || checker != initialChecker_;
+        saveButton_->setEnabled(editable_ && dirty && !cardOver && !checkerOver);
+    }
+}
+
+void GroupDoorDialog::testChecker() {
+    const QString code = checkerEdit_->toPlainText();
+    if (code.trimmed().isEmpty())
+        return;
+    const auto res = session_.testGroupDoorChecker(code, sampleValues());
+    if (!res["ok"].toBool()) {
+        testResultLabel_->setStyleSheet("color:#c62828;font-size:12px;");
+        testResultLabel_->setText(tr("Checker error: %1").arg(res["error"].toString()));
+    } else {
+        const bool show = res["show"].toBool();
+        const QString note = res["note"].toString();
+        testResultLabel_->setStyleSheet("color:#2e7d32;font-size:12px;");
+        QString msg = show ? tr("Result: show in Waiting") : tr("Result: set aside by the check");
+        if (!note.isEmpty())
+            msg += tr(" — note: “%1”").arg(note);
+        testResultLabel_->setText(msg);
+    }
+    testResultLabel_->show();
+}
+
+void GroupDoorDialog::clearDoor() {
+    rulesEdit_->clear();
+    while (!questions_.isEmpty())
+        removeQuestionRow(questions_.last().container);
+    checkerEdit_->clear();
+    testResultLabel_->hide();
+    updateCounts();
+}
+
+void GroupDoorDialog::save() {
+    if (!editable_)
+        return;
+    errorLabel_->hide();
+    const QString cardJson = buildDoorCardJson();
+    const QString checker = checkerEdit_->toPlainText();
+    if (!cardJson.isEmpty() && !bmc::group::validDoorCard(bridge::toStd(cardJson))) {
+        errorLabel_->setText(tr("The door form is not valid or exceeds 8 KiB."));
+        errorLabel_->show();
+        return;
+    }
+    if (checker.toUtf8().size() > qsizetype(bmc::group::kMaxDoorCheckerBytes)) {
+        errorLabel_->setText(tr("The checker exceeds 16 KiB."));
+        errorLabel_->show();
+        return;
+    }
+    bmc::group::Order order;
+    bool any = false;
+    if (cardJson != initialCard_) {
+        order.doorCard = bridge::toStd(cardJson);
+        any = true;
+    }
+    if (checker != initialChecker_) {
+        order.doorChecker = bridge::toStd(checker);
+        any = true;
+    }
+    if (!any) {
+        accept();
+        return;
+    }
+    if (session_.groupSendOrder(group_, order) > 0) {
+        accept();
+    } else if (!session_.error().isEmpty()) {
         errorLabel_->setText(session_.error());
         errorLabel_->show();
     }

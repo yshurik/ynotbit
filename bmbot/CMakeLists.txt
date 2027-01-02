@@ -3,7 +3,7 @@
 # The runtime and the ABI, once, for the shared library and the static one.
 add_library(bmbot_objects OBJECT bot.cpp bmbot.cpp)
 target_include_directories(bmbot_objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(bmbot_objects PUBLIC bmclient ${CMAKE_DL_LIBS})
+target_link_libraries(bmbot_objects PUBLIC bmclient appbox ${CMAKE_DL_LIBS})
 target_compile_options(bmbot_objects PRIVATE -fvisibility=hidden)
 
 add_library(bmbot SHARED $<TARGET_OBJECTS:bmbot_objects>)

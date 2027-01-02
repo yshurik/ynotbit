@@ -1,4 +1,5 @@
 #include "group_pane.h"
+#include "card_view.h"
 #include "group_about_dialog.h"
 #include "letter_document.h"
 #include "letter_render.h"
@@ -30,6 +31,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <bmc/card.h>
 #include <bmc/clock.h>
 #include <bmc/group_message.h>
 #include <bmc/group_state.h>
@@ -1102,10 +1104,16 @@ void GroupPane::showUnfolded(const QVariantMap &fold) {
 void GroupPane::openAskDialog(bool forPublicWrite) {
     if (group_.isEmpty())
         return;
+    const auto info = session_.groupInfo(group_);
+    const auto doorJson = info["doorCard"].toString();
+    const auto parsedDoor =
+        doorJson.isEmpty() ? bmc::CardParseResult{} : bmc::parseCard(doorJson.toStdString());
+    const bool hasDoor = bool(parsedDoor);
+
     QDialog dlg(this);
     dlg.setObjectName("groupAskDialog");
     dlg.setWindowTitle(forPublicWrite ? tr("Ask to write") : tr("Ask to join"));
-    dlg.resize(440, 260);
+    dlg.resize(hasDoor ? 500 : 440, hasDoor ? 420 : 260);
     auto layout = new QVBoxLayout(&dlg);
     auto form = new QFormLayout;
 
@@ -1127,48 +1135,103 @@ void GroupPane::openAskDialog(bool forPublicWrite) {
         idCombo->setCurrentIndex(defIdx);
     form->addRow(tr("Identity"), idCombo);
 
-    auto wordsEdit = new QPlainTextEdit;
-    wordsEdit->setObjectName("groupAskWords");
-    wordsEdit->setPlaceholderText(tr("Short note for the owner or admins (optional)"));
-    wordsEdit->setFixedHeight(76);
-    form->addRow(tr("Message"), wordsEdit);
+    QPlainTextEdit *wordsEdit = nullptr;
+    CardView *cardView = nullptr;
+    bool doorHasButton = false;
+    if (!hasDoor) {
+        wordsEdit = new QPlainTextEdit;
+        wordsEdit->setObjectName("groupAskWords");
+        wordsEdit->setPlaceholderText(tr("Short note for the owner or admins (optional)"));
+        wordsEdit->setFixedHeight(76);
+        form->addRow(tr("A few words about you"), wordsEdit);
+    }
     layout->addLayout(form);
 
-    auto privacy = new QLabel(
-        forPublicWrite
-            ? tr("Everybody can read your request. If allowed to write, your address will appear "
-                 "in the open member list.")
-            : tr("All members can read your request. The members will see your address. If the "
-                 "owner makes the group public, everybody will see it."));
-    privacy->setWordWrap(true);
-    privacy->setStyleSheet("color:palette(mid);font-size:11px;");
-    layout->addWidget(privacy);
-
     auto problem = new QLabel;
+    problem->setObjectName("groupAskProblem");
     problem->setStyleSheet("color:#c62828;font-size:12px;");
+    problem->setWordWrap(true);
     problem->hide();
-    layout->addWidget(problem);
 
-    auto buttons = new QHBoxLayout;
-    buttons->addStretch();
-    auto cancelBtn = new QPushButton(tr("Cancel"));
-    auto sendBtn = new QPushButton(forPublicWrite ? tr("Ask to write") : tr("Ask to join"));
-    sendBtn->setObjectName("groupAskSubmitButton");
-    sendBtn->setDefault(true);
-    sendBtn->setEnabled(idCombo->count() > 0);
-    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
-    connect(sendBtn, &QPushButton::clicked, &dlg, [&] {
-        if (session_.groupAskToJoin(group_, idCombo->currentData().toString(),
-                                    wordsEdit->toPlainText().trimmed()) > 0) {
+    const auto submitDoor = [&](const QVariantMap &values) {
+        if (idCombo->count() == 0)
+            return;
+        if (session_.groupAskToJoinDoor(group_, idCombo->currentData().toString(), values) > 0) {
             dlg.accept();
             refresh();
         } else if (!session_.error().isEmpty()) {
             problem->setText(session_.error());
             problem->show();
         }
-    });
+    };
+
+    if (hasDoor) {
+        const auto hasBtn = [&](const auto &self,
+                                const std::vector<bmc::CardBlock> &blocks) -> bool {
+            for (const auto &b : blocks) {
+                if (b.type == bmc::CardBlockType::Button)
+                    return true;
+                if (b.type == bmc::CardBlockType::Row && self(self, b.children))
+                    return true;
+            }
+            return false;
+        };
+        doorHasButton = hasBtn(hasBtn, parsedDoor.card->blocks);
+        cardView = new CardView;
+        cardView->setObjectName("groupAskDoorCard");
+        cardView->setDark(dark_);
+        cardView->setCard(*parsedDoor.card);
+        connect(cardView, &CardView::buttonClicked, &dlg,
+                [&](const QString &, const QString &, const QString &, const QVariantMap &values) {
+                    submitDoor(values);
+                });
+        auto scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::StyledPanel);
+        scroll->setWidget(cardView);
+        layout->addWidget(scroll, 1);
+    }
+
+    auto privacy = new QLabel(
+        forPublicWrite
+            ? (hasDoor ? tr("In a public group, everybody can read your answers. If allowed to "
+                            "write, your address will appear in the open member list.")
+                       : tr("Everybody can read your request. If allowed to write, your address "
+                            "will appear in the open member list."))
+            : tr("All members can read your request. The members will see your address. If the "
+                 "owner makes the group public, everybody will see it."));
+    privacy->setObjectName("groupAskPrivacy");
+    privacy->setWordWrap(true);
+    privacy->setStyleSheet("color:palette(mid);font-size:11px;");
+    layout->addWidget(privacy);
+
+    layout->addWidget(problem);
+
+    auto buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto cancelBtn = new QPushButton(tr("Cancel"));
+    connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
     buttons->addWidget(cancelBtn);
-    buttons->addWidget(sendBtn);
+    if (!hasDoor || !doorHasButton) {
+        auto sendBtn = new QPushButton(forPublicWrite ? tr("Ask to write") : tr("Ask to join"));
+        sendBtn->setObjectName("groupAskSubmitButton");
+        sendBtn->setDefault(true);
+        sendBtn->setEnabled(idCombo->count() > 0);
+        connect(sendBtn, &QPushButton::clicked, &dlg, [&] {
+            if (hasDoor && cardView) {
+                submitDoor(cardView->values());
+            } else if (wordsEdit &&
+                       session_.groupAskToJoin(group_, idCombo->currentData().toString(),
+                                               wordsEdit->toPlainText().trimmed()) > 0) {
+                dlg.accept();
+                refresh();
+            } else if (!session_.error().isEmpty()) {
+                problem->setText(session_.error());
+                problem->show();
+            }
+        });
+        buttons->addWidget(sendBtn);
+    }
     layout->addLayout(buttons);
     dlg.exec();
 }

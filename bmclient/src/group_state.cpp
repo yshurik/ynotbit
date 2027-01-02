@@ -1,6 +1,7 @@
 #include "group_json.h"
 #include <algorithm>
 #include <array>
+#include <bmc/card.h>
 #include <bmc/group_state.h>
 #include <bmc/hash.h>
 #include <bmc/wire.h>
@@ -134,6 +135,12 @@ bool readHead(const json::Value &doc, State &state) {
             return false;
         state.restored = Restored{*named, *sha256, *next};
     }
+    if (const auto &door = doc.at("door"); !door.isUndefined()) {
+        const auto card = readDoorObject(door);
+        if (!card)
+            return false;
+        state.doorCard = *card;
+    }
     // A private group without a name has them in the box instead.
     return (*kind == Kind::Private && state.name.empty()) || readTitleAndAbout(doc, state);
 }
@@ -218,6 +225,19 @@ bool readServer(const json::Value &box, State &state) {
     return true;
 }
 
+bool readDoorChecker(const json::Value &box, State &state) {
+    const auto &value = box.at("doorChecker");
+    if (value.isUndefined())
+        return true;
+    if (!value.isString())
+        return false;
+    auto code = value.toString();
+    if (code.size() > kMaxDoorCheckerBytes)
+        return false;
+    state.doorChecker = std::move(code);
+    return true;
+}
+
 // `members`: those in the clear, in the order of their list, which `letIn` follows.
 bool readPublicBox(const json::Value &box, const std::vector<Entry> &members, State &state) {
     const auto by = readBy(box.at("by"), state.list.owner);
@@ -230,7 +250,8 @@ bool readPublicBox(const json::Value &box, const std::vector<Entry> &members, St
             return false;
         state.list.members[members[i].address].by = (*by)[place];
     }
-    return readBanned(box.at("banned"), *by, state.list) && readServer(box, state);
+    return readBanned(box.at("banned"), *by, state.list) && readServer(box, state) &&
+           readDoorChecker(box, state);
 }
 
 bool readPrivateBox(const json::Value &box, std::string_view coordinator, State &state) {
@@ -266,7 +287,8 @@ bool readPrivateBox(const json::Value &box, std::string_view coordinator, State 
                                               none ? Bytes() : bytesOf(memberKey)};
     }
     return ownerAndAdminsIn(state.list) && readBanned(box.at("banned"), *by, state.list) &&
-           (!state.name.empty() || readTitleAndAbout(box, state)) && readServer(box, state);
+           (!state.name.empty() || readTitleAndAbout(box, state)) && readServer(box, state) &&
+           readDoorChecker(box, state);
 }
 
 // The content key that the opener brings, or the one the wraps hold for its private key. Empty when
@@ -354,6 +376,39 @@ Records recordsOf(const State &state) {
 }
 } // namespace
 
+bool validDoorCard(std::string_view cardJson) {
+    if (cardJson.empty() || cardJson.size() > kMaxDoorCardBytes)
+        return false;
+    const auto parsed = parseCard(cardJson);
+    if (!parsed || parsed.card->hasUnknown)
+        return false;
+    size_t questions = 0;
+    const auto checkBlocks = [&](const auto &self, const std::vector<CardBlock> &blocks) -> bool {
+        for (const auto &block : blocks) {
+            switch (block.type) {
+            case CardBlockType::Board:
+            case CardBlockType::Picture:
+            case CardBlockType::Image:
+                return false;
+            case CardBlockType::Field:
+            case CardBlockType::Choice:
+            case CardBlockType::Check:
+                if (++questions > kMaxDoorQuestions)
+                    return false;
+                break;
+            case CardBlockType::Row:
+                if (!self(self, block.children))
+                    return false;
+                break;
+            default:
+                break;
+            }
+        }
+        return true;
+    };
+    return checkBlocks(checkBlocks, parsed.card->blocks);
+}
+
 std::optional<State> readState(std::string_view body, std::string_view coordinator,
                                const Opener &opener) {
     const auto doc = json::parse(body);
@@ -408,6 +463,9 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     refuseUnless(list.banned->size() <= kMaxBanned, "more than 500 banned");
     refuseUnless(list.applied.size() <= kMaxApplied, "more than 2000 applied");
     refuseUnless(codePoints(state.about) <= kMaxAbout, "about of more than 500 characters");
+    refuseUnless(state.doorCard.empty() || validDoorCard(state.doorCard), "invalid door card");
+    refuseUnless(state.doorChecker.size() <= kMaxDoorCheckerBytes,
+                 "door checker of more than 16,384 bytes");
     refuseUnless(list.owner == state.owner.address, "the list and the record name two owners");
     refuseUnless(isPublic || state.chan.has_value(), "a private group takes the keys of its chan");
     const auto records = recordsOf(state);
@@ -449,6 +507,8 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
     }
     if (!state.server.empty())
         box.bytes("server", state.server);
+    if (!state.doorChecker.empty())
+        box.text("doorChecker", state.doorChecker);
     const Wiped<std::string> inside{box.take()};
 
     // Who gets the content key: the coordinator, and the members of a private group or the owner
@@ -482,6 +542,8 @@ std::string writeState(const State &state, IdentityRef coordinator, const Seal &
         titleAndAbout(body);
     if (state.restored)
         body.raw("restored", restoredJson(*state.restored));
+    if (!state.doorCard.empty())
+        body.raw("door", doorJson(state.doorCard));
     if (isPublic) {
         body.raw("owner", owner);
         body.raw("admins", adminList);

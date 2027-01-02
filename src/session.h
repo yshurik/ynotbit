@@ -563,6 +563,8 @@ class Session : public QObject {
     // Joins a kept Inbox invite letter by importing/opening the group and accepting if possible.
     bool groupJoinFromInboxLetter(const QString &letterHash);
     qint64 groupAskToJoin(const QString &address, const QString &me, const QString &words);
+    qint64 groupAskToJoinDoor(const QString &address, const QString &me, const QVariantMap &values);
+    QVariantMap testGroupDoorChecker(const QString &code, const QVariantMap &sampleValues);
     bool groupAllowRequest(const QString &address, const QString &person);
     bool groupRefuseRequest(const QString &address, const QString &person);
     bool groupRefuseAllRequests(const QString &address);

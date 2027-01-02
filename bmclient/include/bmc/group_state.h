@@ -28,6 +28,13 @@ constexpr size_t kMaxPrivateMembers = 200, kMaxPublicMembers = 1000;
 constexpr size_t kMaxBanned = 500, kMaxApplied = 2000;
 constexpr size_t kMaxAdmins = 10;
 constexpr size_t kMaxAbout = 500; // code points
+constexpr size_t kMaxDoorCardBytes = 8192;
+constexpr size_t kMaxDoorCheckerBytes = 16384;
+constexpr size_t kMaxDoorQuestions = 5;
+
+// Whether `cardJson` is a valid door card: plain blocks only (no board, picture or image), at
+// most 5 question inputs (field, choice, check), and at most kMaxDoorCardBytes bytes.
+bool validDoorCard(std::string_view cardJson);
 
 // What each person and admin may do in a day. The values here are those of a new group.
 struct Limits {
@@ -77,6 +84,8 @@ struct State {
     List list;                    // in a private group whose box is closed only `kind` is known
     std::optional<ChanKeys> chan; // of a private group, from the box
     Bytes server;                 // 8 bytes when a server runs the group
+    std::string doorCard;         // open compact JSON of the door's card; empty when none
+    std::string doorChecker;      // optional JS checker inside the box; empty when none
     // What readState() adds, and writeState() does not look at.
     bool opened = false;
     Secret contentKey; // 32 bytes when the box was opened: what a `key` message carries
