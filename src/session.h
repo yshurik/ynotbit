@@ -560,6 +560,8 @@ class Session : public QObject {
     bool groupRefuseRequest(const QString &address, const QString &person);
     bool groupRefuseAllRequests(const QString &address);
     bool groupKeepList(const QString &address);
+    QString groupExportServerFile(const QString &address);
+    bool groupRunCoordinatorHere(const QString &address);
     void markGroupRead(const QString &address, bool post);
     void markGroupWaitingOpened(const QString &address);
     bool groupLeakWarned(const QString &address, qint64 chanNumber) const;

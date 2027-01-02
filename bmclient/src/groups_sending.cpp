@@ -311,9 +311,16 @@ bool Groups::mayGo(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
         return caughtUp && row->base == (newest ? newest->seen.version.sha256 : Bytes()) &&
                Sending::isGoingOn(*row) == silent();
     }
-    // The `owner` message goes to the owner, from a program that takes it out of the mail again.
-    if (row->cmd == group::Cmd::Owner)
-        return takesLetters_ && caughtUp && row->chan == entry.group.me && !silent();
+    // The `owner` message goes to the owner, from a program that takes it out of the mail again or
+    // from a server coordinator so the owner's other computers can rediscover the group.
+    if (row->cmd == group::Cmd::Owner) {
+        const std::string owner =
+            !entry.group.me.empty()
+                ? entry.group.me
+                : (entry.group.state ? entry.group.state->list.owner : std::string());
+        return (takesLetters_ || entry.serverMode) && caughtUp && !owner.empty() &&
+               row->chan == owner && !silent();
+    }
     const auto to = Sending::whereTo(entry, *row, now);
     if (!to || *to != row->chan)
         return false;
@@ -344,13 +351,18 @@ void Groups::handedOver(Mailbox &mailbox, const NetworkJob &job, int64_t now) {
     row->body.clear(); // setOut() keeps the one that is stored
     Mailbox::Batch batch(mailbox);
     store.setOut(*row);
-    // The orders that a state carries out are out with it.
-    if (state)
+    // The orders that a state carries out are out with it (skip remote orders that have their own
+    // network job). On a server, record when `owner` was handed over so it repeats every 14 days.
+    if (state) {
         for (GroupOut &order : store.outs(row->group))
-            if (order.cmd == group::Cmd::Order && order.state == GroupOut::State::Works) {
+            if (order.cmd == group::Cmd::Order && order.state == GroupOut::State::Works &&
+                order.job.empty()) {
                 order.state = GroupOut::State::Out;
                 store.setOut(order);
             }
+    } else if (row->cmd == group::Cmd::Owner && isServer(row->group)) {
+        store.setOwnerHeard(row->group, now);
+    }
     batch.commit();
     mark(row->group);
 }
@@ -696,7 +708,9 @@ bool Groups::Sending::make(GroupStore &store, Entry &entry, GroupOut &row, const
     int64_t sent = message ? stamp(ahead) : 0;
     const auto to = whereTo(entry, row, now_);
     auto said = group::readMessage(body);
-    const Identity *sender = identityOf(vault_, entry.group.me);
+    const Identity *sender = (row.cmd == group::Cmd::Asks && entry.serverMode && entry.coordinator)
+                                 ? &*entry.coordinator
+                                 : identityOf(vault_, entry.group.me);
     // Whom the object is for, and what opens it: the chan, or the coordinator, whose key that
     // opens is not here.
     std::vector<GroupStore::Chan> chans;

@@ -585,6 +585,21 @@ void GroupPane::rebuildBanners(const QVariantMap &info) {
             makeBanner("silentGroupBanner", msg, warnBg, warnFg, goBtn, rmBtn));
     }
 
+    if (info["isOwner"].toBool() && info["serverRun"].toBool() && !info["closed"].toBool() &&
+        info["serverSilentDays"].toInt() >= 15) {
+        auto runHereBtn = new QPushButton(tr("Run it here"));
+        runHereBtn->setObjectName("bannerRunHereButton");
+        connect(runHereBtn, &QPushButton::clicked, this, [this] {
+            session_.groupRunCoordinatorHere(group_);
+            refresh();
+        });
+        bannersLayout_->addWidget(
+            makeBanner("serverSilentBanner",
+                       tr("The server running this group has been silent for %1 days.")
+                           .arg(info["serverSilentDays"].toInt()),
+                       warnBg, warnFg, runHereBtn));
+    }
+
     if (info["ownerSilentDays"].toInt() >= 21 && !info["closed"].toBool() &&
         !info["isOwner"].toBool()) {
         bannersLayout_->addWidget(makeBanner(

@@ -29,6 +29,7 @@
 #include <bmc/group_message.h>
 #include <bmc/group_next.h>
 #include <bmc/group_seal.h>
+#include <bmc/group_server.h>
 #include <bmc/group_state.h>
 #include <bmc/group_store.h>
 #include <bmc/hash.h>
@@ -95,8 +96,10 @@ static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QS
                             const std::vector<bmc::IdentityRef> &extraMembers = {},
                             const std::vector<std::string> &admins = {}, int rev = 1,
                             int number = 1, bool requests = true, bool omitMemberKeys = false,
-                            const std::vector<int> &memberDays = {}) {
+                            const std::vector<int> &memberDays = {},
+                            const bmc::Bytes &serverId = {}, int64_t publishedOffsetSec = 0) {
     const auto now = bmc::now();
+    const auto pub = now + publishedOffsetSec;
     const auto coord = bmc::group::coordinatorOf(ownerId, bridge::toStd(title));
     bmc::group::State st =
         bmc::group::newGroup(ownerId, coord, bridge::toStd(title), kind, now - 600);
@@ -107,6 +110,7 @@ static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QS
     st.requests = requests;
     st.list.history = kind == bmc::group::Kind::Private;
     st.list.admins = admins;
+    st.server = serverId;
     for (size_t i = 0; i < extraMembers.size(); ++i) {
         const auto &m = extraMembers[i];
         bmc::group::Member mem;
@@ -129,8 +133,8 @@ static QString publishState(TestEnv &env, const bmc::Identity &ownerId, const QS
 
     const auto seal = bmc::group::Seal::draw();
     const auto body = bmc::group::writeState(st, coord, seal);
-    const auto obj = bmc::Wire::encodeBroadcast(coord, {}, body, now + bmc::group::kStateLife);
-    putCacheObject(env.session->dataRoot(), obj, now);
+    const auto obj = bmc::Wire::encodeBroadcast(coord, {}, body, pub + bmc::group::kStateLife);
+    putCacheObject(env.session->dataRoot(), obj, pub);
     env.session->coreClient().step(now, false, false);
     return bridge::fromStd(coord.address);
 }
@@ -815,11 +819,96 @@ static void testPublicGroupsAndSwitching() {
     }
 }
 
+static void testCoordinatorOnServer() {
+    TestEnv env;
+    auto &s = *env.session;
+    const bmc::Identity *ownerId = nullptr;
+    for (const auto &i : s.coreVault().identities())
+        if (bridge::fromStd(i.address) == env.owner)
+            ownerId = &i;
+    CHECK(ownerId != nullptr);
+
+    const auto bob = makeTestIdentity("SrvBob");
+    s.addContact(bridge::fromStd(bob.address), "Bob");
+
+    // 1. Owner opens CoordinatorDialog from Settings, sees exact Section 8 warning, and exports a
+    // valid coordinator file.
+    const auto groupAddr = s.groupCreate(env.owner, "Server Club", {}, "Always on", true, true);
+    CHECK(!groupAddr.isEmpty());
+    publishState(env, *ownerId, "Server Club", {}, bmc::group::Kind::Private, {bob});
+    {
+        GroupAboutDialog about(s, groupAddr, false, 3);
+        auto *coordBtn = about.findChild<QPushButton *>("settingsCoordinatorButton");
+        CHECK(coordBtn != nullptr && coordBtn->isEnabled());
+        CHECK(about.findChild<QLabel *>("aboutServerNotice") == nullptr);
+    }
+    const QString savedPath = env.dir.path() + "/server-club-coord.json";
+    {
+        CoordinatorDialog dlg(s, groupAddr);
+        auto *inApp = dlg.findChild<QRadioButton *>("coordInAppRadio");
+        auto *onSrv = dlg.findChild<QRadioButton *>("coordOnServerRadio");
+        auto *warn = dlg.findChild<QLabel *>("coordWarningLabel");
+        auto *saveBtn = dlg.findChild<QPushButton *>("coordSaveFileButton");
+        CHECK(inApp && onSrv && warn && saveBtn);
+        CHECK(inApp->isChecked());
+        CHECK(saveBtn->isHidden());
+        CHECK(warn->text().contains("Whoever gets into the server runs this group for good"));
+        onSrv->setChecked(true);
+        CHECK(!saveBtn->isHidden());
+        CHECK(dlg.saveFileTo(savedPath));
+    }
+    {
+        QFile f(savedPath);
+        CHECK(f.open(QIODevice::ReadOnly));
+        const auto parsed = bmc::group::readServerFile(f.readAll().toStdString());
+        CHECK(parsed.has_value());
+        CHECK(bridge::fromStd(parsed->group) == groupAddr);
+    }
+
+    // 2. Private group running on a server shows notice in Details; 15-day silent server shows
+    // GroupPane banner with "Run it here".
+    const bmc::Bytes srvId = {9, 8, 7, 6, 5, 4, 3, 2};
+    publishState(env, *ownerId, "Server Club", {}, bmc::group::Kind::Private, {bob}, {}, 2, 1, true,
+                 false, {}, srvId, -16 * 86400);
+    const auto srvInfo = s.groupInfo(groupAddr);
+    CHECK(srvInfo["serverRun"].toBool());
+    CHECK(!srvInfo["runsHere"].toBool());
+    CHECK(srvInfo["serverSilentDays"].toInt() >= 15);
+    {
+        GroupAboutDialog about(s, groupAddr, false, 0);
+        auto *srvNotice = about.findChild<QLabel *>("aboutServerNotice");
+        CHECK(srvNotice != nullptr);
+        CHECK(srvNotice->text().contains("read this private group"));
+        auto *coordStatus = about.findChild<QLabel *>("aboutCoordinatorStatus");
+        CHECK(coordStatus != nullptr && coordStatus->text().contains("silent"));
+    }
+    {
+        GroupPane pane(s);
+        pane.setGroup(groupAddr);
+        auto *banner = pane.findChild<QFrame *>("serverSilentBanner");
+        CHECK(banner != nullptr);
+        auto *runBtn = banner->findChild<QPushButton *>("bannerRunHereButton");
+        CHECK(runBtn != nullptr);
+        runBtn->click();
+    }
+
+    // 3. Public group on a server does NOT show the private-group server readability warning.
+    const auto pubSrvAddr =
+        s.groupCreate(env.owner, "Public Server Club", {}, {}, true, false, true);
+    publishState(env, *ownerId, "Public Server Club", {}, bmc::group::Kind::Public, {bob}, {}, 1, 1,
+                 true, false, {}, srvId);
+    {
+        GroupAboutDialog about(s, pubSrvAddr, false, 0);
+        CHECK(about.findChild<QLabel *>("aboutServerNotice") == nullptr);
+    }
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     testSessionAndCoreHooks();
     testDialogsAndPane();
     testPublicGroupsAndSwitching();
+    testCoordinatorOnServer();
     if (gFailures == 0)
         std::cout << "PASS: groups_ui_tests\n";
     return gFailures ? 1 : 0;

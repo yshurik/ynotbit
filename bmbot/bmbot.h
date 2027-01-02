@@ -22,6 +22,12 @@
  *                  format of PyBitmessage's keys.dat. Empty lines and lines that start with # are
  *                  skipped. As with phrase_file, the keys also make the vault's password. Give
  *                  one of phrase_file, phrase and keys_file.
+ *   coordinator_file
+ *                  or a group coordinator file saved by ynotbit ("Save the file..."), to run a
+ *                  group's coordinator without the owner's keys (the keys stay out of the vault so
+ *                  no getpubkey or acknowledgment is answered). Give one of coordinator_file,
+ *                  keys_file, phrase_file or phrase.
+ *   nickbot        optional nickbot BM- address for registering the group's +name
  *   secret         true or false, to override the rules above
  *   label          the label of the identity (default "Bot")
  *   hang_seconds   abort() when the driver loop has not run for this long, so that Docker or
@@ -88,13 +94,17 @@ BMBOT_API int bmbot_send_chat(bmbot *bot, const char *from, const char *to, cons
                               char **id, char **error);
 BMBOT_API int bmbot_send_letter(bmbot *bot, const char *from, const char *to, const char *subject,
                                 const char *body, char **id, char **error);
-/* The delivery state of a chat or letter this bot sent ("queued", "awaiting_pubkey",
+BMBOT_API int bmbot_send_broadcast(bmbot *bot, const char *from, const char *subject,
+                                   const char *body, char **id, char **error);
+/* The delivery state of a chat, letter or broadcast this bot sent ("queued", "awaiting_pubkey",
  * "calculating_message", "awaiting_ack", "acknowledged", ...), or "" if there is none. */
 BMBOT_API int bmbot_state(bmbot *bot, const char *id, char **state, char **error);
-/* JSON: time, uptime, address, network, working, up_to_date and node{managed, running, pid,
- * peers, outgoing, incoming, objects, pending, listen_port, status_age, restarts,
- * watchdog_restarts}. */
+/* JSON: time, uptime, address, network, working, up_to_date, caught_up, optional coordinator{},
+ * and node{managed, running, pid, peers, outgoing, incoming, objects, pending, listen_port,
+ * status_age, restarts, watchdog_restarts}. */
 BMBOT_API int bmbot_status(bmbot *bot, char **status_json, char **error);
+/* JSON status of an attached group coordinator ("none", "waiting", "running", "stopped"). */
+BMBOT_API int bmbot_group_status(bmbot *bot, char **status_json, char **error);
 
 /* The address of the chan whose passphrase is `phrase` (a version 4 address in stream 1, the one a
  * chan joined by that phrase has). A function of the phrase alone: no handle, nothing is opened. It

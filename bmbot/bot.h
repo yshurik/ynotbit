@@ -6,6 +6,7 @@
 #pragma once
 #include <atomic>
 #include <bmc/client.h>
+#include <bmc/group_server.h>
 #include <bmc/node_config.h>
 #include <bmc/node_status.h>
 #include <bmc/node_supervisor.h>
@@ -32,6 +33,13 @@ struct Options {
     std::string signingKey, encryptionKey;
     bool hasKeys() const {
         return !signingKey.empty();
+    }
+    // Or a coordinator server file JSON (the config's coordinator_file): runs a group's
+    // coordinator without the owner's keys. Used instead of phrase / keys_file.
+    std::string coordinatorFile;
+    std::string nickbot; // optional nickbot BM- address for +name registration
+    bool hasCoordinator() const {
+        return !coordinatorFile.empty();
     }
     std::string label = "Bot"; // the label of the identity made from the phrase or the keys
     // A secret phrase (or the keys) also makes the vault's password (a hash of it), so what is on
@@ -77,9 +85,14 @@ class Bot {
     std::string sendChat(const std::string &from, const std::string &to, const std::string &text);
     std::string sendLetter(const std::string &from, const std::string &to,
                            const std::string &subject, const std::string &body);
-    // A delivery state of a chat or a letter, by its id; empty if there is none.
+    std::string sendBroadcast(const std::string &from, const std::string &subject,
+                              const std::string &body);
+    // A delivery state of a chat, letter, or broadcast, by its id; empty if there is none.
     std::string state(const std::string &id);
     std::string status();
+    // JSON status of the attached group coordinator ("none", "waiting", "running", "stopped").
+    std::string groupStatus();
+    bool coordinatorStopped() const;
     std::string address() const {
         return address_;
     }
@@ -96,12 +109,15 @@ class Bot {
     std::shared_ptr<bmc::Mailbox> mailbox_;
     std::unique_ptr<bmc::Client> client_;
     std::unique_ptr<bmc::NodeSupervisor> node_;
+    std::optional<bmc::group::ServerFile> coordinator_;
+    bmc::Groups::ServerState serverState_ = bmc::Groups::ServerState::None;
+    std::string lastRegisteredName_;
     bmc::NodeWatch watch_;
     std::optional<bmc::NodeStatus> status_;
     std::string nodeError_, lastStderr_, watchdogNote_;
     int64_t restartAt_ = 0, startedAt_ = 0;
     int nodeRestarts_ = 0, watchdogRestarts_ = 0;
-    bool working_ = false, upToDate_ = false, prunedNoted_ = false;
+    bool working_ = false, upToDate_ = false, caughtUp_ = false, prunedNoted_ = false;
     std::string lastProblem_;
     int64_t lastProblemAt_ = 0;
 

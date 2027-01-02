@@ -36,10 +36,9 @@ constexpr int kKeptLeaves = 100;
 bool tried(const std::optional<int64_t> &left, int64_t expires) {
     return !left || expires <= *left + group::lifeOf(group::Cmd::Add) + 7 * kDay;
 }
-// What has a `time` that has to fit its object: a statement, a hide or an unhide, which stand
-// together in group::Cmd.
+// What has a `time` that has to fit its object: a statement, a hide, an unhide, or a remote order.
 bool isDated(group::Cmd cmd) {
-    return cmd >= group::Cmd::Add && cmd <= group::Cmd::Unhide;
+    return (cmd >= group::Cmd::Add && cmd <= group::Cmd::Unhide) || cmd == group::Cmd::Order;
 }
 // What is judged when the statements have come to rest.
 bool waitsForList(group::Cmd cmd) {
@@ -59,13 +58,20 @@ struct Held {
     std::optional<group::State> state;
     std::optional<group::Recover> recover;
 };
-// Nullopt for what is no broadcast of this coordinator with an empty subject.
-std::optional<Held> heldBy(const Identity *me, const std::string &coordinator, ByteView object) {
-    const auto read = Wire::decodeBroadcast(object, coordinator);
+// Nullopt for what is no broadcast of this coordinator with an empty subject. Tries `me` first
+// and falls back to `coordinator` keys (used by a server or coordinator holding the wrap).
+std::optional<Held> heldBy(const Identity *me, const Identity *coordinator,
+                           const std::string &coordinatorAddr, ByteView object) {
+    const auto read = Wire::decodeBroadcast(object, coordinatorAddr);
     if (!read || !read->message.subject.empty())
         return {};
     Held held;
-    held.state = group::readState(read->message.body, coordinator, {encryptionKeyOf(me), {}});
+    held.state = group::readState(read->message.body, coordinatorAddr, {encryptionKeyOf(me), {}});
+    if ((!held.state || !held.state->opened) && coordinator) {
+        if (auto opened = group::readState(read->message.body, coordinatorAddr,
+                                           {encryptionKeyOf(coordinator), {}}))
+            held.state = std::move(*opened);
+    }
     if (!held.state)
         held.recover = group::readRecover(read->message.body);
     return held;
@@ -170,7 +176,9 @@ bool Groups::Reading::broadcast(const CachedObject &object, const ObjectHeader &
     const std::string &coordinator = entry->group.address;
     ReadingNote &note = groups_.note(mailbox_, now_);
     note.begin(object.hash);
-    auto held = heldBy(identityOf(vault_, entry->group.me), coordinator, object.payload);
+    auto held = heldBy(identityOf(vault_, entry->group.me),
+                       entry->serverMode ? coordinatorKeys(*entry, vault_) : nullptr, coordinator,
+                       object.payload);
     note.end();
     if (!held)
         return false;
@@ -235,7 +243,9 @@ Groups::Reading::Hearing Groups::Reading::hear(Entry &entry, const std::string &
     std::optional<Held> given;
     if (message && message->cmd == group::Cmd::State && chan.empty() &&
         message->group == coordinator && read->message.subject.empty())
-        given = heldBy(identityOf(vault_, entry.group.me), coordinator, message->object);
+        given = heldBy(identityOf(vault_, entry.group.me),
+                       entry.serverMode ? coordinatorKeys(entry, vault_) : nullptr, coordinator,
+                       message->object);
     note.end();
     if (message && message->group != coordinator)
         return Hearing::Elsewhere;
@@ -368,6 +378,44 @@ void Groups::Reading::takeIn() {
         groups_.resettle(store, groups_.entries_.at(address));
         changed_.insert(address);
     }
+    // Remote owner orders addressed directly to a server coordinator.
+    for (const Heard &heard : heard_) {
+        if (heard.message.cmd != group::Cmd::Order || !heard.chan.empty())
+            continue;
+        Entry &entry = groups_.entries_.at(heard.group);
+        if (!entry.serverMode || !entry.group.state || entry.group.settled.closed)
+            continue;
+        if (heard.sender != entry.group.state->list.owner)
+            continue;
+        if (now_ - heard.arrived > group::kStateLife)
+            continue;
+        const group::Tag tag = group::tagOf(heard.sender, heard.message.id);
+        const auto &applied = entry.group.book.state.applied;
+        if (std::find(applied.begin(), applied.end(), tag) != applied.end())
+            continue;
+        bool exists = false;
+        for (const auto &row : store.outs(heard.group)) {
+            if (row.cmd != group::Cmd::Order)
+                continue;
+            if (const auto prev = group::readMessage(row.body);
+                prev && group::tagOf(heard.sender, prev->id) == tag) {
+                exists = true;
+                break;
+            }
+        }
+        if (exists)
+            continue;
+        GroupOut out;
+        out.group = heard.group;
+        out.cmd = group::Cmd::Order;
+        out.kind = entry.group.settled.list.kind;
+        out.person = heard.sender;
+        out.body = group::writeMessage(heard.message);
+        out.time = std::min(heard.message.time, heard.arrived * 1000);
+        out.state = GroupOut::State::Waits;
+        store.addOut(out);
+        groups_.mark(heard.group);
+    }
     // Of the rest only what the list judges means something, and of what was sent to the
     // coordinator only a request to get in. Those go on waiting.
     std::erase_if(heard_, [](const Heard &heard) {
@@ -437,7 +485,8 @@ void Groups::Reading::judgeMessages(GroupStore &store) {
             if (place == places.end())
                 place = places
                             .emplace(who, group::placeOf(shown.book, shown.settled, heard.chan,
-                                                         heard.sender, isBoss(shown)))
+                                                         heard.sender,
+                                                         isBoss(shown) || entry.serverMode))
                             .first;
             verdict = group::judge(
                 group::arrivalOf(heard.message, heard.sender, heard.expires, heard.arrived),

@@ -163,9 +163,10 @@ void Groups::Sending::tellOwner(GroupStore &store, Entry &entry, std::vector<Gro
     using Why = GroupOut::Why;
     const Group &shown = entry.group;
     // Whether the owner's other computers are to hear of the group now. Only a program that takes
-    // letters says it: else it would stand in the owner's own Inbox when it comes back.
-    bool wanted =
-        keys && groups_.takesLetters_ && shown.state && !shown.settled.closed && !entry.turn.silent;
+    // letters (or a server coordinator) says it: else it would stand in the owner's own Inbox when
+    // it comes back.
+    bool wanted = keys && (groups_.takesLetters_ || entry.serverMode) && shown.state &&
+                  !shown.settled.closed && !entry.turn.silent;
     if (wanted) {
         // What any computer has said counts, this one's too when it has come back.
         int64_t heard = store.ownerHeard(shown.address);
@@ -215,14 +216,24 @@ void Groups::Sending::tellOwner(GroupStore &store, Entry &entry, std::vector<Gro
     out.group = shown.address;
     out.cmd = message.cmd;
     out.time = now_ * 1000;
-    out.chan = shown.me; // to the owner's own address
+    const std::string ownerAddr = entry.serverMode ? shown.state->list.owner : shown.me;
+    out.chan = ownerAddr; // to the owner's own address
     out.expires = now_ + group::lifeOf(message.cmd);
     Bytes object;
     try {
         // Signed by the coordinator, and without an acknowledgment.
         out.body = group::writeMessage(message);
-        object = Wire::encodeMessage(*keys, Wire::publicIdentity(*identityOf(vault_, shown.me)), "",
-                                     out.body, out.expires);
+        const PublicIdentity ownerPub =
+            entry.serverMode
+                ? PublicIdentity{shown.state->owner.address,
+                                 group::uncompressed(shown.state->owner.keys.signing),
+                                 group::uncompressed(shown.state->owner.keys.encryption),
+                                 1000,
+                                 1000,
+                                 0,
+                                 false}
+                : Wire::publicIdentity(*identityOf(vault_, shown.me));
+        object = Wire::encodeMessage(*keys, ownerPub, "", out.body, out.expires);
     } catch (const std::exception &) {
         out.why = Why::Later;
         out.next = now_ + kHour;
@@ -318,8 +329,13 @@ void Groups::Reading::overtake(GroupStore &store, Entry &entry, const Waiting &c
 }
 
 bool Groups::Reading::runs(Entry &entry) const {
-    // The coordinator's keys are here, and no server has them in its care.
+    // The coordinator's keys are here, and either no server has them in its care or this server
+    // actively runs the group.
     const auto &state = entry.group.state;
+    if (entry.serverMode) {
+        const auto *srv = groups_.serverFor(entry.group.address);
+        return srv && state && state->server == srv->server;
+    }
     return identityOf(vault_, entry.group.me) && (!state || state->server.empty()) &&
            coordinatorKeys(entry, vault_);
 }

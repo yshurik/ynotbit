@@ -304,6 +304,69 @@
     </message>
 </context>
 <context>
+    <name>bm::CoordinatorDialog</name>
+    <message>
+        <source>Coordinator of &quot;%1&quot;</source>
+        <translation>Coordenador de &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>In this app — works while this computer is on</source>
+        <translation>Neste aplicativo — funciona enquanto este computador está ligado</translation>
+    </message>
+    <message>
+        <source>On a server — the group goes on while you are away</source>
+        <translation>Em um servidor — o grupo continua funcionando enquanto você está ausente</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>desconhecido</translation>
+    </message>
+    <message>
+        <source>The server has been silent for %1 days (last state %2). Take the coordinator back to keep the group going.</source>
+        <translation>O servidor está em silêncio há %1 dias (último estado %2). Retome o coordenador para manter o grupo ativo.</translation>
+    </message>
+    <message>
+        <source>Currently running on a server · last state %1</source>
+        <translation>Atualmente em um servidor · último estado %1</translation>
+    </message>
+    <message>
+        <source>Whoever gets into the server runs this group for good, because its keys cannot be changed. Whoever runs the server can read a private group. Your identity stays safe.</source>
+        <translation>Quem invadir o servidor controlará este grupo para sempre, pois suas chaves não podem ser alteradas. Quem administra o servidor pode ler um grupo privado. Sua identidade permanece segura.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>Executar aqui</translation>
+    </message>
+    <message>
+        <source>Save a new file…</source>
+        <translation>Salvar um novo arquivo…</translation>
+    </message>
+    <message>
+        <source>Save the file…</source>
+        <translation>Salvar o arquivo…</translation>
+    </message>
+    <message>
+        <source>Cannot write to %1</source>
+        <translation>Não foi possível gravar em %1</translation>
+    </message>
+    <message>
+        <source>Failed while writing %1</source>
+        <translation>Falha ao gravar %1</translation>
+    </message>
+    <message>
+        <source>Save coordinator file</source>
+        <translation>Salvar arquivo do coordenador</translation>
+    </message>
+    <message>
+        <source>Coordinator files (*.json);;All files (*)</source>
+        <translation>Arquivos de coordenador (*.json);;Todos os arquivos (*)</translation>
+    </message>
+</context>
+<context>
     <name>bm::DesktopWindow</name>
     <message>
         <source>Queued</source>
@@ -2336,6 +2399,26 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
         <source>Join our public group.</source>
         <translation>Entre no nosso grupo público.</translation>
     </message>
+    <message>
+        <source>A server runs this group&apos;s coordinator (whoever runs the server can read this private group).</source>
+        <translation>Um servidor executa o coordenador deste grupo (quem administra o servidor pode ler este grupo privado).</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>desconhecido</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · silent for %1 days (last state %2)</source>
+        <translation>Coordenador: em um servidor · em silêncio há %1 dias (último estado %2)</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · last state %1</source>
+        <translation>Coordenador: em um servidor · último estado %1</translation>
+    </message>
+    <message>
+        <source>Coordinator…</source>
+        <translation>Coordenador…</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2932,6 +3015,14 @@ Crie uma com o botão de pessoa com sinal de mais na barra de ferramentas acima,
     <message>
         <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
         <translation>Todos os membros podem ler seu pedido. Os membros verão seu endereço. Se o proprietário tornar o grupo público, todos verão.</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>Executar aqui</translation>
+    </message>
+    <message>
+        <source>The server running this group has been silent for %1 days.</source>
+        <translation>O servidor que executa este grupo está em silêncio há %1 dias.</translation>
     </message>
 </context>
 <context>

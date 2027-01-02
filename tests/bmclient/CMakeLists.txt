@@ -14,7 +14,8 @@ set(BMC_AREA_mail cache client delivery golden mailbox mailbox_chat mailbox_deli
     vault vault_edit vault_import)
 set(BMC_AREA_node node_config node_status node_supervisor node_watch)
 set(BMC_AREA_groups group_book group_chan group_keys group_lines group_message group_next
-    group_order group_rules group_state group_store group_title groups groups_asking groups_chat
+    group_order group_rules group_server group_state group_store group_title groups groups_asking
+    groups_chat
     groups_giving groups_going_on groups_inviting groups_kinds groups_later groups_letters
     groups_requests
     groups_restoring groups_running groups_saying groups_sending groups_together groups_together_in

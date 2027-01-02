@@ -264,13 +264,18 @@ void Groups::Sending::passOn(GroupStore &store, Entry &entry, std::vector<GroupO
     // There is somebody to tell in a private group with admins that this program runs, while it
     // takes requests.
     const std::vector<std::string> &admins = shown.settled.list.admins;
+    const auto *srv = entry.serverMode ? groups_.serverFor(address) : nullptr;
+    const bool runsHere =
+        entry.serverMode
+            ? (srv && shown.state && shown.receives && shown.state->server == srv->server)
+            : (shown.state && shown.state->server.empty() && holdsIdentity(entry) &&
+               coordinatorKeys(entry, vault_));
     const bool wanted =
         entry.newest && entry.newest->kind == group::Kind::Private && !entry.newest->closed &&
         entry.newest->requests &&
         std::any_of(admins.begin(), admins.end(),
                     [&](const std::string &one) { return one != shown.settled.list.owner; }) &&
-        shown.state && shown.state->server.empty() && holdsIdentity(entry) &&
-        coordinatorKeys(entry, vault_);
+        runsHere;
     store.forgetAsked(address, now_);
     const auto heard = store.asked(address); // about whom an `asks` still runs
     // A row goes when an `asks` has come back, this one or that of the owner's other computer, and

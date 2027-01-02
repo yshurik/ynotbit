@@ -10,6 +10,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QRadioButton;
 class QSpinBox;
 class QTabWidget;
 class QVBoxLayout;
@@ -101,5 +102,26 @@ class SwitchKindDialog : public QDialog {
     QListWidget *membersList_ = nullptr;
     QLabel *countLabel_ = nullptr;
     QPushButton *confirmButton_ = nullptr;
+};
+
+class CoordinatorDialog : public QDialog {
+    Q_OBJECT
+  public:
+    CoordinatorDialog(Session &session, const QString &group, QWidget *parent = nullptr);
+    bool saveFileTo(const QString &path);
+
+  private:
+    void updateButtons();
+    void saveFile();
+    void runHere();
+    Session &session_;
+    QString group_;
+    QString title_;
+    bool serverRun_ = false;
+    QRadioButton *inAppRadio_ = nullptr;
+    QRadioButton *onServerRadio_ = nullptr;
+    QPushButton *saveButton_ = nullptr;
+    QPushButton *runHereButton_ = nullptr;
+    QLabel *errorLabel_ = nullptr;
 };
 } // namespace bm

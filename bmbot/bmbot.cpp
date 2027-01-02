@@ -157,6 +157,19 @@ int bmbot_send_letter(bmbot *bot, const char *from, const char *to, const char *
     });
 }
 
+int bmbot_send_broadcast(bmbot *bot, const char *from, const char *subject, const char *body,
+                         char **id, char **error) {
+    return guarded(error, [&]() -> int {
+        if (id)
+            *id = nullptr;
+        requireText(body, "body");
+        const auto made = botOf(bot)->sendBroadcast(textOrEmpty(from), textOrEmpty(subject), body);
+        if (id)
+            *id = copyOf(made);
+        return BMBOT_OK;
+    });
+}
+
 int bmbot_state(bmbot *bot, const char *id, char **state, char **error) {
     return guarded(error, [&]() -> int {
         if (!state)
@@ -174,6 +187,16 @@ int bmbot_status(bmbot *bot, char **status_json, char **error) {
             throw bmc::Error(bmc::Code::Argument, "status_json is required");
         *status_json = nullptr;
         *status_json = copyOf(botOf(bot)->status());
+        return *status_json ? BMBOT_OK : BMBOT_E_INTERNAL;
+    });
+}
+
+int bmbot_group_status(bmbot *bot, char **status_json, char **error) {
+    return guarded(error, [&]() -> int {
+        if (!status_json)
+            throw bmc::Error(bmc::Code::Argument, "status_json is required");
+        *status_json = nullptr;
+        *status_json = copyOf(botOf(bot)->groupStatus());
         return *status_json ? BMBOT_OK : BMBOT_E_INTERNAL;
     });
 }

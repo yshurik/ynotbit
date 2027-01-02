@@ -304,6 +304,69 @@
     </message>
 </context>
 <context>
+    <name>bm::CoordinatorDialog</name>
+    <message>
+        <source>Coordinator of &quot;%1&quot;</source>
+        <translation>Координатор «%1»</translation>
+    </message>
+    <message>
+        <source>In this app — works while this computer is on</source>
+        <translation>У цій програмі — працює, доки ввімкнений цей комп’ютер</translation>
+    </message>
+    <message>
+        <source>On a server — the group goes on while you are away</source>
+        <translation>На сервері — група працює далі, доки вас немає</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>невідомо</translation>
+    </message>
+    <message>
+        <source>The server has been silent for %1 days (last state %2). Take the coordinator back to keep the group going.</source>
+        <translation>Сервер мовчить уже %1 дн. (останній стан %2). Заберіть координатор назад, щоб група працювала далі.</translation>
+    </message>
+    <message>
+        <source>Currently running on a server · last state %1</source>
+        <translation>Зараз працює на сервері · останній стан %1</translation>
+    </message>
+    <message>
+        <source>Whoever gets into the server runs this group for good, because its keys cannot be changed. Whoever runs the server can read a private group. Your identity stays safe.</source>
+        <translation>Хто отримає доступ до сервера, керуватиме цією групою назавжди: її ключі не можна змінити. Той, хто тримає сервер, може читати приватну групу. Ваша ідентичність залишається в безпеці.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>Вести тут</translation>
+    </message>
+    <message>
+        <source>Save a new file…</source>
+        <translation>Зберегти новий файл…</translation>
+    </message>
+    <message>
+        <source>Save the file…</source>
+        <translation>Зберегти файл…</translation>
+    </message>
+    <message>
+        <source>Cannot write to %1</source>
+        <translation>Не вдалося відкрити %1 для запису</translation>
+    </message>
+    <message>
+        <source>Failed while writing %1</source>
+        <translation>Помилка запису в %1</translation>
+    </message>
+    <message>
+        <source>Save coordinator file</source>
+        <translation>Зберегти файл координатора</translation>
+    </message>
+    <message>
+        <source>Coordinator files (*.json);;All files (*)</source>
+        <translation>Файли координатора (*.json);;Усі файли (*)</translation>
+    </message>
+</context>
+<context>
     <name>bm::DesktopWindow</name>
     <message>
         <source>Queued</source>
@@ -2336,6 +2399,26 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Join our public group.</source>
         <translation>Приєднуйтесь до нашої публічної групи.</translation>
     </message>
+    <message>
+        <source>A server runs this group&apos;s coordinator (whoever runs the server can read this private group).</source>
+        <translation>Координатор цієї групи працює на сервері (той, хто тримає сервер, може читати цю приватну групу).</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>невідомо</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · silent for %1 days (last state %2)</source>
+        <translation>Координатор: на сервері · мовчить %1 дн. (останній стан %2)</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · last state %1</source>
+        <translation>Координатор: на сервері · останній стан %1</translation>
+    </message>
+    <message>
+        <source>Coordinator…</source>
+        <translation>Координатор…</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2932,6 +3015,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
         <translation>Усі учасники зможуть прочитати ваш запит і побачити вашу адресу. Якщо власник зробить групу публічною, її побачать усі.</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>Вести тут</translation>
+    </message>
+    <message>
+        <source>The server running this group has been silent for %1 days.</source>
+        <translation>Сервер, що веде цю групу, мовчить уже %1 дн.</translation>
     </message>
 </context>
 <context>

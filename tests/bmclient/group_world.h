@@ -293,6 +293,15 @@ struct Reader {
     std::shared_ptr<bmc::Mailbox> mailbox = std::make_shared<bmc::Mailbox>();
     std::unique_ptr<bmc::Client> client;
 
+    // A headless server program: fresh vault with zero user identities and a fresh mailbox.
+    explicit Reader(const std::string &folder)
+        : folder(folder), vault(std::make_shared<bmc::Vault>()), vaultPath(folder + "/v.bmvault"),
+          password("server-test"), mailPath(folder + "/m.bmmail") {
+        vault->create(vaultPath, password);
+        mailboxKey = vault->addMailboxKey();
+        mailbox->create(mailPath, mailboxKey, vault->mailboxKey(mailboxKey));
+        start();
+    }
     Reader(const std::string &folder, const std::string &name)
         : folder(folder), mailPath(folder + "/m.bmmail"), me(person(name).address) {
         const Home &home = homeOf(name);

@@ -5,10 +5,9 @@ take part: the keys, the state of a group, its messages, and the rules by which 
 of members. What groups are for, and why they are made this way, is in
 [the design](superpowers/specs/2026-12-18-group-chats-design.md).
 
-ynotbit has the format and the rules in its core (`bmclient/include/bmc/group_*.h`) and the full engine in `bmc/groups.h`: it
-reads what comes from a group, sends chats, posts, statements, hides, invites, requests and answers, runs the coordinator for its
-own identities, and restores silent or split groups (`invite`, `accept`, `key`, `request`, `asks`, `owner`, `state` and
-`group-recover`). No window shows a group yet.
+ynotbit implements the format and the rules in its core (`bmclient/include/bmc/group_*.h`), the full engine in `bmc/groups.h`,
+private and public groups in the Qt desktop app, and the headless server coordinator daemon (`group_coordinator`, built on
+`bmbot`).
 
 Two files of test vectors go with this document, and a second implementation in Python that makes them. See
 [Test vectors](#test-vectors).
@@ -455,6 +454,25 @@ what was taken counts.
 A program does not send what the others would fold. It cannot know their clocks: a reader whose clock is some minutes slow takes
 the first messages of an hour or a day for the one before, and folds them if that was full. So in the first ten minutes of an hour
 or a day the writer's program counts what it sends for the one before too.
+
+## Coordinator on a server
+
+When the owner moves a group's coordinator to a headless server (`group_coordinator`), the app saves an unencrypted JSON file
+(`bmc/group_server.h`) and publishes a new state carrying the file's 8-byte `server` identifier inside `box`:
+
+    {"app":"ynotbit","type":"group-coordinator","version":1,"group":"BM-...","title":"Friends",
+     "server":"<base64 8 bytes>","signing":"<base64 32 bytes>","encryption":"<base64 32 bytes>",
+     "state":"<base64 latest broadcast object>"}
+
+- The file holds only the coordinator's signing and encryption private keys — never the owner's keys.
+- The server program opens states with the coordinator's keys alone and stays idle until a state's `server` field matches its
+  8-byte identifier.
+- While that server runs the group, the owner's app publishes no states and sends owner-only changes as `order` messages to the
+  coordinator's address (repeated every 14 days until `applied` carries their tag). The server accepts `order` messages from the
+  group's owner alone.
+- Selecting *Run it here* publishes a state without `server`; saving a new file publishes a state with a fresh 8-byte `server`
+  identifier. Either stops the previous server permanently, including when it was offline and starts later.
+- The coordinator's keys stay out of the vault so the server answers neither `getpubkey` nor acknowledgments.
 
 ## Test vectors
 

@@ -507,13 +507,13 @@ TEST(groups_run_order_refused) {
     CHECK_EQ(openGroup(r.alice, big.address()).settled.list.members.size(), size_t(200));
     CHECK(refused(r.alice, big.address(), kindOf(Kind::Private)) == Code(0));
 
-    // A server runs it, and it is closed.
+    // A server runs it (owner can send remote orders, closed group still refuses).
     HandmadeGroup served{"alice", "Served", Kind::Private, kCreated};
     served.draft.server = Bytes(8, 1);
     CHECK(opensAt(r.alice, served, kNow));
     r.alice.get(served.state(kCreated + kHour), kCreated + kHour);
     r.alice.readAll(kNow);
-    CHECK(refused(r.alice, served.address(), about("x")) == Code::State);
+    CHECK(refused(r.alice, served.address(), about("x")) == Code(0));
     HandmadeGroup shut{"alice", "Shut", Kind::Private, kCreated};
     shut.draft.closed = true;
     CHECK(opensAt(r.alice, shut, kNow));
@@ -1038,9 +1038,9 @@ TEST(groups_run_server) {
     for (Reader *one : {&r.alice, &r.ben, &r.dave})
         one->get(served, kNow);
     readAndLook(r.alice, kNow);
-    CHECK_EQ(outbox(r.alice, address), std::string("order waits network"));
-    CHECK(r.alice.mailbox->jobs().empty());
-    CHECK(refused(r.alice, address, about("y")) == Code::State);
+    // Owner's app drops local state broadcast and forwards pending order directly to the server.
+    CHECK_EQ(outbox(r.alice, address), std::string("order works"));
+    CHECK(refused(r.alice, address, about("y")) == Code(0));
     r.go(kNow + 15 * kDay);
     CHECK_EQ(broadcasts(r.alice).size(), size_t(2));
     // What is out goes too.
@@ -1051,8 +1051,7 @@ TEST(groups_run_server) {
     s.group.draft.server = Bytes(8, 1);
     s.alice.get(s.group.state(kNow), kNow);
     readAndLook(s.alice, kNow);
-    CHECK_EQ(outbox(s.alice, s.address()), std::string("order waits network"));
-    CHECK(s.alice.mailbox->jobs().empty());
+    CHECK_EQ(outbox(s.alice, s.address()), std::string("order works"));
     // And one that waits.
     Run t;
     t.start();
@@ -1062,7 +1061,9 @@ TEST(groups_run_server) {
     t.group.draft.server = Bytes(8, 1);
     t.alice.get(t.group.state(kNow), kNow);
     readAndLook(t.alice, kNow);
-    CHECK_EQ(outbox(t.alice, t.address()), std::string("order waits network"));
+    CHECK_EQ(outbox(t.alice, t.address()), std::string("order waits later"));
+    tick(t.alice, kNow + kHour);
+    CHECK_EQ(outbox(t.alice, t.address()), std::string("order works"));
 }
 
 // 2000 tags of others have no room for the tag of an order that was done: nothing new is said.

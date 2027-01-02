@@ -8,6 +8,7 @@
 #include <bmc/group_rules.h>
 #include <bmc/group_title.h>
 #include <bmc/groups.h>
+#include <bmc/hash.h>
 #include <bmc/mailbox.h>
 #include <bmc/path.h>
 #include <bmc/vault.h>
@@ -232,6 +233,16 @@ void Groups::load(Mailbox &mailbox) {
         entry.pass = row.pass;
         entry.letters = row.letters;
         entry.openedAt = row.added;
+        if (const auto *srv = serverFor(row.address)) {
+            Identity copy;
+            copy.address = srv->coordinator.address;
+            copy.label = srv->coordinator.label;
+            copy.chan = srv->coordinator.chan;
+            std::memcpy(copy.keys.data(), srv->coordinator.keys.data(), copy.keys.size());
+            entry.coordinator = std::move(copy);
+            entry.sought = true;
+            entry.serverMode = true;
+        }
         remake(store, entry);
         // What a call has left to be read again is read by the next.
         entry.ask = entry.ask && mayBeReadAgain(store, entry);
@@ -389,6 +400,8 @@ const Identity *Groups::coordinatorIdentity(Mailbox &mailbox, const Vault &vault
 }
 
 const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
+    if (entry.serverMode)
+        return entry.coordinator ? &*entry.coordinator : nullptr;
     const Group &shown = entry.group;
     // Before the first state the owner and the title are all there is of the group.
     if (shown.state && shown.state->list.owner != shown.me)
@@ -403,6 +416,105 @@ const Identity *Groups::coordinatorKeys(Entry &entry, const Vault &vault) {
                     entry.coordinator = std::move(made);
             }
     return entry.coordinator ? &*entry.coordinator : nullptr;
+}
+
+const Groups::ServerConfig *Groups::serverFor(const std::string &group) const {
+    const auto found = servers_.find(group);
+    return found == servers_.end() ? nullptr : &found->second;
+}
+
+std::optional<Bytes> Groups::pendingServerTarget(const Mailbox &mailbox, const std::string &group) {
+    const std::string raw = mailbox.setting(std::string(kServerTarget) + group);
+    if (raw.empty())
+        return {};
+    if (raw == "none")
+        return Bytes{};
+    if (raw.size() == 16) {
+        try {
+            return unhex(raw);
+        } catch (const Error &) {
+        }
+    }
+    return {};
+}
+
+Groups::ServerState Groups::evaluateServer(Mailbox &mailbox, const ServerConfig &srv,
+                                           const Group &shown, const GroupStore::StateRow *newest,
+                                           bool caughtUp) const {
+    if (shown.settled.closed || (newest && newest->seen.closed))
+        return ServerState::Stopped;
+    const std::string activeKey =
+        std::string(kServerActive) + shown.address + ":" + hex(srv.server);
+    const bool wasActive = mailbox.setting(activeKey) == "1";
+    if (shown.state && shown.receives && shown.state->server == srv.server) {
+        if (!wasActive)
+            mailbox.setSetting(activeKey, "1");
+        return ServerState::Running;
+    }
+    if (wasActive)
+        return ServerState::Stopped;
+    if (shown.state && newest && group::newer(newest->seen.version, srv.baseVersion)) {
+        if (!shown.state->server.empty() && shown.state->server != srv.server)
+            return ServerState::Stopped;
+        if (caughtUp && shown.state->server.empty())
+            return ServerState::Stopped;
+    }
+    return ServerState::Waiting;
+}
+
+void Groups::attachServer(Mailbox &mailbox, const group::ServerFile &file, int64_t now) {
+    GroupStore store(mailbox);
+    const auto header = Wire::header(file.state);
+    const auto read = Wire::decodeBroadcast(file.state, file.group);
+    if (!header || !read || !read->message.subject.empty())
+        throw Error(Code::Argument, "coordinator file does not hold a valid state broadcast");
+    const ByteView encKey(file.coordinator.keys.data() + 32, 32);
+    const auto st = group::readState(read->message.body, file.group, {encKey, {}});
+    if (!st || !st->opened)
+        throw Error(Code::Argument, "coordinator keys cannot open the state in the file");
+
+    Identity coordCopy;
+    coordCopy.address = file.coordinator.address;
+    coordCopy.label = file.coordinator.label;
+    coordCopy.chan = file.coordinator.chan;
+    std::memcpy(coordCopy.keys.data(), file.coordinator.keys.data(), coordCopy.keys.size());
+    servers_[file.group] = ServerConfig{std::move(coordCopy), file.server, group::versionOf(*st)};
+    const GroupPass passed{0, mailbox.checkpoint()};
+    store.add({file.group, "", file.title, now, passed, passed});
+    forget();
+    load(mailbox);
+
+    // Seed the file's state if the mailbox does not have any state yet so the server can open the
+    // group's chans and verify the owner right away while waiting for a state naming its file.
+    if (store.states(file.group).empty()) {
+        Cache emptyCache(root_);
+        Vault emptyVault;
+        Mailbox::Batch batch(mailbox);
+        Reading reading(*this, emptyCache, mailbox, emptyVault, now);
+        CachedObject obj;
+        obj.hash = hex(hash(Digest::Sha256, file.state));
+        obj.payload = file.state;
+        obj.received = now;
+        obj.sequence = 0;
+        reading.broadcast(obj, *header);
+        reading.settle();
+        batch.commit();
+        forget();
+        load(mailbox);
+    }
+}
+
+Groups::ServerState Groups::serverState(Mailbox &mailbox, const Vault &vault,
+                                        const std::string &group) {
+    const auto *srv = serverFor(group);
+    if (!srv)
+        return ServerState::None;
+    const Group *shown = find(mailbox, vault, group);
+    if (!shown)
+        return ServerState::Waiting;
+    const auto rows = GroupStore(mailbox).states(group);
+    const auto [newest, _] = newestRows(rows);
+    return evaluateServer(mailbox, *srv, *shown, newest, caughtUp_ && !shown->catchingUp);
 }
 
 ReadingNote &Groups::note(Mailbox &mailbox, int64_t now) {

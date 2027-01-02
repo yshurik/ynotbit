@@ -6,6 +6,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QFile>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -17,6 +19,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -488,6 +491,8 @@ void GroupAboutDialog::rebuildDetails(const QVariantMap &info) {
     const bool isOwner = info["isOwner"].toBool();
     const bool isPublic = info["isPublic"].toBool();
     const bool isFollower = info["isFollower"].toBool();
+    const bool serverRun = info["serverRun"].toBool();
+    const int serverSilentDays = info["serverSilentDays"].toInt();
     const bool runsHere = info["runsHere"].toBool();
     const qint64 pub = info["published"].toLongLong();
 
@@ -538,6 +543,32 @@ void GroupAboutDialog::rebuildDetails(const QVariantMap &info) {
     meta->setObjectName("aboutKindMeta");
     meta->setStyleSheet("color:palette(mid);font-size:12px;");
     detailsLayout_->addWidget(meta);
+
+    if (serverRun && !isPublic) {
+        auto srvNote = new QLabel(
+            tr("A server runs this group's coordinator (whoever runs the server can read this "
+               "private group)."));
+        srvNote->setObjectName("aboutServerNotice");
+        srvNote->setWordWrap(true);
+        srvNote->setStyleSheet("color:#c98a1e;font-size:12px;");
+        detailsLayout_->addWidget(srvNote);
+    }
+    if (isOwner && serverRun) {
+        const auto pubStr = pub > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(pub).date(),
+                                                         QLocale::ShortFormat)
+                                    : tr("unknown");
+        auto coordNote =
+            new QLabel(serverSilentDays >= 15
+                           ? tr("Coordinator: on a server · silent for %1 days (last state %2)")
+                                 .arg(serverSilentDays)
+                                 .arg(pubStr)
+                           : tr("Coordinator: on a server · last state %1").arg(pubStr));
+        coordNote->setObjectName("aboutCoordinatorStatus");
+        coordNote->setWordWrap(true);
+        coordNote->setStyleSheet(serverSilentDays >= 15 ? "color:#c98a1e;font-size:12px;"
+                                                        : "color:palette(mid);font-size:12px;");
+        detailsLayout_->addWidget(coordNote);
+    }
 
     auto addrRow = new QHBoxLayout;
     auto addrLbl = new QLabel(group_);
@@ -1114,6 +1145,15 @@ void GroupAboutDialog::rebuildSettings(const QVariantMap &info) {
             actionsRow->addWidget(keyBtn);
         }
 
+        auto coordBtn = new QPushButton(tr("Coordinator…"));
+        coordBtn->setObjectName("settingsCoordinatorButton");
+        coordBtn->setEnabled(canOrder);
+        connect(coordBtn, &QPushButton::clicked, this, [this] {
+            CoordinatorDialog dlg(session_, group_, this);
+            dlg.exec();
+        });
+        actionsRow->addWidget(coordBtn);
+
         auto closeBtn = new QPushButton(tr("Close group"));
         closeBtn->setObjectName("settingsCloseGroupButton");
         closeBtn->setEnabled(canOrder);
@@ -1343,5 +1383,142 @@ void SwitchKindDialog::apply() {
     order.kind = toPublic_ ? bmc::group::Kind::Public : bmc::group::Kind::Private;
     if (session_.groupSendOrder(group_, order) > 0)
         accept();
+}
+
+// --- CoordinatorDialog ---------------------------------------------------------------------------
+
+CoordinatorDialog::CoordinatorDialog(Session &session, const QString &group, QWidget *parent)
+    : QDialog(parent), session_(session), group_(group) {
+    setObjectName("coordinatorDialog");
+    const auto info = session_.groupInfo(group_);
+    title_ = info["title"].toString();
+    serverRun_ = info["serverRun"].toBool();
+    const qint64 pub = info["published"].toLongLong();
+    const int silentDays = info["serverSilentDays"].toInt();
+
+    setWindowTitle(tr("Coordinator of \"%1\"").arg(title_.isEmpty() ? group_ : title_));
+    resize(500, 320);
+
+    auto outer = new QVBoxLayout(this);
+    outer->setSpacing(10);
+
+    inAppRadio_ = new QRadioButton(tr("In this app — works while this computer is on"));
+    inAppRadio_->setObjectName("coordInAppRadio");
+    onServerRadio_ = new QRadioButton(tr("On a server — the group goes on while you are away"));
+    onServerRadio_->setObjectName("coordOnServerRadio");
+    inAppRadio_->setChecked(!serverRun_);
+    onServerRadio_->setChecked(serverRun_);
+    outer->addWidget(inAppRadio_);
+    outer->addWidget(onServerRadio_);
+
+    if (serverRun_) {
+        const auto pubStr = pub > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(pub).date(),
+                                                         QLocale::ShortFormat)
+                                    : tr("unknown");
+        auto statusLbl =
+            new QLabel(silentDays >= 15
+                           ? tr("The server has been silent for %1 days (last state %2). Take the "
+                                "coordinator back to keep the group going.")
+                                 .arg(silentDays)
+                                 .arg(pubStr)
+                           : tr("Currently running on a server · last state %1").arg(pubStr));
+        statusLbl->setObjectName("coordServerStatus");
+        statusLbl->setWordWrap(true);
+        statusLbl->setStyleSheet(silentDays >= 15 ? "color:#c98a1e;font-size:12px;"
+                                                  : "color:palette(mid);font-size:12px;");
+        outer->addWidget(statusLbl);
+    }
+
+    auto warn = new QLabel(
+        tr("Whoever gets into the server runs this group for good, because its keys cannot be "
+           "changed. Whoever runs the server can read a private group. Your identity stays safe."));
+    warn->setObjectName("coordWarningLabel");
+    warn->setWordWrap(true);
+    warn->setStyleSheet("color:#c98a1e;font-size:12px;");
+    outer->addWidget(warn);
+
+    errorLabel_ = new QLabel;
+    errorLabel_->setStyleSheet("color:#c62828;font-size:12px;");
+    errorLabel_->setWordWrap(true);
+    errorLabel_->hide();
+    outer->addWidget(errorLabel_);
+
+    outer->addStretch();
+
+    auto buttons = new QHBoxLayout;
+    buttons->addStretch();
+    auto cancelBtn = new QPushButton(tr("Cancel"));
+    runHereButton_ = new QPushButton(tr("Run it here"));
+    runHereButton_->setObjectName("coordRunHereButton");
+    saveButton_ = new QPushButton(serverRun_ ? tr("Save a new file…") : tr("Save the file…"));
+    saveButton_->setObjectName("coordSaveFileButton");
+    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
+    connect(runHereButton_, &QPushButton::clicked, this, &CoordinatorDialog::runHere);
+    connect(saveButton_, &QPushButton::clicked, this, &CoordinatorDialog::saveFile);
+    buttons->addWidget(cancelBtn);
+    buttons->addWidget(runHereButton_);
+    buttons->addWidget(saveButton_);
+    outer->addLayout(buttons);
+
+    connect(inAppRadio_, &QRadioButton::toggled, this, &CoordinatorDialog::updateButtons);
+    connect(onServerRadio_, &QRadioButton::toggled, this, &CoordinatorDialog::updateButtons);
+    updateButtons();
+}
+
+void CoordinatorDialog::updateButtons() {
+    const bool wantServer = onServerRadio_->isChecked();
+    saveButton_->setVisible(wantServer);
+    saveButton_->setDefault(wantServer);
+    runHereButton_->setVisible(!wantServer && serverRun_);
+    runHereButton_->setDefault(!wantServer && serverRun_);
+}
+
+bool CoordinatorDialog::saveFileTo(const QString &path) {
+    const QString json = session_.groupExportServerFile(group_);
+    if (json.isEmpty()) {
+        errorLabel_->setText(session_.error());
+        errorLabel_->show();
+        return false;
+    }
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        errorLabel_->setText(tr("Cannot write to %1").arg(path));
+        errorLabel_->show();
+        return false;
+    }
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    const QByteArray bytes = json.toUtf8();
+    if (f.write(bytes) != bytes.size() || !f.flush()) {
+        errorLabel_->setText(tr("Failed while writing %1").arg(path));
+        errorLabel_->show();
+        return false;
+    }
+    f.close();
+    return true;
+}
+
+void CoordinatorDialog::saveFile() {
+    QString safe = title_.trimmed();
+    for (QChar &c : safe)
+        if (!c.isLetterOrNumber() && c != '-' && c != '_')
+            c = '_';
+    if (safe.isEmpty())
+        safe = "group";
+    const QString path =
+        QFileDialog::getSaveFileName(this, tr("Save coordinator file"), safe + "-coordinator.json",
+                                     tr("Coordinator files (*.json);;All files (*)"));
+    if (path.isEmpty())
+        return;
+    if (saveFileTo(path))
+        accept();
+}
+
+void CoordinatorDialog::runHere() {
+    if (session_.groupRunCoordinatorHere(group_))
+        accept();
+    else {
+        errorLabel_->setText(session_.error());
+        errorLabel_->show();
+    }
 }
 } // namespace bm

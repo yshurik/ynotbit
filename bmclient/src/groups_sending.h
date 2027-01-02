@@ -159,6 +159,8 @@ class Groups::Sending {
     bool goesOn(const Entry &entry, const Running &run) const;
     void endStateRow(GroupStore &store, Entry &entry, Running &run);
     void judgeOrders(GroupStore &store, Entry &entry, Running &run);
+    // Sends pending owner orders to a coordinator running on a server, repeating every 14 days.
+    void sendRemoteOrders(GroupStore &store, Entry &entry, Running &run);
     // Asks for the public keys that a private group lacks, after the orders.
     void askForKeys(GroupStore &store, Entry &entry, const Running &run);
     // Whether no next state can be made of what is here. No key is asked for then either.

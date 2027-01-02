@@ -1,7 +1,7 @@
 # Tests of bmbot and of the chat bot, with no Qt (the harness is bmc/test.h). One program, one
 # ctest entry; the node and responder tests are scripts.
-add_executable(bmbot_tests ../bmclient/main.cpp bot_test.cpp abi_test.cpp chatbot_test.cpp
-    rotating_log_test.cpp)
+add_executable(bmbot_tests ../bmclient/main.cpp bot_test.cpp abi_test.cpp coordinator_test.cpp
+    chatbot_test.cpp rotating_log_test.cpp)
 target_include_directories(bmbot_tests PRIVATE ${CMAKE_SOURCE_DIR}/bmbot ${CMAKE_SOURCE_DIR}/tests/bmclient)
 target_link_libraries(bmbot_tests PRIVATE bmbot_static chat_bot ntb_object_db)
 target_compile_definitions(bmbot_tests PRIVATE BMBOT_TEST_NODE="$<TARGET_FILE:bmnode>")

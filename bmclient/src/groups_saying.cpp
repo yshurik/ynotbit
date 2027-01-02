@@ -55,6 +55,12 @@ std::optional<std::string> Groups::Sending::whereTo(const Entry &entry, const Gr
     // A state that is given back goes to the coordinator, whose it is, in a group of either kind.
     if (row.cmd == group::Cmd::State)
         return std::string();
+    // A remote order goes from the owner directly to the coordinator running on a server.
+    if (row.cmd == group::Cmd::Order) {
+        if (shown.state && !shown.state->server.empty())
+            return std::string();
+        return {};
+    }
     if (!shown.state)
         return {};
     // The kind as the state has it: no statement changes it, and the book may not be settled yet.
@@ -92,7 +98,7 @@ std::string Groups::Sending::formerChan(const Entry &entry) {
 }
 
 bool Groups::Sending::toCoordinator(const GroupOut &row, const std::optional<std::string> &to) {
-    return row.cmd == group::Cmd::Leave && to && to->empty();
+    return (row.cmd == group::Cmd::Leave || row.cmd == group::Cmd::Order) && to && to->empty();
 }
 
 group::SeenStatement Groups::Sending::saidAt(const Entry &entry, const GroupOut &row,

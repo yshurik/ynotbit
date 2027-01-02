@@ -22,7 +22,7 @@ bool Groups::Sending::isGoingOn(const GroupOut &row) {
 
 std::optional<int64_t> Groups::Sending::silentFrom(const GroupStore &store, const Entry &entry) {
     const Group &shown = entry.group;
-    if (shown.settled.closed || (shown.state && !shown.state->server.empty()))
+    if (entry.serverMode || shown.settled.closed || (shown.state && !shown.state->server.empty()))
         return {};
     const auto rows = store.states(shown.address);
     if (const GroupStore::StateRow *newest = newestRows(rows).first)
@@ -46,7 +46,7 @@ std::string Groups::Sending::questionFor(const GroupStore::StateRow *newest) {
 
 void Groups::Sending::noteSilence(const GroupStore &store, Entry &entry) {
     Turn &turn = entry.turn;
-    turn.keys = holdsIdentity(entry) && coordinatorKeys(entry, vault_);
+    turn.keys = !entry.serverMode && holdsIdentity(entry) && coordinatorKeys(entry, vault_);
     if (!turn.keys)
         return;
     const auto from = silentFrom(store, entry);

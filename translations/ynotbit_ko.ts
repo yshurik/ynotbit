@@ -304,6 +304,69 @@
     </message>
 </context>
 <context>
+    <name>bm::CoordinatorDialog</name>
+    <message>
+        <source>Coordinator of &quot;%1&quot;</source>
+        <translation>&quot;%1&quot; 코디네이터</translation>
+    </message>
+    <message>
+        <source>In this app — works while this computer is on</source>
+        <translation>이 앱에서 실행 — 이 컴퓨터가 켜져 있는 동안 작동합니다</translation>
+    </message>
+    <message>
+        <source>On a server — the group goes on while you are away</source>
+        <translation>서버에서 실행 — 자리를 비운 동안에도 그룹이 계속 작동합니다</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>알 수 없음</translation>
+    </message>
+    <message>
+        <source>The server has been silent for %1 days (last state %2). Take the coordinator back to keep the group going.</source>
+        <translation>서버가 %1일 동안 응답이 없습니다(마지막 상태 %2). 그룹을 계속 유지하려면 코디네이터를 여기로 되돌리세요.</translation>
+    </message>
+    <message>
+        <source>Currently running on a server · last state %1</source>
+        <translation>현재 서버에서 실행 중 · 마지막 상태 %1</translation>
+    </message>
+    <message>
+        <source>Whoever gets into the server runs this group for good, because its keys cannot be changed. Whoever runs the server can read a private group. Your identity stays safe.</source>
+        <translation>서버에 접근하는 사람은 키를 변경할 수 없으므로 이 그룹을 영구적으로 운영하게 됩니다. 서버 운영자는 비공개 그룹을 읽을 수 있습니다. 회원님의 신원은 안전하게 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>여기서 실행</translation>
+    </message>
+    <message>
+        <source>Save a new file…</source>
+        <translation>새 파일 저장…</translation>
+    </message>
+    <message>
+        <source>Save the file…</source>
+        <translation>파일 저장…</translation>
+    </message>
+    <message>
+        <source>Cannot write to %1</source>
+        <translation>%1에 쓸 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Failed while writing %1</source>
+        <translation>%1 쓰기에 실패했습니다</translation>
+    </message>
+    <message>
+        <source>Save coordinator file</source>
+        <translation>코디네이터 파일 저장</translation>
+    </message>
+    <message>
+        <source>Coordinator files (*.json);;All files (*)</source>
+        <translation>코디네이터 파일 (*.json);;모든 파일 (*)</translation>
+    </message>
+</context>
+<context>
     <name>bm::DesktopWindow</name>
     <message>
         <source>Queued</source>
@@ -2336,6 +2399,26 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Join our public group.</source>
         <translation>공개 그룹에 참여하세요.</translation>
     </message>
+    <message>
+        <source>A server runs this group&apos;s coordinator (whoever runs the server can read this private group).</source>
+        <translation>서버가 이 그룹의 코디네이터를 실행합니다(서버 운영자는 이 비공개 그룹을 읽을 수 있습니다).</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>알 수 없음</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · silent for %1 days (last state %2)</source>
+        <translation>코디네이터: 서버에서 실행 · %1일 동안 무응답(마지막 상태 %2)</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · last state %1</source>
+        <translation>코디네이터: 서버에서 실행 · 마지막 상태 %1</translation>
+    </message>
+    <message>
+        <source>Coordinator…</source>
+        <translation>코디네이터…</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2932,6 +3015,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
         <translation>모든 구성원이 요청을 읽고 회원님의 주소를 볼 수 있습니다. 소유자가 그룹을 공개로 바꾸면 모든 사람이 볼 수 있게 됩니다.</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>여기서 실행</translation>
+    </message>
+    <message>
+        <source>The server running this group has been silent for %1 days.</source>
+        <translation>이 그룹을 실행 중인 서버가 %1일 동안 응답이 없습니다.</translation>
     </message>
 </context>
 <context>

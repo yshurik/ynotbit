@@ -304,6 +304,69 @@
     </message>
 </context>
 <context>
+    <name>bm::CoordinatorDialog</name>
+    <message>
+        <source>Coordinator of &quot;%1&quot;</source>
+        <translation>「%1」のコーディネーター</translation>
+    </message>
+    <message>
+        <source>In this app — works while this computer is on</source>
+        <translation>このアプリで実行 — このコンピューターが起動している間動作します</translation>
+    </message>
+    <message>
+        <source>On a server — the group goes on while you are away</source>
+        <translation>サーバーで実行 — 不在の間もグループが動き続けます</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>不明</translation>
+    </message>
+    <message>
+        <source>The server has been silent for %1 days (last state %2). Take the coordinator back to keep the group going.</source>
+        <translation>サーバーは %1 日間応答していません（最終状態 %2）。グループを継続するにはコーディネーターをこのアプリに戻してください。</translation>
+    </message>
+    <message>
+        <source>Currently running on a server · last state %1</source>
+        <translation>現在サーバーで実行中 · 最終状態 %1</translation>
+    </message>
+    <message>
+        <source>Whoever gets into the server runs this group for good, because its keys cannot be changed. Whoever runs the server can read a private group. Your identity stays safe.</source>
+        <translation>サーバーに侵入した者は、鍵を変更できないためこのグループを永久に管理できます。サーバーの運営者は非公開グループを閲覧できます。あなたのIDは安全に保たれます。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>ここで実行</translation>
+    </message>
+    <message>
+        <source>Save a new file…</source>
+        <translation>新しいファイルを保存…</translation>
+    </message>
+    <message>
+        <source>Save the file…</source>
+        <translation>ファイルを保存…</translation>
+    </message>
+    <message>
+        <source>Cannot write to %1</source>
+        <translation>%1 に書き込めません</translation>
+    </message>
+    <message>
+        <source>Failed while writing %1</source>
+        <translation>%1 の書き込みに失敗しました</translation>
+    </message>
+    <message>
+        <source>Save coordinator file</source>
+        <translation>コーディネーターファイルを保存</translation>
+    </message>
+    <message>
+        <source>Coordinator files (*.json);;All files (*)</source>
+        <translation>コーディネーターファイル (*.json);;すべてのファイル (*)</translation>
+    </message>
+</context>
+<context>
     <name>bm::DesktopWindow</name>
     <message>
         <source>Queued</source>
@@ -2336,6 +2399,26 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Join our public group.</source>
         <translation>公開グループに参加しませんか。</translation>
     </message>
+    <message>
+        <source>A server runs this group&apos;s coordinator (whoever runs the server can read this private group).</source>
+        <translation>このグループのコーディネーターはサーバーで実行されています（サーバーの運営者はこの非公開グループを閲覧できます）。</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>不明</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · silent for %1 days (last state %2)</source>
+        <translation>コーディネーター: サーバー上 · %1 日間応答なし（最終状態 %2）</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · last state %1</source>
+        <translation>コーディネーター: サーバー上 · 最終状態 %1</translation>
+    </message>
+    <message>
+        <source>Coordinator…</source>
+        <translation>コーディネーター…</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2932,6 +3015,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
         <translation>すべてのメンバーがリクエストを読め、あなたのアドレスを見ることができます。オーナーがグループを公開すると、誰でも見られるようになります。</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>ここで実行</translation>
+    </message>
+    <message>
+        <source>The server running this group has been silent for %1 days.</source>
+        <translation>このグループを実行しているサーバーは %1 日間応答していません。</translation>
     </message>
 </context>
 <context>

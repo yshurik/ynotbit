@@ -3,9 +3,11 @@
 #include <bmc/chat_format.h>
 #include <bmc/clock.h>
 #include <bmc/error.h>
+#include <bmc/group_server.h>
 #include <bmc/hash.h>
 #include <bmc/json.h>
 #include <bmc/mailbox.h>
+#include <bmc/nickbot.h>
 #include <bmc/path.h>
 #include <bmc/phrase.h>
 #include <bmc/pybitmessage.h>
@@ -218,12 +220,25 @@ Options Options::fromJson(std::string_view text) {
         throw Error(Code::Argument, "data_dir is required");
     const auto file = textOf(c, "phrase_file");
     const auto keysFile = textOf(c, "keys_file");
+    const auto coordFile = textOf(c, "coordinator_file");
     o.phrase = textOf(c, "phrase");
-    if (file.empty() && o.phrase.empty() && keysFile.empty())
-        throw Error(Code::Argument, "phrase_file, phrase or keys_file is required");
-    if (!keysFile.empty() && (!file.empty() || !o.phrase.empty()))
-        throw Error(Code::Argument, "Give keys_file, or phrase_file, or phrase, not more than one");
-    if (!keysFile.empty()) {
+    const int sources =
+        (!file.empty()) + (!o.phrase.empty()) + (!keysFile.empty()) + (!coordFile.empty());
+    if (sources == 0)
+        throw Error(Code::Argument,
+                    "phrase_file, phrase, keys_file or coordinator_file is required");
+    if (sources > 1)
+        throw Error(Code::Argument,
+                    "Give only one of coordinator_file, keys_file, phrase_file or phrase");
+    if (!coordFile.empty()) {
+        std::ifstream in(bmc::path(coordFile), std::ios::binary);
+        if (!in)
+            throw Error(Code::Io, "Cannot read the coordinator file");
+        o.coordinatorFile.assign(std::istreambuf_iterator<char>(in), {});
+        if (!bmc::group::readServerFile(o.coordinatorFile))
+            throw Error(Code::Argument, "The coordinator file is not valid");
+        o.secret = true;
+    } else if (!keysFile.empty()) {
         std::ifstream in(bmc::path(keysFile), std::ios::binary);
         if (!in)
             throw Error(Code::Io, "Cannot read the keys file");
@@ -248,8 +263,11 @@ Options Options::fromJson(std::string_view text) {
     } else {
         o.secret = false;
     }
-    if (!o.hasKeys() && o.phrase.empty())
+    if (!o.hasKeys() && !o.hasCoordinator() && o.phrase.empty())
         throw Error(Code::Argument, "The phrase is empty");
+    o.nickbot = trimmed(textOf(c, "nickbot"));
+    if (!o.nickbot.empty() && !bmc::Wire::validAddress(o.nickbot))
+        throw Error(Code::Argument, "nickbot must be a valid Bitmessage address");
     o.secret = flagOf(c, "secret", o.secret);
     if (const auto label = textOf(c, "label"); !label.empty())
         o.label = label;
@@ -330,6 +348,77 @@ void Bot::openStorage() {
                         fs::exists(bmc::path(root_ + "/responder.bmvault"));
     vaultPath_ = root_ + (legacy ? "/responder.bmvault" : "/bot.bmvault");
     mailPath_ = root_ + (legacy ? "/responder.bmmail" : "/bot.bmmail");
+    // Coordinator server mode: keep coordinator keys strictly outside the Vault so Delivery::scan
+    // never answers getpubkey or acknowledgments for the coordinator.
+    if (o_.hasCoordinator()) {
+        coordinator_ = bmc::group::readServerFile(o_.coordinatorFile);
+        if (!coordinator_)
+            throw Error(Code::Argument, "The coordinator file is not valid");
+        std::string secretText = "ynotbit group coordinator vault\n";
+        secretText.append(reinterpret_cast<const char *>(coordinator_->coordinator.keys.data()),
+                          coordinator_->coordinator.keys.size());
+        const std::string password =
+            bmc::hex(bmc::hash(bmc::Digest::Sha256, bmc::view(secretText)));
+        OPENSSL_cleanse(secretText.data(), secretText.size());
+        address_ = coordinator_->group;
+        vault_ = std::make_shared<bmc::Vault>();
+        mailbox_ = std::make_shared<bmc::Mailbox>();
+        if (!fs::exists(bmc::path(vaultPath_))) {
+            vault_->create(vaultPath_, password);
+            try {
+                const auto key = vault_->addMailboxKey();
+                mailbox_->create(mailPath_, key, vault_->mailboxKey(key));
+            } catch (...) {
+                mailbox_->close();
+                vault_->lock();
+                std::error_code ignored;
+                fs::remove(bmc::path(vaultPath_), ignored);
+                fs::remove(bmc::path(mailPath_), ignored);
+                throw;
+            }
+        } else {
+            try {
+                vault_->unlock(vaultPath_, password);
+            } catch (const Error &e) {
+                if (std::string(e.what()).find("Wrong password") != std::string::npos)
+                    throw Error(
+                        Code::Auth,
+                        std::string(e.what()) +
+                            " (is this the coordinator file this directory was made with?)");
+                throw;
+            }
+            if (!fs::exists(bmc::path(mailPath_))) {
+                const auto ids = vault_->mailboxIds();
+                const auto key = ids.empty() ? vault_->addMailboxKey() : ids.front();
+                mailbox_->create(mailPath_, key, vault_->mailboxKey(key));
+                note("The mailbox was missing: made a new one");
+            } else {
+                bool opened = false;
+                for (const auto &id : vault_->mailboxIds()) {
+                    try {
+                        mailbox_->open(mailPath_, vault_->mailboxKey(id));
+                        if (mailbox_->keyId() == id) {
+                            opened = true;
+                            break;
+                        }
+                    } catch (...) {
+                    }
+                    mailbox_->close();
+                }
+                if (!opened) {
+                    vault_->lock();
+                    throw Error(Code::Auth,
+                                "This vault cannot open that mailbox, or the mailbox is damaged");
+                }
+            }
+        }
+        client_ = std::make_unique<bmc::Client>(vault_, mailbox_, root_);
+        client_->bindMailboxToCache();
+        client_->groups().attachServer(*mailbox_, *coordinator_, bmc::now());
+        serverState_ = client_->groups().serverState(*mailbox_, *vault_, coordinator_->group);
+        return;
+    }
+
     // A secret makes the password: the phrase, or the two keys, hashed.
     std::string secretText = o_.hasKeys()
                                  ? "ynotbit bot keys vault\n" + o_.signingKey + o_.encryptionKey
@@ -520,9 +609,60 @@ void Bot::tick() {
             restartNode(now);
         }
     }
-    const auto report = client_->step(now, node_ ? node_->running() : true);
+    caughtUp_ =
+        node_ ? (status_ && now - status_->time <= 10 && status_->caughtUp && !status_->clockOff)
+              : true;
+    const auto report = client_->step(now, node_ ? node_->running() : true, caughtUp_);
     upToDate_ = !report.open || report.upToDate;
     working_ = report.working;
+    if (coordinator_) {
+        const auto nextState =
+            client_->groups().serverState(*mailbox_, *vault_, coordinator_->group);
+        if (nextState != serverState_) {
+            serverState_ = nextState;
+            if (nextState == bmc::Groups::ServerState::Waiting)
+                note("Coordinator waiting for a state naming this server");
+            else if (nextState == bmc::Groups::ServerState::Running)
+                note("Coordinator running group " + coordinator_->group);
+            else if (nextState == bmc::Groups::ServerState::Stopped)
+                note("Coordinator stopped: group moved back to app, switched to another server, "
+                     "or closed");
+        }
+        // Register +name with configured nickbot from the coordinator's address when active.
+        if (serverState_ == bmc::Groups::ServerState::Running && !o_.nickbot.empty()) {
+            const auto *g = client_->groups().find(*mailbox_, *vault_, coordinator_->group);
+            const std::string wantName = g && g->state ? g->state->name : std::string();
+            if (!wantName.empty() && wantName != lastRegisteredName_) {
+                if (const auto parsed = bmc::nickbot::parseNick(wantName);
+                    parsed && parsed->sigil == bmc::nickbot::Sigil::Group) {
+                    if (const auto pub = mailbox_->publicKey(o_.nickbot, 0)) {
+                        bmc::PublicIdentity botPub{o_.nickbot,
+                                                   pub->signingKey,
+                                                   pub->encryptionKey,
+                                                   pub->nonceTrials,
+                                                   pub->extraBytes,
+                                                   0,
+                                                   false};
+                        const std::string text = bmc::nickbot::registerRequest(*parsed);
+                        const int64_t expires = now + 4 * 86400;
+                        bmc::NetworkJob job;
+                        job.kind = "message";
+                        job.owner = "coord-nick:" + wantName;
+                        job.address = o_.nickbot;
+                        job.expires = expires;
+                        job.payload =
+                            bmc::Wire::encodeMessage(coordinator_->coordinator, botPub, "",
+                                                     bmc::chatMessageBody(1, text), expires);
+                        mailbox_->addJob(std::move(job));
+                        lastRegisteredName_ = wantName;
+                        note("Requested nickbot registration for " + wantName);
+                    } else {
+                        client_->watchPerson(o_.nickbot);
+                    }
+                }
+            }
+        }
+    }
     noteRefusedChats();
     if (report.pruned && !prunedNoted_) {
         prunedNoted_ = true;
@@ -754,6 +894,69 @@ std::string Bot::sendLetter(const std::string &from, const std::string &to,
     return id;
 }
 
+std::string Bot::sendBroadcast(const std::string &from, const std::string &subject,
+                               const std::string &body) {
+    std::lock_guard lock(m_);
+    ensureOpen();
+    const auto id = mailbox_->saveDraft({}, fromOrDefault(from), {}, subject, body);
+    try {
+        mailbox_->setSetting("draftkind:" + id, "broadcast");
+        client_->sendLetter(id, bmc::now());
+    } catch (...) {
+        try {
+            mailbox_->moveMessage(id, "Trash");
+            mailbox_->deleteMessage(id);
+        } catch (...) {
+        }
+        throw;
+    }
+    wake_ = true;
+    driverCv_.notify_one();
+    return id;
+}
+
+namespace {
+const char *serverStateName(bmc::Groups::ServerState s) {
+    switch (s) {
+    case bmc::Groups::ServerState::None:
+        return "none";
+    case bmc::Groups::ServerState::Waiting:
+        return "waiting";
+    case bmc::Groups::ServerState::Running:
+        return "running";
+    case bmc::Groups::ServerState::Stopped:
+        return "stopped";
+    }
+    return "none";
+}
+} // namespace
+
+std::string Bot::groupStatus() {
+    std::lock_guard lock(m_);
+    ensureOpen();
+    if (!coordinator_)
+        return "{\"state\":\"none\"}";
+    const auto ss = client_->groups().serverState(*mailbox_, *vault_, coordinator_->group);
+    const auto *g = client_->groups().find(*mailbox_, *vault_, coordinator_->group);
+    const int64_t rev = g && g->state ? g->state->rev : 0;
+    const int64_t num = g && g->state ? g->state->number : 0;
+    const int64_t members = g && g->state ? int64_t(g->settled.list.members.size()) : 0;
+    const bool closed = g && g->settled.closed;
+    const char *kind =
+        g && g->state && g->settled.list.kind == bmc::group::Kind::Public ? "public" : "private";
+    return "{\"group\":" + quote(coordinator_->group) + ",\"title\":" + quote(coordinator_->title) +
+           ",\"state\":" + quote(serverStateName(ss)) + ",\"kind\":" + quote(kind) +
+           ",\"rev\":" + number(rev) + ",\"number\":" + number(num) +
+           ",\"members\":" + number(members) +
+           ",\"closed\":" + std::string(closed ? "true" : "false") +
+           ",\"caught_up\":" + std::string(caughtUp_ ? "true" : "false") + "}";
+}
+
+bool Bot::coordinatorStopped() const {
+    std::lock_guard lock(m_);
+    return coordinator_.has_value() && serverState_ == bmc::Groups::ServerState::Stopped;
+}
+
 std::string Bot::state(const std::string &id) {
     std::lock_guard lock(m_);
     ensureOpen();
@@ -799,6 +1002,15 @@ std::string Bot::status() {
                       ",\"address\":" + quote(address_) + ",\"network\":" + quote(networkLine(now));
     out += ",\"working\":" + std::string(working_ ? "true" : "false");
     out += ",\"up_to_date\":" + std::string(upToDate_ ? "true" : "false");
+    out += ",\"caught_up\":" + std::string(caughtUp_ ? "true" : "false");
+    if (coordinator_) {
+        const auto *g = client_->groups().find(*mailbox_, *vault_, coordinator_->group);
+        const int64_t rev = g && g->state ? g->state->rev : 0;
+        const int64_t members = g && g->state ? int64_t(g->settled.list.members.size()) : 0;
+        out += ",\"coordinator\":{\"group\":" + quote(coordinator_->group) +
+               ",\"state\":" + quote(serverStateName(serverState_)) + ",\"rev\":" + number(rev) +
+               ",\"members\":" + number(members) + "}";
+    }
     out += ",\"node\":{\"managed\":" + std::string(managed ? "true" : "false");
     out += ",\"running\":" + std::string(managed ? (node_->running() ? "true" : "false")
                                                  : (s && now - s->time <= 10 ? "true" : "false"));

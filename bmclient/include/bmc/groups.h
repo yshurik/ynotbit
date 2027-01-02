@@ -7,6 +7,7 @@
 #include <bmc/group_chan.h>
 #include <bmc/group_message.h>
 #include <bmc/group_next.h>
+#include <bmc/group_server.h>
 #include <bmc/group_state.h>
 #include <bmc/group_store.h>
 #include <bmc/identity.h>
@@ -71,6 +72,8 @@ struct GroupSent {
 
 class Groups {
   public:
+    enum class ServerState { None, Waiting, Running, Stopped };
+
     struct Group {
         std::string address; // of its coordinator
         std::string me;      // the identity that takes part; empty: only reads
@@ -194,6 +197,18 @@ class Groups {
     // The owner's answer: the list stays as it is. A newer one waits again.
     void keepList(Mailbox &mailbox, const std::string &group);
 
+    // Exports an unencrypted coordinator file with a fresh 8-byte server id and schedules a new
+    // state naming that server so the coordinator hands off to it. Throws Error(State) if this
+    // program is not the owner or the group has no live open state.
+    std::string serve(Mailbox &mailbox, const Vault &vault, const std::string &group,
+                      int64_t nowMs);
+    // Takes the coordinator back into this app by scheduling a state with an empty `server` field.
+    void runHere(Mailbox &mailbox, const Vault &vault, const std::string &group, int64_t nowMs);
+    // Attaches a coordinator file to run this group as a headless server without the owner's keys.
+    void attachServer(Mailbox &mailbox, const group::ServerFile &file, int64_t now);
+    // Current lifecycle state of a server-attached group.
+    ServerState serverState(Mailbox &mailbox, const Vault &vault, const std::string &group);
+
     // Takes what the user says to a group and gives its row. It goes out when it can. The message
     // has its command and what belongs to it; the group, the id and the time are filled in here.
     // An order is the owner's to their own program: it goes out in the next state. Throws
@@ -266,8 +281,9 @@ class Groups {
         std::optional<Newest> newest;         // nullopt while no state is here
         std::set<std::string> added;          // whom an add that is kept here lets in
         std::set<group::Tag> back;            // of the statements of `me` that have come back
-        std::optional<Identity> coordinator;  // its keys, in the owner's program
+        std::optional<Identity> coordinator;  // its keys, in the owner's program or server
         bool sought = false;                  // whether they have been worked out
+        bool serverMode = false;              // running from a coordinator file (no owner keys)
         bool ask = false; // whether what was dropped is to be looked through again
         int64_t openedAt = 0; // when the group was opened here: what arrived before is not unread
         Turn turn;
@@ -302,10 +318,19 @@ class Groups {
 
     // A setting "group-skip:<hash>" names a network object that ended the program once.
     static constexpr std::string_view kSkip = "group-skip:";
+    static constexpr std::string_view kServerTarget = "group-server-target:";
+    static constexpr std::string_view kServerActive = "group-server-active:";
+
+    struct ServerConfig {
+        Identity coordinator;
+        Bytes server;               // 8 random bytes naming this server instance
+        group::Version baseVersion; // version of the state saved in the file
+    };
 
     std::string root_;
     bool takesLetters_ = false;            // takeLetters()
     std::map<std::string, Entry> entries_; // by address
+    std::map<std::string, ServerConfig> servers_; // by group address; survives forget()
     std::set<std::string> skipped_;        // objects that ended the program once
     std::unique_ptr<ReadingNote> note_;    // of the mailbox opened as `noted_`
     uint64_t noted_ = 0;
@@ -416,8 +441,16 @@ class Groups {
     // nor an `asks` about them.
     static std::optional<Asked> asked(Cache &cache, Entry &entry, const Vault &vault,
                                       const GroupRequest &request);
-    // The keys of the group's coordinator, in the owner's program; else nullptr.
+    // The keys of the group's coordinator, in the owner's program or server; else nullptr.
     static const Identity *coordinatorKeys(Entry &entry, const Vault &vault);
+    const ServerConfig *serverFor(const std::string &group) const;
+    bool isServer(const std::string &group) const {
+        return serverFor(group) != nullptr;
+    }
+    ServerState evaluateServer(Mailbox &mailbox, const ServerConfig &srv, const Group &shown,
+                               const GroupStore::StateRow *newest, bool caughtUp) const;
+    static std::optional<Bytes> pendingServerTarget(const Mailbox &mailbox,
+                                                    const std::string &group);
     // The note of the mailbox that is open. When a new one is made, what the last run was reading
     // is skipped from then on.
     ReadingNote &note(Mailbox &mailbox, int64_t now);

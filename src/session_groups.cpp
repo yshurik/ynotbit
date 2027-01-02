@@ -427,6 +427,12 @@ QVariantList Session::groups() const {
             if (!lastAuthor.isEmpty())
                 displayAuthor = baseNameFor(lastAuthor, localNames, nickMap);
 
+            const bool serverRun = hasState && !g->state->server.empty();
+            const bool runsHere =
+                !serverRun && client_->groups().coordinatorIdentity(*mailboxCore_, *vaultCore_,
+                                                                    row.address) != nullptr;
+            const int serverSilentDays = serverRun ? silentDays : 0;
+
             QVariantMap item{
                 {"address", addr},
                 {"title", q(g->title)},
@@ -478,8 +484,10 @@ QVariantList Session::groups() const {
                  g->sentBy.empty() ? QString() : baseNameFor(q(g->sentBy), localNames, nickMap)},
                 {"full", g->full},
                 {"ownerSilentDays", silentDays},
-                {"runsHere", client_->groups().coordinatorIdentity(*mailboxCore_, *vaultCore_,
-                                                                   row.address) != nullptr},
+                {"serverRun", serverRun},
+                {"serverHex", serverRun ? hexQ(g->state->server) : QString()},
+                {"serverSilentDays", serverSilentDays},
+                {"runsHere", runsHere},
                 {"stateSha256", hasState ? hexQ(g->state->sha256) : QString()},
                 {"nameMismatch", groupNameMismatchWarning(addr)},
             };
@@ -1574,6 +1582,30 @@ bool Session::groupKeepList(const QString &address) {
     attempt([&] {
         check(mailboxOpen(), tr("Open a mailbox first"));
         client_->groups().keepList(*mailboxCore_, st(address));
+        ok = true;
+        emit groupsChanged();
+    });
+    return ok;
+}
+
+QString Session::groupExportServerFile(const QString &address) {
+    QString json;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        check(unlocked(), tr("Unlock a vault first"));
+        json =
+            q(client_->groups().serve(*mailboxCore_, *vaultCore_, st(address), bmc::now() * 1000));
+        emit groupsChanged();
+    });
+    return json;
+}
+
+bool Session::groupRunCoordinatorHere(const QString &address) {
+    bool ok = false;
+    attempt([&] {
+        check(mailboxOpen(), tr("Open a mailbox first"));
+        check(unlocked(), tr("Unlock a vault first"));
+        client_->groups().runHere(*mailboxCore_, *vaultCore_, st(address), bmc::now() * 1000);
         ok = true;
         emit groupsChanged();
     });

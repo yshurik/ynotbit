@@ -304,6 +304,69 @@
     </message>
 </context>
 <context>
+    <name>bm::CoordinatorDialog</name>
+    <message>
+        <source>Coordinator of &quot;%1&quot;</source>
+        <translation>「%1」的協調器</translation>
+    </message>
+    <message>
+        <source>In this app — works while this computer is on</source>
+        <translation>在本應用程式中執行 — 此電腦開機時運作</translation>
+    </message>
+    <message>
+        <source>On a server — the group goes on while you are away</source>
+        <translation>在伺服器上執行 — 你離開時群組繼續運作</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <source>The server has been silent for %1 days (last state %2). Take the coordinator back to keep the group going.</source>
+        <translation>伺服器已靜默 %1 天（上次狀態 %2）。請將協調器收回本機以維持群組運作。</translation>
+    </message>
+    <message>
+        <source>Currently running on a server · last state %1</source>
+        <translation>目前執行於伺服器上 · 上次狀態 %1</translation>
+    </message>
+    <message>
+        <source>Whoever gets into the server runs this group for good, because its keys cannot be changed. Whoever runs the server can read a private group. Your identity stays safe.</source>
+        <translation>任何入侵該伺服器的人都將永久控制此群組，因為其金鑰無法變更。執行伺服器的人可以閱讀私密群組內容。你的身分本身是安全的。</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>在此執行</translation>
+    </message>
+    <message>
+        <source>Save a new file…</source>
+        <translation>儲存新檔案…</translation>
+    </message>
+    <message>
+        <source>Save the file…</source>
+        <translation>儲存檔案…</translation>
+    </message>
+    <message>
+        <source>Cannot write to %1</source>
+        <translation>無法寫入 %1</translation>
+    </message>
+    <message>
+        <source>Failed while writing %1</source>
+        <translation>寫入 %1 時失敗</translation>
+    </message>
+    <message>
+        <source>Save coordinator file</source>
+        <translation>儲存協調器檔案</translation>
+    </message>
+    <message>
+        <source>Coordinator files (*.json);;All files (*)</source>
+        <translation>協調器檔案 (*.json);;所有檔案 (*)</translation>
+    </message>
+</context>
+<context>
     <name>bm::DesktopWindow</name>
     <message>
         <source>Queued</source>
@@ -2336,6 +2399,26 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
         <source>Join our public group.</source>
         <translation>加入我們的公開群組。</translation>
     </message>
+    <message>
+        <source>A server runs this group&apos;s coordinator (whoever runs the server can read this private group).</source>
+        <translation>此群組的協調器執行於伺服器上（執行伺服器的人可以閱讀此私密群組）。</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · silent for %1 days (last state %2)</source>
+        <translation>協調器：在伺服器上 · 已靜默 %1 天（上次狀態 %2）</translation>
+    </message>
+    <message>
+        <source>Coordinator: on a server · last state %1</source>
+        <translation>協調器：在伺服器上 · 上次狀態 %1</translation>
+    </message>
+    <message>
+        <source>Coordinator…</source>
+        <translation>協調器…</translation>
+    </message>
 </context>
 <context>
     <name>bm::GroupInvitesPane</name>
@@ -2932,6 +3015,14 @@ Make one with the person-plus button in the toolbar above, or join a chan with t
     <message>
         <source>All members can read your request. The members will see your address. If the owner makes the group public, everybody will see it.</source>
         <translation>所有成員都可以閱讀你的申請並看到你的位址。若群主將群組設為公開，所有人都會看到它。</translation>
+    </message>
+    <message>
+        <source>Run it here</source>
+        <translation>在此執行</translation>
+    </message>
+    <message>
+        <source>The server running this group has been silent for %1 days.</source>
+        <translation>執行此群組的伺服器已靜默 %1 天。</translation>
     </message>
 </context>
 <context>
